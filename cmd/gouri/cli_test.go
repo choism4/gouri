@@ -318,6 +318,18 @@ func TestBuildAndDevWithNonGoVendorDirectory(t *testing.T) {
 	}
 }
 
+func TestProjectRuntimeVersion(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("GOURI_REPO_PATH", dir)
+	var out, errOut bytes.Buffer
+	if err := dispatch([]string{"version"}, &out, &errOut); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "project runtime: "+dir+"\n") {
+		t.Fatalf("runtime selection: %s", out.String())
+	}
+}
+
 func TestVersionSubcommand(t *testing.T) {
 	prevRepo := defaultGouriRepo
 	defer func() { defaultGouriRepo = prevRepo }()
@@ -1439,6 +1451,64 @@ func TestSkillInstallAndPrintCommands(t *testing.T) {
 	}
 	if !bytes.Equal(out.Bytes(), migrate.SkillContent()) {
 		t.Fatalf("gouri skill print output differs from embedded SKILL.md")
+	}
+}
+
+func TestMigrateRetainsTauriFrontendAndConfiguration(t *testing.T) {
+	root := repoRootDir(t)
+	for _, mode := range []string{"default", "no-compat"} {
+		t.Run(mode, func(t *testing.T) {
+			project := filepath.Join(t.TempDir(), "app")
+			copyDirTree(t, filepath.Join(root, "examples", "tauri-legacy-fixture"), project)
+			// Use the original Tauri packages, with no bundler aliases.
+			for rel, data := range map[string]string{
+				"package.json": `{"name":"app","private":true,"dependencies":{"@tauri-apps/api":"^2.0.0","@tauri-apps/plugin-dialog":"^2.0.0"}}`,
+				"src/main.ts": `import { invoke } from '@tauri-apps/api/core'
+import { open } from '@tauri-apps/plugin-dialog'
+void invoke('open_file', { path: await open() })
+`,
+				"vite.config.ts":       "export default { clearScreen: false }\n",
+				"tsconfig.json":        `{"compilerOptions":{"target":"ES2022"}}`,
+				"src-tauri/Cargo.toml": "[package]\nname = \"app\"\nversion = \"0.1.0\"\n[dependencies]\ntauri = \"2\"\ntauri-plugin-dialog = \"2\"\n",
+			} {
+				if err := os.WriteFile(filepath.Join(project, rel), []byte(data), 0644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			original := map[string][]byte{}
+			err := filepath.WalkDir(project, func(file string, d os.DirEntry, err error) error {
+				if err != nil || d.IsDir() {
+					return err
+				}
+				original[file], err = os.ReadFile(file)
+				return err
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			args := []string{project, "--gouri-replace", root}
+			if mode == "no-compat" {
+				args = append(args, "--no-compat")
+			}
+			var out, stderr bytes.Buffer
+			if err := RunMigrate(args, &out, &stderr); err != nil {
+				t.Fatalf("%v\n%s", err, stderr.String())
+			}
+			for path, was := range original {
+				got, err := os.ReadFile(path)
+				if err != nil || !bytes.Equal(got, was) {
+					t.Errorf("migration changed %s: %v", path, err)
+				}
+			}
+			for _, msg := range []string{"Keep the original @tauri-apps/api", "@tauri-apps/plugin-dialog"} {
+				if !strings.Contains(out.String(), msg) {
+					t.Errorf("missing %q in %s", msg, out.String())
+				}
+			}
+			if strings.Contains(out.String(), "wiring frontend aliases") || (mode == "no-compat" && strings.Contains(out.String(), ".gouri/tauri-compat")) {
+				t.Errorf("unexpected frontend guidance: %s", out.String())
+			}
+		})
 	}
 }
 

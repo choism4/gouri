@@ -1,0 +1,13 @@
+[package]
+name = "window-config-reference"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "window-config-reference"
+path = "reference.rs"
+
+[dependencies]
+serde_json = "1"
+tauri-utils = "=2.10.4"

@@ -12,11 +12,24 @@ import (
 
 	"github.com/choism4/gouri/internal/port/http"
 	"github.com/choism4/gouri/internal/port/tauri"
+	"github.com/choism4/gouri/internal/port/tauri/image"
 	port "github.com/choism4/gouri/internal/port/tauri/ipc"
 	"github.com/choism4/gouri/internal/port/url"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 )
+
+func TestResolveImageAfterNavigation(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	v := channelDocument{doc: document{ctx: ctx}}
+	if _, err := v.ResolveCommandImage(image.JsImage{Kind: image.JsImageResource, Resource: 7}); !errors.Is(err, ErrWindowClosed) {
+		t.Fatalf("image on a retired document: %v", err)
+	}
+	if _, err := v.CommandWindow(); !errors.Is(err, ErrWindowClosed) {
+		t.Fatalf("window on a retired document: %v", err)
+	}
+}
 
 type boundView struct {
 	*policyView
@@ -326,7 +339,7 @@ func TestAdapterBindings(t *testing.T) {
 		t.Fatal(err)
 	}
 	req := core.InvokeRequest{ID: "q", Cmd: "read", Args: json.RawMessage(`["ok"]`)}
-	first := f.execute(f.d.ctx, req, false)
+	first := f.execute(f.d, req)
 	if !first.OK || string(first.Data) != `"ok!"` {
 		t.Fatal(string(first.Data))
 	}
@@ -384,7 +397,7 @@ func TestAdapterBindings(t *testing.T) {
 
 func TestAdapterCommandSchedule(t *testing.T) {
 	for _, mode := range []string{"sync", "async", "cancel before", "cancel during", "navigate", "closed"} {
-		f := fixture8(t, BindingOptions{Async: func(string) bool { return mode == "async" }})
+		f := fixture8(t, BindingOptions{Async: func(string, bool) bool { return mode == "async" }})
 		ctx, cancel := context.WithCancel(f.d.ctx)
 		f.d.ctx = ctx
 		count := 0
@@ -413,7 +426,7 @@ func TestAdapterCommandSchedule(t *testing.T) {
 			}
 			return "x", nil
 		})
-		f.dispatch(f.d, core.InvokeRequest{Cmd: "read"}, func(e ipc.ResponseEntry) { replies <- e.OK }, func() {})
+		f.dispatchOwned(f.d, core.InvokeRequest{Cmd: "read"}, func(e ipc.ResponseEntry) { replies <- e.OK }, func() {})
 		if mode == "async" {
 			select {
 			case ok := <-replies:
@@ -577,7 +590,9 @@ func TestAdapterLegacyBinary(t *testing.T) {
 	for _, n := range []int{48, 49} {
 		f.Bind("read", func(context.Context, json.RawMessage) (any, error) { return ipc.BinaryResponse(make([]byte, n)), nil })
 		for _, env := range []bool{false, true} {
-			e := f.execute(f.d.ctx, core.InvokeRequest{Cmd: "read"}, env)
+			d := f.d
+			d.envelope = env
+			e := f.execute(d, core.InvokeRequest{Cmd: "read"})
 			if !e.OK || e.IsBinary != (!env || n > 48) {
 				t.Fatal(n, env)
 			}
@@ -717,10 +732,10 @@ func TestAdapterDirectErrors(t *testing.T) {
 }
 func TestAdapterAsyncAlias(t *testing.T) {
 	for _, names := range [][2]string{{"plugin:fs|read_file", "plugin:fs|readFile"}, {"plugin:fs|readFile", "plugin:fs|read_file"}} {
-		f := fixture8(t, BindingOptions{Async: func(cmd string) bool { return cmd == ipc.CanonicalCommand(names[0]) }, Direct: func(context.Context, core.InvokeRequest) core.InvokeResponse { return core.InvokeResponse{OK: true} }})
+		f := fixture8(t, BindingOptions{Async: func(cmd string, _ bool) bool { return cmd == ipc.CanonicalCommand(names[0]) }, Direct: func(context.Context, core.InvokeRequest) core.InvokeResponse { return core.InvokeResponse{OK: true} }})
 		f.v.run = func(func()) error { t.Error("alias used owner thread"); return errors.New("unexpected") }
 		done := make(chan bool, 1)
-		f.dispatch(f.d, core.InvokeRequest{Cmd: names[1]}, func(e ipc.ResponseEntry) { done <- e.OK }, func() { done <- false })
+		f.dispatchOwned(f.d, core.InvokeRequest{Cmd: names[1]}, func(e ipc.ResponseEntry) { done <- e.OK }, func() { done <- false })
 		select {
 		case ok := <-done:
 			if !ok {
@@ -964,5 +979,50 @@ func TestDirectPreflightAllowsDocumentHeader(t *testing.T) {
 		if !found {
 			t.Errorf("%s excludes %s: %s", path, port.DocumentHeader, h.Bytes())
 		}
+	}
+}
+
+func TestPublicHeadersPreserveValuesAndRejectDuplicates(t *testing.T) {
+	h := http.NewHeaderMap()
+	add := func(name, value string) {
+		v, err := http.ParseHeaderValueBytes([]byte(value))
+		if err != nil {
+			t.Fatal(err)
+		}
+		h.Append(http.MustParseHeaderName(name), v)
+	}
+	add(port.DocumentHeader, "document")
+	add("tauri-invoke-key", "internal")
+	add("x-example", "a\x80b")
+	headers, ok := publicHeaders(h)
+	if !ok || len(headers) != 1 || headers["X-Example"] != "a\x80b" {
+		t.Fatalf("public headers: %#v, %v", headers, ok)
+	}
+	if all, ok := uniqueHeaders(h); !ok || len(all) != 3 {
+		t.Fatal("generic scheme lost headers")
+	}
+	headers["X-Example"] = "changed"
+	if v, _ := h.GetStr("x-example"); v.RawString() != "a\x80b" {
+		t.Fatal("caller changed the request")
+	}
+	add("X-EXAMPLE", "other")
+	if _, ok := publicHeaders(h); ok {
+		t.Fatal("accepted a repeated field")
+	}
+	h.RemoveStr("x-example")
+	add("TAURI-INVOKE-KEY", "duplicate")
+	if _, ok := publicHeaders(h); ok {
+		t.Fatal("filtered duplicate before validation")
+	}
+}
+
+func BenchmarkPublicHeaders(b *testing.B) {
+	h := http.NewHeaderMap()
+	for _, name := range []string{"Content-Type", "Origin", "Accept", "User-Agent", "Tauri-Callback", "Tauri-Error", "Referer", "Accept-Language", "Accept-Encoding", "Cache-Control", "Content-Length", "Connection", "Sec-Fetch-Mode", "Sec-Fetch-Dest"} {
+		h.Insert(http.MustParseHeaderName(name), http.MustHeaderValue("application/json"))
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		publicHeaders(h)
 	}
 }

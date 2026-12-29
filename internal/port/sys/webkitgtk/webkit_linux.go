@@ -5,8 +5,12 @@
 package webkitgtk
 
 import (
+	"io"
 	"runtime"
+	"sync"
 	"unsafe"
+
+	"github.com/ebitengine/purego"
 )
 
 // Version is the version of the library that is loaded.
@@ -153,21 +157,34 @@ func (a *API) SchemeRequestMethod(request ID) (string, bool) { return str(a.sche
 // SchemeRequestWebView is 0 if there is no web view, or it has gone.
 func (a *API) SchemeRequestWebView(request ID) ID { return a.schemeView(request) }
 
-// SchemeRequestHeaders are the headers in their order. A name can come more than once.
-func (a *API) SchemeRequestHeaders(request ID) (headers [][2]string) {
+// SchemeRequestHeaders visits the headers in their order. A name can come
+// more than once. Both strings are owned by Go when passed to visit.
+func (a *API) SchemeRequestHeaders(request ID, visit func(name, value string)) {
 	h := a.schemeHeaders(request)
 	if h == 0 {
-		return nil
+		return
 	}
-	var iter soupIter
-	a.iterInit(&iter, h)
-	var name, value *byte
-	for a.iterNext(&iter, &name, &value) != 0 {
-		n, _ := str(name)
-		v, _ := str(value)
-		headers = append(headers, [2]string{n, v})
+	var c struct {
+		iter        soupIter
+		name, value *byte
 	}
-	return headers
+	a.iterInit(&c.iter, h)
+	for {
+		// soup_message_headers_iter_next returns a 32-bit gboolean and
+		// borrows all three pointers for this call. Avoid reflection per
+		// header while copying both native strings before advancing.
+		more, _, _ := purego.SyscallN(uintptr(a.iterNext),
+			uintptr(unsafe.Pointer(&c.iter)),
+			uintptr(unsafe.Pointer(&c.name)),
+			uintptr(unsafe.Pointer(&c.value)),
+		)
+		if int32(more) == 0 {
+			return
+		}
+		n, _ := str(c.name)
+		v, _ := str(c.value)
+		visit(n, v)
+	}
 }
 
 // SchemeRequestBody reads the body up to its end, or to the first error.
@@ -177,18 +194,67 @@ func (a *API) SchemeRequestBody(request ID) (body []byte) {
 		return nil
 	}
 	defer a.Unref(stream)
-	buffer := make([]byte, 64<<10)
-	for {
-		var e *gError
-		n := a.streamRead(stream, unsafe.Pointer(&buffer[0]), uintptr(len(buffer)), 0, &e)
-		if e != nil {
-			a.errorFree(e)
-		}
-		if n <= 0 {
-			return body
-		}
-		body = append(body, buffer[:n]...)
+	body = readSchemeBody(schemeBodyReader{a, stream})
+	if len(body) == 0 {
+		return nil
 	}
+	return body
+}
+
+type schemeBlock [64 << 10]byte
+
+var schemeBlocks = sync.Pool{New: func() any { return new(schemeBlock) }}
+
+// WebKitFormDataInputStream need not supply a length. Return small reads
+// directly. For large bodies, reuse fixed-size scratch blocks and assemble
+// an independent slice once the size is known. No request retains a block.
+func readSchemeBody(r io.Reader) []byte {
+	first := make([]byte, 512)
+	if n, err := io.ReadFull(r, first); err != nil {
+		return first[:n]
+	}
+	var chunks []*schemeBlock
+	total := len(first)
+	for {
+		part := schemeBlocks.Get().(*schemeBlock)
+		n, err := io.ReadFull(r, part[:])
+		total += n
+		if err == nil {
+			chunks = append(chunks, part)
+			continue
+		}
+		out := make([]byte, total)
+		at := copy(out, first)
+		for _, chunk := range chunks {
+			at += copy(out[at:], chunk[:])
+			schemeBlocks.Put(chunk)
+		}
+		copy(out[at:], part[:n])
+		schemeBlocks.Put(part)
+		return out
+	}
+}
+
+type schemeBodyReader struct {
+	api    *API
+	stream ID
+}
+
+func (r schemeBodyReader) Read(b []byte) (int, error) {
+	if len(b) == 0 {
+		return 0, nil
+	}
+	// g_input_stream_read_all fills the block or reports a short read at
+	// EOF or the first error. GIO always sets bytes_read, including on
+	// failure. As in wry, retain that prefix and discard the native error.
+	var n uintptr
+	purego.SyscallN(uintptr(r.api.streamReadAll), r.stream,
+		uintptr(unsafe.Pointer(&b[0])), uintptr(len(b)), uintptr(unsafe.Pointer(&n)), 0, 0)
+	runtime.KeepAlive(b)
+	if n < uintptr(len(b)) {
+		return int(n), io.EOF
+	}
+	return len(b), nil
 }
 
 // SchemeRequestFinishURIError answers with G_URI_ERROR_FAILED.
@@ -224,12 +290,29 @@ func (a *API) SchemeRequestFinish(request ID, body []byte, status uint32, conten
 		a.responseType(response, *contentType)
 	}
 	h := a.headersNew(1) // SOUP_MESSAGE_HEADERS_RESPONSE
-	for _, header := range headers {
-		a.headersAppend(h, header[0], header[1])
-	}
+	a.appendHeaders(h, headers)
 	a.responseHeaders(response, h) // takes h over
 	a.schemeFinish(request, response)
 	a.Unref(response)
+}
+
+// soup_message_headers_append copies both C strings before returning.
+// Reuse one buffer for the largest pair, retaining repeated fields in order.
+func (a *API) appendHeaders(h ID, headers [][2]string) {
+	var size int
+	for _, kv := range headers {
+		size = max(size, len(kv[0])+len(kv[1])+2)
+	}
+	buf := make([]byte, 0, size)
+	for _, kv := range headers {
+		buf = append(buf[:0], kv[0]...)
+		buf = append(buf, 0)
+		offset := len(buf)
+		buf = append(buf, kv[1]...)
+		buf = append(buf, 0)
+		purego.SyscallN(uintptr(a.headersAppend), h,
+			uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(&buf[offset])))
+	}
 }
 
 // The web view.
@@ -297,9 +380,7 @@ func (a *API) ViewLoadRequest(view ID, uri string, headers [][2]string) {
 	request := a.uriRequestNew(uri)
 	defer a.Unref(request)
 	if h := a.uriRequestHeaders(request); h != 0 {
-		for _, header := range headers {
-			a.headersAppend(h, header[0], header[1])
-		}
+		a.appendHeaders(h, headers)
 	}
 	a.viewLoadRequest(view, request)
 }

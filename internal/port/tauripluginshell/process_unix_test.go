@@ -76,7 +76,7 @@ func TestOnlySpawnMakesAProcessGroup(t *testing.T) {
 		}
 		return n
 	}
-	out, _, _, _, err := command().Output()
+	out, _, _, _, err := command().execute()
 	if err != nil {
 		t.Fatal(err)
 	}

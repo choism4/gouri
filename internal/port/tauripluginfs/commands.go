@@ -28,6 +28,7 @@ import (
 	"github.com/choism4/gouri/internal/port/tauri/path"
 	"github.com/choism4/gouri/internal/port/tauri/resources"
 	"github.com/choism4/gouri/internal/port/tauri/scope"
+	fsfile "github.com/choism4/gouri/internal/port/tauripluginfs/filepath"
 	"github.com/choism4/gouri/internal/port/url"
 )
 
@@ -60,7 +61,14 @@ type (
 		NewPathBaseDir *baseDir `json:"newPathBaseDir"`
 		OldPathBaseDir *baseDir `json:"oldPathBaseDir"`
 	}
-	// openOptionsArg is OpenOptions of the command open and of write_file. Only Rust can set custom_flags.
+	writeFileOptions struct {
+		BaseDir   *baseDir `json:"baseDir"`
+		Append    *bool    `json:"append"`
+		Create    *bool    `json:"create"`
+		CreateNew *bool    `json:"createNew"`
+		Mode      *uint32  `json:"mode"`
+	}
+	// openOptionsArg is OpenOptions of the command open. Only Rust can set custom_flags.
 	openOptionsArg struct {
 		BaseDir   *baseDir `json:"baseDir"`
 		Read      *bool    `json:"read"`
@@ -82,7 +90,8 @@ type (
 	openOptions struct {
 		read, write, append, truncate, create, createNew bool
 
-		mode *uint32
+		mode        *uint32
+		customFlags int // native OpenOptions only
 	}
 
 	// fileInfo is FileInfo. The name fileAttribues is that of the original.
@@ -184,7 +193,7 @@ func (p *plugin) commands() map[string]plugincommand.Command {
 			return c.Table.Add(&file{File: f}), nil
 		},
 		"open": func(c *call) (any, error) {
-			var name safeFilePath
+			var name fsfile.SafeFilePath
 			var o *openOptionsArg
 			if err := c.Args("path", &name, "options", &o); err != nil {
 				return nil, err
@@ -202,7 +211,7 @@ func (p *plugin) commands() map[string]plugincommand.Command {
 			return c.Table.Add(&file{File: f}), nil
 		},
 		"copy_file": func(c *call) (any, error) {
-			var from, to safeFilePath
+			var from, to fsfile.SafeFilePath
 			var o *copyFileOptions
 			if err := c.Args("fromPath", &from, "toPath", &to, "options", &o); err != nil {
 				return nil, err
@@ -220,7 +229,7 @@ func (p *plugin) commands() map[string]plugincommand.Command {
 			return nil, nil
 		},
 		"mkdir": func(c *call) (any, error) {
-			var name safeFilePath
+			var name fsfile.SafeFilePath
 			var o *mkdirOptions
 			if err := c.Args("path", &name, "options", &o); err != nil {
 				return nil, err
@@ -261,23 +270,38 @@ func (p *plugin) commands() map[string]plugincommand.Command {
 			if err := c.Args("len", &length); err != nil {
 				return nil, err
 			}
-			data := make([]byte, f.cappedReadLen(length), f.cappedReadLen(length)+8)
+			size := f.cappedReadLen(length)
+			if p.api.readPadded {
+				// Old readers expect the whole requested buffer, even at EOF.
+				// Keep a bound on padding for a page-supplied length.
+				size = max(size, min(length, maxReadLenUnknownSize))
+			}
+			data := make([]byte, size, size+8)
 			n := 0
 			if len(data) > 0 {
 				var err error
 				if n, err = f.Read(data); err != nil && !errors.Is(err, io.EOF) {
+					if p.api.readPadded {
+						return nil, fmt.Errorf("faied to read bytes from file with error: %w", rustio.Error(err))
+					}
 					return nil, fmt.Errorf("failed to read bytes from file with error: %w", rustio.Error(err))
 				}
 			}
+			if p.api.jsonFileIO {
+				return [2]any{data, n}, nil
+			}
+			if !p.api.readPadded {
+				data = data[:n]
+			}
 			// The page finds the number of bytes at the end.
-			return raw(binary.BigEndian.AppendUint64(data[:n], uint64(n))), nil //nolint:gosec // is not negative
+			return raw(binary.BigEndian.AppendUint64(data, uint64(n))), nil //nolint:gosec // is not negative
 		}),
 		"read_file":                 func(c *call) (any, error) { return p.readFile(c, "read-file") },
 		"read_text_file":            func(c *call) (any, error) { return p.readFile(c, "read-text-file") },
 		"read_text_file_lines":      p.readTextFileLines,
-		"read_text_file_lines_next": readTextFileLinesNext,
+		"read_text_file_lines_next": p.readTextFileLinesNext,
 		"remove": func(c *call) (any, error) {
-			var name safeFilePath
+			var name fsfile.SafeFilePath
 			var o *removeOptions
 			if err := c.Args("path", &name, "options", &o); err != nil {
 				return nil, err
@@ -310,7 +334,7 @@ func (p *plugin) commands() map[string]plugincommand.Command {
 			return nil, nil
 		},
 		"rename": func(c *call) (any, error) {
-			var from, to safeFilePath
+			var from, to fsfile.SafeFilePath
 			var o *renameOptions
 			if err := c.Args("oldPath", &from, "newPath", &to, "options", &o); err != nil {
 				return nil, err
@@ -340,7 +364,7 @@ func (p *plugin) commands() map[string]plugincommand.Command {
 			return info, nil
 		}),
 		"truncate": func(c *call) (any, error) {
-			var name safeFilePath
+			var name fsfile.SafeFilePath
 			var length *uint64
 			var o *baseOptions
 			if err := c.Args("path", &name, "len", &length, "options", &o); err != nil {
@@ -416,7 +440,7 @@ func (p *plugin) commands() map[string]plugincommand.Command {
 }
 
 func securityScoped(c *call) (any, error) {
-	var name safeFilePath
+	var name fsfile.SafeFilePath
 	return nil, c.Args("path", &name)
 }
 
@@ -429,7 +453,7 @@ func (o *baseOptions) base() *baseDir {
 
 // path reads the arguments path and options.baseDir and returns the path when the scope allows it.
 func (p *plugin) path(c *call, permission string) (string, error) {
-	var name safeFilePath
+	var name fsfile.SafeFilePath
 	var o *baseOptions
 	if err := c.Args("path", &name, "options", &o); err != nil {
 		return "", err
@@ -437,7 +461,7 @@ func (p *plugin) path(c *call, permission string) (string, error) {
 	return p.resolve(c, permission, name, o.base())
 }
 
-func (p *plugin) resolveBoth(c *call, permission string, a safeFilePath, baseA *baseDir, b safeFilePath, baseB *baseDir) (from, to string, err error) {
+func (p *plugin) resolveBoth(c *call, permission string, a fsfile.SafeFilePath, baseA *baseDir, b fsfile.SafeFilePath, baseB *baseDir) (from, to string, err error) {
 	if from, err = p.resolve(c, permission, a, baseA); err == nil {
 		to, err = p.resolve(c, permission, b, baseB)
 	}
@@ -445,7 +469,7 @@ func (p *plugin) resolveBoth(c *call, permission string, a safeFilePath, baseA *
 }
 
 // open is resolve_file.
-func (p *plugin) open(c *call, permission string, name safeFilePath, base *baseDir, o openOptions) (*os.File, string, error) {
+func (p *plugin) open(c *call, permission string, name fsfile.SafeFilePath, base *baseDir, o openOptions) (*os.File, string, error) {
 	at, err := p.resolve(c, permission, name, base)
 	if err != nil {
 		return nil, "", err
@@ -458,7 +482,7 @@ func (p *plugin) open(c *call, permission string, name safeFilePath, base *baseD
 }
 
 func (p *plugin) readFile(c *call, permission string) (any, error) {
-	var name safeFilePath
+	var name fsfile.SafeFilePath
 	var o *baseOptions
 	if err := c.Args("path", &name, "options", &o); err != nil {
 		return nil, err
@@ -474,6 +498,12 @@ func (p *plugin) readFile(c *call, permission string) (any, error) {
 	}
 	if _, err := data.ReadFrom(f); err != nil {
 		return nil, fmt.Errorf("failed to read file as text at path: %s with error: %w", at, rustio.Error(err))
+	}
+	if p.api.jsonText && permission == "read-text-file" {
+		if !utf8.Valid(data.Bytes()) {
+			return nil, fmt.Errorf("failed to read file as text at path: %s with error: stream did not contain valid UTF-8", at)
+		}
+		return data.String(), nil
 	}
 	return raw(data.Bytes()), nil
 }
@@ -565,11 +595,30 @@ func (p *plugin) stat(c *call, permission string, follow bool) (any, error) {
 	return info, nil
 }
 
-// writeFile gets the path and the options in headers, and the data as the body.
+// writeFile accepts the 2.0.0–2.0.1 text command as JSON. The binary
+// command and newer text commands carry the path and options in headers.
 func (p *plugin) writeFile(c *call, permission string) error {
+	if p.api.jsonFileIO && permission == "write-text-file" {
+		var name fsfile.SafeFilePath
+		var text string
+		var o *writeFileOptions
+		if err := c.Args("path", &name, "data", &text, "options", &o); err != nil {
+			return err
+		}
+		return p.writeFileInner(c, permission, name, o, []byte(text), nil)
+	}
 	request, err := ipc.RequestFromCommand(ipc.CommandItem{Name: c.Invoke.Message.Command(), Key: "request", Message: &c.Invoke.Message})
 	if err != nil {
 		return err
+	}
+	body := request.Body()
+	var data []byte
+	if p.api.bodyFirst {
+		// Through 2.4.2 an unexpected body fails before creating the file.
+		if data, err = bodyBytes(body, p.api.looseWrites); err != nil {
+			return err
+		}
+		body = nil
 	}
 	header := request.Headers().Values("path")
 	if len(header) == 0 {
@@ -579,15 +628,22 @@ func (p *plugin) writeFile(c *call, permission string) error {
 	if !utf8.Valid(text) {
 		return errors.New("path is not a valid UTF-8")
 	}
-	name, err := parseSafeFilePath(string(text))
+	name, err := fsfile.ParseSafe(string(text))
 	if err != nil {
 		return err
 	}
-	o := &openOptionsArg{}
+	var o *writeFileOptions
 	if header := request.Headers().Values("options"); len(header) > 0 {
-		if o, err = parseWriteFileOptions(header[0]); err != nil {
+		if o, err = parseWriteFileOptions(header[0]); err != nil && !p.api.looseWrites {
 			return err
 		}
+	}
+	return p.writeFileInner(c, permission, name, o, data, body)
+}
+
+func (p *plugin) writeFileInner(c *call, permission string, name fsfile.SafeFilePath, o *writeFileOptions, data []byte, body *ipc.InvokeBody) error {
+	if o == nil {
+		o = &writeFileOptions{}
 	}
 	f, at, err := p.open(c, permission, name, o.BaseDir, openOptions{
 		write: true, create: o.Create == nil || *o.Create, truncate: !is(o.Append), append: is(o.Append), createNew: is(o.CreateNew), mode: o.Mode,
@@ -596,9 +652,10 @@ func (p *plugin) writeFile(c *call, permission string) error {
 		return err
 	}
 	defer f.Close()
-	data, err := bodyBytes(request.Body())
-	if err != nil {
-		return err
+	if body != nil {
+		if data, err = bodyBytes(body, p.api.looseWrites); err != nil {
+			return err
+		}
 	}
 	if _, err := f.Write(data); err != nil {
 		return fmt.Errorf("failed to write bytes to file at path: %s with error: %w", at, rustio.Error(err))
@@ -606,7 +663,7 @@ func (p *plugin) writeFile(c *call, permission string) error {
 	return nil
 }
 
-func bodyBytes(body *ipc.InvokeBody) ([]byte, error) {
+func bodyBytes(body *ipc.InvokeBody, loose bool) ([]byte, error) {
 	if body.Kind == ipc.InvokeBodyRaw {
 		return body.Raw, nil
 	}
@@ -618,13 +675,14 @@ func bodyBytes(body *ipc.InvokeBody) ([]byte, error) {
 	if !ok {
 		return nil, errors.New("unexpected invoke body")
 	}
-	data := make([]byte, len(list))
-	for i, v := range list {
-		if n, ok := v.(uint64); ok && n < 256 {
-			data[i] = byte(n)
-		} else if n, ok := v.(int64); ok && n >= 0 && n < 256 {
-			data[i] = byte(n)
-		} else {
+	data := make([]byte, 0, len(list))
+	for _, v := range list {
+		// Before 2.6 the array decoder filtered to u64 and used "as u8".
+		if n, ok := v.(uint64); ok && (loose || n < 256) {
+			data = append(data, byte(n&0xff))
+		} else if n, ok := v.(int64); ok && n >= 0 && (loose || n < 256) {
+			data = append(data, byte(n&0xff))
+		} else if !loose {
 			text, _ := serdejson.Marshal(v)
 			return nil, fmt.Errorf("invalid byte in the data to write: %s", text)
 		}
@@ -632,8 +690,8 @@ func bodyBytes(body *ipc.InvokeBody) ([]byte, error) {
 	return data, nil
 }
 
-func parseWriteFileOptions(header string) (*openOptionsArg, error) {
-	o := &openOptionsArg{}
+func parseWriteFileOptions(header string) (*writeFileOptions, error) {
+	o := &writeFileOptions{}
 	text := strings.TrimSpace(header)
 	switch text {
 	case "", "undefined", "null": // JSON.stringify(undefined) is undefined
@@ -695,8 +753,8 @@ func dirSize(at string) (size int64, err error) {
 }
 
 // resolve is resolve_path: the path that the file system gets, when the scope allows what is behind it.
-func (p *plugin) resolve(c *call, permission string, name safeFilePath, base *baseDir) (string, error) {
-	at, err := name.intoPath()
+func (p *plugin) resolve(c *call, permission string, name fsfile.SafeFilePath, base *baseDir) (string, error) {
+	at, err := name.IntoPath()
 	if err != nil {
 		return "", err
 	}
@@ -812,13 +870,21 @@ func (*lines) ResourceName() string { return "tauri_plugin_fs::commands::StdLine
 func (l *lines) Close()             { _ = l.file.Close() }
 
 func (p *plugin) readTextFileLines(c *call) (any, error) {
-	var name safeFilePath
-	var o *linesOptions
-	if err := c.Args("path", &name, "options", &o); err != nil {
-		return nil, err
-	}
-	if o == nil {
-		o = &linesOptions{}
+	var name fsfile.SafeFilePath
+	o := &linesOptions{}
+	if p.api.byteLines {
+		var base *baseOptions
+		if err := c.Args("path", &name, "options", &base); err != nil {
+			return nil, err
+		}
+		o.BaseDir = base.base()
+	} else {
+		if err := c.Args("path", &name, "options", &o); err != nil {
+			return nil, err
+		}
+		if o == nil {
+			o = &linesOptions{}
+		}
 	}
 	f, _, err := p.open(c, "read-text-file-lines", name, o.BaseDir, openOptions{read: true})
 	if err != nil {
@@ -872,7 +938,7 @@ func endsWithAligned(line, end []byte) bool {
 }
 
 // readTextFileLinesNext returns a line and a byte that says whether it was after the last one.
-func readTextFileLinesNext(c *call) (any, error) {
+func (p *plugin) readTextFileLinesNext(c *call) (any, error) {
 	var rid resources.ResourceId
 	if err := c.Args("rid", &rid); err != nil {
 		return nil, err
@@ -885,6 +951,12 @@ func readTextFileLinesNext(c *call) (any, error) {
 	defer l.mu.Unlock()
 	line, err := l.next()
 	if err == nil {
+		if p.api.jsonText {
+			if !utf8.Valid(line) {
+				return [2]any{nil, false}, nil
+			}
+			return [2]any{string(line), false}, nil
+		}
 		return raw(append(line, 0)), nil
 	}
 	// The error may stay, as with a folder, and a page would ask for ever.
@@ -892,6 +964,9 @@ func readTextFileLinesNext(c *call) (any, error) {
 		return nil, e
 	}
 	if errors.Is(err, io.EOF) {
+		if p.api.jsonText {
+			return [2]any{nil, true}, nil
+		}
 		return raw([]byte{1}), nil
 	}
 	return nil, fmt.Errorf("failed to read line with error: %w", rustio.Error(err))

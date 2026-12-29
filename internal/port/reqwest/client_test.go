@@ -105,6 +105,23 @@ func do(t *testing.T, c *Client, r Request, address string) (string, error) {
 	return fmt.Sprint(response.StatusCode, " ", response.URL, " ", string(content)), nil
 }
 
+func TestEmptyPatchHTTP2(t *testing.T) {
+	s := httptest.NewUnstartedServer(nethttp.HandlerFunc(func(w nethttp.ResponseWriter, r *nethttp.Request) {
+		data, err := io.ReadAll(r.Body)
+		if err != nil || len(data) != 0 || r.ProtoMajor != 2 || r.Method != "PATCH" || r.Header.Get("Content-Length") != "" {
+			t.Errorf("received %s %s %v, %q (%v)", r.Method, r.Proto, r.Header, data, err)
+		}
+		w.WriteHeader(204)
+	}))
+	s.EnableHTTP2 = true
+	s.StartTLS()
+	defer s.Close()
+	client := &Client{HTTP2: true, NoProxy: true, TLS: s.Client().Transport.(*nethttp.Transport).TLSClientConfig.Clone()}
+	if got, err := do(t, client, Request{Method: "PATCH"}, s.URL); err != nil || !strings.HasPrefix(got, "204 ") {
+		t.Fatalf("PATCH: %q %v", got, err)
+	}
+}
+
 // TestWhatIsSent has addresses that net/url refuses or changes.
 func TestWhatIsSent(t *testing.T) {
 	s := newServer(t, func(string) string { return ok })
@@ -138,6 +155,8 @@ func TestWhatIsSent(t *testing.T) {
 		{Request{Method: "GET", Header: nethttp.Header{"Authorization": {"own"}, "User-Agent": {"me"}, "Host": {"other"}, "Accept": {"x"}}}, "me@",
 			"GET / HTTP/1.1\nHost: other\nUser-Agent: me\nAccept: x\nAuthorization: own\n"},
 		{Request{Method: "POST"}, "", "POST / HTTP/1.1\nHost: @\nContent-Length: 0\nAccept: */*\n"},
+		{Request{Method: "PATCH"}, "", "PATCH / HTTP/1.1\nHost: @\nAccept: */*\n"},
+		{Request{Method: "PATCH", Body: []byte("text")}, "", "PATCH / HTTP/1.1\nHost: @\nContent-Length: 4\nAccept: */*\ntext"},
 		{Request{Method: "DELETE"}, "", "DELETE / HTTP/1.1\nHost: @\nAccept: */*\n"},
 		{Request{Method: "PUT", Body: []byte("text")}, "", "PUT / HTTP/1.1\nHost: @\nContent-Length: 4\nAccept: */*\ntext"},
 		{Request{Method: "POST", Stream: strings.NewReader("text"), Length: 4}, "", "POST / HTTP/1.1\nHost: @\nContent-Length: 4\nAccept: */*\ntext"},

@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"encoding/xml"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -230,6 +232,7 @@ func TestBuildMSIAllOptions(t *testing.T) {
 <WixLocalization Culture="ko-kr" xmlns="http://schemas.microsoft.com/wix/2006/localization"><String Id="LaunchApp">실행</String></WixLocalization>`)
 	cfg := installerTestConfig()
 	cfg.Version = "1.2.3+9"
+	cfg.Bundle.FileAssociations = json.RawMessage(`[{"ext":[".note","nb"],"name":"Demo.Note","description":"Notes & comments"}]`)
 	cfg.Bundle.LicenseFile = "LICENSE.txt"
 	cfg.Plugins = &core.PluginsConfig{Other: map[string]json.RawMessage{"deep-link": json.RawMessage(`{"desktop":{"schemes":["demo-app"]}}`)}}
 	var lang core.WixLanguage
@@ -335,5 +338,108 @@ func TestMSIConsumesUpdaterRelaunchProperties(t *testing.T) {
 	}
 	if s.After != "InstallFinalize" || s.Condition != "AUTOLAUNCHAPP AND NOT Installed" {
 		t.Errorf("MSI launch step = %+v", s)
+	}
+}
+
+// tauri-bundler's get_merge_modules uses *.msm in project_out_directory,
+// retaining periods and removing punctuation and spaces from the WiX ID.
+func TestRenderMSITemplateMergeModules(t *testing.T) {
+	dir, app := newInstallerFixture(t, "Demo App.exe", "x.dll")
+	cfg := installerTestConfig()
+	opts, err := resolveMSIOptions(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := map[string]string{"VC-14 x64.msm": "VC14x64.msm", "Extra & helpers_v2.msm": "Extrahelpers_v2.msm"}
+	for name := range names {
+		writeTestFile(t, filepath.Join(app.dir, name), "fixture")
+	}
+	writeTestFile(t, filepath.Join(app.dir, "nested/unused.msm"), "nested")
+	writeTestFile(t, filepath.Join(app.dir, "old.msm.bak"), "unrelated")
+	work := t.TempDir()
+	tpl, d, err := msiTemplateData(dir, work, cfg, app, "x64", opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	src, err := renderMSITemplate(tpl, d, work, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Count(src, "<Merge ") != len(names) || strings.Contains(src, "unused.msm") || strings.Contains(src, "old.msm") {
+		t.Fatal("included unexpected modules")
+	}
+	for name, id := range names {
+		for _, line := range []string{
+			`<Merge Id="` + id + `" SourceFile="` + xmlText(filepath.Join(app.dir, name)) + `"`,
+			`<MergeRef Id="` + id + `"`,
+		} {
+			if !strings.Contains(src, line) {
+				t.Errorf("missing %s", line)
+			}
+		}
+	}
+}
+
+// Build a real merge module and check its file appears in the resulting MSI.
+// No installer or application is executed.
+func TestBuildMSIAllOptionsMergeModule(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("requires Windows Installer")
+	}
+	candle, light, err := findWix()
+	if err != nil {
+		t.Skip(err)
+	}
+	appDir, app := newInstallerFixture(t, "Demo App.exe", "x.dll")
+	work := t.TempDir()
+	writeTestFile(t, filepath.Join(work, "probe.txt"), "merge module payload")
+	writeTestFile(t, filepath.Join(work, "probe.wxs"), `<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+ <Module Id="ProbeModule" Language="1033" Version="1.0.0">
+  <Package Id="D0E4B070-14AA-48D6-80EA-E46B68E5C591" Manufacturer="Example" InstallerVersion="200"/>
+  <Directory Id="TARGETDIR" Name="SourceDir">
+   <Directory Id="ProgramFiles64Folder">
+    <Directory Id="ProbeFolder" Name="Probe">
+     <Component Id="ProbeComponent" Guid="D0D9901E-B9F4-4E5B-8656-1EACE0F6A1E0" Win64="yes">
+      <File Id="ProbeFile" Source="probe.txt" KeyPath="yes"/>
+     </Component>
+    </Directory>
+   </Directory>
+  </Directory>
+ </Module>
+</Wix>`)
+	for _, cmd := range []*exec.Cmd{
+		exec.Command(candle, "-arch", "x64", "probe.wxs"),
+		exec.Command(light, "-out", filepath.Join(app.dir, "Probe-1.0.msm"), "probe.wixobj"),
+	} {
+		cmd.Dir = work
+		cmd.Env = wixEnv()
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("%s: %v\n%s", cmd.Path, err, out)
+		}
+	}
+	packages, err := buildMSI(appDir, t.TempDir(), installerTestConfig(), app, "amd64")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(packages) != 1 {
+		t.Fatalf("unexpected packages %v", packages)
+	}
+	// Use the Windows Installer COM API, as in scripts/installers_smoke.sh.
+	cmd := exec.Command("powershell.exe", "-NoProfile", "-NonInteractive", "-Command", `
+$ErrorActionPreference = 'Stop'
+function Invoke-InstallerMember($obj, $member, $argsList) {
+  $obj.GetType().InvokeMember($member, 'InvokeMethod', $null, $obj, $argsList)
+}
+$i = New-Object -ComObject WindowsInstaller.Installer
+$db = Invoke-InstallerMember $i 'OpenDatabase' @($env:GOURI_TEST_MSI, 0)
+$v = Invoke-InstallerMember $db 'OpenView' @("SELECT FileName FROM File WHERE FileName='probe.txt'")
+Invoke-InstallerMember $v 'Execute' $null | Out-Null
+$r = Invoke-InstallerMember $v 'Fetch' $null
+if ($null -eq $r) { throw 'Missing merge module payload' }
+`)
+	cmd.Env = append(os.Environ(), "GOURI_TEST_MSI="+packages[0])
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("read MSI: %v\n%s", err, out)
 	}
 }

@@ -132,6 +132,19 @@ const (
 	BaseDirectoryTemplate     BaseDirectory = 23
 )
 
+// Validate applies the serde_repr variant set for this target.
+func (b BaseDirectory) Validate(goos string) error {
+	if b >= BaseDirectoryAudio && b <= BaseDirectoryTemplate && (goos != "android" || b <= BaseDirectoryAppLog || b == BaseDirectoryHome) {
+		return nil
+	}
+	expected := "1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23"
+	if goos == "android" {
+		expected = "1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 21"
+	}
+
+	return fmt.Errorf("invalid value: %d, expected one of: %s", b, expected)
+}
+
 // Variable mirrors BaseDirectory::variable.
 func (b BaseDirectory) Variable() string {
 	switch b {
@@ -523,26 +536,13 @@ func ResourceDirFrom(
 	if goos == "android" {
 		return "asset://localhost/", nil
 	}
-	sep := "/"
-	if goos == "windows" {
-		sep = `\`
-	}
 	if canonicalize == nil {
 		canonicalize = func(p string) (string, error) {
 			return filepath.EvalSymlinks(p)
 		}
 	}
 	exeDir := rustDirname(exe, goos)
-	if isCargoOutDir == nil {
-		sys := rustSystem(goos)
-		isCargoOutDir = func(dir string) bool {
-			_, err := os.Stat(sys.Join(dir, ".cargo-lock"))
-			return err == nil
-		}
-	}
-	parts := strings.Split(exeDir, sep)
-	n := len(parts)
-	if goos == "windows" || ((n >= 2 && parts[n-2] == "target") || (n >= 3 && parts[n-3] == "target")) && isCargoOutDir(exeDir) {
+	if goos == "windows" || isCargoTarget(rustSystem(goos), exeDir, isCargoOutDir) {
 		return exeDir, nil
 	}
 	switch goos {
@@ -562,4 +562,65 @@ func ResourceDirFrom(
 	default:
 		return "", errors.New("unsupported platform")
 	}
+}
+
+// isCargoTarget mirrors tauri-utils 2.11.1 platform::is_cargo_target_directory.
+// Both target/profile and target/triple/profile need a Cargo lock marker.
+func isCargoTarget(sys rustpath.System, dir string, isOutput func(string) bool) bool {
+	parts := sys.Components(dir)
+	parts.NextBack()
+	for range 2 {
+		c, ok := parts.NextBack()
+		if !ok {
+			break
+		}
+		if c.Text == "target" {
+			if isOutput != nil {
+				return isOutput(dir)
+			}
+			_, err := os.Stat(sys.Join(dir, ".cargo-lock"))
+			return err == nil
+		}
+	}
+	return false
+}
+
+// ResolveExternalBin mirrors tauri 2.13.1 PathResolver::resolve_external_bin.
+// A sidecar is installed next to the executable, even in bundles that
+// keep resources elsewhere. Do not canonicalize the caller's path.
+func (r *PathResolver) ResolveExternalBin(name string) (string, error) {
+	current := r.Env.CurrentBinary
+	if current == nil {
+		current = os.Executable
+	}
+	exe, err := current()
+	if err != nil {
+		return "", ErrUnknownPath
+	}
+	goos := r.effectiveGOOS()
+	sys := rustSystem(goos)
+	dir, ok := sys.Parent(exe)
+	if !ok {
+		return "", ErrUnknownPath
+	}
+	if goos != "android" && sys.EndsWith(dir, "deps") {
+		if parent, ok := sys.Parent(dir); ok && isCargoTarget(sys, parent, r.Env.IsCargoOutDir) {
+			dir = parent
+		}
+	}
+	p := sys.Join(dir, name)
+	ext, hasExt := sys.Extension(p)
+	if goos == "windows" {
+		if ext != "exe" {
+			// PathBuf::add_extension keeps an existing suffix, even an empty one.
+			suffix := "exe"
+			if hasExt {
+				suffix = ext + ".exe"
+			}
+			sys.SetExtension(&p, suffix)
+		}
+	} else if ext == "exe" {
+		sys.SetExtension(&p, "")
+	}
+	return p, nil
 }

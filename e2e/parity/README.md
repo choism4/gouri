@@ -16,6 +16,21 @@ the job. On macOS the scale changes by a second, virtual display that is the mai
 for a while, so windows of other apps may move; both end with the runner, also if it is
 killed.
 
+Pull requests and scheduled runs compare macOS on Intel. To investigate
+an Apple silicon result from Gate 4, dispatch the workflow on the same branch
+with `macos_arm64=true`. Both the Tauri build and the drivers will use that
+runner type. Windows still runs alongside it. For example:
+
+```sh
+gh workflow run parity.yml --ref "$(git branch --show-current)" -f macos_arm64=true -f only='^(drag-command|drag-region|tray|tray-setup)$' -f runs=8
+```
+
+To check whether the first launch on a fresh desktop affects the result,
+pass `-f gouri_first=true` to a manual run or set `PARITY_GOURI_FIRST=true`
+for `scripts/parity.sh record`. Each scenario still alternates the two
+runtimes. Tauri runs first by default. Use a scenario without a preliminary
+environment check, such as `dialog`, to isolate the first application launch.
+
 ## Reading a result
 
 The job summary has one row per scenario:
@@ -183,6 +198,17 @@ In particular:
   links serde and serde_json itself. A default Tauri app can be built with other
   features of the shared crates.
 
+### Tray callbacks
+
+`tray` creates the icon and menu from JavaScript. `tray-setup` registers
+an equivalent icon and menu in the backend during setup. Both use the same
+PNG and the same physical clicks. For the setup case, the host stream
+records the button, state and icon ID at the global and per-icon listeners,
+in delivery order, and the menu item ID selected with the keyboard.
+The check for a clickable status item runs in a separate Tauri process
+with the same startup options. A host without a clickable tray cannot
+provide evidence for either runtime.
+
 ## Not covered
 
 No scenario covers these, so a table without differences says nothing about
@@ -291,6 +317,15 @@ presses it got (`native-view-down`) and when it left its window
 On Windows a layered child window needs Windows 8 or later in the manifest of the
 app. Tauri's default manifest names no system, so `src-tauri/build.rs` adds them,
 as `gouri build` does.
+
+## Window menu keys on Windows
+
+`menu-key` installs a menu bar through the JS API and focuses a text
+field. It presses Ctrl+Shift+K twice and records both the menu action
+and the page's trusted key events. The reference must have a native bar
+and receive K on both presses. The separate
+[Go menu check](../../port/reference/menu-adapter) covers the shortcuts
+of the public Go packages.
 
 ## The trace
 

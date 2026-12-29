@@ -100,7 +100,7 @@ func TestTranslateProjectConfigJSON5AndPlatformOverlays(t *testing.T) {
 	if w := mac.App.Windows[0]; w.TitleBarStyle != "Overlay" || !w.HiddenTitle {
 		t.Fatalf("macOS window overlay lost: %+v", w)
 	}
-	if mac.Bundle.MacOS == nil || mac.Bundle.MacOS.InfoPlist == nil || mac.Bundle.MacOS.InfoPlist.Values["LSMinimumSystemVersion"] != "12.0" {
+	if mac.Bundle.MacOS == nil || mac.Bundle.MacOS.MinimumSystemVersion == nil || *mac.Bundle.MacOS.MinimumSystemVersion != "12.0" {
 		t.Fatalf("macOS bundle overlay lost: %+v", mac.Bundle.MacOS)
 	}
 	win, err := core.LoadConfigForTarget(filepath.Join(outDir, core.ConfigFileName), "windows")
@@ -126,7 +126,7 @@ func TestUntranslatedTauriKeysAreReported(t *testing.T) {
   "build": { "frontendDist": "../dist", "beforeDevCommand": "", "features": ["x"] },
   "app": {
     "withGlobalTauri": true,
-    "windows": [{ "title": "Keys", "tabbingIdentifier": "group", "focus": true, "create": false, "maximized": false, "x": 10 }],
+    "windows": [{ "title": "Keys", "tabbingIdentifier": "group", "unrecognizedOption": true, "focus": true, "create": false, "maximized": false, "x": 10 }],
     "security": { "csp": null, "capabilities": [{"identifier": "inline"}], "freezePrototype": false, "assetProtocol": {"enable": true, "scope": ["$HOME/**"]}, "dangerousDisableAssetCspModification": ["style-src"], "pattern": {"use": "brownfield"} }
   },
   "bundle": { "active": true, "targets": "all", "externalBin": ["bin/sidecar"], "createUpdaterArtifacts": true },
@@ -141,8 +141,7 @@ func TestUntranslatedTauriKeysAreReported(t *testing.T) {
 	}
 	joined := strings.Join(warnings, "\n")
 	for _, want := range []string{
-		"build.features", "app.windows[0].tabbingIdentifier",
-		"app.windows[0].x",
+		"app.windows[0].unrecognizedOption",
 		"plugins.log",
 	} {
 		if !strings.Contains(joined, want+" is not supported") {
@@ -152,7 +151,10 @@ func TestUntranslatedTauriKeysAreReported(t *testing.T) {
 	// Keys set to Tauri's defaults change nothing and are not reported.
 	// app.withGlobalTauri is translated (window.__TAURI__ is injected), and so
 	// are app.security.capabilities and the settings for pkg/tauriplugin.
-	for _, quiet := range []string{"mainBinaryName", "app.windows[0].create", "app.withGlobalTauri", "app.security.capabilities", "app.security.assetProtocol", "app.security.dangerousDisableAssetCspModification", "bundle.externalBin", "app.windows[0].focus", "app.windows[0].maximized", "bundle.active", "bundle.targets", "freezePrototype", "app.security.pattern", "beforeDevCommand", "plugins.shell"} {
+	if len(cfg.Build.Features) != 1 || cfg.Build.Features[0] != "x" {
+		t.Fatalf("lost features: %v", cfg.Build.Features)
+	}
+	for _, quiet := range []string{"build.features", "mainBinaryName", "app.windows[0].create", "app.withGlobalTauri", "app.security.capabilities", "app.security.assetProtocol", "app.security.dangerousDisableAssetCspModification", "bundle.externalBin", "app.windows[0].focus", "app.windows[0].maximized", "app.windows[0].tabbingIdentifier", "app.windows[0].x", "bundle.active", "bundle.targets", "freezePrototype", "app.security.pattern", "beforeDevCommand", "plugins.shell"} {
 		if strings.Contains(joined, quiet+" is not supported") {
 			t.Errorf("unexpected warning for default-valued %s:\n%s", quiet, joined)
 		}
@@ -187,11 +189,11 @@ func TestTranslateConfigTauriWindowDefaultsAndFrontendDistForms(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Build.DevURL != "https://app.example.com" || cfg.Build.FrontendDist != core.DefaultFrontendDist {
+	if cfg.Build.DevURL != "" || cfg.Build.FrontendDist != "https://app.example.com" || cfg.Build.FrontendURL() != "https://app.example.com/" {
 		t.Fatalf("remote frontendDist handling = %+v", cfg.Build)
 	}
-	if !strings.Contains(strings.Join(warnings, "\n"), "remote URL") {
-		t.Fatalf("remote frontendDist must be reported, got %v", warnings)
+	if strings.Contains(strings.Join(warnings, "\n"), "cannot load") {
+		t.Fatalf("unexpected frontendDist warning: %v", warnings)
 	}
 }
 
@@ -206,7 +208,8 @@ func TestRunRebasesPathsHooksAndResourcesOntoOutputDir(t *testing.T) {
     "frontendDist": "../dist",
     "devUrl": "http://localhost:1420",
     "beforeDevCommand": "npm run dev",
-    "beforeBuildCommand": { "script": "npm run build", "cwd": "../web" }
+    "beforeBuildCommand": { "script": "npm run build", "cwd": "../web" },
+    "before-bundle-command":"npm run pack-assets"
   },
   "app": { "windows": [{ "title": "Rebase" }] },
   "bundle": {
@@ -241,6 +244,9 @@ func TestRunRebasesPathsHooksAndResourcesOntoOutputDir(t *testing.T) {
 	}
 	if b.BeforeBuildCommand == nil || b.BeforeBuildCommand.Cwd != "../../web" {
 		t.Errorf("beforeBuildCommand = %+v, want explicit cwd rebased to ../../web", b.BeforeBuildCommand)
+	}
+	if b.BeforeBundleCommand == nil || b.BeforeBundleCommand.Cwd != "../.." || b.BeforeBundleCommand.Script != "npm run pack-assets" {
+		t.Errorf("beforeBundleCommand=%+v", b.BeforeBundleCommand)
 	}
 	if got := rep.Config.Bundle.Icon; len(got) != 1 || got[0] != "../../src-tauri/icons/icon.png" {
 		t.Errorf("icon = %v", got)
@@ -317,7 +323,7 @@ func TestTauriResourceDest(t *testing.T) {
 		"../shared/lib.txt":   "_up_/shared/lib.txt",
 		"locales/**/*.ftl":    "locales/",
 		`assets\windows.bin`:  "assets/windows.bin",
-		"./nested/../a/b.bin": "a/b.bin",
+		"./nested/../a/b.bin": "nested/_up_/a/b.bin",
 	}
 	for in, want := range cases {
 		if got := tauriResourceDest(in); got != want {
@@ -385,11 +391,11 @@ func TestTranslateBundleTargetsAndInstallerMetadata(t *testing.T) {
 		t.Fatalf("gouri.conf.json round trip: %v %+v", err, back.Bundle)
 	}
 	// Other bundle.windows keys are still reported, and add no empty windows object.
-	other, otherBytes, otherWarnings, err := TranslateConfigBytesWithJSON([]byte(`{"productName":"Pkg","version":"1.0.0","identifier":"com.example.pkg","bundle":{"windows":{"timestampUrl":"http://timestamp.example"}}}`), "pkg")
+	other, otherBytes, otherWarnings, err := TranslateConfigBytesWithJSON([]byte(`{"productName":"Pkg","version":"1.0.0","identifier":"com.example.pkg","bundle":{"windows":{"unknownSetting":"other"}}}`), "pkg")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if other.Bundle.Windows != nil || strings.Contains(string(otherBytes), `"windows": {}`) || !strings.Contains(strings.Join(otherWarnings, "\n"), "bundle.windows.timestampUrl") {
+	if other.Bundle.Windows != nil || strings.Contains(string(otherBytes), `"windows": {}`) || !strings.Contains(strings.Join(otherWarnings, "\n"), "bundle.windows.unknownSetting") {
 		t.Fatalf("untranslated bundle.windows: %+v %v", other.Bundle.Windows, otherWarnings)
 	}
 	// A target Gouri does not build is an error, not a silent drop.
@@ -471,5 +477,97 @@ func TestTranslateAppImageBundleConfig(t *testing.T) {
 	back, err := core.ParseConfig(confBytes)
 	if err != nil || back.Bundle.Linux == nil || back.Bundle.Linux.AppImage == nil || !back.Bundle.Linux.AppImage.BundleMediaFramework {
 		t.Fatalf("gouri.conf.json round trip: %v %+v", err, back.Bundle.Linux)
+	}
+}
+
+func TestTranslateDebConfig(t *testing.T) {
+	root := t.TempDir()
+	src := filepath.Join(root, "src-tauri")
+	writeFile(t, filepath.Join(src, "tauri.conf.json"), `{"bundle":{"linux":{"deb":{
+        "depends":["extra"],"provides":["viewer"],"replaces":["old"],"conflicts":["other"],
+        "files":{"/usr/share/metainfo/viewer.xml":"package/viewer.xml","usr/bin/helper":"bin/helper"},
+        "changelog":"notes","pre-install-script":"before","postInstallScript":"after",
+        "preRemoveScript":"about-to-remove","post-remove-script":"removed"
+    }}}}`)
+	translated, err := TranslateProjectConfig(ProjectConfigOptions{SrcTauriDir: src, OutputDir: filepath.Join(root, "generated")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(strings.Join(translated.Warnings, "\n"), "bundle.linux.deb") {
+		t.Fatal(translated.Warnings)
+	}
+	got, err := core.ParseConfig(translated.ConfigJSON)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := &core.DebConfig{
+		Depends: []string{"extra"}, Provides: []string{"viewer"}, Replaces: []string{"old"}, Conflicts: []string{"other"},
+		Files:     map[string]string{"/usr/share/metainfo/viewer.xml": "../src-tauri/package/viewer.xml", "usr/bin/helper": "../src-tauri/bin/helper"},
+		Changelog: "../src-tauri/notes", PreInstallScript: "../src-tauri/before", PostInstallScript: "../src-tauri/after",
+		PreRemoveScript: "../src-tauri/about-to-remove", PostRemoveScript: "../src-tauri/removed",
+	}
+	if got.Bundle.Linux == nil || !reflect.DeepEqual(got.Bundle.Linux.Deb, want) {
+		t.Fatalf("converted config:\n%s", translated.ConfigJSON)
+	}
+}
+
+func TestBundleActivationFromTauri(t *testing.T) {
+	for _, tt := range []struct {
+		raw     string
+		active  bool
+		targets core.BundleTargets
+	}{
+		{`{"active":true}`, true, nil},
+		{`{"active":true,"targets":[]}`, true, core.BundleTargets{}},
+		{`{"active":false,"targets":"all"}`, false, core.BundleTargets{"all"}},
+		{`{"targets":"deb"}`, false, core.BundleTargets{"deb"}},
+		{`{"createUpdaterArtifacts":true}`, false, nil},
+	} {
+		_, raw, warnings, err := TranslateConfigBytesWithJSON([]byte(`{"bundle":`+tt.raw+`}`), "viewer")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(strings.Join(warnings, "\n"), "bundle.active") {
+			t.Errorf("unexpected warning %v", warnings)
+		}
+		got, err := core.ParseConfig(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b := got.Bundle
+		if b.Active == nil || *b.Active != tt.active || !reflect.DeepEqual(b.Targets, tt.targets) {
+			t.Errorf("%s: %s", tt.raw, raw)
+		}
+	}
+}
+
+func TestTauriBundleMapKeysAreData(t *testing.T) {
+	// These two different destinations are also spellings of one Tauri field.
+	// Only structured values inside a WiX language map accept field aliases.
+	for _, tc := range []struct{ name, bundle string }{
+		{"linux", `"linux":{"pacman":{"files":{"icon-path":"one","iconPath":"two"}}}`},
+		{"windows", `"windows":{"wix":{"language":{"icon-path":{"locale-path":"one.wxl"},"iconPath":{"localePath":"two.wxl"}}}}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			raw := []byte(`{"productName":"Demo","version":"1.2.3","identifier":"org.example.demo","app":{"windows":[{}]},"bundle":{` + tc.bundle + `}}`)
+			_, data, warnings, err := TranslateConfigBytesWithJSON(raw, "Demo")
+			if err != nil || len(warnings) > 0 {
+				t.Fatalf("translate: %v, %v", err, warnings)
+			}
+			var cfg core.Config
+			if err := json.Unmarshal(data, &cfg); err != nil {
+				t.Fatal(err)
+			}
+			if tc.name == "linux" {
+				if got := cfg.Bundle.Linux.Pacman.Files; !reflect.DeepEqual(got, map[string]string{"icon-path": "one", "iconPath": "two"}) {
+					t.Fatalf("destinations: %v", got)
+				}
+			} else {
+				want := []core.WixLanguageEntry{{Language: "icon-path", LocalePath: "one.wxl"}, {Language: "iconPath", LocalePath: "two.wxl"}}
+				if got := cfg.Bundle.Windows.Wix.Language.Entries(); !slices.Equal(got, want) {
+					t.Fatalf("languages: %v", got)
+				}
+			}
+		})
 	}
 }

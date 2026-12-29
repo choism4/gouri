@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/choism4/gouri/internal/port/muda"
 	menus "github.com/choism4/gouri/internal/port/muda/platform_impl/windows"
 	"github.com/choism4/gouri/internal/port/trayicon"
 )
@@ -25,6 +26,18 @@ type PlatformIcon struct {
 }
 
 var _ trayicon.PlatformIcon = (*PlatformIcon)(nil)
+
+func stockIcon(sys Sys, icon *muda.NativeIconValue) (*trayicon.Icon, error) {
+	if icon == nil {
+		return nil, nil
+	}
+	handle := menus.LoadStockIcon(sys, *icon)
+	if handle == 0 {
+		return nil, trayicon.ErrStockIconUnavailable
+	}
+	v := trayicon.NewIcon(&PlatformIcon{sys: sys, handle: handle}, nil)
+	return &v, nil
+}
 
 // iconFromRGBA is WinIcon::from_rgba and RgbaIcon::into_windows_icon. It does not change rgba.
 func iconFromRGBA(sys Sys, rgba []byte, width, height uint32) (trayicon.PlatformIcon, trayicon.BadIcon) {

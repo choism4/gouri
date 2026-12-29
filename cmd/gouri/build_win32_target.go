@@ -37,11 +37,14 @@ func runWindowsBuild(absDir, resolvedOut string, cfg core.Config, opts platformB
 	var winResources string
 	if err := withWindowsResources(absDir, cfg, resolveTargetArch(), func(summary string) error {
 		winResources = summary
-		return runGoBuild(absDir, binaryPath, true, stderr)
+		return runConfiguredGoBuild(absDir, binaryPath, true, stderr, cfg, opts.inputs, nil)
 	}); err != nil {
 		return err
 	}
 
+	if err := opts.inputs.runBeforeBundle(absDir, cfg, len(opts.installers) > 0, stderr); err != nil {
+		return err
+	}
 	dllsBundled, err := bundleWindowsDLLs(absDir, cfg, resolvedOut)
 	if err != nil {
 		return fmt.Errorf("bundle Windows DLLs: %w", err)
@@ -55,7 +58,7 @@ func runWindowsBuild(absDir, resolvedOut string, cfg core.Config, opts platformB
 		return err
 	}
 	// Tauri's resource_dir on Windows is the executable's directory.
-	resourcesBundled, err := bundleResourcesTo(absDir, cfg, resolvedOut, claims)
+	resourcesBundled, err := bundleBinaryResources(absDir, cfg, resolvedOut, "windows", claims)
 	if err != nil {
 		return fmt.Errorf("bundle resources: %w", err)
 	}

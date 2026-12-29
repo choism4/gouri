@@ -1,0 +1,325 @@
+package migrate
+
+import (
+	"fmt"
+	"regexp"
+	"strings"
+)
+
+// A Window does not imply a same-label WebviewWindow. Keep these bindings
+// separate so an operation on a Webview always reaches its own dispatcher.
+type nativeBinding struct {
+	step *setupStep
+	view bool
+}
+
+type childSetup struct {
+	*setupParser
+	handles  map[string]nativeBinding
+	builders map[string]string
+}
+
+var nativeLookup = regexp.MustCompile(`^([a-zA-Z_]\w*)\s*\.\s*(?:handle\s*\(\s*\)\s*\.\s*)?(get_window|get_webview)\s*\(`)
+
+// setupArguments returns the arguments of a single Rust call and the
+// offset immediately after the closing parenthesis. A zero offset means
+// the call was incomplete.
+func setupArguments(stmt string, open int) (string, int) {
+	end, _ := matchBalanced(stmt, open, '(', ')')
+	if end <= open+1 || stmt[end-1] != ')' {
+		return "", 0
+	}
+	args := strings.TrimSpace(stmt[open+1 : end-1])
+	return strings.TrimSpace(strings.TrimSuffix(args, ",")), end
+}
+
+func setupNextMethod(stmt string, pos int) (string, string, int) {
+	m := setupMethod.FindStringSubmatch(stmt[pos:])
+	if m == nil {
+		return "", "", 0
+	}
+	arg, end := setupArguments(stmt, pos+len(m[0])-1)
+	if end == 0 {
+		return "", "", 0
+	}
+	return m[1], arg, end
+}
+
+func (s childSetup) statement(step *setupStep, binding, stmt string) (handled, ok bool) {
+	bound := binding != "" && binding != "_"
+	if bound && s.builders[binding] != "" {
+		return true, false
+	}
+	if m := setupClone.FindStringSubmatch(stmt); m != nil && bound {
+		if original, ok := s.handles[m[1]]; ok {
+			s.handles[binding] = original
+			return true, true
+		}
+	}
+	var view bool
+	var expr string
+	var fallible bool
+	var end int
+	if m := nativeLookup.FindStringSubmatch(stmt); m != nil && m[1] == s.app {
+		arg, stop := setupArguments(stmt, len(m[0])-1)
+		if stop == 0 {
+			return true, false
+		}
+		end = stop
+		label := s.label(arg)
+		next, ok := consumeBuilderResult(stmt, end)
+		if label == "" || !ok || strings.TrimSpace(stmt[next:]) != "" || !strings.HasPrefix(strings.TrimSpace(stmt[end:]), ".") {
+			return true, false
+		}
+		view = m[2] == "get_webview"
+		step.nativeGet = true
+		expr = "gourirt." + rustIdentToGoPascal(m[2]) + "(app," + label + ")"
+	} else if call := setupConstructor.FindStringSubmatch(stmt); call != nil {
+		switch s.scope.pluginPath(call[1]) {
+		case "tauri::webview::WebviewBuilder", "tauri::WebviewBuilder":
+			builder := s.webviewBuilder(stmt)
+			if !bound || builder == "" {
+				return true, false
+			}
+			s.builders[binding] = builder
+			delete(s.handles, binding)
+			return true, true
+		case "tauri::window::WindowBuilder", "tauri::WindowBuilder":
+			expr, end, fallible = s.windowBuilder(stmt, call)
+		default:
+			return false, false
+		}
+	} else {
+		name, stop := readIdent(stmt, 0)
+		target, ok := s.handles[name]
+		if !ok {
+			return false, false
+		}
+		tail := stmt[stop:]
+		method := setupMethod.FindStringSubmatch(tail)
+		if method == nil {
+			return true, false
+		}
+		if method[1] != "add_child" {
+			if bound {
+				return true, false
+			}
+			step.call, step.discard = s.nativeAction(target.view, method[1], tail)
+			step.handle = target.step.use()
+			return true, step.call != ""
+		}
+		if target.view {
+			return true, false
+		}
+		var args string
+		args, end = setupArguments(stmt, stop+len(method[0])-1)
+		if end == 0 {
+			return true, false
+		}
+		parts := menuArgs(args)
+		if len(parts) != 3 {
+			return true, false
+		}
+		builder := s.builders[parts[0]]
+		if builder != "" {
+			delete(s.builders, parts[0])
+		} else {
+			builder = s.webviewBuilder(parts[0])
+		}
+		pos, size := s.setupGeometry(parts[1], "Position"), s.setupGeometry(parts[2], "Size")
+		if builder == "" || pos == "" || size == "" {
+			return true, false
+		}
+		view = true
+		expr = builder + ".Build(" + target.step.use() + "," + pos + "," + size + ")"
+	}
+	if expr == "" {
+		return true, false
+	}
+	if !step.nativeGet {
+		tail, discard, ok := setupResult(stmt, end)
+		if !ok || tail != "" || discard && bound {
+			return true, false
+		}
+		// from_config and parent propagate errors before build. Do not
+		// accidentally suppress them when the build itself is discarded.
+		if discard && fallible {
+			return true, false
+		}
+		step.discard = discard
+	}
+	step.native = expr
+	if bound {
+		s.handles[binding] = nativeBinding{step, view}
+	}
+	return true, true
+}
+
+func (s childSetup) windowBuilder(stmt string, call []string) (string, int, bool) {
+	fallible := call[2] == "from_config"
+	args, pos := setupArguments(stmt, len(call[0])-1)
+	if pos == 0 {
+		return "", 0, false
+	}
+	var expr string
+	if call[2] == "from_config" {
+		w, ok := s.setupWindow(s.app, "from_config", args)
+		if !ok {
+			return "", 0, false
+		}
+		pos, ok = consumeBuilderResult(stmt, pos)
+		if !ok {
+			return "", 0, false
+		}
+		expr = fmt.Sprintf("gourirt.WindowBuilderFromConfig(app,%d)", w.index)
+	} else {
+		parts := menuArgs(args)
+		if len(parts) != 2 {
+			return "", 0, false
+		}
+		owner := strings.Join(strings.Fields(parts[0]), "")
+		label := s.label(parts[1])
+		if (owner != s.app && owner != s.app+".handle()") || label == "" {
+			return "", 0, false
+		}
+		expr = "gourirt.NewWindowBuilder(app," + label + ")"
+	}
+	for {
+		method, arg, end := setupNextMethod(stmt, pos)
+		pos = end
+		switch method {
+		case "build":
+			if arg != "" {
+				return "", 0, false
+			}
+			return expr + ".Build()", pos, fallible
+		case "parent":
+			fallible = true
+			name, borrowed := strings.CutPrefix(arg, "&")
+			parent, found := s.handles[strings.TrimSpace(name)]
+			var ok bool
+			pos, ok = consumeBuilderResult(stmt, pos)
+			if !ok || !borrowed || !found || parent.view {
+				return "", 0, false
+			}
+			expr += ".Parent(" + parent.step.use() + ")"
+		case "center", "prevent_overflow", "prevent_overflow_with_margin", "focus", "theme", "title_bar_style", "title", "tabbing_identifier", "window_classname",
+			"position", "inner_size", "min_inner_size", "max_inner_size", "resizable", "visible", "focused", "focusable", "closable", "fullscreen", "maximized", "maximizable", "minimizable",
+			"decorations", "always_on_top", "always_on_bottom", "visible_on_all_workspaces", "skip_taskbar", "shadow", "transparent", "hidden_title", "content_protected", "drag_and_drop", "no_redirection_bitmap", "background_color":
+			edit := s.nativeEdit(method, arg)
+			if edit == "" {
+				return "", 0, false
+			}
+			expr += edit
+		default:
+			return "", 0, false
+		}
+	}
+}
+
+func (s childSetup) webviewBuilder(stmt string) string {
+	call := setupConstructor.FindStringSubmatch(stmt)
+	if call == nil {
+		return ""
+	}
+	switch s.scope.pluginPath(call[1]) {
+	case "tauri::webview::WebviewBuilder", "tauri::WebviewBuilder":
+	default:
+		return ""
+	}
+	args, pos := setupArguments(stmt, len(call[0])-1)
+	if pos == 0 {
+		return ""
+	}
+	var expr string
+	if call[2] == "from_config" {
+		w, ok := s.setupWindow(s.app, "from_config", s.app+","+args)
+		if !ok {
+			return ""
+		}
+		expr = fmt.Sprintf("gourirt.WebviewBuilderFromConfig(%d)", w.index)
+	} else {
+		parts := menuArgs(args)
+		if len(parts) != 2 {
+			return ""
+		}
+		label, url := s.label(parts[0]), s.setupWebviewURL(parts[1])
+		if label == "" || url == "" {
+			return ""
+		}
+		expr = "gourirt.NewWebviewBuilder(" + label + "," + url + ")"
+	}
+	for strings.TrimSpace(stmt[pos:]) != "" {
+		method, arg, end := setupNextMethod(stmt, pos)
+		pos = end
+		switch method {
+		case "on_page_load", "on_document_title_changed":
+			handler := s.pageHandler(arg, false, method == "on_document_title_changed")
+			if handler == "" {
+				return ""
+			}
+			expr += "." + rustIdentToGoPascal(method) + "(" + handler + ")"
+		case "auto_resize", "disable_drag_drop_handler", "enable_clipboard_access", "disable_javascript", "background_color",
+			"background_throttling", "scroll_bar_style", "on_new_window", "on_download", "on_permission_request", "on_navigation", "initialization_script", "initialization_script_for_all_frames",
+			"user_agent", "additional_browser_args", "profile_identifier", "data_store_identifier", "focused", "transparent", "accept_first_mouse", "incognito",
+			"zoom_hotkeys_enabled", "browser_accelerator_keys", "browser_extensions_enabled", "general_autofill_enabled", "devtools", "allow_link_preview", "use_https_scheme":
+			edit := s.nativeEdit(method, arg)
+			if edit == "" {
+				return ""
+			}
+			expr += edit
+		default:
+			return ""
+		}
+	}
+	return expr
+}
+
+func (s childSetup) nativeEdit(method, arg string) string {
+	if method == "background_color" {
+		c := s.setupColor(arg)
+		if c == nil {
+			return ""
+		}
+		return fmt.Sprintf(".BackgroundColor(gourirt.WindowColor{R:%s,G:%s,B:%s,A:%s})", c[0], c[1], c[2], c[3])
+	}
+	return s.windowEdit(method, arg)
+}
+
+func (s *pluginBuilder) nativeAction(view bool, method, tail string) (string, bool) {
+	if view {
+		switch method {
+		case "show", "hide", "set_focus", "close", "reload", "eval", "set_zoom", "set_size", "set_position", "set_background_color":
+		default:
+			return "", false
+		}
+	} else {
+		switch method {
+		case "show_menu", "hide_menu", "remove_menu", "reload", "eval", "set_zoom", "set_theme", "on_window_event":
+			return "", false
+		}
+	}
+	return s.setupAction(tail, nil)
+}
+
+func (step *setupStep) writeNative(code *strings.Builder) {
+	if step.discard {
+		fmt.Fprintf(code, "_,_=%s\n", step.native)
+		return
+	}
+	name := step.handle
+	if name == "" {
+		name = "_"
+	}
+	if step.nativeGet {
+		if name == "_" {
+			fmt.Fprintf(code, "if _,ok:=%s; !ok{return fmt.Errorf(\"missing native handle in setup\")}\n", step.native)
+		} else {
+			fmt.Fprintf(code, "%s,ok:=%s\nif !ok{return fmt.Errorf(\"missing native handle in setup\")}\n", name, step.native)
+		}
+	} else if name == "_" {
+		fmt.Fprintf(code, "if _,err:=%s; err!=nil{return fmt.Errorf(\"create native window or webview in setup: %%w\",err)}\n", step.native)
+	} else {
+		fmt.Fprintf(code, "%s,err:=%s\nif err!=nil{return fmt.Errorf(\"create native window or webview in setup: %%w\",err)}\n", name, step.native)
+	}
+}

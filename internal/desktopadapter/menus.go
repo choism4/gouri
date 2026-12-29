@@ -52,6 +52,7 @@ type Menus struct {
 	nodes     map[uint64][]*menuNode        // by RID
 	clicks    map[string]click
 	last      uint64
+	pageKeys  pageMenuKeys
 }
 
 var (
@@ -106,9 +107,9 @@ func (m *Menus) init(a *App) {
 }
 
 // connect is a part of Options.Connect.
-func (m *Menus) connect(b *tauri.Builder, context *tauri.Context, _ Application) (*tauri.Builder, error) {
+func (m *Menus) connect(b *tauri.Builder, context *tauri.Context, app Application) (*tauri.Builder, error) {
 	m.connectKeys(context)
-	b, err := b.OnMenuEvent(func(_ *tauri.AppHandle, e tauri.MenuEvent) { m.clicked(e.ID) })
+	b, err := b.OnMenuEvent(func(_ *tauri.AppHandle, e tauri.MenuEvent) { m.clicked(e.ID, app.mirrorMenuEvent(e.ID)) })
 	if err != nil {
 		return nil, err
 	}
@@ -143,8 +144,9 @@ func (m *Menus) connect(b *tauri.Builder, context *tauri.Context, _ Application)
 		m.handle = h
 		return nil
 	}
-	if m.app.opts.MenuKeysFromPage {
-		plugin.WebviewCreated = m.attachKeys
+	if m.app.opts.MenuKeysFromPage && m.app.effectiveGOOS() == "windows" {
+		m.pageKeys.attach = m.attachKeys
+		plugin.WebviewCreated = m.pageKeys.created
 	}
 	return b.Plugin(plugin)
 }
@@ -195,14 +197,19 @@ func (m *Menus) end() {
 	m.shared, m.bars, m.installed, m.appMenu, m.coreMenu = nil, nil, nil, nil, nil
 }
 
+// Tauri delivers a menu click through the item channel and any registered
+// backend listeners. Only the public Go bridge also publishes tauri://menu-event.
+// An internal ID without a registered item belongs to a retired Go menu.
+func (a *Application) mirrorMenuEvent(id string) bool {
+	return !a.features.source && a.TauriCrateVersion == "" && len(a.TauriConfigSource) == 0 && !strings.HasPrefix(id, ownID)
+}
+
 // clicked gets each click once, in the order of the event loop. As in the current backends the code of
 // the application does not run on the owner thread, and one handler does not keep back the next click.
-func (m *Menus) clicked(id string) {
+func (m *Menus) clicked(id string, mirror bool) {
 	c, ok := m.clicks[id]
 	if !ok {
-		// A page made it with @tauri-apps/api, and its channel has the click. This is for one that listens as
-		// pkg/plugin/menu says.
-		if !strings.HasPrefix(id, ownID) { // else a menu of ours that is gone
+		if mirror {
 			m.tell(menu.EventMenuEvent, menu.Event{ID: id})
 		}
 		return
@@ -697,6 +704,9 @@ func (m *Menus) setBar(w *tauri.Window, p *menu.Menu) error {
 	}
 	m.bars[w] = n
 	m.close(old)
+	if m.pageKeys.attach != nil {
+		m.pageKeys.installed(m.handle.Webviews)
+	}
 	return nil
 }
 

@@ -23,6 +23,7 @@ import (
 	"github.com/choism4/gouri/internal/port/plugincommand"
 	"github.com/choism4/gouri/internal/port/reqwest"
 	"github.com/choism4/gouri/internal/port/rustio"
+	"github.com/choism4/gouri/internal/port/semver"
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
 	"github.com/choism4/gouri/internal/port/tauriutils/html2"
@@ -49,6 +50,36 @@ func (e httpErrorCode) Error() string {
 	return fmt.Sprintf("request failed with status code %d: %s", e.status, e.body)
 }
 
+type uploadAPI struct {
+	textHeaders              porthttp.TextHeaderParser
+	noSpeed, noProgressTotal bool
+	getOnly, postOnly        bool
+	runningTotal             bool
+}
+
+func apiForVersion(version string) uploadAPI {
+	v, err := semver.ParseVersion(version)
+	if err != nil || v.Major != 2 {
+		return uploadAPI{}
+	}
+	return uploadAPI{
+		noSpeed:         v.Minor == 0,
+		noProgressTotal: v.Minor < 2,
+		getOnly:         v.Minor < 2 || v.Minor == 2 && v.Patch == 0,
+		postOnly:        v.Minor < 4,
+		runningTotal:    v.Minor < 3 || v.Minor == 3 && v.Patch == 0,
+	}
+}
+
+func apiForCall(c *plugincommand.Call) uploadAPI {
+	if c.App == nil {
+		return uploadAPI{}
+	}
+	api := apiForVersion(c.App.PluginVersion("upload"))
+	api.textHeaders = porthttp.TextHeadersForVersion(c.App.PluginDependencyVersion("upload", "reqwest/http"))
+	return api
+}
+
 // progressPayload is ProgressPayload.
 type progressPayload struct {
 	Progress      uint64 `json:"progress"`
@@ -62,11 +93,33 @@ type progress struct {
 	channel ipc.Channel
 	stats   *transferStats
 	total   uint64
+	api     uploadAPI
+	upload  bool
 }
 
 func (p progress) chunk(n int) {
 	p.stats.recordChunkTransfer(uint64(n))
-	_ = p.channel.SendValue(progressPayload{uint64(n), p.stats.totalTransferred, p.total, p.stats.transferSpeed})
+	total := p.total
+	if p.upload && p.api.runningTotal {
+		// Before 2.3.1 ReadProgressStream supplied the bytes read so far.
+		// Downloads have always reported the HTTP Content-Length.
+		total = p.stats.totalTransferred
+	}
+	switch {
+	case p.api.noSpeed:
+		_ = p.channel.SendValue(struct {
+			Progress uint64 `json:"progress"`
+			Total    uint64 `json:"total"`
+		}{uint64(n), total})
+	case p.api.noProgressTotal:
+		_ = p.channel.SendValue(struct {
+			Progress      uint64 `json:"progress"`
+			Total         uint64 `json:"total"`
+			TransferSpeed uint64 `json:"transferSpeed"`
+		}{uint64(n), total, p.stats.transferSpeed})
+	default:
+		_ = p.channel.SendValue(progressPayload{uint64(n), p.stats.totalTransferred, total, p.stats.transferSpeed})
+	}
 }
 
 // Init is init.
@@ -79,7 +132,7 @@ func Init() *tauri.Plugin {
 }
 
 // send is RequestBuilder::send. The headers are added to those of r.
-func send(r reqwest.Request, address string, headers map[string]string) (*reqwest.Response, error) {
+func (a uploadAPI) send(r reqwest.Request, address string, headers map[string]string) (*reqwest.Response, error) {
 	u, err := url.Parse(address)
 	if err != nil {
 		return nil, &reqwest.Error{Kind: reqwest.Builder, Cause: err}
@@ -90,7 +143,7 @@ func send(r reqwest.Request, address string, headers map[string]string) (*reqwes
 		if err != nil {
 			return nil, &reqwest.Error{Kind: reqwest.Builder, Cause: err}
 		}
-		content, err := porthttp.HeaderValueFromStr(value)
+		content, err := a.textHeaders.Parse(value)
 		if err != nil {
 			return nil, &reqwest.Error{Kind: reqwest.Builder, Cause: err}
 		}
@@ -125,7 +178,12 @@ func download(c *plugincommand.Call) (any, error) {
 	var headers map[string]string
 	var body *string
 	var onProgress ipc.Channel
-	if err := c.Args("url", &address, "filePath", &filePath, "headers", &headers, "body", &body, "onProgress", &onProgress); err != nil {
+	api := apiForCall(c)
+	args := []any{"url", &address, "filePath", &filePath, "headers", &headers}
+	if !api.getOnly {
+		args = append(args, "body", &body)
+	}
+	if err := c.Args(append(args, "onProgress", &onProgress)...); err != nil {
 		return nil, err
 	}
 	defer onProgress.Close()
@@ -133,7 +191,7 @@ func download(c *plugincommand.Call) (any, error) {
 	if body != nil {
 		r.Method, r.Body = http.MethodPost, []byte(*body)
 	}
-	response, err := send(r, address, headers)
+	response, err := api.send(r, address, headers)
 	if err != nil {
 		return nil, err
 	}
@@ -144,22 +202,21 @@ func download(c *plugincommand.Call) (any, error) {
 	}
 	defer file.Close()
 	out := bufio.NewWriterSize(file, 8<<10)
-	p := progress{onProgress, startTransfer(), uint64(max(response.ContentLength, 0))}
-	chunk := make([]byte, 64<<10)
+	p := progress{channel: onProgress, stats: startTransfer(), total: uint64(max(response.ContentLength, 0)), api: api}
+	var chunk []byte
 	for {
-		n, err := response.Body.Read(chunk)
-		if n > 0 {
-			if _, err := out.Write(chunk[:n]); err != nil {
+		chunk, err = response.ReadChunk(chunk)
+		if err == nil {
+			if _, err := out.Write(chunk); err != nil {
 				return nil, rustio.Error(err)
 			}
-			p.chunk(n)
+			p.chunk(len(chunk))
+			continue
 		}
 		if err == io.EOF {
 			break
 		}
-		if err != nil {
-			return nil, &reqwest.Error{Kind: reqwest.Decode, Cause: err}
-		}
+		return nil, &reqwest.Error{Kind: reqwest.Decode, Cause: err}
 	}
 	return nil, rustio.Error(out.Flush())
 }
@@ -169,7 +226,12 @@ func upload(c *plugincommand.Call) (any, error) {
 	var headers map[string]string
 	var method *httpMethod
 	var onProgress ipc.Channel
-	if err := c.Args("url", &address, "filePath", &filePath, "headers", &headers, "method", &method, "onProgress", &onProgress); err != nil {
+	api := apiForCall(c)
+	args := []any{"url", &address, "filePath", &filePath, "headers", &headers}
+	if !api.postOnly {
+		args = append(args, "method", &method)
+	}
+	if err := c.Args(append(args, "onProgress", &onProgress)...); err != nil {
 		return nil, err
 	}
 	defer onProgress.Close()
@@ -187,11 +249,12 @@ func upload(c *plugincommand.Call) (any, error) {
 		return nil, rustio.Error(syscall.Errno(5))
 	}
 	size := info.Size()
-	r := reqwest.Request{Method: http.MethodPost, Stream: &fileBody{file, progress{onProgress, startTransfer(), uint64(size)}}, Length: size}
+	p := progress{channel: onProgress, stats: startTransfer(), total: uint64(size), api: api, upload: true}
+	r := reqwest.Request{Method: http.MethodPost, Stream: &fileBody{file, p}, Length: size}
 	if method != nil {
 		r.Method = string(*method)
 	}
-	response, err := send(r, address, headers)
+	response, err := api.send(r, address, headers)
 	if err != nil {
 		return nil, err
 	}

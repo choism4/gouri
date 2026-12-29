@@ -82,6 +82,7 @@ type appKit interface {
 	pool(fn func())
 
 	class(name string) id
+	constant(symbol string) id
 	retain(id)
 	release(id)
 
@@ -89,6 +90,7 @@ type appKit interface {
 	sendInt(to id, s sel, args ...any) int
 	sendFloat(to id, s sel, args ...any) float64
 	sendPoint(to id, s sel, args ...any) nsPoint
+	sendSize(to id, s sel, args ...any) nsSize
 	sendRect(to id, s sel, args ...any) nsRect
 
 	// superUpdateTrackingAreas is updateTrackingAreas of NSView.

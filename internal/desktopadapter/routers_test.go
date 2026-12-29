@@ -315,7 +315,7 @@ func TestThePortAnswersInEveryCase(t *testing.T) {
 			saw = resp.OK
 			return resp
 		}
-		page := nativePage{policy: ipc.AllowAll(), body: "{}", port: c.port, options: d.BindingOptions{Direct: direct, Async: func(string) bool { return !c.main }, OnMainThread: func() bool { return c.main }}}
+		page := nativePage{policy: ipc.AllowAll(), body: "{}", port: c.port, options: d.BindingOptions{Direct: direct, Async: func(string, bool) bool { return !c.main }, OnMainThread: func() bool { return c.main }}}
 		if answer := page.call(t, destroy); !strings.Contains(answer, c.answer) || saw != c.ok {
 			t.Errorf("%s: ok = %v: %s", name, saw, answer)
 		}
@@ -392,7 +392,7 @@ func TestAPageCannotEndTheApplication(t *testing.T) {
 
 // TestSomeCommandsNeedTheLoop, also if WithMainThreadCommands names them.
 func TestSomeCommandsNeedTheLoop(t *testing.T) {
-	all := d.NewBindings(d.BindingOptions{Async: func(string) bool { return false }})
+	all := d.NewBindings(d.BindingOptions{Async: func(string, bool) bool { return false }})
 	for cmd, beside := range map[string]bool{
 		"plugin:app|fetch_data_store_identifiers": true, "plugin:app|remove_data_store": true, "plugin:window|create": true,
 		"plugin:webview|create_webview": true, "plugin:webview|create_webview_window": true,
@@ -521,6 +521,147 @@ func TestThePortReadsWhatTheHandlerRead(t *testing.T) {
 		}}.call(t, destroy)
 		if want := `{"label":"main"}`; saw != want || ran != want {
 			t.Errorf("own bridge %v: the handler saw %s, the port ran %s: %s", own, saw, ran, answer)
+		}
+	}
+}
+
+// With both plugins installed, a Tauri guest calls message with buttons. Its
+// permissions do not add the names used by the Gouri guest to the Tauri API.
+func TestTranslatedPluginKeepsGouriAliasesOnTheGouriBridge(t *testing.T) {
+	for _, pair := range []struct{ plugin, alias, upstream string }{
+		{"dialog", "ask", "message"},
+		{"dialog", "confirm", "message"},
+		{"process", "relaunch", "restart"},
+		{"fs", "watch_immediate", "watch"},
+		{"window-state", "restore_state_current", "restore_state"},
+	} {
+		prefix := "plugin:" + pair.plugin + "|"
+		cmd, gate := prefix+pair.alias, prefix+pair.upstream
+		policy := &ipc.IPCPolicy{DefaultDeny: true, ScopedACL: true, Rules: []ipc.CapabilityRule{{
+			ID: "default", Local: true, Windows: []string{"main"}, AllowedCommands: []string{gate},
+		}}}
+		for _, tc := range []struct {
+			own, translated bool
+			command, want   string
+		}{
+			{false, true, cmd, "Command " + cmd + " not allowed by ACL"},
+			{true, true, cmd, "from Gouri"},
+			{false, true, gate, "from Tauri"},
+			{false, false, cmd, "from Gouri"},
+		} {
+			router := ipc.NewRouter()
+			router.SetPolicy(policy)
+			portcommand.Plugin{To: router}.Bind(cmd, says("from Gouri"))
+			portcommand.Plugin{To: router}.Bind(gate, says("from Gouri"))
+			page := nativePage{policy: policy, name: pair.plugin, installed: tc.translated, own: tc.own, body: "{}", options: d.BindingOptions{Direct: router.Handle}, port: func(i port.Invoke) bool {
+				if i.Message.Command() != pair.upstream {
+					return false
+				}
+				_ = i.Resolver.ResolveAny("from Tauri")
+				return true
+			}}
+			body, _ := json.Marshal(tc.want)
+			want, _ := json.Marshal(string(body))
+			if answer := page.call(t, tc.command); answer != string(want) {
+				t.Errorf("%s own=%t translated=%t: %s, want %q", tc.command, tc.own, tc.translated, answer, tc.want)
+			}
+		}
+	}
+}
+
+func TestTranslatedDialogWithoutPublicHandlers(t *testing.T) {
+	const cmd = "plugin:dialog|ask"
+	policy := &ipc.IPCPolicy{DefaultDeny: true, ScopedACL: true, Rules: []ipc.CapabilityRule{{
+		ID: "default", Local: true, Windows: []string{"main"}, AllowedCommands: []string{"plugin:dialog|message"},
+	}}}
+	page := nativePage{policy: policy, name: "dialog", installed: true, body: "{}", port: func(i port.Invoke) bool {
+		t.Error("Tauri has no separate ask command")
+		return false
+	}}
+	if got := page.call(t, cmd); !strings.Contains(got, "Command "+cmd+" not allowed by ACL") {
+		t.Errorf("unexpected response %q", got)
+	}
+}
+
+// A Tauri plugin built without an optional command must not regain it
+// from the Gouri plugin with the same name. Direct application handlers
+// and the Gouri bridge keep their original behavior.
+func TestOptionalPluginCommand(t *testing.T) {
+	const name = "plugin:fs|watch"
+	for _, tc := range []struct {
+		installed, own, custom bool
+		want                   string
+	}{
+		{true, false, false, `"\"Command watch not found\""`},
+		{true, true, false, `"\"legacy\""`},
+		{false, false, false, `"\"legacy\""`},
+		{true, false, true, `"\"app\""`},
+	} {
+		router := ipc.NewRouter()
+		if tc.custom {
+			router.Bind(name, says("app"))
+		} else {
+			portcommand.Plugin{To: router}.Bind(name, says("legacy"))
+		}
+		page := nativePage{policy: ipc.AllowAll(), name: "fs", installed: tc.installed, own: tc.own, body: "{}", port: func(port.Invoke) bool { return false }, options: d.BindingOptions{Direct: router.Handle}}
+		if got := page.call(t, name); got != tc.want {
+			t.Errorf("%+v: got %s", tc, got)
+		}
+	}
+}
+
+func TestPluginRejection(t *testing.T) {
+	const cmd = "plugin:biometric|authenticate"
+	for _, registered := range []bool{false, true} {
+		router := ipc.NewRouter()
+		if registered {
+			portcommand.Plugin{To: router}.Bind(cmd, says("unused"))
+		}
+		for name, options := range map[string]d.BindingOptions{
+			"direct": {Direct: router.DirectIPCHandler()},
+			"captured": {Router: func(ctx context.Context, payload []byte) (string, error) {
+				return ipc.FormatResolveJSContext(ctx, router.HandleRaw(ctx, payload))
+			}},
+		} {
+			for _, raw := range []string{`{"code":"userCancel","message":"Canceled."}`, `"{\"code\":7}"`, `[1,null]`, `false`, `0`, `null`, `""`} {
+				page := nativePage{policy: ipc.AllowAll(), options: options, body: "{}", installed: true, name: "biometric",
+					port: func(i port.Invoke) bool {
+						_ = i.Resolver.InvokeError(port.InvokeError{Value: json.RawMessage(raw)})
+						return true
+					}}
+				want, _ := json.Marshal(raw)
+				if got := page.call(t, cmd); got != string(want) {
+					t.Errorf("%s bound=%t: got %s, want %s", name, registered, got, want)
+				}
+			}
+		}
+	}
+}
+
+func TestGuestOnlyPlugin(t *testing.T) {
+	const name = "plugin:fs|exists"
+	for _, tc := range []struct {
+		own, custom, override bool
+		want                  string
+	}{
+		{false, false, false, `"\"plugin fs not found\""`},
+		{true, false, false, `"\"legacy\""`},
+		{false, true, false, `"\"app\""`},
+		{false, false, true, `"\"registered\""`},
+	} {
+		router := ipc.NewRouter()
+		if tc.custom {
+			router.Bind(name, says("app"))
+		} else {
+			portcommand.Plugin{To: router}.Bind(name, says("legacy"))
+		}
+		page := nativePage{policy: ipc.AllowAll(), own: tc.own, body: "{}", options: d.BindingOptions{Direct: router.Handle}, first: func(b *d.Bindings) { b.GuestOnly("fs") }}
+		if tc.override {
+			page.name, page.installed = "fs", true
+			page.port = func(i port.Invoke) bool { _ = i.Resolver.ResolveAny("registered"); return true }
+		}
+		if got := page.call(t, name); got != tc.want {
+			t.Errorf("%+v: got %s", tc, got)
 		}
 	}
 }

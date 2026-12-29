@@ -21,6 +21,11 @@ import (
 // start builds an application with the plugin and its settings.
 func start(t *testing.T, d *DeepLink, settings string, args ...string) (*tauri.App, *tauri.Plugin, error) {
 	t.Helper()
+	return startVersion(t, d, "", settings, args...)
+}
+
+func startVersion(t *testing.T, d *DeepLink, version, settings string, args ...string) (*tauri.App, *tauri.Plugin, error) {
+	t.Helper()
 	runtime.LockOSThread()
 	t.Cleanup(runtime.UnlockOSThread)
 	p := d.plugin(append([]string{"app"}, args...))
@@ -33,7 +38,7 @@ func start(t *testing.T, d *DeepLink, settings string, args ...string) (*tauri.A
 	if settings != "" {
 		config.Plugins = tauriutils.PluginConfig{"deep-link": json.RawMessage(settings)}
 	}
-	app, err := b.Build(&tauri.Context{Config: config})
+	app, err := b.Build(&tauri.Context{Config: config, TauriPluginVersions: map[string]string{"deep-link": version}})
 	if err == nil {
 		t.Cleanup(app.Close)
 	}
@@ -126,12 +131,12 @@ func TestOpenedURLs(t *testing.T) {
 		t.Error(events)
 	}
 	// A page can send the event too. What is no list of URLs is not heard.
-	for _, payload := range []any{"x", []string{"no url"}, []any{1}, []string{"b:c"}} {
+	for _, payload := range []any{"x", nil, []string{"no url"}, []any{1}, []any{"c:a", nil}, []string{}, []string{"b:c"}} {
 		if err := app.Handle().Emit(newURL, payload); err != nil {
 			t.Error(err)
 		}
 	}
-	if len(heard) != 2 || !slices.Equal(heard[0], []string{"my-app://a", "my-app://a"}) || !slices.Equal(heard[1], []string{"b:c"}) {
+	if len(heard) != 3 || heard[1] == nil || len(heard[1]) != 0 || !slices.Equal(heard[0], []string{"my-app://a", "my-app://a"}) || !slices.Equal(heard[2], []string{"b:c"}) {
 		t.Errorf("%q", heard)
 	}
 	// Only macOS has the event of the system in the plugin.

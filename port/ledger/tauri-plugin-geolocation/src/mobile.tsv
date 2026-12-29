@@ -1,0 +1,8 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+21	ios,android	fn	init	dafda81451df	missing	read			The native iOS and Android plugin and its mobile bridge are not translated.
+37	ios,android	method	Geolocation::get_current_position	a11a66150353	missing	read			The native iOS and Android plugin and its mobile bridge are not translated.
+48	ios,android	method	Geolocation::watch_position	8dfd064d354f	missing	read			The native iOS and Android plugin and its mobile bridge are not translated.
+75	ios,android	method	Geolocation::watch_position_inner	cc35a806b5ed	missing	read			The native iOS and Android plugin and its mobile bridge are not translated.
+86	ios,android	method	Geolocation::clear_watch	87ff36ee563f	missing	read			The native iOS and Android plugin and its mobile bridge are not translated.
+93	ios,android	method	Geolocation::check_permissions	7c9a32b463f7	missing	read			The native iOS and Android plugin and its mobile bridge are not translated.
+100	ios,android	method	Geolocation::request_permissions	9d640c462ea1	missing	read			The native iOS and Android plugin and its mobile bridge are not translated.

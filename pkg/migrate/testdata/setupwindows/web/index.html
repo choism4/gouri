@@ -1,0 +1,39 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Window setup</title>
+<body>
+<script>
+async function run() {
+  const { core, window: api } = window.__TAURI__
+  const here = api.getCurrentWindow()
+  const windows = await api.getAllWindows()
+  const frame = document.createElement('iframe')
+  const loaded = new Promise(resolve => { frame.onload = resolve })
+  frame.srcdoc = '<p>Child</p>'
+  document.body.appendChild(frame)
+  await loaded
+  const replies = [
+    { name: 'main scripts', ok: window.log },
+    { name: 'frame scripts', ok: frame.contentWindow.log },
+    { name: 'windows', ok: windows.map(w => w.label).sort() },
+    { name: 'current', ok: here.label },
+    { name: 'title', ok: await here.title() },
+    { name: 'resizable', ok: await here.isResizable() },
+    { name: 'theme', ok: await here.theme() },
+    { name: 'preview visible', ok: await windows.find(w => w.label === 'preview').isVisible() }
+  ]
+  // The original close during setup predates the editor's listener.
+  const preview = windows.find(w => w.label === 'preview')
+  let receive
+  const requested = new Promise(resolve => { receive = resolve })
+  await window.__TAURI__.event.once('preview-close', e => receive(e.payload))
+  await preview.close()
+  replies.push({ name: 'close request from', ok: await requested })
+  replies.push({ name: 'preview still open', ok: await preview.title() })
+  await core.invoke('finish', { text: JSON.stringify(replies) })
+}
+run().catch(error => window.__TAURI_INTERNALS__.invoke('finish', {
+  text: JSON.stringify([{ name: 'launch', err: String(error) }])
+}))
+</script>
+</body>

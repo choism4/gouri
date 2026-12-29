@@ -57,6 +57,9 @@ func (r *Router) Bind(command string, handler core.InvokeHandler) {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if !r.policy.registerPlugin(command) {
+		return
+	}
 	if r.handlers == nil {
 		r.handlers = make(map[string]core.InvokeHandler)
 	}
@@ -71,6 +74,9 @@ func (r *Router) Alias(command, target string) bool {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if !r.policy.registerPlugin(command) {
+		return false
+	}
 	handler := r.handlers[target]
 	if handler == nil {
 		return false
@@ -162,7 +168,7 @@ func (r *Router) Commands() []string {
 
 // HandleWithOrigin dispatches req with natively-verified windowLabel and origin metadata.
 func (r *Router) HandleWithOrigin(ctx context.Context, windowLabel, origin string, req core.InvokeRequest) core.InvokeResponse {
-	ctx = WithNativeWindowLabel(ctx, windowLabel)
+	ctx = WithNativeWindowLabel(ctx, normalizeWindowLabel(windowLabel))
 	ctx = WithOrigin(ctx, origin)
 	return r.Handle(ctx, req)
 }
@@ -239,7 +245,7 @@ func (r *Router) handle(ctx context.Context, req core.InvokeRequest) (resp core.
 
 	data, err := handler(ctx, req.Args)
 	if err != nil {
-		return core.NewInvokeErrorResponse(req.ID, err), false
+		return portcommand.ErrorResponse(req.ID, err), false
 	}
 	return core.NewInvokeResponse(req.ID, NormalizeNilSlices(data)), false
 }
@@ -264,7 +270,7 @@ func (r *Router) HandleRaw(ctx context.Context, raw []byte) core.InvokeResponse 
 	if err := json.Unmarshal(trimmed, &envelope); err != nil {
 		return codedErrorResponse(envelope.ID, ErrCodeInvalidJSON, err.Error())
 	}
-	if NativeWindowLabelFromContext(ctx) == "" && !hasWindowLabel(ctx) {
+	if !HasNativeWindowLabel(ctx) && !hasWindowLabel(ctx) {
 		ctx = WithWindowLabel(ctx, envelope.WindowLabel)
 	}
 	if len(envelope.Headers) > 0 {
@@ -319,6 +325,10 @@ func codedErrorResponse(id, code, msg string) core.InvokeResponse {
 }
 
 func marshalSafeJSJSON(v any) (string, error) {
+	return marshalSafeJSJSONWith(v, json.Marshal)
+}
+
+func marshalSafeJSJSONWith(v any, marshal func(any) ([]byte, error)) (string, error) {
 	if raw, ok := unwrapRawMessage(v); ok {
 		trimmed := bytes.TrimSpace(raw)
 		if len(trimmed) == 0 {
@@ -333,7 +343,7 @@ func marshalSafeJSJSON(v any) (string, error) {
 		writeJSSafeBytes(&sb, trimmed)
 		return sb.String(), nil
 	}
-	b, err := json.Marshal(v)
+	b, err := marshal(v)
 	if err != nil {
 		return "", err
 	}

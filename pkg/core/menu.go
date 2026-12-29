@@ -2,6 +2,14 @@ package core
 
 import "strings"
 
+// AppMenu is a native Tauri menu for an app or an individual window.
+// An empty ID requests an automatic ID. Default selects Menu::default.
+type AppMenu struct {
+	ID      string
+	Items   []MenuItem
+	Default bool
+}
+
 // MenuItem defines a declarative, JSON-serializable application menu item or submenu.
 type MenuItem struct {
 	ID          string     `json:"id,omitempty"`

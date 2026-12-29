@@ -153,7 +153,10 @@ func (r *RemoteRelease) platform(target string) (ReleaseManifestPlatform, error)
 // updaterContext is UpdaterContext, without what a Go program cannot reach. The last fields are read by the
 // installers for macOS and Windows.
 type updaterContext struct {
-	config Config
+	api       updaterAPI
+	fromTauri bool
+	noZip     bool
+	config    Config
 
 	runOnMainThread     func(func()) error
 	appName             string
@@ -214,7 +217,11 @@ func (b *UpdaterBuilder) Endpoints(endpoints ...string) error {
 
 // Header is UpdaterBuilder::header.
 func (b *UpdaterBuilder) Header(name, value string) error {
-	return insertHeader(b.headers, name, value)
+	key, content, err := b.context.api.parseHeader(name, value)
+	if err == nil {
+		b.headers.Set(key, content)
+	}
+	return err
 }
 
 // Timeout is UpdaterBuilder::timeout.
@@ -228,6 +235,10 @@ func (b *UpdaterBuilder) Proxy(proxy string) error {
 	}
 	return err
 }
+
+// NoZip disables optional archive extraction on Windows and Linux, as
+// when the original plugin was built without its zip feature.
+func (b *UpdaterBuilder) NoZip() { b.context.noZip = true }
 
 // NoProxy is UpdaterBuilder::no_proxy.
 func (b *UpdaterBuilder) NoProxy() { b.noProxy = true }
@@ -243,20 +254,12 @@ func (b *UpdaterBuilder) InstallerArgs(args ...string) {
 // RestartAfterInstall is UpdaterBuilder::restart_after_install.
 func (b *UpdaterBuilder) RestartAfterInstall(restart bool) { b.context.restartAfterInstall = restart }
 
-func insertHeader(headers http.Header, name, value string) error {
-	key, content, err := parseHeader(name, value)
-	if err == nil {
-		headers.Set(key, content)
-	}
-	return err
-}
-
-func parseHeader(name, value string) (string, string, error) {
+func (a updaterAPI) parseHeader(name, value string) (string, string, error) {
 	key, err := porthttp.ParseHeaderName(name)
 	if err != nil {
 		return "", "", err
 	}
-	content, err := porthttp.HeaderValueFromStr(value)
+	content, err := a.textHeaders.Parse(value)
 	if err != nil {
 		return "", "", err
 	}
@@ -302,8 +305,7 @@ type Updater struct {
 
 // Check is Updater::check.
 func (u *Updater) Check(ctx context.Context) (*Update, error) {
-	headers := u.headers.Clone()
-	setDefault(headers, "Accept", "application/json") // we want JSON only
+	headers := u.context.api.requestHeaders(u.headers, "application/json")
 	target, err := u.currentTarget()
 	if err != nil {
 		return nil, err
@@ -319,9 +321,11 @@ func (u *Updater) Check(ctx context.Context) (*Update, error) {
 	var lastError error
 	for _, endpoint := range u.context.config.Endpoints {
 		// replace {{current_version}}, {{target}}, {{arch}} and {{bundle_type}} in the provided URL
-		address, err := url.Parse(substitute(endpoint.String(), [][2]string{
-			{"current_version", version}, {"target", target}, {"arch", u.arch}, {"bundle_type", installer},
-		}))
+		vars := [][2]string{{"current_version", version}, {"target", target}, {"arch", u.arch}}
+		if !u.context.api.before(10) {
+			vars = append(vars, [2]string{"bundle_type", installer})
+		}
+		address, err := url.Parse(substitute(endpoint.String(), vars))
 		if err != nil {
 			return nil, err
 		}
@@ -341,14 +345,19 @@ func (u *Updater) Check(ctx context.Context) (*Update, error) {
 			response.Body.Close()
 			continue
 		}
+		errorURL := response.URL
+		if u.context.api.before(10) {
+			// reqwest 0.12 did not attach the URL to decode errors.
+			errorURL = ""
+		}
 		body, err := io.ReadAll(response.Body)
 		response.Body.Close()
 		if err != nil {
-			return nil, &reqwest.Error{Kind: reqwest.Decode, URL: response.URL, Cause: err}
+			return nil, &reqwest.Error{Kind: reqwest.Decode, URL: errorURL, Cause: err}
 		}
 		value, err := serdejson.Parse(body)
 		if err != nil {
-			return nil, &reqwest.Error{Kind: reqwest.Decode, URL: response.URL, Cause: err}
+			return nil, &reqwest.Error{Kind: reqwest.Decode, URL: errorURL, Cause: err}
 		}
 		rawJSON = jsonValue(value)
 		if release, lastError = decodeRemoteRelease(rawJSON); lastError == nil {
@@ -364,6 +373,18 @@ func (u *Updater) Check(ctx context.Context) (*Update, error) {
 		return nil, ErrReleaseNotFound
 	}
 	return u.updateFromRelease(release, rawJSON, target)
+}
+
+// Until 2.7.1 the updater replaced any Accept header on both requests.
+// Clone first so a check cannot change the headers kept for the download.
+func (a updaterAPI) requestHeaders(source http.Header, accept string) http.Header {
+	headers := source.Clone()
+	if a.before(7) || a.minor == 7 && a.patch == 0 {
+		headers.Set("Accept", accept)
+	} else {
+		setDefault(headers, "Accept", accept)
+	}
+	return headers
 }
 
 func setDefault(h http.Header, name, value string) {
@@ -461,6 +482,17 @@ func (u *Updater) updateFromRelease(release *RemoteRelease, rawJSON any, target 
 
 // getURLs is get_urls.
 func (u *Updater) getURLs(release *RemoteRelease, installer string) (ReleaseManifestPlatform, error) {
+	if u.context.api.before(10) {
+		name := updaterOS(runtime.GOOS) + "-" + u.arch
+		if u.target != nil {
+			name = *u.target
+		}
+		p, err := release.platform(name)
+		if err != nil {
+			return p, fmt.Errorf("the platform `%s` was not found on the response `platforms` object", name)
+		}
+		return p, nil
+	}
 	// Use the user provided target
 	if u.target != nil {
 		return release.platform(*u.target)
@@ -507,8 +539,7 @@ func (u *Update) Close()               {}
 
 // Download is Update::download. The bytes it gives have the right signature.
 func (u *Update) Download(ctx context.Context, onChunk func(length int, contentLength *uint64), onDownloadFinish func()) ([]byte, error) {
-	headers := u.headers.Clone()
-	setDefault(headers, "Accept", "application/octet-stream")
+	headers := u.context.api.requestHeaders(u.headers, "application/octet-stream")
 	if u.DownloadURL.Scheme() != "https" && !u.context.config.DangerousInsecureTransportProtocol {
 		slog.Warn("the update download URL " + u.DownloadURL.String() + " does not use the `https` protocol")
 	}
@@ -530,19 +561,18 @@ func (u *Update) Download(ctx context.Context, onChunk func(length int, contentL
 		contentLength = &n
 	}
 	var data []byte
-	chunk := make([]byte, 64<<10)
+	var chunk []byte
 	for {
-		n, err := response.Body.Read(chunk)
-		if n > 0 {
-			onChunk(n, contentLength)
-			data = append(data, chunk[:n]...)
+		chunk, err = response.ReadChunk(chunk)
+		if err == nil {
+			onChunk(len(chunk), contentLength)
+			data = append(data, chunk...)
+			continue
 		}
 		if err == io.EOF {
 			break
 		}
-		if err != nil {
-			return nil, &reqwest.Error{Kind: reqwest.Decode, Cause: err}
-		}
+		return nil, &reqwest.Error{Kind: reqwest.Decode, Cause: err}
 	}
 	onDownloadFinish()
 	return data, u.Verify(data)
@@ -590,7 +620,11 @@ func (r request) send(ctx context.Context) (*reqwest.Response, error) {
 		client.TLS = &tls.Config{InsecureSkipVerify: true, VerifyConnection: verifyAnyHostname}
 	}
 	headers := r.headers.Clone()
-	setDefault(headers, "User-Agent", updaterUserAgent)
+	userAgent := updaterUserAgent
+	if v := r.context.api.version; v != "" {
+		userAgent = "tauri-plugin-updater/" + v
+	}
+	setDefault(headers, "User-Agent", userAgent)
 	return client.Do(ctx, reqwest.Request{Method: http.MethodGet, URL: r.url, Header: headers})
 }
 

@@ -6,19 +6,22 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
 	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
 	"time"
 
+	"github.com/choism4/gouri/internal/port/tauricli"
+	"github.com/choism4/gouri/internal/proctree"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
+	"github.com/choism4/gouri/pkg/migrate"
 )
 
 const devPollInterval = 400 * time.Millisecond
@@ -32,20 +35,45 @@ func RunDev(args []string, stdout, stderr io.Writer) error {
 	smokeTest := fs.Bool("smoke-test", false, "Build and run the app in --smoke-test mode, exiting 0 on pass")
 	timeout := fs.Duration("timeout", 5*time.Second, "Timeout for --smoke-test execution")
 	devURL := fs.String("dev-url", "", "Optional frontend dev server URL passed to the running app (overrides build.devUrl)")
-	noDevServerWait := fs.Bool("no-dev-server-wait", false, "Do not wait for the dev server (build.devUrl) to accept connections before launching the app")
+	waitEnv := os.Getenv("TAURI_CLI_NO_DEV_SERVER_WAIT")
+	noDevServerWait := fs.Bool("no-dev-server-wait", waitEnv != "" && waitEnv != "false" && waitEnv != "0", "Do not wait for the dev server (build.devUrl) to accept connections before launching the app")
+	noDevServer := fs.Bool("no-dev-server", false, "Disable the built-in server for a migrated static frontend")
+	var port *uint16
+	setPort := func(s string) error {
+		v, err := strconv.ParseUint(s, 10, 16)
+		if err != nil {
+			return err
+		}
+		p := uint16(v)
+		port = &p
+		return nil
+	}
+	fs.Func("port", "Port for the built-in server (defaults to the first free port starting at 1430)", setPort)
+	noWatch := fs.Bool("no-watch", false, "Run once without rebuilding the backend on file changes")
+	var folders []string
+	fs.Func("additional-watch-folders", "Additional directory to watch, relative to --dir or absolute (repeatable, replaces build.additionalWatchFolders)", func(path string) error {
+		folders = append(folders, path)
+		return nil
+	})
+	runner := runnerFlag(fs)
 	var configOverrides configFlag
-	fs.Var(&configOverrides, "config", "JSON merge patch (inline JSON object or .json file) applied on top of gouri.conf.json; repeatable (GOURI_CONFIG env is applied first)")
+	fs.Var(&configOverrides, "config", configHelp)
+	fs.Var(&configOverrides, "c", "Alias for --config")
 
 	fs.Usage = func() {
-		fmt.Fprintln(stderr, "Usage: gouri dev [--dir <path>] [--smoke-test] [--timeout 5s] [--dev-url <url>] [--no-dev-server-wait] [--config <json|file>]")
+		fmt.Fprintln(stderr, "Usage: gouri dev [--dir <path>] [--runner <command>] [--smoke-test] [--timeout 5s] [--dev-url <url>] [--no-dev-server-wait] [--no-dev-server] [--port <port>] [--no-watch] [--additional-watch-folders <path>] [--config <json|file>]")
 		fs.PrintDefaults()
 	}
 
 	reordered := reorderFlagsFirst(args, map[string]bool{
-		"dir":     true,
-		"timeout": true,
-		"dev-url": true,
-		"config":  true,
+		"runner": true, "r": true,
+		"dir":                      true,
+		"timeout":                  true,
+		"dev-url":                  true,
+		"port":                     true,
+		"additional-watch-folders": true,
+		"c":                        true,
+		"config":                   true,
 	})
 	if err := fs.Parse(reordered); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -57,6 +85,11 @@ func RunDev(args []string, stdout, stderr io.Writer) error {
 		return fmt.Errorf("unexpected extra arguments: %s", strings.Join(fs.Args(), " "))
 	}
 
+	if env := os.Getenv("TAURI_CLI_PORT"); port == nil && env != "" {
+		if err := setPort(env); err != nil {
+			return fmt.Errorf("invalid TAURI_CLI_PORT %q: %w", env, err)
+		}
+	}
 	absDir, err := filepath.Abs(*dir)
 	if err != nil {
 		return fmt.Errorf("resolve project dir: %w", err)
@@ -66,7 +99,7 @@ func RunDev(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	proj := devProject{dir: absDir, overrides: overrides, tidying: new(sync.WaitGroup)}
+	proj := devProject{dir: absDir, noDevServer: *noDevServer, devPort: port, runnerOverride: *runner, overrides: overrides, tidying: new(sync.WaitGroup)}
 	defer proj.tidying.Wait()
 
 	// Handle Ctrl-C / SIGTERM for the whole session, including the beforeDevCommand run and
@@ -89,63 +122,97 @@ func RunDev(args []string, stdout, stderr io.Writer) error {
 	if *smokeTest {
 		return runDevSmokeTest(ctx, proj, *timeout, *devURL, stdout, stderr)
 	}
-	return runDevWatch(ctx, proj, *devURL, stdout, stderr)
+	proj.noWatch = *noWatch
+	proj.watchFolders = folders
+	if len(folders) == 0 {
+		proj.watchFolders = session.watchFolders
+	}
+	// A migrated isolation directory may still be under src-tauri, outside
+	// the Go project. Its scripts are inputs to every rebuild.
+	if session.isolationDir != "" {
+		proj.watchFolders = append(proj.watchFolders, session.isolationDir)
+	}
+	launchURL := *devURL
+	if session.builtin != nil {
+		launchURL = session.devURL
+		proj.servedDist = session.servedDist
+	}
+	return runDevWatch(ctx, proj, launchURL, stdout, stderr)
 }
 
 // devProject is the app being run by `gouri dev`.
 type devProject struct {
-	dir       string
-	overrides [][]byte
+	runnerOverride string
+	resolvedRunner *buildRunner
+	inputs         buildInputs
+	mediaDir       string
+	dir            string
+	overrides      [][]byte
 	// requireDist is false while a dev server serves the frontend (frontendDist need not
 	// be built yet, as in tauri dev).
-	requireDist bool
+	requireDist  bool
+	noDevServer  bool
+	devPort      *uint16
+	servedDist   string
+	noWatch      bool
+	watchFolders []string
 	// tidying is the removal of replaced copies that runs beside the application.
 	// Without it, build does that before it returns.
 	tidying *sync.WaitGroup
 }
 
-// tidy removes the copies that the last build replaced.
-func (p devProject) tidy() {
-	if p.tidying == nil {
-		dropReplacedCopies(p.dir, false)
-		return
-	}
-	p.tidying.Go(func() { dropReplacedCopies(p.dir, false) })
-}
-
 // build stages frontend assets and compiles the app with the current config layers. It
 // returns the directories it wrote inside the project (the staged copy of frontendDist),
 // which the watcher must not treat as source changes.
-func (p devProject) build(binPath string, stderr io.Writer) (staged []string, err error) {
+func (p devProject) build(binPath string, stderr io.Writer) ([]string, error) {
+	return p.buildForRun(binPath, stderr)
+}
+
+func (p *devProject) buildForRun(binPath string, stderr io.Writer) (staged []string, err error) {
+	p.resolvedRunner = nil
+	p.inputs = buildInputs{}
+	p.mediaDir = ""
 	if p.tidying != nil {
 		p.tidying.Wait()
 	}
 	targetOS := resolveTargetOS()
 	targetArch := resolveTargetArch()
-	cfg, cliPatch, err := loadProjectConfig(p.dir, targetOS, p.overrides)
+	project, err := loadBuildProject(p.dir, targetOS, p.overrides)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			if err := runGoBuild(p.dir, binPath, false, stderr); err != nil {
-				return nil, err
-			}
-			p.tidy()
-			return nil, nil
+			return nil, runConfiguredGoBuild(p.dir, binPath, false, stderr, core.Config{}, buildInputs{}, p.tidying)
 		}
+		return nil, err
+	}
+	defer project.close()
+	cfg, cliPatch := project.cfg, project.patch
+	p.inputs.tauriConfig = project.tauriConfig
+	overrideRunner(&cfg.Build, p.runnerOverride)
+	p.resolvedRunner, err = resolveBuildRunner(p.dir, cfg.Build)
+	if err != nil {
 		return nil, err
 	}
 	if staged, err = p.stageFrontend(cfg); err != nil {
 		return nil, err
 	}
-	// Windows resources and --config are files that exist only during the build.
-	passing := targetOS == "windows" || cliPatch != nil
+	cliPatch, err = embedIsolation(p.dir, cfg.App.Security, cliPatch)
+	if err != nil {
+		return nil, err
+	}
+	// Platform metadata and --config are files that exist only during the build.
+	if targetOS == "darwin" {
+		cliPatch, err = embedDevDockIcon(p.dir, cfg, cliPatch)
+		if err != nil {
+			return nil, err
+		}
+	}
+	passing := targetOS == "windows" || targetOS == "darwin" && cfg.App.TauriWindowDefaults || cliPatch != nil
 	compile := func() error {
-		if err := runGoBuild(p.dir, binPath, false, stderr); err != nil {
-			return err
-		}
+		tidy := p.tidying
 		if passing {
-			dropReplacedCopies(p.dir, false)
+			tidy = nil
 		}
-		return nil
+		return runConfiguredGoBuild(p.dir, binPath, false, stderr, cfg, project.buildInputs, tidy)
 	}
 	build := compile
 	if targetOS == "windows" {
@@ -153,11 +220,13 @@ func (p devProject) build(binPath string, stderr io.Writer) (staged []string, er
 			return withWindowsResources(p.dir, cfg, targetArch, func(string) error { return compile() })
 		}
 	}
-	if err := withCLIOverrideFile(p.dir, cliPatch, build); err != nil {
-		return staged, err
+	if targetOS == "darwin" {
+		build = func() error {
+			return withMacOSSDK(p.dir, targetArch, cfg.App.TauriWindowDefaults, activeMacOSSDK, compile)
+		}
 	}
-	if !passing {
-		p.tidy()
+	if err := project.override(p.dir, cliPatch, build); err != nil {
+		return staged, err
 	}
 	// Like tauri dev (which copies them into target/debug), resources and sidecars sit next
 	// to the dev executable, where resolveResource and sidecar lookups find them.
@@ -166,7 +235,23 @@ func (p devProject) build(binPath string, stderr io.Writer) (staged []string, er
 	if err := claims.claim(binPath, "the app executable"); err != nil {
 		return staged, err
 	}
-	if _, err := bundleResourcesTo(p.dir, cfg, binDir, claims); err != nil {
+	if asset := cfg.App.Security.AssetProtocol; targetOS == "linux" && asset != nil && asset.Enable {
+		data, err := linuxAssetPlugin(p.dir, binDir, cfg, targetArch)
+		if err != nil {
+			return staged, err
+		}
+		if len(data) > 0 {
+			p.mediaDir = filepath.Join(binDir, ".gouri-gstreamer")
+			file := filepath.Join(p.mediaDir, gstAssetName)
+			if err := claims.claim(file, "the asset GStreamer plugin"); err != nil {
+				return staged, err
+			}
+			if err := saveInstallerTool(file, data); err != nil {
+				return staged, err
+			}
+		}
+	}
+	if _, err := bundleBinaryResources(p.dir, cfg, binDir, targetOS, claims); err != nil {
 		return staged, fmt.Errorf("copy bundle.resources for dev: %w", err)
 	}
 	if _, err := bundleExternalBins(p.dir, cfg, binDir, filepath.Base(binPath), targetOS, targetArch, claims); err != nil {
@@ -191,12 +276,19 @@ func (p devProject) stageFrontend(cfg core.Config) ([]string, error) {
 // devFrontendSession tracks the frontend side of `gouri dev`: the beforeDevCommand process
 // and the dev server URL the app loads.
 type devFrontendSession struct {
-	hook   *backgroundHook
-	devURL string
+	isolationDir string
+	watchFolders []string
+	hook         *backgroundHook
+	builtin      *tauricli.BuiltinDevServer
+	servedDist   string
+	devURL       string
 }
 
 func (s *devFrontendSession) stop() {
 	if s != nil {
+		if s.builtin != nil {
+			_ = s.builtin.Close()
+		}
 		s.hook.stop()
 	}
 }
@@ -208,11 +300,18 @@ func (s *devFrontendSession) stop() {
 func startDevFrontend(ctx context.Context, proj devProject, flagDevURL string, smoke, waitForServer bool, stdout, stderr io.Writer) (*devFrontendSession, error) {
 	session := &devFrontendSession{}
 	absDir := proj.dir
-	cfg, _, err := loadProjectConfig(absDir, runtime.GOOS, proj.overrides)
+	project, err := loadBuildProject(absDir, runtime.GOOS, proj.overrides)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return session, nil
 		}
+		return nil, err
+	}
+	defer project.close()
+	cfg := project.cfg
+	session.watchFolders = cfg.Build.AdditionalWatchFolders
+	session.isolationDir, err = isolationDir(absDir, cfg.App.Security)
+	if err != nil {
 		return nil, err
 	}
 	session.devURL = strings.TrimSpace(flagDevURL)
@@ -224,14 +323,23 @@ func startDevFrontend(ctx context.Context, proj devProject, flagDevURL string, s
 	}
 	if hook := cfg.Build.BeforeDevCommand; !hook.IsEmpty() {
 		if hook.Wait {
-			if err := runBlockingHook(ctx, "beforeDevCommand", absDir, hook, true, stdout, stderr); err != nil {
+			if err := project.runBlockingHook(ctx, "beforeDevCommand", absDir, hook, true, stdout, stderr); err != nil {
 				return nil, err
 			}
 		} else {
-			session.hook, err = startBackgroundHook(absDir, hook, stdout, stderr)
+			session.hook, err = project.startBackgroundHook(absDir, hook, stdout, stderr)
 			if err != nil {
 				return nil, err
 			}
+		}
+	}
+	// tauri dev serves a directory only when there is no other dev server.
+	static := cfg.Build.FrontendDist != "" && len(cfg.Build.FrontendDistFiles) == 0 && cfg.Build.FrontendURL() == ""
+	external := session.devURL != "" || strings.TrimSpace(os.Getenv("GOURI_DEV_URL")) != ""
+	if cfg.App.TauriWindowDefaults && !proj.noDevServer && static && !external {
+		if err := session.serveDir(absDir, cfg.Build.FrontendDist, proj.devPort); err != nil {
+			session.stop()
+			return nil, err
 		}
 	}
 	if session.devURL != "" && waitForServer {
@@ -243,8 +351,62 @@ func startDevFrontend(ctx context.Context, proj devProject, flagDevURL string, s
 	return session, nil
 }
 
+func (s *devFrontendSession) serveDir(appDir, dist string, port *uint16) error {
+	if !filepath.IsAbs(dist) {
+		dist = filepath.Join(appDir, dist)
+	}
+	info, err := os.Stat(dist)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() {
+		return nil
+	}
+	if err := checkFrontendDistIsolated(dist); err != nil {
+		return err
+	}
+	// Do not open a listener on the Go source tree before staging rejects it.
+	dir, err := filepath.EvalSymlinks(dist)
+	if err != nil {
+		return err
+	}
+	app, err := filepath.EvalSymlinks(appDir)
+	if err != nil {
+		return err
+	}
+	if rel, err := filepath.Rel(dir, app); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return fmt.Errorf("frontendDist %q contains application directory %q", dist, appDir)
+	}
+	srv, err := tauricli.StartBuiltinDevServer(dir, nil, port)
+	if err != nil {
+		return fmt.Errorf("failed to start builtin dev server: %w", err)
+	}
+	s.builtin, s.devURL, s.servedDist = srv, srv.URL(), filepath.Clean(dist)
+	return nil
+}
+
+func (p devProject) launchCommand(bin string, env []string, args ...string) (*exec.Cmd, func(), error) {
+	env = p.inputs.childEnv(env)
+	if p.mediaDir != "" {
+		env = mediaPluginEnv(env, p.mediaDir)
+	}
+	if p.resolvedRunner != nil {
+		invocation, err := p.resolvedRunner.command(runnerTask{DevBinary: bin}, env, args)
+		if err != nil {
+			return nil, nil, err
+		}
+		return invocation.Cmd, invocation.close, nil
+	}
+	cmd := exec.Command(bin, args...)
+	cmd.Dir = p.dir
+	cmd.Env = env
+	return cmd, func() {}, nil
+}
+
 func runDevSmokeTest(parent context.Context, proj devProject, timeout time.Duration, devURL string, stdout, stderr io.Writer) error {
-	absDir := proj.dir
 	if timeout <= 0 {
 		timeout = 5 * time.Second
 	}
@@ -256,20 +418,21 @@ func runDevSmokeTest(parent context.Context, proj devProject, timeout time.Durat
 	defer os.RemoveAll(tmpDir)
 
 	binPath := filepath.Join(tmpDir, "gouri-smoke"+hostExeSuffix())
-	if _, err := proj.build(binPath, stderr); err != nil {
+	if _, err := proj.buildForRun(binPath, stderr); err != nil {
 		return err
 	}
 
 	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
 
-	cmd := exec.CommandContext(ctx, binPath, "--smoke-test")
-	cmd.Dir = absDir
-	cmd.Env = devChildEnv(true, timeout, devURL)
+	cmd, clean, err := proj.launchCommand(binPath, devChildEnv(true, timeout, devURL), "--smoke-test")
+	if err != nil {
+		return err
+	}
+	defer clean()
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
-
-	if err := cmd.Run(); err != nil {
+	if err := proctree.Run(ctx, cmd); err != nil {
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 			return fmt.Errorf("smoke test timed out after %s: %w", timeout, err)
 		}
@@ -287,60 +450,78 @@ func runDevWatch(sigCtx context.Context, proj devProject, devURL string, stdout,
 	defer os.RemoveAll(tmpDir)
 
 	binPath := filepath.Join(tmpDir, "gouri-dev-app"+hostExeSuffix())
-	var child *exec.Cmd
+	var child *proctree.Process
 	var childDone chan error
 
 	// Taken before the first build, so that a change made while it runs is not missed.
-	watch, err := newDevWatcher(absDir)
-	if err != nil {
-		return fmt.Errorf("scan watch files: %w", err)
+	var watch *devWatcher
+	if !proj.noWatch {
+		watch, err = newSourceWatcher(absDir, proj.servedDist, resolveWatchFolders(absDir, proj.watchFolders, stderr)...)
+		if err != nil {
+			return fmt.Errorf("scan watch files: %w", err)
+		}
 	}
 	buildStderr := stderr
 	startApp := func() error {
-		staged, err := proj.build(binPath, buildStderr)
+		staged, err := proj.buildForRun(binPath, buildStderr)
 		// What the build wrote is output, not a source change.
-		watch.ignoreOutputs(staged)
+		if watch != nil {
+			watch.ignoreOutputs(staged)
+		}
 		if err != nil {
 			return err
 		}
 		buildStderr = io.Discard // warn once, not after every change
-		cmd := exec.Command(binPath)
-		cmd.Dir = absDir
-		cmd.Env = devChildEnv(false, 0, devURL)
+		cmd, clean, err := proj.launchCommand(binPath, devChildEnv(false, 0, devURL))
+		if err != nil {
+			return err
+		}
 		cmd.Stdout = stdout
 		cmd.Stderr = stderr
-		if err := cmd.Start(); err != nil {
+		child, err = proctree.Start(sigCtx, cmd)
+		if err != nil {
+			clean()
 			return fmt.Errorf("start app: %w", err)
 		}
-		child = cmd
 		childDone = make(chan error, 1)
-		go func() {
-			childDone <- cmd.Wait()
-		}()
+		go func(p *proctree.Process, done chan<- error) {
+			err := p.Wait()
+			p.Release()
+			clean()
+			done <- err
+		}(child, childDone)
 		return nil
 	}
-
 	stopApp := func() {
-		if child == nil || child.Process == nil {
+		if child == nil {
 			return
 		}
-		terminateChildProcess(child.Process)
-		select {
-		case <-childDone:
-		case <-time.After(2 * time.Second):
-			_ = child.Process.Kill()
-			<-childDone
-		}
+		child.Stop()
+		<-childDone
 		child = nil
 		childDone = nil
 	}
 	defer stopApp()
 
-	fmt.Fprintf(stdout, "gouri dev: watching %s\n", absDir)
+	if watch != nil {
+		fmt.Fprintf(stdout, "gouri dev: watching %s\n", absDir)
+		for _, dir := range watch.additional {
+			fmt.Fprintf(stdout, "gouri dev: watching %s\n", dir)
+		}
+	}
 	if err := startApp(); err != nil {
 		return err
 	}
 
+	if watch == nil {
+		select {
+		case <-sigCtx.Done():
+			return nil
+		case err := <-childDone:
+			child = nil
+			return err
+		}
+	}
 	ticker := time.NewTicker(devPollInterval)
 	defer ticker.Stop()
 
@@ -418,15 +599,23 @@ type fileStamp struct {
 // of frontendDist in <app>/dist) are excluded, like tauri dev, which never rebuilds for
 // its own output: otherwise every rebuild re-stages them and triggers the next one.
 type devWatcher struct {
-	root   string
-	ignore map[string]bool
-	prev   map[string]fileStamp
+	root       string
+	servedDist string
+	additional []string
+	ignore     map[string]bool
+	prev       map[string]fileStamp
 }
 
-func newDevWatcher(root string) (*devWatcher, error) {
-	w := &devWatcher{root: root, ignore: map[string]bool{}}
+func newDevWatcher(root string, additional ...string) (*devWatcher, error) {
+	return newSourceWatcher(root, "", additional...)
+}
+
+// A frontend save reloads the webview without restarting Go. An explicit
+// additional watch folder still takes precedence for the backend.
+func newSourceWatcher(root, servedDist string, additional ...string) (*devWatcher, error) {
+	w := &devWatcher{root: root, servedDist: servedDist, additional: additional, ignore: map[string]bool{}}
 	var err error
-	w.prev, err = snapshotWatchFiles(root, w.ignore)
+	w.prev, err = w.snapshot()
 	return w, err
 }
 
@@ -449,7 +638,7 @@ func (w *devWatcher) ignoreOutputs(staged []string) {
 
 // poll reports whether a watched source file changed since the last poll that saw one.
 func (w *devWatcher) poll() (bool, error) {
-	cur, err := snapshotWatchFiles(w.root, w.ignore)
+	cur, err := w.snapshot()
 	if err != nil {
 		return false, err
 	}
@@ -460,49 +649,13 @@ func (w *devWatcher) poll() (bool, error) {
 	return true, nil
 }
 
-func snapshotWatchFiles(root string, ignore map[string]bool) (map[string]fileStamp, error) {
-	stamps := make(map[string]fileStamp)
-	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			if path != root && errors.Is(walkErr, fs.ErrNotExist) {
-				return nil // removed while walking
-			}
-			return walkErr
-		}
-		name := d.Name()
-		if d.IsDir() {
-			if name == ".git" || name == "node_modules" || name == "build" || strings.HasSuffix(name, ".app") ||
-				strings.HasPrefix(name, ".gouri-dist-sync-") || ignore[filepath.Clean(path)] {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if !isWatchedFile(path) {
-			return nil
-		}
-		info, err := d.Info()
-		if errors.Is(err, fs.ErrNotExist) {
-			return nil // removed while walking
-		}
-		if err != nil {
-			return err
-		}
-		stamps[path] = fileStamp{
-			modUnixNano: info.ModTime().UnixNano(),
-			size:        info.Size(),
-		}
-		return nil
-	})
-	return stamps, err
-}
-
 func isWatchedFile(path string) bool {
 	base := filepath.Base(path)
 	// The --config override file is written and removed by gouri itself during each build.
 	if base == core.CLIOverrideConfigFileName {
 		return false
 	}
-	if base == core.ConfigFileName || (strings.HasPrefix(base, "gouri.") && strings.HasSuffix(base, ".conf.json")) {
+	if base == migrate.ProjectLinkName || base == core.ConfigFileName || (strings.HasPrefix(base, "gouri.") && strings.HasSuffix(base, ".conf.json")) {
 		return true
 	}
 	if slash := "/" + filepath.ToSlash(filepath.Dir(path)) + "/"; strings.Contains(slash, "/capabilities/") && ipc.IsCapabilityFile(base) {

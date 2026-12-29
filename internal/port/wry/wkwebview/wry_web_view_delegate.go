@@ -43,10 +43,11 @@ func messageDidReceive(self, message ID) {
 			slog.Warn("wry: WebView received invalid IPC request", "err", err)
 			return
 		}
-		if sender := senderOf(frame, d.webview); sender != nil {
-			request.Extensions.Insert(*sender)
+		handler, sender := d.messageTarget(frame, url)
+		if handler != nil {
+			request.Extensions.Insert(sender)
+			handler(request)
 		}
-		d.ipcHandler(request)
 	})
 }
 

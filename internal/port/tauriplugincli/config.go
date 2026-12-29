@@ -7,7 +7,6 @@ package tauriplugincli
 
 import (
 	"errors"
-	"fmt"
 	"unicode/utf8"
 
 	"github.com/choism4/gouri/internal/port/plugincommand"
@@ -109,28 +108,4 @@ func (c *char) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// pair is a tuple of two texts.
-type pair [2]string
-
-func (p *pair) UnmarshalJSON(data []byte) error {
-	v, err := serdejson.Parse(data)
-	if err != nil {
-		return err
-	}
-	list, ok := v.([]any)
-	if !ok {
-		return ipc.InvalidType(v, "a tuple of size 2")
-	}
-	for i := range p {
-		if i == len(list) {
-			return fmt.Errorf("invalid length %d, expected a tuple of size 2", i)
-		}
-		if err := ipc.DecodeValue(list[i], &p[i]); err != nil {
-			return err
-		}
-	}
-	if len(list) > 2 {
-		return fmt.Errorf("invalid length %d, expected fewer elements in array", len(list))
-	}
-	return nil
-}
+type pair = plugincommand.StringPair

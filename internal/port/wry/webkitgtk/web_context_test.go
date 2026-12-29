@@ -380,3 +380,36 @@ func TestSwapsProcesses(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+type invokeRequestAPI struct {
+	webkit
+	names []string
+}
+
+func (invokeRequestAPI) SchemeRequestMethod(ID) (string, bool) { return "POST", true }
+func (invokeRequestAPI) SchemeRequestBody(ID) []byte           { return nil }
+func (a invokeRequestAPI) SchemeRequestHeaders(_ ID, visit func(string, string)) {
+	for _, name := range a.names {
+		visit(name, "value")
+	}
+}
+
+// Measure the conversion above the native iterator. WebKit sends mixed-case
+// names even though the Rust HeaderMap exposes lower-case keys.
+func BenchmarkReadSchemeRequest(b *testing.B) {
+	orig := sys
+	defer func() { sys = orig }()
+	names := []string{"Origin", "Content-Type", "Accept", "User-Agent", "Tauri-Callback", "Tauri-Error", "Tauri-Invoke-Key", "Content-Length", "Referer", "Accept-Language", "Accept-Encoding", "Sec-Fetch-Mode", "X-A", "X-B", "X-C", "X-D", "X-E"}
+	for _, n := range []int{0, 4, 8, 12, 17} {
+		b.Run(fmt.Sprint(n), func(b *testing.B) {
+			sys = invokeRequestAPI{names: names[:n]}
+			b.ReportAllocs()
+			for b.Loop() {
+				r, err := readRequest(1, 0, "ipc://localhost/command")
+				if err != nil || r.Headers.KeysLen() != n {
+					b.Fatalf("request has %d headers: %v", r.Headers.KeysLen(), err)
+				}
+			}
+		})
+	}
+}

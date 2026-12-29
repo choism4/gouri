@@ -245,7 +245,7 @@ func (a *RuntimeAuthority) ResolveAccessMessage(key, name, window, webview strin
 		pretty = key + "." + name
 	}
 	if denied := a.deniedOn(cmd, o); len(denied) > 0 {
-		return fmt.Sprintf("%s explicitly denied on origin %s\n\nreferenced by: %s", pretty, o, printReferences(denied))
+		return fmt.Sprintf("%s explicitly denied on origin %s\n\nreferenced by: %s", pretty, o, printReferences(a.describe(denied, true)))
 	}
 	if entries := a.entries(false, cmd); len(entries) > 0 {
 		for _, c := range entries {
@@ -253,6 +253,7 @@ func (a *RuntimeAuthority) ResolveAccessMessage(key, name, window, webview strin
 				return "allowed"
 			}
 		}
+		entries = a.describe(entries, false)
 		address := o.remote
 		if address == "" {
 			address = o.String()
@@ -297,7 +298,7 @@ func (a *RuntimeAuthority) ResolveAccessMessage(key, name, window, webview strin
 func (a *RuntimeAuthority) deniedOn(cmd string, o Origin) []acl.ResolvedCommand {
 	var out []acl.ResolvedCommand
 	for _, c := range a.entries(true, cmd) {
-		if a.applies(c.Context, o) {
+		if a.host.denyAcrossOrigins || a.applies(c.Context, o) {
 			out = append(out, c)
 		}
 	}

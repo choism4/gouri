@@ -10,14 +10,18 @@ package tauripluginwindowstate
 import (
 	_ "embed"
 	"encoding/json"
+	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
 	"sync"
 
 	"github.com/choism4/gouri/internal/port/dpi"
+	"github.com/choism4/gouri/internal/port/semver"
+	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/internal/port/tauri"
-	"github.com/choism4/gouri/internal/port/tauri/path"
+	"github.com/choism4/gouri/internal/port/tauri/ipc"
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
 )
 
@@ -72,13 +76,28 @@ func defaultWindowState() WindowState {
 	}
 }
 
+type stateAPI struct {
+	requiredFlags    bool
+	restorableBounds bool
+}
+
+func apiForVersion(version string) stateAPI {
+	v, err := semver.ParseVersion(version)
+	if err != nil || v.Major != 2 {
+		return stateAPI{}
+	}
+	return stateAPI{requiredFlags: v.Minor < 4, restorableBounds: v.Minor > 5 || v.Minor == 5 && v.Patch >= 1}
+}
+
 type pluginState struct {
+	api        stateAPI
 	stateFlags StateFlags
 	filename   string
 	mapLabel   func(string) string
 }
 
 type windowStateCache struct {
+	write  sync.Mutex
 	mu     sync.Mutex
 	states map[string]WindowState
 }
@@ -88,12 +107,7 @@ type restoringWindowState struct {
 }
 
 func appConfigDir(app *tauri.AppHandle) (string, error) {
-	cfg := app.Config()
-	name := ""
-	if cfg.ProductName != nil {
-		name = *cfg.ProductName
-	}
-	return path.NewPathResolver(cfg.Identifier, name).AppConfigDir()
+	return app.Path().AppConfigDir()
 }
 
 func (ps *pluginState) mappedLabel(label string) string {
@@ -101,6 +115,90 @@ func (ps *pluginState) mappedLabel(label string) string {
 		return ps.mapLabel(label)
 	}
 	return label
+}
+
+// States shares the plugin configuration, cached positions and restore lock
+// between native callers, window events and page commands.
+type States struct {
+	plugin    *pluginState
+	cache     *windowStateCache
+	restoring *restoringWindowState
+}
+
+// Filename is AppHandleExt::filename.
+func (s *States) Filename() string { return s.plugin.filename }
+
+// Save is AppHandleExt::save_window_state.
+func (s *States) Save(app *tauri.AppHandle, bits uint32) error {
+	flags, err := getStateFlags(s.plugin, &bits)
+	if err != nil {
+		return err
+	}
+	return saveWindowState(app, s.plugin, s.cache, flags)
+}
+
+// Restore is WindowExt::restore_state. It works for a native Window as
+// well as for the Window underlying a WebviewWindow.
+func (s *States) Restore(app *tauri.AppHandle, label string, bits uint32) error {
+	flags, err := getStateFlags(s.plugin, &bits)
+	if err != nil {
+		return err
+	}
+	w := app.GetWindow(label)
+	if w == nil {
+		return fmt.Errorf("Couldn't find window with label: %s", label)
+	}
+	return restoreState(w, s.plugin, s.cache, s.restoring, flags)
+}
+
+func (c *windowStateCache) snapshot() map[string]WindowState {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return maps.Clone(c.states)
+}
+
+// The native getters can wait for a UI thread that is itself processing
+// a move or resize. Never call them with the cache locked. If an event
+// changed a field during the read, keep the event's newer value, including
+// the position before a move to maximized bounds.
+func (c *windowStateCache) refresh(label string, read func(*WindowState) error) error {
+	c.mu.Lock()
+	before, ok := c.states[label]
+	c.mu.Unlock()
+	if !ok {
+		return nil
+	}
+	s := before
+	if err := read(&s); err != nil {
+		return err
+	}
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	now, ok := c.states[label]
+	if !ok {
+		return nil
+	}
+	if now.Width != before.Width || now.Height != before.Height {
+		s.Width, s.Height = now.Width, now.Height
+	}
+	if now.X != before.X || now.Y != before.Y || now.PrevX != before.PrevX || now.PrevY != before.PrevY {
+		s.X, s.Y, s.PrevX, s.PrevY = now.X, now.Y, now.PrevX, now.PrevY
+	}
+	if now.Maximized != before.Maximized {
+		s.Maximized = now.Maximized
+	}
+	if now.Visible != before.Visible {
+		s.Visible = now.Visible
+	}
+	if now.Decorated != before.Decorated {
+		s.Decorated = now.Decorated
+	}
+	if now.Fullscreen != before.Fullscreen {
+		s.Fullscreen = now.Fullscreen
+	}
+	c.states[label] = s
+	return nil
 }
 
 // saveWindowState mirrors AppHandleExt::save_window_state.
@@ -112,9 +210,7 @@ func saveWindowState(app *tauri.AppHandle, ps *pluginState, cache *windowStateCa
 	statePath := filepath.Join(appDir, ps.filename)
 	windows := app.WebviewWindows()
 
-	cache.mu.Lock()
-	defer cache.mu.Unlock()
-	for label, s := range cache.states {
+	for label := range cache.snapshot() {
 		var ww *tauri.WebviewWindow
 		if ps.mapLabel != nil {
 			for l, w := range windows {
@@ -127,16 +223,20 @@ func saveWindowState(app *tauri.AppHandle, ps *pluginState, cache *windowStateCa
 			ww = windows[label]
 		}
 		if ww != nil {
-			if err := updateState(ww.Window, &s, flags); err != nil {
+			if err := cache.refresh(label, func(s *WindowState) error {
+				return updateState(ww.Window, s, flags, ps.api)
+			}); err != nil {
 				return err
 			}
-			cache.states[label] = s
 		}
 	}
+	// Serialize writes without keeping window callbacks waiting for I/O.
+	cache.write.Lock()
+	defer cache.write.Unlock()
 	if err := os.MkdirAll(appDir, 0o755); err != nil {
 		return err
 	}
-	data, err := json.MarshalIndent(cache.states, "", "  ")
+	data, err := json.MarshalIndent(cache.snapshot(), "", "  ")
 	if err != nil {
 		return err
 	}
@@ -150,10 +250,10 @@ func restoreState(w *tauri.Window, ps *pluginState, cache *windowStateCache, res
 	restoring.mu.Lock()
 	defer restoring.mu.Unlock()
 	cache.mu.Lock()
-	defer cache.mu.Unlock()
+	state, ok := cache.states[label]
+	cache.mu.Unlock()
 
 	shouldShow := true
-	state, ok := cache.states[label]
 	if ok && state != defaultWindowState() {
 		if flags.contains(FlagDecorations) {
 			if err := w.SetDecorations(state.Decorated); err != nil {
@@ -161,22 +261,12 @@ func restoreState(w *tauri.Window, ps *pluginState, cache *windowStateCache, res
 			}
 		}
 		if flags.contains(FlagPosition) {
-			pos := dpi.PhysicalPosition{X: state.X, Y: state.Y}
-			size := dpi.PhysicalSize{Width: state.Width, Height: state.Height}
 			monitors, err := w.AvailableMonitors()
 			if err != nil {
 				return err
 			}
-			for _, m := range monitors {
-				if monitorIntersects(m, pos, size) {
-					x, y := state.X, state.Y
-					if state.Maximized {
-						x, y = state.PrevX, state.PrevY
-					}
-					if err := w.SetPosition(dpi.PhysicalPosition{X: x, Y: y}); err != nil {
-						return err
-					}
-				}
+			if err := ps.api.restorePosition(state, monitors, w.SetPosition); err != nil {
+				return err
 			}
 		}
 		if flags.contains(FlagSize) {
@@ -198,7 +288,7 @@ func restoreState(w *tauri.Window, ps *pluginState, cache *windowStateCache, res
 	} else {
 		metadata := defaultWindowState()
 		if flags.contains(FlagSize) {
-			size, err := w.InnerSize()
+			size, err := ps.api.restorableSize(w)
 			if err != nil {
 				return err
 			}
@@ -241,7 +331,11 @@ func restoreState(w *tauri.Window, ps *pluginState, cache *windowStateCache, res
 			}
 			metadata.Fullscreen = fs
 		}
-		cache.states[label] = metadata
+		cache.mu.Lock()
+		if latest, exists := cache.states[label]; !exists || latest == state {
+			cache.states[label] = metadata
+		}
+		cache.mu.Unlock()
 	}
 
 	if flags.contains(FlagVisible) && shouldShow {
@@ -255,8 +349,60 @@ func restoreState(w *tauri.Window, ps *pluginState, cache *windowStateCache, res
 	return nil
 }
 
+// In 2.5.1 the monitor check uses the position that will be restored,
+// even if the window was maximized when its state was saved.
+func (api stateAPI) restorePosition(state WindowState, monitors []tauri.Monitor, set func(dpi.Position) error) error {
+	position := dpi.PhysicalPosition{X: state.X, Y: state.Y}
+	target := position
+	if state.Maximized {
+		target = dpi.PhysicalPosition{X: state.PrevX, Y: state.PrevY}
+		if api.restorableBounds {
+			position = target
+		}
+	}
+	size := dpi.PhysicalSize{Width: state.Width, Height: state.Height}
+	for _, m := range monitors {
+		if monitorIntersects(m, position, size) {
+			if err := set(target); err != nil {
+				return err
+			}
+			if api.restorableBounds {
+				break
+			}
+		}
+	}
+	return nil
+}
+
+// restorableSize follows window-state 2.5.1. On macOS innerSize may
+// include an overlaid title bar, but setSize takes the content rect.
+func (api stateAPI) restorableSize(w *tauri.Window) (dpi.PhysicalSize, error) {
+	if runtime.GOOS != "darwin" || !api.restorableBounds {
+		return w.InnerSize()
+	}
+	outer, err := w.OuterSize()
+	if err != nil {
+		return dpi.PhysicalSize{}, err
+	}
+	content, err := w.InnerPosition()
+	if err != nil {
+		return dpi.PhysicalSize{}, err
+	}
+	frame, err := w.OuterPosition()
+	if err != nil {
+		return dpi.PhysicalSize{}, err
+	}
+	return contentSize(outer, content.Y, frame.Y), nil
+}
+
+func contentSize(frame dpi.PhysicalSize, contentY, frameY int32) dpi.PhysicalSize {
+	bar := max(int64(contentY)-int64(frameY), 0)
+	frame.Height = uint32(max(int64(frame.Height)-bar, 0))
+	return frame
+}
+
 // updateState mirrors WindowExtInternal::update_state.
-func updateState(w *tauri.Window, state *WindowState, flags StateFlags) error {
+func updateState(w *tauri.Window, state *WindowState, flags StateFlags, api stateAPI) error {
 	isMaximized := false
 	if flags.intersects(FlagMaximized | FlagPosition | FlagSize) {
 		m, err := w.IsMaximized()
@@ -299,7 +445,7 @@ func updateState(w *tauri.Window, state *WindowState, flags StateFlags) error {
 		state.Visible = vis
 	}
 	if flags.contains(FlagSize) && !isMaximized && !isMinimized {
-		size, err := w.InnerSize()
+		size, err := api.restorableSize(w)
 		if err != nil {
 			return err
 		}
@@ -394,11 +540,13 @@ func (b *Builder) Build() *tauri.Plugin {
 		Name:      "window-state",
 		GlobalAPI: globalAPI,
 		Initialize: func(app *tauri.AppHandle, _ json.RawMessage) error {
+			ps.api = apiForVersion(app.PluginVersion("window-state"))
 			if loaded, err := loadSavedWindowStates(app, filename); err == nil && loaded != nil {
 				cache.mu.Lock()
 				cache.states = loaded
 				cache.mu.Unlock()
 			}
+			tauri.Manage(app, &States{ps, cache, restoring})
 			return nil
 		},
 		ExtendAPI: ps.extendAPI(cache, restoring),
@@ -422,12 +570,9 @@ func (b *Builder) Build() *tauri.Plugin {
 			w.OnWindowEvent(func(e tauri.WindowEvent) {
 				switch ev := e.(type) {
 				case rt.WindowEventCloseRequested:
-					cache.mu.Lock()
-					if s, ok := cache.states[label]; ok {
-						_ = updateState(w, &s, stateFlags)
-						cache.states[label] = s
-					}
-					cache.mu.Unlock()
+					_ = cache.refresh(label, func(s *WindowState) error {
+						return updateState(w, s, stateFlags, ps.api)
+					})
 				case rt.WindowEventMoved:
 					if !stateFlags.contains(FlagPosition) {
 						return
@@ -468,10 +613,16 @@ func (b *Builder) Build() *tauri.Plugin {
 						isMax, _ = w.IsMaximized()
 					}
 					if min, _ := w.IsMinimized(); !min && !isMax {
+						size := ev.Size
+						if runtime.GOOS == "darwin" && ps.api.restorableBounds {
+							if current, err := ps.api.restorableSize(w); err == nil {
+								size = current
+							}
+						}
 						cache.mu.Lock()
 						if s, ok := cache.states[label]; ok {
-							s.Width = ev.Size.Width
-							s.Height = ev.Size.Height
+							s.Width = size.Width
+							s.Height = size.Height
 							cache.states[label] = s
 						}
 						cache.mu.Unlock()
@@ -497,8 +648,15 @@ func loadSavedWindowStates(app *tauri.AppHandle, filename string) (map[string]Wi
 	if err != nil {
 		return nil, err
 	}
+	// Use the same typed decoder as a Tauri command. A partial or
+	// duplicated field invalidates the entire cache, and a positional
+	// struct is valid. Do not restore a partially decoded layout.
+	value, err := serdejson.Parse(data)
+	if err != nil {
+		return nil, err
+	}
 	var states map[string]WindowState
-	if err := json.Unmarshal(data, &states); err != nil {
+	if err := ipc.DecodeValue(value, &states); err != nil {
 		return nil, err
 	}
 	return states, nil

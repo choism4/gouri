@@ -140,8 +140,13 @@ func (c *Conn) answer() error {
 		return c.flush()
 	}
 	// The other side may only take the pong after we have read more.
-	if err := c.bufferAdditional(); err != nil {
-		return err
+	// Do not use bufferFrame here. Its automatic flush would wait on
+	// the reader's goroutine when the write threshold is reached.
+	if c.queueFrame(c.additional) {
+		c.additional = nil
+	}
+	if c.writing || len(c.out) == 0 {
+		return nil // An active writer drains the queue before returning.
 	}
 	go func() {
 		c.mu.Lock()
@@ -214,11 +219,20 @@ func (c *Conn) setAdditional(f *frame) {
 	}
 }
 
-func (c *Conn) bufferFrame(f *frame) error {
+// queueFrame appends without waiting for the network. A full queue
+// leaves an automatic reply pending for the next write.
+func (c *Conn) queueFrame(f *frame) bool {
 	if uint64(f.size()+len(c.out)) > c.config.MaxWriteBufferSize {
-		return ErrWriteBufferFull
+		return false
 	}
 	c.out = f.appendTo(c.out)
+	return true
+}
+
+func (c *Conn) bufferFrame(f *frame) error {
+	if !c.queueFrame(f) {
+		return ErrWriteBufferFull
+	}
 	if uint64(len(c.out)) > c.config.WriteBufferSize {
 		return c.checkReset(c.writeOut())
 	}

@@ -89,3 +89,44 @@ func TestDefaultIDIsRandom(t *testing.T) {
 		t.Fatalf("%d different identifiers of 16", len(ids))
 	}
 }
+
+func TestOriginalNotificationData(t *testing.T) {
+	var v originalNotificationData
+	input := []byte(`{"id":45,"silent":true,"title":"old","when":"now","usesChronometer":1,"chronometerCountDown":"on"}`)
+	if err := json.Unmarshal(input, &v); err != nil {
+		t.Fatal(err)
+	}
+	if v.ID != 45 || v.Title == nil || *v.Title != "old" || !v.Silent || v.When != nil || v.UsesChronometer || v.ChronometerCountDown {
+		t.Fatalf("decoded %+v", v)
+	}
+	if err := json.Unmarshal(input, &NotificationData{}); err == nil {
+		t.Fatal("2.8 should validate when")
+	}
+	if err := json.Unmarshal([]byte("[]"), &v); err == nil || err.Error() != "invalid length 1, expected struct NotificationData with 20 elements" {
+		t.Fatalf("original struct length: %v", err)
+	}
+}
+
+func TestNotificationVersion(t *testing.T) {
+	for _, tc := range []struct {
+		v                  string
+		basic, sound, time bool
+	}{
+		{"2.0.0", true, false, false}, {"2.3.0", true, false, false}, {"2.3.1", true, true, false},
+		{"2.5.1", true, true, false}, {"2.6.0", false, true, false}, {"2.7.0", false, true, false},
+		{"2.8.0", false, true, true}, {"", false, true, true}, {"invalid", false, true, true},
+	} {
+		n := initDesktop(nil)
+		n.notificationAPI = apiForVersion(tc.v)
+		imp := n.Builder().ID(12).Sound("note").When(9).UsesChronometer().ChronometerCountDown().prepare()
+		if n.basicCommands != tc.basic || (imp.sound != nil) != tc.sound {
+			t.Errorf("%q: %v, sound %v", tc.v, n.notificationAPI, imp.sound)
+		}
+		data := imp.data.(map[string]any)
+		for _, key := range []string{"when", "usesChronometer", "chronometerCountDown"} {
+			if _, ok := data[key]; ok != tc.time {
+				t.Errorf("%q: action has %s = %v", tc.v, key, ok)
+			}
+		}
+	}
+}

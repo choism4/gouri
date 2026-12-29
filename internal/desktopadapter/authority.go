@@ -40,7 +40,7 @@ type IPCOptions struct {
 // ConnectIPC installs the public checks on all transports before Build.
 // The ACL comes from the application context. No command is registered here.
 func ConnectIPC(o IPCOptions) func(*tauri.Builder, *tauri.Context, Application) (*tauri.Builder, error) {
-	o.Policy = copyPolicy(o.Policy)
+	o.Policy = o.Policy.Clone()
 	o.InitScripts = slices.Clone(o.InitScripts)
 	o.GlobalAPIs = slices.Clone(o.GlobalAPIs)
 	o.LocalOrigins = slices.Clone(o.LocalOrigins)
@@ -60,14 +60,22 @@ func ConnectIPC(o IPCOptions) func(*tauri.Builder, *tauri.Context, Application) 
 			validated = append(validated, origin)
 		}
 		o.LocalOrigins = validated
+		var sourceGlobals *tauriGlobals
+		if app.Config.App.WithGlobalTauri && (app.features.source || app.TauriCrateVersion != "") {
+			sourceGlobals = tauriGlobalScripts(app, o.GlobalAPIs)
+		}
 		slot := new(policySlot)
 		slot.current.Store(&documentPolicy{
+			sourceDebug:    c.Dev && app.features.source,
+			sourceGlobals:  sourceGlobals,
 			IPCOptions:     o,
 			disabled:       maps.Clone(app.DisableIPC),
 			global:         app.Config.App.WithGlobalTauri,
+			crateVersion:   app.TauriCrateVersion,
 			useTauriOrigin: app.UseTauriOrigin,
 			goos:           app.effectiveGOOS(),
 			devURL:         app.DevURL,
+			frontendURL:    app.FrontendURL,
 			windowHTTPS:    maps.Clone(app.WindowHTTPS),
 		})
 		c.DocumentPolicy = slot
@@ -79,9 +87,13 @@ type documentPolicy struct {
 	IPCOptions
 	disabled       map[string]bool
 	global         bool
+	sourceDebug    bool
+	sourceGlobals  *tauriGlobals
+	crateVersion   string
 	useTauriOrigin bool
 	goos           string
 	devURL         string
+	frontendURL    string
 	windowHTTPS    map[string]bool
 }
 
@@ -99,7 +111,9 @@ func (d *documentPolicy) usesHTTPS(window string) bool {
 
 func (d *documentPolicy) extraOrigins() []string {
 	var out []string
-	if d.devURL != "" && !buildmode.Production() {
+	if origin := ipc.OriginFromURL(d.frontendURL); origin != "" {
+		out = append(out, origin)
+	} else if d.devURL != "" && !buildmode.Production() {
 		if devOrigin := ipc.OriginFromURL(d.devURL); devOrigin != "" {
 			out = append(out, devOrigin)
 		}
@@ -108,43 +122,33 @@ func (d *documentPolicy) extraOrigins() []string {
 	return out
 }
 
-func (d *documentPolicy) tauriLocalOrigins(window string) []string {
-	return append([]string{TauriOrigin(d.goos, d.usesHTTPS(window))}, d.extraOrigins()...)
-}
-
-func (d *documentPolicy) effectivePolicy(window string) *ipc.IPCPolicy {
-	extra := d.extraOrigins()
-	if !d.useTauriOrigin && len(extra) == 0 {
-		return d.Policy
-	}
-	if d.Policy != nil && len(d.Policy.LocalOrigins) > 0 {
-		return d.Policy
+// windowPolicy computes the origins once per call, including the current
+// window's scheme. Rules are immutable after publication. Authorization
+// copies only the scopes that the invocation receives.
+func (d *documentPolicy) windowPolicy(window string) (*ipc.IPCPolicy, ipc.RuntimeGuard) {
+	guard := ipc.RuntimeGuard{Policy: d.Policy, Origins: d.extraOrigins(), Direct: d.Direct, Raw: d.Router}
+	if (d.Policy != nil && len(d.Policy.LocalOrigins) > 0) || (!d.useTauriOrigin && len(guard.Origins) == 0) {
+		return d.Policy, guard
 	}
 	var eff ipc.IPCPolicy
 	if d.Policy != nil {
-		eff = *copyPolicy(d.Policy)
+		eff = *d.Policy
 	}
 	if d.useTauriOrigin {
-		eff.LocalOrigins = d.tauriLocalOrigins(window)
+		// A router with the raw project policy must also see the app's
+		// Tauri origin as local, even when its default scheme is gouri.
+		guard.Origins = append([]string{TauriOrigin(d.goos, d.usesHTTPS(window))}, guard.Origins...)
+		eff.LocalOrigins = guard.Origins
+		guard.Policy = &eff
 	} else {
-		eff.LocalOrigins = append(slices.Clone(ipc.DefaultLocalOrigins), extra...)
+		eff.LocalOrigins = append(slices.Clone(ipc.DefaultLocalOrigins), guard.Origins...)
 	}
-	return &eff
+	return &eff, guard
 }
 
 func (d *documentPolicy) guard(window string) ipc.RuntimeGuard {
-	pol := d.Policy
-	origins := d.extraOrigins()
-	if d.useTauriOrigin {
-		pol = d.effectivePolicy(window)
-		// Mark the app's own Tauri origin as own when the policy does not
-		// restrict LocalOrigins explicitly, so a router carrying the raw policy
-		// (defaulting to gouri://localhost) does not reject it as remote.
-		if d.Policy == nil || len(d.Policy.LocalOrigins) == 0 {
-			origins = d.tauriLocalOrigins(window)
-		}
-	}
-	return ipc.RuntimeGuard{Policy: pol, Origins: origins, Direct: d.Direct, Raw: d.Router}
+	_, guard := d.windowPolicy(window)
+	return guard
 }
 
 func rawOriginOfURL(raw string) string {
@@ -173,12 +177,22 @@ func (s *policySlot) Scripts(w, v string, generated, user []rt.InitializationScr
 	return s.current.Load().Scripts(w, v, generated, user)
 }
 func (s *policySlot) Authorize(w, v, doc, cmd string) (context.Context, string, error) {
-	return s.current.Load().authorizeWithDoc(w, v, doc, cmd, s.OwnDocument(v))
+	return s.current.Load().authorizeWithDoc(w, v, doc, cmd, s.OwnDocument(v), s.owner.Load())
 }
 func (s *policySlot) OwnDocument(v string) bool {
 	owner := s.owner.Load()
 	return owner != nil && owner.isAppHTMLDocument(v)
 }
+
+// TauriACLErrors selects the promise rejection used by packaged Tauri
+// pages. Native Gouri pages and custom Go policies keep their diagnostics.
+func (s *policySlot) TauriACLErrors() bool {
+	d := s.current.Load()
+	// A Tauri project without matching capability files has no rules.
+	// Keep the setup advice in the host log even in that case.
+	return d.useTauriOrigin && (d.Policy == nil || d.Policy.ScopedACL)
+}
+
 func (s *policySlot) Refused(w, v, doc, cmd, reason string) {
 	s.current.Load().Refused(w, v, doc, cmd, reason)
 }
@@ -199,47 +213,20 @@ func SetIPCPolicy(c *tauri.Context, p *ipc.IPCPolicy) error {
 
 func (s *policySlot) replace(p *ipc.IPCPolicy) error {
 	next := *s.current.Load()
-	next.Policy = copyPolicy(p)
+	next.Policy = p.Clone()
 	if s.bindings != nil {
-		s.bindings.commands.SetPolicy(copyPolicy(next.Policy))
+		s.bindings.commands.SetPolicy(next.Policy)
 	}
 	s.current.Store(&next)
 	return nil
 }
 
-// IPCPolicy.Clone copies the lists, but RawMessage entries are byte slices.
-// Keep the policy snapshot independent of both the caller and each invocation.
-func copyScope(s *ipc.CommandScope) {
-	if s == nil {
-		return
-	}
-	for _, list := range [][]json.RawMessage{s.Allow, s.Deny} {
-		for i := range list {
-			list[i] = slices.Clone(list[i])
-		}
-	}
-}
-func copyPolicy(p *ipc.IPCPolicy) *ipc.IPCPolicy {
-	p = p.Clone()
-	if p != nil {
-		for _, r := range p.Rules {
-			for i := range r.Scopes {
-				copyScope(&r.Scopes[i].Scope)
-			}
-			for _, s := range r.GlobalScopes {
-				copyScope(s)
-			}
-		}
-	}
-	return p
-}
-
 func (d *documentPolicy) blocked(label string) bool {
-	return d.disabled[label] || d.Policy.IsWindowDisabled(label) || (d.Disabled != nil && d.Disabled(label))
+	return d.disabled[label] || d.Policy.IsNativeWindowDisabled(label) || (d.Disabled != nil && d.Disabled(label))
 }
 
 func (d *documentPolicy) Authorize(window, view, document, command string) (context.Context, string, error) {
-	return d.authorizeWithDoc(window, view, document, command, false)
+	return d.authorizeWithDoc(window, view, document, command, false, nil)
 }
 
 // Refused writes the line that a developer looks for when a command does nothing. Without the arguments, which may be
@@ -248,12 +235,35 @@ func (d *documentPolicy) Refused(window, view, document, command, reason string)
 	cmp.Or(d.Logger, slog.Default()).Warn("ipc_permission_denied", "window", window, "webview", view, "origin", ipc.OriginFromURL(document), "cmd", command, "error", reason)
 }
 
-func (d *documentPolicy) authorizeWithDoc(window, view, document, command string, appDoc bool) (context.Context, string, error) {
+// A Tauri label can be explicitly empty. Only the active app's registry
+// can distinguish that pair from a missing native request identity.
+func (a *App) registeredPair(window, view string) bool {
+	if a == nil {
+		return false
+	}
+	a.mu.Lock()
+	native := a.native
+	a.mu.Unlock()
+	if native == nil {
+		return false
+	}
+	v := native.GetWebview(view)
+	return v != nil && v.Label() == view && v.WindowLabel() == window && v.IsRegistered()
+}
+
+type commandRefusal struct {
+	error
+	origin port.Origin
+}
+
+func (e commandRefusal) ACLOrigin() port.Origin { return e.origin }
+
+func (d *documentPolicy) authorizeWithDoc(window, view, document, command string, appDoc bool, owner *App) (context.Context, string, error) {
 	deny := func(err error) (context.Context, string, error) {
 		return nil, "", fmt.Errorf("%s: %w", ipc.ErrCodePermissionDenied, err)
 	}
 	origin := ipc.OriginFromURL(document)
-	if origin == "" || window == "" || view == "" || command == "" {
+	if origin == "" || command == "" || (window == "" || view == "") && !owner.registeredPair(window, view) {
 		return deny(errors.New("ipc permission denied: missing native request identity"))
 	}
 	ownBlank := appDoc && strings.EqualFold(origin, "about:blank")
@@ -268,44 +278,56 @@ func (d *documentPolicy) authorizeWithDoc(window, view, document, command string
 	if d.blocked(window) || d.blocked(view) {
 		return deny(fmt.Errorf("ipc permission denied: ipc disabled for window %q", window))
 	}
-	policy := d.effectivePolicy(window)
-	guard := d.guard(window)
-	call := ipc.PageCall{Window: window, Origin: origin, PageURL: document, AppDocument: ownBlank}
+	policy, guard := d.windowPolicy(window)
+	call := ipc.PageCall{Window: window, Webview: view, ExactLabels: true, Origin: origin, PageURL: document, AppDocument: ownBlank}
+	// Identity, disabled windows and inactive documents retain their
+	// own errors. Only the command check can report an ACL rejection.
+	refuseCommand := func(err error) (context.Context, string, error) {
+		_, _, reason := deny(err)
+		if d.sourceDebug && d.useTauriOrigin && command != port.FetchChannelCommand {
+			where := port.RemoteOrigin(document)
+			if ownBlank || policy.IsLocalOrigin(origin, document) {
+				where = port.LocalOrigin()
+			}
+			reason = commandRefusal{reason, where}
+		}
+		return nil, "", reason
+	}
 	var scope *ipc.CommandScope
 	if command != port.FetchChannelCommand && !d.decides() && (d.Direct != nil || d.Router != nil) {
 		if err := guard.Authorize(call, command); err != nil {
-			return deny(err)
+			return refuseCommand(err)
 		}
 	} else if ownBlank {
 		if d.useTauriOrigin && (d.Policy == nil || len(d.Policy.LocalOrigins) == 0) {
-			eff := *copyPolicy(guard.Policy)
-			eff.LocalOrigins = append(eff.LocalOrigins, "about:blank")
+			eff := *guard.Policy
+			eff.LocalOrigins = append(slices.Clip(eff.LocalOrigins), "about:blank")
 			guard.Policy = &eff
 		}
 		if command != port.FetchChannelCommand {
 			var err error
 			scope, err = guard.AuthorizeScoped(call, command)
 			if err != nil {
-				return deny(err)
+				return refuseCommand(err)
 			}
 		} else if d.Policy != nil && len(d.Policy.LocalOrigins) > 0 && !ipc.MatchOriginList(d.Policy.LocalOrigins, "about:blank", "") {
 			return deny(fmt.Errorf("ipc permission denied: command %q not allowed from remote origin %q on window %q", command, origin, window))
 		}
 	} else {
-		if err := policy.AuthorizeOrigin(window, origin, document, command); err != nil {
-			return deny(err)
+		// Use the effective origins and the native pair for every page,
+		// including a child view that has moved to another window.
+		check := ipc.RuntimeGuard{Policy: policy}
+		var err error
+		if command == port.FetchChannelCommand {
+			err = check.AuthorizeOrigin(call, command)
+		} else {
+			scope, err = check.AuthorizeScoped(call, command)
 		}
-		// Tauri uses this internal command to collect a channel delivery.
-		// Only the command allowlist is inapplicable to that transport operation.
-		if command != port.FetchChannelCommand {
-			var err error
-			scope, err = policy.AuthorizeScoped(window, origin, document, command)
-			if err != nil {
-				return deny(err)
-			}
+		if err != nil {
+			return refuseCommand(err)
 		}
 	}
-	if !policy.ShouldInjectBridge(window) {
+	if !policy.ShouldInjectBridgeForWebview(window, view) {
 		return deny(fmt.Errorf("ipc permission denied: ipc disabled for window %q", window))
 	}
 	ctx := context.Background()
@@ -319,46 +341,54 @@ func (d *documentPolicy) authorizeWithDoc(window, view, document, command string
 	// Carry this snapshot's locality decision to the host ACL lookup.
 	ctx = context.WithValue(ctx, port.Origin{}, policy.IsLocalOrigin(origin, document))
 	if command != port.FetchChannelCommand && d.Policy != nil && d.Policy.ScopedACL && d.Policy.IsActive() {
-		copyScope(scope)
 		ctx = ipc.WithCommandScope(ctx, scope)
 	}
-	return ctx, ipc.CanonicalCommand(command), nil
+	return ctx, policy.CommandKey(command), nil
 }
 
 // Scripts keeps the port's marked key closure separate and top-frame-only.
 // Origin checks execute in the new document on every navigation. The native
 // check remains authoritative, including when a script does not run.
 func (d *documentPolicy) Scripts(window, view string, generated, user []rt.InitializationScript) []rt.InitializationScript {
-	enabled := !d.blocked(window) && !d.blocked(view) && d.Policy.ShouldInjectBridge(window)
-	bootstrapPol := ipc.RuntimeGuard{Policy: d.Policy, Origins: d.extraOrigins()}.BootstrapPolicy()
-	if d.useTauriOrigin {
-		bootstrapPol = d.effectivePolicy(window)
-		if d.Policy == nil || len(d.Policy.LocalOrigins) == 0 {
-			// LoadHTML can start at about:blank. The native check still requires OwnDocument.
-			bootstrapPol.LocalOrigins = append(bootstrapPol.LocalOrigins, "about:blank")
-		}
+	enabled := !d.blocked(window) && !d.blocked(view) && d.Policy.ShouldInjectBridgeForWebview(window, view)
+	guard := d.guard(window)
+	bootstrapPol := guard.Policy
+	if !d.useTauriOrigin {
+		bootstrapPol = guard.BootstrapPolicy()
+	} else if d.Policy == nil || len(d.Policy.LocalOrigins) == 0 {
+		// LoadHTML can start at about:blank. The native check still requires OwnDocument.
+		bootstrapPol.LocalOrigins = append(bootstrapPol.LocalOrigins, "about:blank")
 	}
 	var out []rt.InitializationScript
 	bridge, internals, legacyGlobal := ipc.BridgeScript(), ipc.TauriInternalsScript(), ipc.GlobalTauriScript()
-	upstreamGlobal := tauri.GlobalTauriScript()
 	addBridge := func(s rt.InitializationScript) {
 		s.ForMainFrameOnly = true
-		s.Script = ipc.DocumentStartScripts(bootstrapPol, window, false, []string{s.Script}, nil)[0]
+		s.Script = ipc.WebviewStartScripts(bootstrapPol, window, view, false, []string{s.Script}, nil)[0]
 		out = append(out, s)
 	}
 	if enabled {
 		label, _ := json.Marshal(window)
-		addBridge(rt.InitializationScript{Script: "window.__GOURI_WINDOW_LABEL__ = " + string(label) + ";"})
+		first := "window.__GOURI_WINDOW_LABEL__ = " + string(label) + ";"
+		if d.sourceGlobals != nil && d.sourceGlobals.declarations != "" {
+			addBridge(rt.InitializationScript{Script: d.sourceGlobals.declarations, GlobalDeclarations: true})
+		}
+		addBridge(rt.InitializationScript{Script: first})
 		for _, s := range generated {
 			addBridge(s)
 		}
-		// Inject Tauri 2.12.7's unchanged scripts/bundle.global.js where Tauri
+		// Inject the source crate's unchanged scripts/bundle.global.js where Tauri
 		// injects global API scripts (after core/plugins/isolation, before user
 		// scripts). Gouri's own internals and SDK live beside it without
 		// modifying any upstream function.
-		if d.global {
-			addBridge(rt.InitializationScript{Script: upstreamGlobal})
-			// Each plugin adds its part, as in Tauri. One script of pkg/ipc has the parts of those that the port does not have.
+		if d.sourceGlobals != nil {
+			// Only Cargo-linked guest APIs belong to the original page. A
+			// registered backend is not required for their JavaScript to exist.
+			for _, script := range d.sourceGlobals.scripts {
+				addBridge(rt.InitializationScript{Script: script})
+			}
+		} else if d.global {
+			// Native Gouri apps can also use the legacy pkg/plugin exports.
+			addBridge(rt.InitializationScript{Script: tauri.GlobalTauriScriptForVersion(d.crateVersion)})
 			for _, s := range d.GlobalAPIs {
 				addBridge(rt.InitializationScript{Script: s})
 			}
@@ -378,8 +408,12 @@ for (const name of Object.getOwnPropertyNames(own)) {
 		}
 		// Framework scripts are installed above. An application may have put its own code behind one, and a second bridge
 		// would take the place of the first.
-		for _, framework := range []string{bridge, internals, legacyGlobal, upstreamGlobal} {
+		for _, framework := range []string{bridge, internals, legacyGlobal} {
 			s.Script = strings.ReplaceAll(s.Script, framework, "")
+		}
+		// Avoid loading a historical bundle in projects that use only npm imports.
+		if strings.Contains(s.Script, "__TAURI_IIFE__") {
+			s.Script = strings.ReplaceAll(s.Script, tauri.GlobalTauriScriptForVersion(d.crateVersion), "")
 		}
 		if strings.TrimSpace(s.Script) != "" {
 			out = append(out, s)

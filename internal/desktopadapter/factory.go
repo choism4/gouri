@@ -1,6 +1,13 @@
 package desktopadapter
 
-import "github.com/choism4/gouri/internal/port/tauri"
+import (
+	"github.com/choism4/gouri/internal/port/tauri"
+	"github.com/choism4/gouri/internal/port/tauriutils"
+)
+
+// WindowBuilder starts a webview window on the owner thread, using the
+// validated label and resolved URL. Factory still owns preparation and Build.
+type WindowBuilder func(*tauri.AppHandle, *tauriutils.WindowConfig) (*tauri.WebviewWindowBuilder, error)
 
 // Factory makes the windows of the port. Its Build is a WindowFactory.
 type Factory struct {
@@ -16,7 +23,13 @@ type Factory struct {
 // Build does not look at Window.GlobalTauri, which belongs to the scripts of step 7, nor at
 // Window.MacOSPrivateAPI: the port switches background throttling off with a public setting of WebKit.
 func (f Factory) Build(app *tauri.AppHandle, w Window) (*tauri.WebviewWindow, error) {
-	b, err := tauri.WebviewWindowBuilderFromConfig(app, &w.Config)
+	var b *tauri.WebviewWindowBuilder
+	var err error
+	if w.builder == nil {
+		b, err = tauri.WebviewWindowBuilderFromConfig(app, &w.Config)
+	} else {
+		b, err = w.builder(app, &w.Config)
+	}
 	if err != nil {
 		return nil, err
 	}

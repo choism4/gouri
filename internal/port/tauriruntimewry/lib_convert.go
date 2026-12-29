@@ -159,7 +159,7 @@ func (c *Context) monitor(m tao.MonitorHandle) *tauriruntime.Monitor {
 		Name:        name,
 		Position:    m.Position(),
 		Size:        m.Size(),
-		WorkArea:    c.system.WorkArea(m),
+		WorkArea:    c.system.WorkArea(m, c.monitorLayout),
 		ScaleFactor: m.ScaleFactor(),
 	}
 }

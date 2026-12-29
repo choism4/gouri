@@ -53,6 +53,7 @@ type object struct {
 	refs     int
 	disposed bool
 	parent   ID
+	fixed    [4]int32
 	children []ID
 	owns     []ID // given back with the last reference
 	on       map[string][]any
@@ -377,8 +378,10 @@ func (f *fake) prop(id ID, name string) (string, bool) {
 func (f *fake) SchemeRequestURI(r ID) (string, bool)    { return f.prop(r, "uri") }
 func (f *fake) SchemeRequestMethod(r ID) (string, bool) { return f.prop(r, "method") }
 func (f *fake) SchemeRequestWebView(r ID) ID            { return f.get("SchemeRequestWebView", r).named["view"] }
-func (f *fake) SchemeRequestHeaders(r ID) [][2]string {
-	return f.get("SchemeRequestHeaders", r).headers
+func (f *fake) SchemeRequestHeaders(r ID, visit func(name, value string)) {
+	for _, header := range f.get("SchemeRequestHeaders", r).headers {
+		visit(header[0], header[1])
+	}
 }
 func (f *fake) SchemeRequestBody(r ID) []byte { return f.get("SchemeRequestBody", r).body }
 func (f *fake) answer(r ID, args ...any) {
@@ -567,6 +570,8 @@ func (f *fake) WidgetToplevel(w ID) ID {
 }
 func (f *fake) WidgetAddEvents(w ID, mask uint32) { f.use("events", w, mask) }
 func (f *fake) WidgetSetSizeRequest(w ID, width, height int32) {
+	obj := f.get("size request", w)
+	obj.fixed[2], obj.fixed[3] = width, height
 	f.use("size request", w, width, height)
 }
 func (f *fake) WidgetSizeAllocate(w ID, x, y, width, height int32) {
@@ -581,7 +586,21 @@ func (f *fake) OnDestroy(w ID, fn func()) { f.connect(w, "destroy", fn) }
 func (f *fake) BoxPackStart(b, c ID)      { f.put(b, c); f.use("pack", b) }
 func (f *fake) FixedPut(b, c ID, x, y int32) {
 	f.put(b, c)
+	obj := f.get("fixed", c)
+	obj.fixed[0], obj.fixed[1] = x, y
 	f.use("fixed", b, x, y)
+}
+func (f *fake) FixedMove(b, c ID, x, y int32) {
+	obj := f.get("move", c)
+	obj.fixed[0], obj.fixed[1] = x, y
+	f.use("move", b, x, y)
+}
+func (f *fake) FixedBounds(b, c ID) (int32, int32, int32, int32) {
+	o := f.get("bounds", c)
+	if o.parent != b {
+		panic("wrong parent")
+	}
+	return o.fixed[0], o.fixed[1], o.fixed[2], o.fixed[3]
 }
 func (f *fake) ContainerAdd(b, c ID)    { f.put(b, c); f.use("add", b) }
 func (f *fake) ContainerRemove(b, c ID) { f.unparent(b, c); f.use("remove", b) }

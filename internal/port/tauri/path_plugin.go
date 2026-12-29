@@ -10,21 +10,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"runtime"
+	"slices"
 
 	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
 	"github.com/choism4/gouri/internal/port/tauri/path"
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
 )
-
-func invalidBaseDirectoryError(dir uint16, goos string) *ipc.InvokeError {
-	expected := "1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23"
-	if goos == "android" {
-		expected = "1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 21"
-	}
-	e := ipc.InvokeErrorFromString(fmt.Sprintf("invalid args `directory` for command `resolve_directory`: invalid value: %d, expected one of: %s", dir, expected))
-	return &e
-}
 
 // Mobile setup must register PathPlugin before the first directory call.
 // As in path/plugin.rs, iOS uses the application resolver directly.
@@ -65,22 +57,28 @@ func mobilePathPlugin(os string) *Plugin {
 			if !arg("directory", &directory) {
 				return true
 			}
-			if directory < uint16(path.BaseDirectoryAudio) || directory > uint16(path.BaseDirectoryTemplate) ||
-				(os == "android" && directory > uint16(path.BaseDirectoryAppLog) && directory != uint16(path.BaseDirectoryHome)) {
-				_ = i.Resolver.InvokeError(*invalidBaseDirectoryError(directory, os))
+			if err := path.BaseDirectory(directory).Validate(os); err != nil {
+				e := ipc.InvokeErrorFromString(fmt.Sprintf("invalid args `directory` for command `resolve_directory`: %s", err))
+				_ = i.Resolver.InvokeError(e)
 				return true
 			}
 			if !arg("path", &rel) {
 				return true
 			}
 			value, err = path.ResolveDirectory(resolver, path.BaseDirectory(directory), rel)
+		case "resolve_external_bin":
+			var name wirePathBuf
+			if !arg("name", &name) {
+				return true
+			}
+			value, err = path.ResolveExternalBin(resolver, string(name))
 		case "join", "resolve":
 			var paths []string
 			if !arg("paths", &paths) {
 				return true
 			}
 			if cmd == "join" {
-				value = path.Join(paths)
+				value = joinPathCommand(i, paths, os)
 			} else {
 				value, err = path.Resolve(paths)
 			}
@@ -91,7 +89,7 @@ func mobilePathPlugin(os string) *Plugin {
 			}
 			switch cmd {
 			case "normalize":
-				value = path.Normalize(name)
+				value = normalizePathCommand(i, name, os)
 			case "dirname":
 				value, err = path.Dirname(name)
 			case "basename":
@@ -141,8 +139,8 @@ func (b *wireBaseDirectory) UnmarshalJSON(data []byte) error {
 	if n > 65535 {
 		return fmt.Errorf("invalid value: integer `%d`, expected u16", n)
 	}
-	if n < 1 || n > 23 {
-		return fmt.Errorf("invalid value: %d, expected one of: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23", n)
+	if err := path.BaseDirectory(n).Validate(runtime.GOOS); err != nil {
+		return err
 	}
 	*b = wireBaseDirectory(n)
 	return nil
@@ -174,12 +172,19 @@ func describeWireValue(v any) string {
 	}
 }
 
-func appHandleFromInvoke(invoke ipc.Invoke) *AppHandle {
-	wv := invoke.Message.Webview()
-	if owner, ok := wv.(interface{ AppHandle() *AppHandle }); ok && owner != nil {
-		return owner.AppHandle()
+func normalizePathCommand(invoke ipc.Invoke, p, goos string) string {
+	// The empty string only became equivalent to "." in Tauri 2.12.
+	if p == "" && coreCommandBefore(invoke, 12) {
+		return ""
 	}
-	return nil
+	return path.NormalizeForOS(p, goos)
+}
+
+func joinPathCommand(invoke ipc.Invoke, paths []string, goos string) string {
+	if slices.Contains(paths, "") && coreCommandBefore(invoke, 6) {
+		return path.JoinBefore26(paths, goos)
+	}
+	return path.JoinForOS(paths, goos)
 }
 
 func managedPathResolver(app *AppHandle, required bool, commandName string) (*path.PathResolver, error) {
@@ -193,7 +198,7 @@ func managedPathResolver(app *AppHandle, required bool, commandName string) (*pa
 	}
 	if app != nil && app.manager() != nil && app.manager().context != nil {
 		ctx := app.manager().context
-		return path.NewPathResolver(ctx.Config.Identifier, ctx.PackageInfo.Name), nil
+		return ConfiguredPathResolver(&ctx.Config, ctx.PackageInfo.Name), nil
 	}
 	return path.NewPathResolver("", ""), nil
 }
@@ -232,7 +237,7 @@ func pathPluginForOS(goos string) (*Plugin, error) {
 			if ctx == nil {
 				return nil
 			}
-			r := path.NewPathResolver(ctx.Config.Identifier, ctx.PackageInfo.Name)
+			r := ConfiguredPathResolver(&ctx.Config, ctx.PackageInfo.Name)
 			r.Env.GOOS = goos
 			Manage(app, r)
 			return nil
@@ -263,6 +268,20 @@ func pathPluginForOS(goos string) (*Plugin, error) {
 				resolveCommandResult(invoke, out, err)
 				return true
 
+			case "resolve_external_bin":
+				resolver, err := managedPathResolver(appHandleFromInvoke(invoke), true, "resolve_external_bin")
+				if err != nil {
+					_ = invoke.Resolver.Reject(err)
+					return true
+				}
+				name, ok := decodeCommandArg[wirePathBuf](invoke, plugin, "name")
+				if !ok {
+					return true
+				}
+				out, err := path.ResolveExternalBin(resolver, string(name))
+				resolveCommandResult(invoke, out, err)
+				return true
+
 			case "resolve":
 				paths, ok := decodeCommandArg[[]string](invoke, plugin, "paths")
 				if !ok {
@@ -277,7 +296,7 @@ func pathPluginForOS(goos string) (*Plugin, error) {
 				if !ok {
 					return true
 				}
-				_ = invoke.Resolver.ResolveAny(path.NormalizeForOS(p, goos))
+				_ = invoke.Resolver.ResolveAny(normalizePathCommand(invoke, p, goos))
 				return true
 
 			case "join":
@@ -285,7 +304,7 @@ func pathPluginForOS(goos string) (*Plugin, error) {
 				if !ok {
 					return true
 				}
-				_ = invoke.Resolver.ResolveAny(path.JoinForOS(paths, goos))
+				_ = invoke.Resolver.ResolveAny(joinPathCommand(invoke, paths, goos))
 				return true
 
 			case "dirname":

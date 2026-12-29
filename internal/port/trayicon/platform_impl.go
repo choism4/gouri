@@ -48,6 +48,7 @@ type PlatformBackend interface {
 //     SetShowMenuOnRightClick / ShowMenu on Linux) are no-ops returning nil.
 type PlatformTrayIcon interface {
 	SetIcon(icon *Icon) error
+	SetNativeIcon(icon *muda.NativeIconValue) error
 	SetMenu(menu muda.ContextMenu) error
 	SetTooltip(tooltip *string) error
 	SetTitle(title *string)

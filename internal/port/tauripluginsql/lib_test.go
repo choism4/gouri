@@ -55,6 +55,11 @@ func folder(t *testing.T) (identifier, dir string) {
 // start builds an application with the plugin. A test calls it from one thread.
 func start(t *testing.T, identifier, config string, b *Builder) (*plugintest.Page, *tauri.App, error) {
 	t.Helper()
+	return startVersion(t, identifier, config, b, "")
+}
+
+func startVersion(t *testing.T, identifier, config string, b *Builder, version string) (*plugintest.Page, *tauri.App, error) {
+	t.Helper()
 	p := b.Build()
 	builder, err := tauri.AdapterBuilderForTest(&runtimetest.Fake{}).Plugin(p)
 	if err != nil {
@@ -62,6 +67,7 @@ func start(t *testing.T, identifier, config string, b *Builder) (*plugintest.Pag
 	}
 	c := &tauri.Context{PackageInfo: tauriutils.PackageInfo{Name: "App"}}
 	c.Config.Identifier = identifier
+	c.TauriPluginVersions = map[string]string{"sql": version}
 	if config != "" {
 		c.Config.Plugins = tauriutils.PluginConfig{"sql": json.RawMessage(config)}
 	}
@@ -225,6 +231,43 @@ func TestTransactionOfAPage(t *testing.T) {
 		t.Error("a.db-wal is still there")
 	}
 	expect(t, call(t, page, "select", "SELECT 1"), "error attempted to acquire a connection on a closed pool")
+}
+
+func TestLoadOptionsByVersion(t *testing.T) {
+	for _, tc := range []struct {
+		version string
+		creates bool
+	}{
+		{"2.0.0", true}, {"2.5.0", true}, {"2.6.0", false}, {"2.7.0", false}, {"", false},
+	} {
+		t.Run(tc.version, func(t *testing.T) {
+			onOneThread(t)
+			id, dir := folder(t)
+			page, app, err := startVersion(t, id, "", &Builder{}, tc.version)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer app.Close()
+			db := "sqlite:adopted.db"
+			args := map[string]any{"db": db, "options": map[string]any{"autoCreate": false}}
+			first := page.Call(t, "load", args)
+			_, statErr := os.Stat(filepath.Join(dir, "adopted.db"))
+			if tc.creates {
+				expect(t, first, `"sqlite:adopted.db"`)
+				if statErr != nil {
+					t.Fatal(statErr)
+				}
+			} else {
+				expect(t, first, "error database sqlite:adopted.db does not exist")
+				if !os.IsNotExist(statErr) {
+					t.Fatalf("missing file was created: %v", statErr)
+				}
+				expect(t, page.Call(t, "load", map[string]any{"db": db}), `"sqlite:adopted.db"`)
+			}
+			expect(t, page.Call(t, "close", map[string]any{"db": db}), "true")
+			expect(t, page.Call(t, "load", args), `"sqlite:adopted.db"`)
+		})
+	}
 }
 
 func TestLibrary(t *testing.T) {

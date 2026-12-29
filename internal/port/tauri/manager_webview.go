@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/choism4/gouri/internal/port/dataurl"
 	"github.com/choism4/gouri/internal/port/http"
 	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/internal/port/tauri/event"
@@ -24,10 +25,11 @@ import (
 	"github.com/choism4/gouri/internal/port/tauri/protocol"
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/internal/port/tauriutils"
+	"github.com/choism4/gouri/internal/port/tauriutils/html2"
 	"github.com/choism4/gouri/internal/port/url"
 )
 
-//go:embed scripts/*.js
+//go:embed scripts/*.js scripts/global/*.js.gz
 var scripts embed.FS
 
 func script(name string, pairs ...string) string {
@@ -94,7 +96,9 @@ func (m *AppManager) initializationScripts(p *rt.PendingWebview, window string, 
 	)
 	keyScript := mainScript(strings.Replace(m.hooks.script, documentMarker, documents.Prefix(), 1))
 	keyScript.InvokeKeyScript = true
-	if host := m.context.DesktopIPC; host != nil {
+	// In isolation mode all invokes go through Tauri's iframe. Do not
+	// install the separate Gouri direct bridge or its scheme handler.
+	if host := m.context.DesktopIPC; host != nil && m.context.Pattern.Kind != PatternIsolation {
 		keyScript.Script, e = host.KeyScript(keyScript.Script, a.UseHTTPSScheme)
 		if e != nil {
 			return e
@@ -144,7 +148,7 @@ func (m *AppManager) resolveURL(a *rt.WebviewAttributes) (*url.URL, error) {
 	proxy := mobileOS && m.context.Dev
 	if a.URL.Kind == tauriutils.WebviewUrlApp {
 		if proxy && isLocalNetworkURL(base) {
-			base, _ = url.Parse("tauri://localhost")
+			base, _ = m.tauriProtocolURL(false, false)
 		}
 		if a.URL.Value == "index.html" {
 			return base, nil
@@ -156,9 +160,40 @@ func (m *AppManager) resolveURL(a *rt.WebviewAttributes) (*url.URL, error) {
 		return nil, e
 	}
 	if a.URL.Kind == tauriutils.WebviewUrlExternal && proxy && isLocalNetworkURL(u) && windowOrigin(base, false) == windowOrigin(u, false) {
-		return url.Parse("tauri://localhost")
+		return m.tauriProtocolURL(false, false)
 	}
 	return u, nil
+}
+
+// prepareDataURL follows manager/webview.rs. The MIME type alone does not
+// decide whether a data URL needs the document's content security policy.
+func (m *AppManager) prepareDataURL(u *url.URL) error {
+	if !m.context.WebviewDataURL {
+		return &Error{Kind: ErrKindInvalidWebviewUrl, Arg0: "data URLs are not supported without the `webview-data-url` feature."}
+	}
+	csp := m.csp()
+	if csp == nil {
+		return nil
+	}
+	d, err := dataurl.Process(u.String())
+	if err != nil {
+		return nil
+	}
+	b, err := d.Decode()
+	if err != nil {
+		return &Error{Kind: ErrKindInvalidWebviewUrl, Arg0: err.Error()}
+	}
+	src := html2.FromUTF8Lossy(b)
+	if !strings.Contains(src, "<") || !strings.Contains(src, ">") {
+		return nil
+	}
+	doc, err := html2.ParseDoc(src)
+	if err != nil {
+		return &Error{Kind: ErrKindInvalidWebviewUrl, Arg0: err.Error()}
+	}
+	html2.InjectCSP(doc, csp.String())
+	u.SetPath("text/html," + string(html2.SerializeDoc(doc)))
+	return nil
 }
 
 // A pending callback knows its generation before a dispatcher exists.
@@ -217,7 +252,9 @@ func (m *AppManager) prepareWebview(owner Manager, p *rt.PendingWebview, windowL
 		return e
 	}
 	if u.Scheme() == "data" {
-		return &Error{Kind: ErrKindInvalidWebviewUrl, Arg0: "data URLs are not supported without the `webview-data-url` feature."}
+		if err := m.prepareDataURL(u); err != nil {
+			return err
+		}
 	}
 	p.URL = u.String()
 	if runtime.GOOS == "android" {
@@ -245,6 +282,7 @@ func (m *AppManager) prepareWebview(owner Manager, p *rt.PendingWebview, windowL
 	if f := m.hooks.prepare; f != nil {
 		f(p, m.viewLookup(p.Label, id))
 	}
+	p.Extension.Wry058 = coreAtLeast13(m.context.TauriCrateVersion)
 	if a.DataDirectory == nil && (runtime.GOOS == "linux" || runtime.GOOS == "windows") {
 		dir, e := owner.AppHandle().Path().AppLocalDataDir()
 		if e == nil {
@@ -274,6 +312,12 @@ func (m *AppManager) prepareWebview(owner Manager, p *rt.PendingWebview, windowL
 	}
 	if m.preparing[p.Label] != nil || m.webviews[p.Label] != nil {
 		return &Error{Kind: ErrKindWebviewLabelAlreadyExists, Arg0: p.Label}
+	}
+	if runtime.GOOS == "windows" && a.DataDirectory != nil {
+		if m.profileDirs == nil {
+			m.profileDirs = make(map[string]struct{})
+		}
+		m.profileDirs[*a.DataDirectory] = struct{}{}
 	}
 	m.preparing[p.Label] = id
 	return nil
@@ -355,8 +399,11 @@ func (m *AppManager) prepareBoundHooks(p *rt.PendingWebview, id *viewIdentity) {
 func protocolRequest(r http.Request[[]byte]) protocol.Request {
 	scheme, _ := r.URI.SchemeStr()
 	q := protocol.Request{Method: r.Method.String(), URI: r.URI.String(), Scheme: scheme, Path: r.URI.Path(), Body: r.Body}
-	for _, v := range r.Headers.Iter() {
-		q.Headers = append(q.Headers, protocol.Header{Name: v.Name.String(), Value: string(v.Value.Bytes())})
+	if n := r.Headers.Len(); n > 0 {
+		q.Headers = make([]protocol.Header, 0, n)
+	}
+	for name, value := range r.Headers.All() {
+		q.Headers = append(q.Headers, protocol.Header{Name: name.String(), Value: value.RawString()})
 	}
 	return q
 }
@@ -396,7 +443,7 @@ func (m *AppManager) prepareBoundProtocols(p *rt.PendingWebview, u *url.URL, id 
 	if slices.Contains(m.context.Schemes, u.Scheme()) {
 		origin = u.Scheme() + "://" + u.HostStr()
 	}
-	transport := ipc.Protocol{Policy: m.context.DocumentPolicy, WebKitGTK: runtime.GOOS == "linux", Authority: m.context.Authority, InvokeKey: m.key, Apple: runtime.GOOS == "darwin" || runtime.GOOS == "ios", Debug: m.context.Dev, Documents: viewDocuments, Lookup: func(label string) ipc.ProtocolView {
+	transport := ipc.Protocol{JSONCommands: m.context.JSONCommands, JSONFeatures: m.context.JSONFeatures, Policy: m.context.DocumentPolicy, WebKitGTK: runtime.GOOS == "linux", Authority: m.context.Authority, InvokeKey: m.key, Apple: runtime.GOOS == "darwin" || runtime.GOOS == "ios", Debug: m.context.Dev, Documents: viewDocuments, Lookup: func(label string) ipc.ProtocolView {
 		w := lookup()
 		if label != labelForView || w == nil {
 			return nil
@@ -408,6 +455,20 @@ func (m *AppManager) prepareBoundProtocols(p *rt.PendingWebview, u *url.URL, id 
 		}
 		return v
 	}}
+	if pat := m.context.Pattern; pat.Kind == PatternIsolation {
+		provider, ok := pat.Assets.(protocol.IsolationProvider)
+		if page, embedded := pat.Assets.(*isolationPage); embedded && page != nil {
+			provider, ok = isolationProvider{m, page}, true
+		}
+		if !ok || pat.CryptoKeys == nil || len(pat.CryptoKeys.AESGCMKey) != 32 {
+			return fmt.Errorf("invalid isolation assets or key")
+		}
+		key := [32]byte(pat.CryptoKeys.AESGCMKey)
+		transport.Isolation = &key
+		p.RegisterUriSchemeProtocol(pat.Schema, func(_ string, r http.Request[[]byte], reply func(http.Response[[]byte])) {
+			reply(runtimeResponse(protocol.GetIsolationResponse(provider, pat.Schema, key, origin, https, mappedScheme, protocolRequest(r))))
+		})
+	}
 	// On Linux the webviews of a context share the handlers of the first one, so this one finds the
 	// view when it is asked. The value of the document proves that it is that very view.
 	shared := transport
@@ -418,7 +479,7 @@ func (m *AppManager) prepareBoundProtocols(p *rt.PendingWebview, u *url.URL, id 
 		return nil
 	}
 	tauriMode := false
-	if host := m.context.DesktopIPC; host != nil {
+	if host := m.context.DesktopIPC; host != nil && m.context.Pattern.Kind != PatternIsolation {
 		if t, ok := host.(interface{ UseTauriOrigin() bool }); ok && t.UseTauriOrigin() {
 			tauriMode = true
 		} else {
@@ -465,19 +526,8 @@ func (m *AppManager) prepareBoundProtocols(p *rt.PendingWebview, u *url.URL, id 
 			go func() { reply(runtimeResponse(protocol.GetAssetResponse(protocolRequest(r), opt))) }()
 		})
 	}
-	if pat := m.context.Pattern; pat.Kind == PatternIsolation {
-		provider, ok := pat.Assets.(protocol.IsolationProvider)
-		if !ok || pat.CryptoKeys == nil || len(pat.CryptoKeys.AESGCMKey) != 32 {
-			return fmt.Errorf("invalid isolation assets or key")
-		}
-		key := [32]byte(pat.CryptoKeys.AESGCMKey)
-		transport.Isolation = &key
-		p.RegisterUriSchemeProtocol(pat.Schema, func(_ string, r http.Request[[]byte], reply func(http.Response[[]byte])) {
-			reply(runtimeResponse(protocol.GetIsolationResponse(provider, pat.Schema, key, origin, https, mappedScheme, protocolRequest(r))))
-		})
-	}
 	if _, ok := custom["ipc"]; !ok {
-		p.RegisterUriSchemeProtocol("ipc", shared.Get())
+		p.RegisterUriSchemeProtocol("ipc", shared.GetOwned())
 	}
 	receive := transport.MessageHandler()
 	p.IpcHandler = func(d rt.DetachedWebview, r http.Request[string]) {

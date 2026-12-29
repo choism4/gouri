@@ -84,7 +84,7 @@ func TestWorkAreaReleasesTheScreen(t *testing.T) {
 	count := func() uintptr { return objc.SendUintptr(screen, objc.Sel("retainCount")) }
 	before := count()
 	for range 3 {
-		systemMacOS{}.WorkArea(tao.NewMonitorHandle(screenMonitor{loopMonitor{0}, screen}))
+		systemMacOS{}.WorkArea(tao.NewMonitorHandle(screenMonitor{loopMonitor{0}, screen}), tauriruntime.PhysicalWorkArea)
 	}
 	if after := count(); after != before {
 		t.Errorf("%d references are left", after-before)

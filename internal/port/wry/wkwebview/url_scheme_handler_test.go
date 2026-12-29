@@ -202,7 +202,11 @@ func TestTheAnswerIsUsedUp(t *testing.T) {
 					}
 					got[1].r.Respond(response(t, 200, "x"))
 				}
-				if len(schemeTasks) != 0 || f.o(url).refs != 0 || f.o(task).refs != 2 { // the page's and ours
+				wantRefs := 2 // the page's and ours
+				if fail == "ExecAsync" {
+					wantRefs = 1 // WebKit received didFinish before the cleanup was queued.
+				}
+				if len(schemeTasks) != 0 || f.o(url).refs != 0 || f.o(task).refs != wantRefs {
 					t.Errorf("%d tasks are held, the URL has %d references and the task %d", len(schemeTasks), f.o(url).refs, f.o(task).refs)
 				}
 				f.stop(task) // later the page gives up
@@ -310,70 +314,165 @@ func answer(f *fake, thread string, r request, response wry.Response[[]byte]) {
 		r.r.Respond(response)
 		return
 	}
-	f.threads = true
-	var wait sync.WaitGroup
-	wait.Go(func() { r.r.Respond(response) })
-	wait.Wait()
-	f.threads = false
+	respondOffMain(f, func() { r.r.Respond(response) })
 	f.drain()
 }
 
-// TestStoppedWhileQueued stops the task after another thread has answered, and before the main
-// thread gets to it.
-func TestStoppedWhileQueued(t *testing.T) {
+// workerWebKit models WebKit's synchronous hand-off of each scheme task message.
+// The fake keeps its object table on the test thread. Only response objects may be
+// released by the worker.
+type workerWebKit struct {
+	*fake
+	calls chan func()
+}
+
+func (w *workerWebKit) onMain(fn func()) {
+	if w.isMain() {
+		fn()
+		return
+	}
+	done := make(chan struct{})
+	w.calls <- func() { defer close(done); fn() }
+	<-done
+}
+
+func (w *workerWebKit) AutoreleasePool(fn func()) {
+	if w.isMain() {
+		w.fake.AutoreleasePool(fn)
+	} else {
+		fn()
+	}
+}
+
+func (w *workerWebKit) Release(id ID) {
+	main := w.isMain()
+	w.onMain(func() {
+		if !main && w.o(id).kind != "response" {
+			w.errorf("released %s away from main", w.o(id).kind)
+		}
+		w.fake.Release(id)
+	})
+}
+
+func (w *workerWebKit) NewHTTPURLResponse(url ID, status int, version string, headers map[string]string) (id ID) {
+	w.onMain(func() { id = w.fake.NewHTTPURLResponse(url, status, version, headers) })
+	return
+}
+
+func (w *workerWebKit) TaskDidReceiveResponse(task, response ID) (ok bool) {
+	w.onMain(func() { ok = w.fake.TaskDidReceiveResponse(task, response) })
+	return
+}
+
+func (w *workerWebKit) TaskDidReceiveData(task ID, data []byte) (ok bool) {
+	w.onMain(func() { ok = w.fake.TaskDidReceiveData(task, data) })
+	return
+}
+
+func (w *workerWebKit) TaskDidFinish(task ID) (ok bool) {
+	w.onMain(func() { ok = w.fake.TaskDidFinish(task) })
+	return
+}
+
+func respondOffMain(f *fake, responses ...func()) {
+	w := &workerWebKit{f, make(chan func())}
+	sys, f.threads = w, true
+	defer func() { sys, f.threads = f, false }()
+	var wait sync.WaitGroup
+	for _, send := range responses {
+		wait.Go(send)
+	}
+	go func() { wait.Wait(); close(w.calls) }()
+	for call := range w.calls {
+		call()
+	}
+}
+
+// Stop one of two concurrent responses before the first task message. Only cleanup
+// should be queued when Respond returns.
+func TestStoppedWhileRespondingOffMain(t *testing.T) {
 	f := newFake(t)
 	var got []request
 	v, _ := f.webview(asynchronous(&got))
 	stopped, kept := f.start(v.webview, "tauri://localhost/1"), f.start(v.webview, "tauri://localhost/2")
-	f.threads = true
-	var wait sync.WaitGroup
-	for _, r := range got {
-		wait.Go(func() { r.r.Respond(response(t, 200, "x")) })
+	f.onCall = func(_ int, name string) {
+		if name == "NewHTTPURLResponse" {
+			f.onCall = nil
+			f.stop(stopped)
+		}
 	}
-	wait.Wait()
-	f.threads = false
-	if f.o(kept).state != "" {
-		t.Error("answered away from the main thread")
-	}
-	f.stop(stopped)
-	f.drain()
+	r := response(t, 200, "x")
+	respondOffMain(f, func() { got[0].r.Respond(r) }, func() { got[1].r.Respond(r) })
 	if f.o(stopped).state != "stopped" || f.o(kept).state != "finished" {
-		t.Errorf("%q and %q", f.o(stopped).state, f.o(kept).state)
+		t.Errorf("before cleanup: %q and %q", f.o(stopped).state, f.o(kept).state)
+	}
+	f.drain()
+	if len(schemeTasks) != 0 {
+		t.Errorf("%d tasks are held", len(schemeTasks))
 	}
 	f.drop(stopped)
 	f.drop(kept)
 }
 
-// TestTheMainLoopGoesOnDuringAnAnswer has an answer of another thread, with work that comes to the main thread after
-// it. The work is done before the answer ends, as upstream, where WebKit takes each message to the main thread.
 func TestTheMainLoopGoesOnDuringAnAnswer(t *testing.T) {
+	for _, step := range []string{"NewHTTPURLResponse", "TaskDidReceiveResponse", "TaskDidReceiveData", "TaskDidFinish"} {
+		for _, closeView := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s close %v", step, closeView), func(t *testing.T) {
+				f := newFake(t)
+				var got []request
+				v, _ := f.webview(asynchronous(&got))
+				task := f.start(v.webview, "tauri://localhost/")
+				url := schemeTasks[task].url
+				f.onCall = func(_ int, name string) {
+					if name != step {
+						return
+					}
+					f.onCall = nil
+					if closeView {
+						v.Close()
+					} else {
+						f.stop(task)
+					}
+					if f.o(url).refs == 0 {
+						t.Error("released the URL during the call")
+					}
+				}
+				r := response(t, 200, "x")
+				respondOffMain(f, func() { got[0].r.Respond(r) })
+				want := "stopped"
+				if step == "TaskDidFinish" {
+					want = "finished"
+				}
+				if f.onCall != nil || f.o(task).state != want {
+					t.Errorf("when Respond returned: %q, want %q", f.o(task).state, want)
+				}
+				f.drain()
+				if len(schemeTasks) != 0 || f.o(url).refs != 0 || f.o(task).refs != 1 {
+					t.Errorf("cleanup left %d tasks, %d URL and %d task references", len(schemeTasks), f.o(url).refs, f.o(task).refs)
+				}
+				f.drop(task)
+			})
+		}
+	}
+}
+
+func TestWorkerCleanupAfterAddressReuse(t *testing.T) {
 	f := newFake(t)
 	var got []request
 	v, _ := f.webview(asynchronous(&got))
-	tasks := []ID{f.start(v.webview, "tauri://localhost/1"), f.start(v.webview, "tauri://localhost/2"), f.start(v.webview, "tauri://localhost/3")}
-	var during string
-	f.threads = true
-	var wait sync.WaitGroup
-	wait.Go(func() {
-		got[0].r.Respond(response(t, 200, "x"))
-		_ = f.ExecAsync(func() { during = f.o(tasks[0]).state })
-		got[1].r.Respond(response(t, 200, "x"))
-		_ = f.ExecAsync(func() { f.stop(tasks[1]) })
-		got[2].r.Respond(response(t, 200, "x"))
-		_ = f.ExecAsync(func() { f.fail["ExecAsync"] = true })
-	})
-	wait.Wait()
-	f.threads = false
+	task := f.start(v.webview, "tauri://localhost/old")
+	r := response(t, 200, "old")
+	respondOffMain(f, func() { got[0].r.Respond(r) })
+	o := f.o(task)
+	o.state, o.body = "", nil
+	f.o(v.webview).tasks = append(f.o(v.webview).tasks, f.keep(task))
+	startTask(o.handler, v.webview, task)
 	f.drain()
-	if during == "" || during == "finished" {
-		t.Errorf("the task is %q when the main thread does what came after the answer", during)
+	got[1].r.Respond(response(t, 200, "new"))
+	if o.state != "finished" || string(o.body) != "new" {
+		t.Errorf("cleanup affected successor: %q %q", o.state, o.body)
 	}
-	if f.o(tasks[1]).state != "stopped" || len(schemeTasks) != 0 {
-		t.Errorf("stopped between the messages: %q, and %d tasks are held", f.o(tasks[1]).state, len(schemeTasks))
-	}
-	for _, task := range tasks {
-		f.drop(task)
-	}
+	f.drop(task)
 }
 
 // TestAddressUsedAgain gives a new task the address of a stopped one. The old responder must not
@@ -481,7 +580,7 @@ func TestSchemeAfterTheLoop(t *testing.T) {
 	task := f.start(v.webview, "tauri://localhost/")
 	f.fail["ExecAsync"] = true
 	answer(f, "other", got[0], response(t, 200, ""))
-	if f.o(task).state != "" || position(f.log, "log: wry: custom protocol response not sent") < 0 {
+	if f.o(task).state != "finished" || position(f.log, "log: wry: custom protocol cleanup deferred") < 0 {
 		t.Error("no error is logged")
 	}
 	f.drop(task)

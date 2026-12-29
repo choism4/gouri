@@ -130,3 +130,60 @@ func (m *PredefinedMenuItem) Text() (string, error) { return itemText(&m.menuHan
 
 // SetText sets the text for this menu item; see MenuItem.SetText.
 func (m *PredefinedMenuItem) SetText(text string) error { return setItemText(&m.menuHandle, text) }
+
+// NewSectionHeader creates a non-interactive section title.
+func NewSectionHeader(manager Manager, text string) (*PredefinedMenuItem, error) {
+	return newPredefinedMenuItem(manager, &text, func(b muda.PlatformBackend, os muda.TargetOS, gtk int, text *string) *muda.PredefinedMenuItem {
+		return muda.NewSectionHeader(b, os, gtk, *text)
+	})
+}
+
+// NewPasteAndMatchStyle creates the Paste and Match Style menu item.
+func NewPasteAndMatchStyle(manager Manager, text *string) (*PredefinedMenuItem, error) {
+	return newPredefinedMenuItem(manager, text, muda.NewPasteAndMatchStyle)
+}
+
+// NewDelete creates the Delete menu item.
+func NewDelete(manager Manager, text *string) (*PredefinedMenuItem, error) {
+	return newPredefinedMenuItem(manager, text, muda.NewDelete)
+}
+
+// NewZoom creates the Zoom menu item.
+func NewZoom(manager Manager, text *string) (*PredefinedMenuItem, error) {
+	return newPredefinedMenuItem(manager, text, muda.NewZoom)
+}
+
+// NewActualSize creates the Actual Size menu item.
+func NewActualSize(manager Manager, text *string) (*PredefinedMenuItem, error) {
+	return newPredefinedMenuItem(manager, text, muda.NewActualSize)
+}
+
+// NewZoomIn creates the Zoom In menu item.
+func NewZoomIn(manager Manager, text *string) (*PredefinedMenuItem, error) {
+	return newPredefinedMenuItem(manager, text, muda.NewZoomIn)
+}
+
+// NewZoomOut creates the Zoom Out menu item.
+func NewZoomOut(manager Manager, text *string) (*PredefinedMenuItem, error) {
+	return newPredefinedMenuItem(manager, text, muda.NewZoomOut)
+}
+
+// NewStartSpeaking creates the Start Speaking menu item.
+func NewStartSpeaking(manager Manager, text *string) (*PredefinedMenuItem, error) {
+	return newPredefinedMenuItem(manager, text, muda.NewStartSpeaking)
+}
+
+// NewStopSpeaking creates the Stop Speaking menu item.
+func NewStopSpeaking(manager Manager, text *string) (*PredefinedMenuItem, error) {
+	return newPredefinedMenuItem(manager, text, muda.NewStopSpeaking)
+}
+
+// NewStartDictation creates the Start Dictation menu item.
+func NewStartDictation(manager Manager, text *string) (*PredefinedMenuItem, error) {
+	return newPredefinedMenuItem(manager, text, muda.NewStartDictation)
+}
+
+// NewEmojiAndSymbols creates the Emoji and Symbols menu item.
+func NewEmojiAndSymbols(manager Manager, text *string) (*PredefinedMenuItem, error) {
+	return newPredefinedMenuItem(manager, text, muda.NewEmojiAndSymbols)
+}

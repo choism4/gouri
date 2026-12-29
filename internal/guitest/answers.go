@@ -100,7 +100,8 @@ func (p *PageTrust) checkAnswers(w PageWindow) error {
 			return err
 		}
 		if !until(func() bool { return p.runs(answersReport) == i+1 }) {
-			return fmt.Errorf("%s did not report its answers", page)
+			return fmt.Errorf("%s did not report its answers (expected %d calls each, saw small=%d large=%d bytes=%d report=%d)",
+				page, i+1, p.runs("answers_small"), p.runs("answers_large"), p.runs("answers_bytes"), p.runs(answersReport))
 		}
 		p.mu.Lock()
 		got := strings.Join(p.answers, "\n")

@@ -13,6 +13,7 @@ import (
 	"io"
 	"net/url"
 	"os"
+	"path/filepath"
 	"runtime"
 	"slices"
 
@@ -27,6 +28,7 @@ import (
 	"github.com/choism4/gouri/internal/port/tauricli/mobile"
 	"github.com/choism4/gouri/internal/port/tauricli/mobile/android"
 	"github.com/choism4/gouri/internal/port/tauricli/mobile/ios"
+	"github.com/choism4/gouri/internal/port/tauriutils"
 )
 
 type iosHooks struct {
@@ -152,6 +154,27 @@ func runIOS(ctx context.Context, subcmd string, args []string, root string, nois
 	}
 }
 
+// Migrated paths are rebased onto the generated config directory.
+func (p *project) iosPath(path *string) *string {
+	if path == nil || *path == "" || filepath.IsAbs(*path) {
+		return path
+	}
+	value := filepath.Join(p.root, filepath.FromSlash(*path))
+	return &value
+}
+
+func (p *project) iosPlists() (ios.PlistInputs, error) {
+	inputs := ios.PlistInputs{SourceDir: *p.iosPath(&p.Bundle.IOSPlistDir), InfoPlistPath: p.iosPath(p.Bundle.IOS.InfoPlist)}
+	entries, err := tauriutils.UnmarshalFileAssociationsJSON(p.Bundle.FileAssociations)
+	if err != nil {
+		return inputs, fmt.Errorf("bundle.fileAssociations: %w", err)
+	}
+	if entries != nil {
+		inputs.FileAssociationsPlist = tauriutils.FileAssociationsPlist(*entries)
+	}
+	return inputs, nil
+}
+
 func (p *project) iosBuildDeps(out, diagnostics io.Writer, env *cm.Env, hooks iosHooks) (ios.BuildDeps, error) {
 	resources, err := resolveIOSResources(p.root, p.resources.toIOS())
 	if err != nil {
@@ -162,7 +185,12 @@ func (p *project) iosBuildDeps(out, diagnostics io.Writer, env *cm.Env, hooks io
 		platformVersion = "Unknown"
 	}
 	productName := p.ProductName
+	plists, err := p.iosPlists()
+	if err != nil {
+		return ios.BuildDeps{}, err
+	}
 	return ios.BuildDeps{
+		PlistInputs: plists,
 		BeforeBuild: ios.BuildHook{
 			Script:          p.beforeBuildScript,
 			Cwd:             p.beforeBuildCWD,
@@ -268,7 +296,13 @@ func (p *project) iosDevTauriConfig() (ios.DevTauriConfig, error) {
 		}
 		devURL = u
 	}
+	plists, err := p.iosPlists()
+	if err != nil {
+		return ios.DevTauriConfig{}, err
+	}
 	return ios.DevTauriConfig{
+		Raw:         mobile.TauriConfig{Identifier: p.Identifier, ProductName: &p.ProductName},
+		PlistInputs: plists,
 		TauriConfig: p.appleConfig(),
 		DevURL:      devURL,
 		Metadata:    ios.ConfigMetadata{ProductName: &p.ProductName},

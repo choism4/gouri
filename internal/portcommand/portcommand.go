@@ -80,6 +80,16 @@ func (c *Command) Finish(ctx context.Context, answer string) (data any, known bo
 	return c.run(ctx, args)
 }
 
+// ErrorResponse keeps a Tauri rejection's JSON value alongside the message
+// seen by Go middleware, whether the router or its fallback ran the command.
+func ErrorResponse(id string, err error) core.InvokeResponse {
+	resp := core.NewInvokeErrorResponse(id, err)
+	if rejection, ok := err.(Rejection); ok {
+		resp.Data = rejection
+	}
+	return resp
+}
+
 // Plugin binds the commands of a plugin that the runtime has as well. A handler that the application binds itself is
 // not replaced.
 type Plugin struct {

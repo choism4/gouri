@@ -22,6 +22,7 @@ import (
 
 	"github.com/choism4/gouri/internal/port/fern"
 	"github.com/choism4/gouri/internal/port/plugincommand"
+	"github.com/choism4/gouri/internal/port/semver"
 	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
@@ -288,26 +289,43 @@ type plugin struct {
 	logger *fern.Dispatch // nil after SkipLogger
 }
 
+// The target is visible in the default log format and in target filters.
+func webviewTarget(version string, location *plugincommand.BorrowedStr) string {
+	if location == nil {
+		return WebviewTarget
+	}
+	if v, err := semver.ParseVersion(version); err == nil && v.Major == 2 {
+		switch {
+		case v.Minor == 0 && v.Patch < 3:
+			return string(*location)
+		case v.Minor < 9 || v.Minor == 9 && v.Patch < 2:
+			return WebviewTarget + ":" + string(*location)
+		}
+	}
+	return WebviewTarget + "::" + string(*location)
+}
+
 func (p *plugin) log(c *plugincommand.Call) (any, error) {
 	var level logLevel
 	var message string
-	var location, file *string
+	var location, file *plugincommand.BorrowedStr
 	var line *uint32
 	var keyValues *map[string]string
 	if err := c.Args("level", &level, "message", &message, "location", &location, "file", &file, "line", &line, "keyValues", &keyValues); err != nil {
 		return nil, err
 	}
-	r := fern.Record{Level: level.level(), Target: WebviewTarget, Message: message}
-	if location != nil {
-		r.Target += "::" + *location
+	var version string
+	if c.App != nil {
+		version = c.App.PluginVersion("log")
 	}
+	r := fern.Record{Level: level.level(), Target: webviewTarget(version, location), Message: message}
 	if p.logger != nil {
 		p.logger.Log(r)
 		return nil, nil
 	}
 	var args []any
 	if file != nil {
-		args = append(args, "file", *file)
+		args = append(args, "file", string(*file))
 	}
 	if line != nil {
 		args = append(args, "line", *line)

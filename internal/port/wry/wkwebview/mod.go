@@ -342,16 +342,23 @@ func (w *InnerWebView) close() {
 	if d := messageDelegates[w.ipcHandlerDelegate]; d != nil {
 		d.webview = 0
 	}
+	if v := webviews[w.webview]; v != nil && v.shared != nil {
+		// A native WebView can outlive Close. Keep it marked as shared so
+		// a later callback cannot fall back to the opener's handlers.
+		*v.shared = sharedViewHandlers{}
+	}
 	if w.state != nil {
 		delete(webviewStates, w.id)
 		forgetSchemeTasks(w.webview, w.id)
 	}
 	// This prevents a segfault on the did_receive hook,
 	// see https://github.com/tauri-apps/wry/pull/700
-	if w.countsController && releaseController(w.manager) && w.ipcHandlerDelegate != 0 {
+	if w.countsController && releaseController(w.manager, w.ipcHandlerDelegate != 0) {
 		// this will decrease the retain count of the ipc handler and trigger the drop
 		removeIPCHandler(w.manager)
-		sys.Release(take(&w.ipcHandlerDelegate))
+		if w.ipcHandlerDelegate != 0 {
+			sys.Release(take(&w.ipcHandlerDelegate))
+		}
 	}
 	if w.webview != 0 {
 		// Remove webview from window's NSView before dropping.

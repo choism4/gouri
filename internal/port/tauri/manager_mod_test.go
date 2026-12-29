@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/choism4/gouri/internal/guitest"
@@ -51,6 +52,16 @@ func TestCheckGetURL(t *testing.T) {
 	} else {
 		check(false, "tauri://localhost")
 		check(true, "tauri://localhost")
+	}
+	for _, version := range []string{"2.13.0", "2.13.1"} {
+		m.context.TauriCrateVersion = version
+		if mappedScheme {
+			check(false, "http://tauri.localhost/")
+			check(true, "https://tauri.localhost/")
+		} else {
+			check(false, "tauri://localhost/")
+			check(true, "tauri://localhost/")
+		}
 	}
 	m.context.Config.Build.FrontendDist = &tauriutils.FrontendDist{Kind: tauriutils.FrontendDistURL, URL: "https://example.org/site"}
 	check(false, "https://example.org/site")
@@ -165,5 +176,88 @@ func TestAssetReplacementPerInvalidByte(t *testing.T) {
 	asset, err := m.GetAsset("/", false)
 	if err != nil || string(asset.Bytes) != "��" {
 		t.Fatal(err, asset.Bytes)
+	}
+}
+
+func TestNonceScopeFollowsTauriVersion(t *testing.T) {
+	for _, version := range []string{"2.12.7", "2.13.0", "2.13.1", "2.13.1+build"} {
+		t.Run(version, func(t *testing.T) {
+			ctx := &Context{TauriCrateVersion: version}
+			manager := &AppManager{context: ctx}
+			script, style := tauriutils.ScriptNonceToken, tauriutils.StyleNonceToken
+			html := []byte(strings.Join([]string{script, style, script, style}, " "))
+			policy := tauriutils.Csp{IsPolicy: true, Policy: "default-src 'self'"}
+			shared := version == "2.13.1" || version == "2.13.1+build"
+			var previous string
+			for range 2 {
+				data, header := manager.setCSP(html, policy, nil, false)
+				ids := strings.Fields(string(data))
+				if len(ids) != 4 || header == nil || ids[0] == previous || ids[0] == ids[1] || (ids[0] == ids[2]) != shared || (ids[1] == ids[3]) != shared {
+					t.Fatal("nonce scope differs from the imported app")
+				}
+				for _, id := range ids {
+					if strings.Count(*header, "'nonce-"+id+"'") != 1 {
+						t.Fatal("response header and page disagree")
+					}
+				}
+				previous = ids[0]
+			}
+		})
+	}
+}
+
+func TestEmitToLabelListenersByVersion(t *testing.T) {
+	guitest.Headless(t, "only the manager's event registry is used")
+	anyTarget, appTarget := event.TargetOfAny(), event.TargetOfApp()
+	label, other := event.TargetOfLabeled("main"), event.TargetOfLabeled("other")
+	win, view, combined := event.TargetOfWindow("main"), event.TargetOfWebview("main"), event.TargetOfWebviewWindow("main")
+	all := []event.EventTarget{anyTarget, appTarget, label, other, win, view, combined}
+
+	for _, version := range []string{"2.0.0", "2.0.6+build", "2.1.0", "2.13.1", ""} {
+		t.Run(version, func(t *testing.T) {
+			app, err := fakeBuilder().Build(&Context{TauriCrateVersion: version})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer app.Close()
+			name, err := event.NewEventName("update")
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []event.EventTarget
+			for _, listener := range all {
+				app.manager().listeners.Listen(name, listener, func(event.Event) {
+					got = append(got, listener)
+				})
+			}
+			for _, tc := range []struct {
+				target event.EventTarget
+				want   []event.EventTarget
+			}{
+				{anyTarget, all},
+				{appTarget, []event.EventTarget{anyTarget, appTarget}},
+				{label, []event.EventTarget{anyTarget, win, view, combined}},
+				{win, []event.EventTarget{anyTarget, win}},
+				{view, []event.EventTarget{anyTarget, view}},
+				{combined, []event.EventTarget{anyTarget, combined}},
+			} {
+				want := tc.want
+				if !strings.HasPrefix(version, "2.0.") && tc.target.Label == "main" {
+					want = append(want, label)
+				}
+				for _, emit := range []func() error{
+					func() error { return app.EmitTo(tc.target, "update", 1) },
+					func() error { return app.EmitStrTo(tc.target, "update", "1") },
+				} {
+					got = nil
+					if err := emit(); err != nil {
+						t.Fatal(err)
+					}
+					if len(got) != len(want) || slices.ContainsFunc(want, func(listener event.EventTarget) bool { return !slices.Contains(got, listener) }) {
+						t.Errorf("emit to %v delivered to %v, want %v", tc.target, got, want)
+					}
+				}
+			}
+		})
 	}
 }

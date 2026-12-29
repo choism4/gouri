@@ -1,0 +1,20 @@
+{
+  "productName": "Listener comparison",
+  "version": "0.1.0",
+  "identifier": "org.example.wireexample",
+  "build": { "frontendDist": "../web" },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [{ "label": "main", "title": "Listener comparison" }],
+    "security": {
+      "capabilities": [
+        {
+          "identifier": "main",
+          "windows": ["main"],
+          "permissions": ["core:default"]
+        }
+      ]
+    }
+  },
+  "bundle": { "active": false, "icon": ["icon.png"] }
+}

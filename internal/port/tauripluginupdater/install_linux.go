@@ -21,21 +21,57 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+	"unicode/utf8"
 
 	"github.com/choism4/gouri/internal/port/tauriutils"
 )
 
-// installInner is install_inner. A package of another tool than gouri build does not say what it is. There the update
-// decides, where Tauri would only take an AppImage.
+// installInner is install_inner.
 func (u *Update) installInner(data []byte) error {
-	bundle := bundleType()
-	switch {
-	case bundle == tauriutils.BundleTypeDeb, bundle == "" && isDeb(data):
+	switch u.linuxInstaller(bundleType(), data, isDebPackage) {
+	case tauriutils.BundleTypeDeb:
 		return u.installPackage(data, isDeb, "dpkg", "-i", "deb")
-	case bundle == tauriutils.BundleTypeRpm, bundle == "" && isRpm(data):
+	case tauriutils.BundleTypeRpm:
 		return u.installPackage(data, isRpm, "rpm", "-U", "rpm")
 	}
 	return ioError(u.installAppimage(data))
+}
+
+// The installer is selected by the running application. Only native Go
+// programs packaged without a bundle marker infer it from the download.
+func (u *Update) linuxInstaller(bundle tauriutils.BundleType, data []byte, ownedByDpkg func(string) bool) tauriutils.BundleType {
+	switch {
+	case u.context.api.before(1):
+		return tauriutils.BundleTypeAppImage
+	case u.context.api.before(10):
+		if ownedByDpkg(u.extractPath) {
+			return tauriutils.BundleTypeDeb
+		}
+	case bundle == tauriutils.BundleTypeDeb, bundle == tauriutils.BundleTypeRpm:
+		return bundle
+	case bundle == "" && !u.context.fromTauri && u.context.api.version == "":
+		if isDeb(data) {
+			return tauriutils.BundleTypeDeb
+		}
+		if isRpm(data) {
+			return tauriutils.BundleTypeRpm
+		}
+	}
+	return tauriutils.BundleTypeAppImage
+}
+
+// isDebPackage is is_deb_package in updater 2.1–2.9.
+func isDebPackage(path string) bool {
+	if !utf8.ValidString(path) || !strings.HasPrefix(path, "/usr") {
+		return false
+	}
+	if _, err := os.Stat("/var/lib/dpkg"); err != nil {
+		return false
+	}
+	if _, err := os.Stat("/etc/apt"); err != nil {
+		return false
+	}
+	return exec.Command("dpkg", "-S", path).Run() == nil
 }
 
 // installPackage is install_deb and install_rpm.
@@ -57,7 +93,11 @@ func (u *Update) installAppimage(data []byte) error {
 		return err
 	}
 	// check the payload before touching the current AppImage, which is an ELF executable
-	if !isGz(data) && !isElf(data) {
+	if isGz(data) {
+		if u.context.noZip {
+			return ErrInvalidUpdaterFormat
+		}
+	} else if !isElf(data) {
 		slog.Error("the update is neither an AppImage nor a compressed AppImage")
 		return ErrInvalidUpdaterFormat
 	}

@@ -27,17 +27,20 @@ type PageLoadPayload struct {
 }
 
 type Plugin struct {
-	protocols            map[string]rt.UriSchemeProtocolHandler
+	protocols            map[string]func(*AppHandle) rt.UriSchemeProtocolHandler
 	Name                 string
 	Initialize           func(*AppHandle, json.RawMessage) error
 	InitializationScript *rt.InitializationScript
-	WindowCreated        func(*Window)
-	WebviewCreated       func(*Webview)
-	OnNavigation         func(*Webview, *url.URL) bool
-	OnPageLoad           func(*Webview, PageLoadPayload)
-	OnEvent              func(*AppHandle, RunEvent)
-	ExtendAPI            InvokeHandler
-	OnDrop               func(*AppHandle)
+	// InitializationScriptForVersion selects the source crate's script for
+	// this registration. Builders copy the script before running setup.
+	InitializationScriptForVersion func(string) string
+	WindowCreated                  func(*Window)
+	WebviewCreated                 func(*Webview)
+	OnNavigation                   func(*Webview, *url.URL) bool
+	OnPageLoad                     func(*Webview, PageLoadPayload)
+	OnEvent                        func(*AppHandle, RunEvent)
+	ExtendAPI                      InvokeHandler
+	OnDrop                         func(*AppHandle)
 	// GlobalAPI is the api-iife.js of the plugin. It adds the plugin to window.__TAURI__ for app.withGlobalTauri. In Tauri
 	// the build script of the plugin names the file, and generate_context! puts it into the application.
 	GlobalAPI string
@@ -91,6 +94,9 @@ func (s *pluginStore) scripts() []rt.InitializationScript {
 }
 
 func (p *Plugin) initialize(h *AppHandle) error {
+	if script := p.InitializationScriptForVersion; script != nil && p.InitializationScript != nil {
+		p.InitializationScript.Script = script(h.PluginVersion(p.Name))
+	}
 	if setup := p.Initialize; setup != nil {
 		p.Initialize = nil
 		config, e := serdejson.Marshal(h.Config().Plugins[p.Name])
@@ -103,7 +109,7 @@ func (p *Plugin) initialize(h *AppHandle) error {
 	}
 	h.core.mu.Lock()
 	for scheme, handler := range p.protocols {
-		h.core.protocols[scheme] = handler
+		h.core.protocols[scheme] = handler(h)
 	}
 	h.core.mu.Unlock()
 	return nil
@@ -223,7 +229,7 @@ func NewPluginBuilder(name string) *PluginBuilder {
 		WindowCreated:  func(*Window) {},
 		WebviewCreated: func(*Webview) {},
 		OnEvent:        func(*AppHandle, RunEvent) {},
-		protocols:      map[string]rt.UriSchemeProtocolHandler{},
+		protocols:      map[string]func(*AppHandle) rt.UriSchemeProtocolHandler{},
 	})
 }
 func ownPlugin(p *Plugin) *PluginBuilder {
@@ -269,9 +275,19 @@ func (b *PluginBuilder) JSInitScriptOnAllFrames(script string) (*PluginBuilder, 
 }
 
 func (b *PluginBuilder) RegisterURISchemeProtocol(name string, f rt.UriSchemeProtocolHandler) (*PluginBuilder, error) {
+	return b.registerProtocol(name, func(*AppHandle) rt.UriSchemeProtocolHandler { return f })
+}
+
+// RegisterAsynchronousURISchemeProtocol binds the protocol to the app
+// that initializes this plugin, after its setup succeeds.
+func (b *PluginBuilder) RegisterAsynchronousURISchemeProtocol(name string, f AsyncProtocol) (*PluginBuilder, error) {
+	return b.registerProtocol(name, f.bind)
+}
+
+func (b *PluginBuilder) registerProtocol(name string, f func(*AppHandle) rt.UriSchemeProtocolHandler) (*PluginBuilder, error) {
 	return b.with(func(p *Plugin) {
 		if p.protocols == nil {
-			p.protocols = map[string]rt.UriSchemeProtocolHandler{}
+			p.protocols = map[string]func(*AppHandle) rt.UriSchemeProtocolHandler{}
 		}
 		p.protocols[name] = f
 	})

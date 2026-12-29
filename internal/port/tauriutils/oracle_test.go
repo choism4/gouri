@@ -399,7 +399,7 @@ func TestOracleSweep(t *testing.T) {
 			if jerr != nil {
 				continue
 			}
-			gc, gerr := decodeCsp(val)
+			gc, gerr := DecodeCsp(val)
 			if resp.OK != (gerr == nil) {
 				recordDiff(it.kind, it.meta, fmt.Sprintf("ok=%v err=%v", gerr == nil, gerr), fmt.Sprintf("ok=%v err=%s", resp.OK, resp.Error))
 			} else if resp.OK {
@@ -622,7 +622,7 @@ func TestCommittedOracleSample(t *testing.T) {
 			if jerr != nil {
 				continue
 			}
-			c, err := decodeCsp(val)
+			c, err := DecodeCsp(val)
 			if (err == nil) != row.OK {
 				t.Fatalf("csp ok mismatch for %s", row.Input)
 			}

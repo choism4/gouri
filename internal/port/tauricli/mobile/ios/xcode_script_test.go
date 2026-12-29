@@ -61,7 +61,9 @@ func TestParseXcodeScriptArgs(t *testing.T) {
 func TestRunXcodeScriptPathsEnvAndArches(t *testing.T) {
 	t.Setenv("IOS_CERTIFICATE_PASSWORD", "FAKE_SIGNING_INPUT")
 	t.Setenv("NODE_OPTIONS", "--max-old-space-size=4096")
-	t.Setenv("KEYCHAIN_PASSWORD", "4096")
+	// Keep the intended overlap with NODE_OPTIONS without matching a
+	// random numeric suffix in the SDK path under t.TempDir.
+	t.Setenv("KEYCHAIN_PASSWORD", "space-size=4096")
 	t.Setenv("NPM_TOKEN", "npm-test")
 	root := t.TempDir()
 	cfg, a := makeTestIOSConfig(t, root)

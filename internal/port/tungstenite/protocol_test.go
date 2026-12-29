@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"strings"
 	"sync"
 	"testing"
@@ -209,5 +210,56 @@ func TestSizeOfFrames(t *testing.T) {
 		if got := len(f.appendTo(nil)); got != f.size() {
 			t.Errorf("%d: %d bytes, not %d", n, got, f.size())
 		}
+	}
+}
+
+// The server sent a ping followed by a message, and will only read our
+// pong after that message has been delivered. A synchronous write on
+// the reader blocks both ends, even if the next frame is already here.
+func TestAutomaticPongDoesNotBlockRead(t *testing.T) {
+	for _, buffered := range []bool{false, true} {
+		t.Run(fmt.Sprintf("buffered=%t", buffered), func(t *testing.T) {
+			client, peer := net.Pipe()
+			defer client.Close()
+			defer peer.Close()
+			deadline := time.Now().Add(2 * time.Second)
+			if err := client.SetDeadline(deadline); err != nil {
+				t.Fatal(err)
+			}
+			if err := peer.SetDeadline(deadline); err != nil {
+				t.Fatal(err)
+			}
+			config := DefaultConfig()
+			config.WriteBufferSize = 0
+			if buffered {
+				config.WriteBufferSize = 7
+			}
+			c, err := NewConn(client, []byte("\x89\x01p\x81\x02ok"), config)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := `10 "p"`
+			size := 7
+			if buffered {
+				if err := c.write(Message{Kind: Text, Data: []byte("x")}); err != nil {
+					t.Fatal(err)
+				}
+				size += 7
+				want = `1 "x", ` + want
+			}
+			if m, err := c.Read(); err != nil || m.Kind != Ping || string(m.Data) != "p" {
+				t.Fatalf("ping: %v %v", m, err)
+			}
+			if m, err := c.Read(); err != nil || m.Kind != Text || string(m.Data) != "ok" {
+				t.Fatalf("message before peer reads the pong: %v %v", m, err)
+			}
+			sent := &fakeStream{}
+			if _, err := io.CopyN(sent, peer, int64(size)); err != nil {
+				t.Fatal(err)
+			}
+			if got := sent.frames(t); got != want {
+				t.Fatalf("wrote %s, want %s", got, want)
+			}
+		})
 	}
 }

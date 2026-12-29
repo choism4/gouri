@@ -174,6 +174,18 @@ func TestAdapterDevelopmentServerAndLocalOrigins(t *testing.T) {
 		return err
 	}
 	cfg := core.Config{Build: core.BuildConfig{DevURL: "http://192.168.0.10:1420"}}
+	release := cfg
+	release.App.UseTauriOrigin = true
+	release.Build.FrontendDist = "https://example.org/root/"
+	if err := authorize(t, release, Settings{}, nil, "https://example.org/root/subdir/index.html"); err != nil {
+		t.Errorf("production frontend refused: %v", err)
+	}
+	if err := authorize(t, release, Settings{}, nil, "https://example.org:8443/root/"); err == nil {
+		t.Error("different port should remain remote")
+	}
+	if err := authorize(t, release, Settings{DevMode: true}, nil, "https://example.org/root/"); err == nil {
+		t.Error("production URL should remain remote with the development server active")
+	}
 
 	if err := authorize(t, cfg, Settings{GOOS: "darwin"}, nil, devPage); err == nil {
 		t.Error("no signal: devUrl was trusted")

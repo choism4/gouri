@@ -124,6 +124,29 @@ struct Command {
     label: String,
 }
 
+fn tray_click(listener: &str, event: tauri::tray::TrayIconEvent) {
+    if let tauri::tray::TrayIconEvent::Click { id, button, button_state, .. } = event {
+        host(listener, json!({ "id": id, "button": button, "state": button_state }));
+    }
+}
+
+fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
+    use tauri::menu::{Menu, MenuItem};
+    let first = MenuItem::with_id(app, "first", "First item", true, None::<&str>)?;
+    let second = MenuItem::with_id(app, "second", "Second item", true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&first, &second])?;
+    let icon = tauri::image::Image::from_bytes(include_bytes!("../../dist/tray.png"))?;
+    tauri::tray::TrayIconBuilder::with_id("parity-tray")
+        .icon(icon)
+        .tooltip("Parity tray")
+        .menu(&menu)
+        .show_menu_on_left_click(true)
+        .on_tray_icon_event(|_, event| tray_click("tray-local", event))
+        .on_menu_event(|_, event| host("tray-menu", json!({ "id": event.id() })))
+        .build(app)?;
+    Ok(())
+}
+
 fn main() {
     let mut context = tauri::generate_context!();
     // The driver may replace app.windows, so one binary serves every scenario.
@@ -153,6 +176,10 @@ fn main() {
             .insert("updater".to_string(), updater_cfg);
     }
     let mut builder = tauri::Builder::default();
+    let with_tray = std::env::var("PARITY_SETUP_TRAY").as_deref() == Ok("1");
+    if with_tray {
+        builder = builder.on_tray_icon_event(|_, event| tray_click("tray-global", event));
+    }
     if std::env::var("PARITY_SINGLE_INSTANCE").as_deref() == Ok("1") {
         builder = builder.plugin(tauri_plugin_single_instance::init(|_app, args, cwd| {
             host("single-instance", json!({ "args": args, "cwd": cwd }));
@@ -225,7 +252,10 @@ fn main() {
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![trace_obs, trace_reply, native_plugins, native_view::native_view])
-        .setup(|app| {
+        .setup(move |app| {
+            if with_tray {
+                setup_tray(app)?;
+            }
             let handle = app.handle().clone();
             std::thread::spawn(move || {
                 for line in std::io::stdin().lock().lines() {

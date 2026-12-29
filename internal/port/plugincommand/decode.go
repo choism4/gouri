@@ -13,6 +13,33 @@ import (
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
 )
 
+// PathBuf decodes a Rust PathBuf argument with Serde's path-specific errors.
+type PathBuf string
+
+func (p *PathBuf) UnmarshalJSON(data []byte) error {
+	return decodeString(data, (*string)(p), "path string")
+}
+
+// BorrowedStr follows Serde's &str diagnostics for plugin arguments.
+type BorrowedStr string
+
+func (s *BorrowedStr) UnmarshalJSON(data []byte) error {
+	return decodeString(data, (*string)(s), "a borrowed string")
+}
+
+func decodeString(data []byte, dst *string, expected string) error {
+	v, err := serdejson.Parse(data)
+	if err != nil {
+		return err
+	}
+	s, ok := v.(string)
+	if !ok {
+		return ipc.InvalidType(v, expected)
+	}
+	*dst = s
+	return nil
+}
+
 // Field is a field of a struct, with the place it goes to.
 type Field struct {
 	name               string
@@ -55,20 +82,26 @@ func decodeStruct(data []byte, name string, strict bool, fields []Field) error {
 	case *serdejson.Object:
 		return decodeObject(v, strict, fields)
 	case []any:
-		names := make([]serdejson.Field, len(fields))
+		// Serde visits the values in order, before checking for trailing
+		// elements. Option still needs a slot. Only #[serde(default)] can
+		// leave a trailing field out of the sequence.
 		for i, f := range fields {
-			names[i] = serdejson.Field{Name: f.name, Optional: f.optional, Default: !f.optional && !f.required}
-		}
-		values, err := serdejson.NamedStruct(v, name, names...)
-		if err != nil {
-			return err
-		}
-		for _, f := range fields {
-			if v, ok := values[f.name]; ok {
-				if err := ipc.DecodeValue(v, f.place); err != nil {
-					return err
+			if i >= len(v) {
+				if !f.required && !f.optional {
+					continue
 				}
+				noun := "elements"
+				if len(fields) == 1 {
+					noun = "element"
+				}
+				return fmt.Errorf("invalid length %d, expected struct %s with %d %s", len(v), name, len(fields), noun)
 			}
+			if err := ipc.DecodeValue(v[i], f.place); err != nil {
+				return err
+			}
+		}
+		if len(v) > len(fields) {
+			return fmt.Errorf("invalid length %d, expected fewer elements in array", len(v))
 		}
 		return nil
 	default:
@@ -166,5 +199,32 @@ func DecodeUnit(data []byte, dst *string, known ...string) error {
 		return ipc.InvalidType(content, "unit")
 	}
 	*dst = name
+	return nil
+}
+
+// StringPair decodes a Rust (String, String) tuple. Serde reports different
+// length errors for tuples and fixed arrays.
+type StringPair [2]string
+
+func (p *StringPair) UnmarshalJSON(data []byte) error {
+	v, err := serdejson.Parse(data)
+	if err != nil {
+		return err
+	}
+	list, ok := v.([]any)
+	if !ok {
+		return ipc.InvalidType(v, "a tuple of size 2")
+	}
+	for i := range p {
+		if i == len(list) {
+			return fmt.Errorf("invalid length %d, expected a tuple of size 2", i)
+		}
+		if err := ipc.DecodeValue(list[i], &p[i]); err != nil {
+			return err
+		}
+	}
+	if len(list) > 2 {
+		return fmt.Errorf("invalid length %d, expected fewer elements in array", len(list))
+	}
 	return nil
 }

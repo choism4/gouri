@@ -14,7 +14,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/choism4/gouri/internal/port/dpi"
 	"github.com/choism4/gouri/internal/port/tauri"
+	"github.com/choism4/gouri/internal/port/tauri/protocol"
+	"github.com/choism4/gouri/internal/port/tauri/scope"
 	"github.com/choism4/gouri/internal/port/tauriruntime/runtimetest"
 	"github.com/choism4/gouri/internal/port/tauriutils"
 	"github.com/choism4/gouri/pkg/core"
@@ -40,6 +43,11 @@ func build(t *testing.T, plugins ...Plugin) core.App {
 // buildWith is build with the section "plugins" of the configuration.
 func buildWith(t *testing.T, config tauriutils.PluginConfig, plugins ...Plugin) (core.App, error) {
 	t.Helper()
+	return buildWithDirectory(t, config, "", plugins...)
+}
+
+func buildWithDirectory(t *testing.T, config tauriutils.PluginConfig, dir string, plugins ...Plugin) (core.App, error) {
+	t.Helper()
 	runtime.LockOSThread()
 	b := tauri.AdapterBuilderForTest(&runtimetest.Fake{})
 	for _, p := range plugins {
@@ -50,6 +58,11 @@ func buildWith(t *testing.T, config tauriutils.PluginConfig, plugins ...Plugin) 
 	}
 	c := &tauri.Context{PackageInfo: tauriutils.PackageInfo{Name: "App", Version: "1.0.0"}}
 	c.Config.Plugins = config
+	if dir != "" {
+		c.Config.App.AppDirectoriesOverride = &tauriutils.AppDirectoriesOverride{
+			IsDirectories: true, Directories: tauriutils.AppDirectoryOverrides{Config: &dir},
+		}
+	}
 	c.Config.Identifier = "com.example.app"
 	c.Config.App.Windows = []tauriutils.WindowConfig{tauriutils.DefaultWindowConfig()}
 	app, err := b.Build(c)
@@ -130,6 +143,70 @@ func TestOpenStore(t *testing.T) {
 	}
 	if data, err := os.ReadFile(path); err != nil || !strings.Contains(string(data), `"size": 4`) {
 		t.Errorf("it is not written with the change: %s %v", data, err)
+	}
+}
+
+func TestGetStoreOnlyReturnsOpenFiles(t *testing.T) {
+	app := build(t, Store())
+	path := filepath.Join(t.TempDir(), "state.json")
+	if err := os.WriteFile(path, []byte(`{"title":"from disk","nested":[{"value":"one"}]}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	absent := func(p string) {
+		t.Helper()
+		if store, err := GetStore(app, p); err != nil || store != nil {
+			t.Fatalf("unexpected lookup of %q: %v %v", p, store, err)
+		}
+	}
+	absent(path)
+	defaults := StoreDefaults(map[string]any{"untitled": nil})
+	start, err := OpenStore(app, path, StoreManualSave(), defaults, StoreOverrideDefaults())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if start.Length() != 2 || start.Has("untitled") {
+		t.Error(start.Entries())
+	}
+	if err := start.Set("title", "unsaved"); err != nil {
+		t.Fatal(err)
+	}
+	store, err := GetStore(app, path)
+	if err != nil || store == nil {
+		t.Fatal(store, err)
+	}
+	absent(path + ".other")
+	if got := store.Values(); len(got) != 2 || got[1] != "unsaved" {
+		t.Fatal(got)
+	}
+	entries := store.Entries()
+	if entries[0].Key != "nested" || entries[1].Key != "title" {
+		t.Fatal(entries)
+	}
+	entries[0].Value.([]any)[0].(map[string]any)["value"] = "modified"
+	if got := start.Values()[0].([]any)[0].(map[string]any)["value"]; got != "one" {
+		t.Fatal(got)
+	}
+	store.Reset()
+	if !start.Has("untitled") || start.IsEmpty() || start.Length() != 1 {
+		t.Fatal(start.Entries())
+	}
+	if err := store.Reload(); err != nil || store.Length() != 3 {
+		t.Fatal(err, store.Entries())
+	}
+	if err := store.ReloadIgnoreDefaults(); err != nil || store.Length() != 2 {
+		t.Fatal(err, store.Entries())
+	}
+	fresh, err := OpenStore(app, path, StoreManualSave(), StoreCreateNew())
+	if err != nil || !fresh.IsEmpty() {
+		t.Fatal(err, fresh)
+	}
+	if got, err := GetStore(app, path); err != nil || got != fresh {
+		t.Fatal(err, got)
+	}
+	fresh.Close()
+	absent(path)
+	if _, err := GetStore(nil, path); err == nil {
+		t.Error("no application")
 	}
 }
 
@@ -217,6 +294,75 @@ func TestStoreOptions(t *testing.T) {
 	}
 }
 
+func TestNativeWindowState(t *testing.T) {
+	dir := t.TempDir()
+	const file = "layouts.json"
+	path := filepath.Join(dir, file)
+	data := []byte(`{"editor":{"width":893,"height":621,"x":16,"y":25,"prev_x":4,"prev_y":9,"maximized":false,"visible":true,"decorated":true,"fullscreen":false}}`)
+	if err := os.WriteFile(path, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	app, err := buildWithDirectory(t, nil, dir, WindowState(
+		// The fake sends Exit at the end of RunIteration. Its automatic
+		// save must leave both position and size for the manual calls.
+		StateFilename(file), SaveOnly(StateMaximized), SkipInitialState("editor"),
+		MapLabel(func(string) string { return "editor" }),
+	))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if name, err := WindowStateFilename(app); err != nil || name != file {
+		t.Fatalf("%q: %v", name, err)
+	}
+	w := app.(builtApp).handle.(*tauri.AppHandle).GetWindow("main")
+	checkSize := func(width, height uint32) {
+		t.Helper()
+		if size, err := w.InnerSize(); err != nil || size.Width != width || size.Height != height {
+			t.Fatalf("size %+v: %v", size, err)
+		}
+	}
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	must(RestoreWindowState(app, "main", StateSize))
+	checkSize(893, 621)
+	must(w.SetSize(dpi.PhysicalSize{Width: 752, Height: 480}))
+	must(SaveWindowState(app, StateSize))
+	saved, err := os.ReadFile(path)
+	must(err)
+	var layouts map[string]map[string]any
+	must(json.Unmarshal(saved, &layouts))
+	got := layouts["editor"]
+	if len(layouts) != 1 || got["width"] != 752.0 || got["height"] != 480.0 || got["x"] != 16.0 || got["y"] != 25.0 || got["prev_x"] != 4.0 || got["visible"] != true {
+		t.Fatalf("unexpected values after saving only the size: %s", saved)
+	}
+	must(w.SetSize(dpi.PhysicalSize{Width: 320, Height: 240}))
+	must(RestoreWindowState(app, "main", StatePosition))
+	if pos, err := w.OuterPosition(); err != nil || pos.X != 16 || pos.Y != 25 {
+		t.Fatalf("position %+v: %v", pos, err)
+	}
+	checkSize(320, 240)
+	must(RestoreWindowState(app, "main", StateSize))
+	checkSize(752, 480)
+	if err := RestoreWindowState(app, "missing", StateAll); err == nil || !strings.Contains(err.Error(), "missing") {
+		t.Errorf("missing window: %v", err)
+	}
+	if err := SaveWindowState(app, 1<<31); err == nil {
+		t.Error("accepted invalid save flags")
+	}
+	if err := RestoreWindowState(app, "main", StateAll|64); err == nil {
+		t.Error("accepted invalid restore flags")
+	}
+	unchanged, err := os.ReadFile(path)
+	must(err)
+	if !slices.Equal(unchanged, saved) {
+		t.Error("invalid request rewrote the file")
+	}
+}
+
 func TestMoveWindow(t *testing.T) {
 	app := build(t, Positioner())
 	at := func() [2]int32 {
@@ -278,10 +424,28 @@ func TestDeepLinks(t *testing.T) {
 	if err := OnOpenURLs(app, func(urls []string) { heard = append(heard, urls) }); err != nil {
 		t.Fatal(err)
 	}
-	if err := app.(interface{ TauriHandle() any }).TauriHandle().(*tauri.AppHandle).Emit("deep-link://new-url", []string{"my-app://a"}); err != nil {
+	handle := app.(interface{ TauriHandle() any }).TauriHandle().(*tauri.AppHandle)
+	var once []OpenURLEvent
+	id, err := ListenOpenURLs(app, func(e OpenURLEvent) {
+		once = append(once, e)
+		handle.Unlisten(e.ID)
+		e.URLs[0] = "changed"
+	})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if len(heard) != 1 || !slices.Equal(heard[0], []string{"my-app://a"}) {
+	for _, payload := range []any{nil, []string{"my-app://a"}, []string{"my-app://b"}} {
+		if err := handle.Emit("deep-link://new-url", payload); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(once) != 1 || once[0].ID != id {
+		t.Errorf("subscription %d: %+v", id, once)
+	}
+	if _, err := ListenOpenURLs(app, nil); err == nil {
+		t.Fatal("accepted nil handler")
+	}
+	if len(heard) != 2 || !slices.Equal(heard[1], []string{"my-app://b"}) || !slices.Equal(heard[0], []string{"my-app://a"}) {
 		t.Error(heard)
 	}
 	if urls, err := OpenedURLs(app); urls != nil || err != nil {
@@ -319,9 +483,105 @@ func TestCommandLine(t *testing.T) {
 	}
 }
 
+type testAssetScope struct{ *scope.Scope }
+
+func (testAssetScope) SafePath(name string) (string, error) { return name, nil }
+func (s testAssetScope) FsScope() *scope.Scope              { return s.Scope }
+
+func TestFileScope(t *testing.T) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	if _, err := AssetProtocolScope(builtApp{}); !errors.Is(err, ErrNotBuilt) {
+		t.Fatalf("unbuilt app: %v", err)
+	}
+	if _, err := AssetProtocolScope(build(t)); err == nil {
+		t.Fatal("asset protocol disabled")
+	}
+
+	assets, err := scope.New(nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := tauri.AdapterBuilderForTest(&runtimetest.Fake{}).Plugin(FS().Port.(*tauri.Plugin))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := &tauri.Context{PackageInfo: tauriutils.PackageInfo{Name: "App"}, AssetProtocol: &protocol.AssetOptions{Scope: testAssetScope{assets}}}
+	ctx.Config.Identifier = "org.example.books"
+	app, err := b.Build(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Close()
+	a := builtApp{handle: app.Handle()}
+	fs, err := FSScope(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	asset, err := AssetProtocolScope(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(root, "file [3].txt")
+	if err := os.WriteFile(path, []byte("book"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var events, once []ScopeEvent
+	id := fs.Listen(func(e ScopeEvent) { events = append(events, e) })
+	fs.Once(func(e ScopeEvent) { once = append(once, e) })
+	if err := fs.AllowFile(path); err != nil {
+		t.Fatal(err)
+	}
+	patterns := fs.AllowedPatterns()
+	if len(patterns) == 0 {
+		t.Fatal("missing grant")
+	}
+	patterns[0] = ""
+	if !fs.IsAllowed(path) || asset.IsAllowed(path) || fs.AllowedPatterns()[0] == "" {
+		t.Fatal("scopes or pattern snapshots share changes")
+	}
+	if err := asset.AllowDirectory(root, true); err != nil {
+		t.Fatal(err)
+	}
+	if !assets.IsAllowed(path) {
+		t.Fatal("grant did not reach the live protocol")
+	}
+	if err := fs.ForbidFile(path); err != nil {
+		t.Fatal(err)
+	}
+	fs.Unlisten(id)
+	if err := fs.AllowFile(path); err != nil {
+		t.Fatal(err)
+	}
+	if fs.IsAllowed(path) || !fs.IsForbidden(path) || len(fs.ForbiddenPatterns()) == 0 || !asset.IsAllowed(path) {
+		t.Fatal("denial should override the grant in the file plugin only")
+	}
+	want := []ScopeEvent{{PathAllowed, path}, {PathForbidden, path}}
+	if !slices.Equal(events, want) || !slices.Equal(once, want[:1]) {
+		t.Fatalf("events: %v, once: %v", events, once)
+	}
+}
+
 func TestAppWithoutThePlugin(t *testing.T) {
 	app := build(t)
 	calls := map[string]func(core.App) error{
+		"dialog":            func(a core.App) error { _, err := DialogFor(a); return err },
+		"shell":             func(a core.App) error { _, err := ShellFor(a); return err },
+		"opener":            func(a core.App) error { _, err := OpenerFor(a); return err },
+		"notification":      func(a core.App) error { _, err := NotificationFor(a); return err },
+		"clipboard-manager": func(a core.App) error { _, err := ClipboardFor(a); return err },
+		"fs": func(a core.App) error {
+			_, scopeErr := FSScope(a)
+			_, fsErr := FSFor(a)
+			if fsErr == nil {
+				t.Error("FSFor returned an unregistered plugin")
+			}
+			return scopeErr
+		},
 		"cli":       func(a core.App) error { _, err := CommandLine(a); return err },
 		"autostart": func(a core.App) error { _, err := AutostartEnabled(a); return errors.Join(err, SetAutostart(a, true)) },
 		"deep-link": func(a core.App) error {
@@ -330,6 +590,10 @@ func TestAppWithoutThePlugin(t *testing.T) {
 			return errors.Join(opened, registered, OnOpenURLs(a, nil), RegisterScheme(a, "x"), RegisterSchemes(a), UnregisterScheme(a, "x"))
 		},
 		"store": func(a core.App) error { _, err := OpenStore(a, "x.json"); return err },
+		"window-state": func(a core.App) error {
+			_, err := WindowStateFilename(a)
+			return errors.Join(err, SaveWindowState(a, StateAll), RestoreWindowState(a, "main", StateAll))
+		},
 		"global-shortcut": func(a core.App) error {
 			return errors.Join(RegisterShortcut(a, "F5", nil), UnregisterShortcut(a, "F5"))
 		},
@@ -351,4 +615,81 @@ func TestAppWithoutThePlugin(t *testing.T) {
 			t.Errorf("%s without an application", plugin)
 		}
 	}
+}
+
+func TestStoreCodecs(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings")
+	backing := map[string]any{"list": []any{"disk"}}
+	read := func(raw []byte) (map[string]any, error) {
+		if string(raw) != "encoded" {
+			return nil, errors.New("bad prefix")
+		}
+		return backing, nil
+	}
+	write := func(cache map[string]any) ([]byte, error) {
+		if fail, ok := cache["fail"].(bool); ok && fail {
+			return nil, errors.New("encoding refused")
+		}
+		if items, ok := cache["list"].([]any); ok {
+			items[0] = "edited"
+		}
+		return []byte("encoded"), nil
+	}
+	app := build(t, StoreWithCodecs(StoreCodecs{DefaultSerialize: write, DefaultDeserialize: read}))
+	s, err := OpenStore(app, path, StoreManualSave())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Set("list", []string{"live"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Save(); err != nil {
+		t.Fatal(err)
+	}
+	check := func(want string) {
+		t.Helper()
+		var items []string
+		if ok, err := s.Get("list", &items); err != nil || !ok || !slices.Equal(items, []string{want}) {
+			t.Errorf("list=%v, err=%v, want [%s]", items, err, want)
+		}
+	}
+	check("live")
+	if err := s.Set("fail", true); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Save(); err == nil || err.Error() != "Failed to serialize store. encoding refused" {
+		t.Errorf("save: %v", err)
+	}
+	if got, err := os.ReadFile(path); err != nil || string(got) != "encoded" {
+		t.Fatalf("retained bytes: %q %v", got, err)
+	}
+	if err := s.ReloadIgnoreDefaults(); err != nil {
+		t.Fatal(err)
+	}
+	backing["list"].([]any)[0] = "changed after load"
+	check("disk")
+	if err := os.WriteFile(path, []byte("corrupt"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ReloadIgnoreDefaults(); err == nil || err.Error() != "Failed to deserialize store. bad prefix" {
+		t.Errorf("reload: %v", err)
+	}
+	check("disk")
+	s.Close()
+
+	s, err = OpenStore(app, path, StoreManualSave(),
+		StoreSerialize(func(map[string]any) ([]byte, error) { return []byte("custom"), nil }),
+		StoreDeserialize(func(data []byte) (map[string]any, error) { return map[string]any{"list": []string{string(data)}}, nil }))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	check("corrupt")
+	if err := s.Save(); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Reload(); err != nil {
+		t.Fatal(err)
+	}
+	check("custom")
 }

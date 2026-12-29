@@ -4,7 +4,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
+
+	"github.com/choism4/gouri/internal/projectdeps"
 )
 
 const (
@@ -12,9 +15,41 @@ const (
 	defaultGoVersion = "1.25.0"
 )
 
-// DefaultGouriModuleVersion is the Gouri version new projects require. The main.go
-// they get needs it, so raise it with every release, before the tag.
-const DefaultGouriModuleVersion = "v0.8.1"
+// DefaultGouriModuleVersion is the published runtime for source builds of
+// the generator. Keep this pin compatible with the generated bindings and
+// raise it to the release version before tagging. The v0.8 releases predate
+// pkg/ipc/tauricmd.
+const DefaultGouriModuleVersion = "v0.8.2-0.20261229112717-000523301cdd"
+
+// ProjectModuleVersion follows the generator installed by the Go command,
+// including go install at a specific revision. A checkout can be dirty,
+// unpublished or missing VCS metadata. In that case use the tested pin.
+// An explicit local replacement in go.mod still takes precedence.
+func ProjectModuleVersion() string {
+	info, _ := debug.ReadBuildInfo()
+	return projectModuleVersion(info)
+}
+
+func projectModuleVersion(info *debug.BuildInfo) string {
+	if info != nil {
+		if v := publishedGouriVersion(&info.Main); v != "" {
+			return v
+		}
+		for _, mod := range info.Deps {
+			if v := publishedGouriVersion(mod); v != "" {
+				return v
+			}
+		}
+	}
+	return DefaultGouriModuleVersion
+}
+
+func publishedGouriVersion(mod *debug.Module) string {
+	if mod != nil && mod.Path == gouriModulePath && mod.Replace == nil && mod.Sum != "" && strings.HasPrefix(mod.Version, "v") && !strings.HasSuffix(mod.Version, "+dirty") {
+		return mod.Version
+	}
+	return ""
+}
 
 // ResolveGouriRepoReplace returns an absolute path if candidate points to an
 // existing directory on disk, or empty string otherwise.
@@ -37,6 +72,10 @@ func ResolveGouriRepoReplace(candidate string) string {
 // EnsureGoMod writes <outDir>/go.mod (and copies <repo>/go.sum when replacing a
 // local gouri checkout) if <outDir>/go.mod does not already exist.
 func EnsureGoMod(outDir, moduleSeed, gouriRepoReplace string) (goModPath string, written []string, resolvedReplace string, err error) {
+	return ensureGoMod(outDir, moduleSeed, gouriRepoReplace, nil)
+}
+
+func ensureGoMod(outDir, moduleSeed, gouriRepoReplace string, drivers []string) (goModPath string, written []string, resolvedReplace string, err error) {
 	goModPath = filepath.Join(outDir, "go.mod")
 	resolvedReplace = ResolveGouriRepoReplace(gouriRepoReplace)
 
@@ -47,7 +86,7 @@ func EnsureGoMod(outDir, moduleSeed, gouriRepoReplace string) (goModPath string,
 	}
 
 	modName := sanitizeGoModuleName(moduleSeed)
-	content := renderMigratedGoMod(modName, resolvedReplace)
+	content := renderMigratedGoMod(modName, resolvedReplace, drivers...)
 	if err := os.WriteFile(goModPath, []byte(content), 0o644); err != nil {
 		return "", nil, resolvedReplace, fmt.Errorf("write %s: %w", goModPath, err)
 	}
@@ -69,8 +108,8 @@ func EnsureGoMod(outDir, moduleSeed, gouriRepoReplace string) (goModPath string,
 	return goModPath, written, resolvedReplace, nil
 }
 
-func renderMigratedGoMod(moduleName, resolvedReplace string) string {
-	goVer, indirects := readGouriRepoGoModMeta(resolvedReplace)
+func renderMigratedGoMod(moduleName, resolvedReplace string, drivers ...string) string {
+	goVer, indirects := projectdeps.Read(resolvedReplace, drivers...)
 	if goVer == "" {
 		goVer = defaultGoVersion
 	}
@@ -80,12 +119,12 @@ func renderMigratedGoMod(moduleName, resolvedReplace string) string {
 	fmt.Fprintf(&b, "go %s\n\n", goVer)
 
 	if len(indirects) == 0 && resolvedReplace == "" {
-		fmt.Fprintf(&b, "require %s %s\n", gouriModulePath, DefaultGouriModuleVersion)
+		fmt.Fprintf(&b, "require %s %s\n", gouriModulePath, ProjectModuleVersion())
 		return b.String()
 	}
 
 	b.WriteString("require (\n")
-	fmt.Fprintf(&b, "\t%s %s\n", gouriModulePath, DefaultGouriModuleVersion)
+	fmt.Fprintf(&b, "\t%s %s\n", gouriModulePath, ProjectModuleVersion())
 	for _, dep := range indirects {
 		fmt.Fprintf(&b, "\t%s // indirect\n", dep)
 	}
@@ -95,47 +134,6 @@ func renderMigratedGoMod(moduleName, resolvedReplace string) string {
 		fmt.Fprintf(&b, "\nreplace %s => %s\n", gouriModulePath, resolvedReplace)
 	}
 	return b.String()
-}
-
-func readGouriRepoGoModMeta(repoPath string) (goVersion string, indirectRequires []string) {
-	if repoPath == "" {
-		return "", nil
-	}
-	data, err := os.ReadFile(filepath.Join(repoPath, "go.mod"))
-	if err != nil {
-		return "", nil
-	}
-
-	inBlock := false
-	for _, rawLine := range strings.Split(string(data), "\n") {
-		line := strings.TrimSpace(rawLine)
-		if idx := strings.Index(line, "//"); idx >= 0 {
-			line = strings.TrimSpace(line[:idx])
-		}
-		if line == "" {
-			continue
-		}
-		if strings.HasPrefix(line, "go ") {
-			goVersion = strings.TrimSpace(strings.TrimPrefix(line, "go "))
-			continue
-		}
-		if line == "require (" {
-			inBlock = true
-			continue
-		}
-		if inBlock {
-			if line == ")" {
-				inBlock = false
-				continue
-			}
-			indirectRequires = append(indirectRequires, line)
-			continue
-		}
-		if strings.HasPrefix(line, "require ") && !strings.Contains(line, "(") {
-			indirectRequires = append(indirectRequires, strings.TrimSpace(strings.TrimPrefix(line, "require ")))
-		}
-	}
-	return goVersion, indirectRequires
 }
 
 func sanitizeGoModuleName(seed string) string {

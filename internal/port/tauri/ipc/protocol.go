@@ -23,6 +23,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/choism4/gouri/internal/port/http"
+	"github.com/choism4/gouri/internal/port/serdejson"
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/internal/port/tauriutils/acl"
 	"github.com/choism4/gouri/internal/port/url"
@@ -57,19 +58,64 @@ type InvokeRequest struct {
 	Callback, Error uint32
 	URL             *url.URL
 	Body            ProtocolBody
-	Headers         *http.HeaderMap
-	InvokeKey       string
-	Inline          bool // the page cannot fetch, so the answer has to be in the reply itself
+	// Arguments contains the object decoded from Body for a generated command.
+	Arguments        *serdejson.Object  `json:"-"`
+	ArgumentFeatures serdejson.Features `json:"-"`
+	Headers          *http.HeaderMap
+	InvokeKey        string
+	Inline           bool // the page cannot fetch, so the answer has to be in the reply itself
 }
 type ProtocolReply struct {
 	Body  ProtocolBody
 	IsErr bool
 }
 
+// NewProtocolResolver sends responses directly to the custom scheme.
+// PostMessage and channel callbacks retain their string representation.
+func NewProtocolResolver(view Webview, req InvokeRequest, respond func(ProtocolReply)) InvokeResolver {
+	r := NewInvokeResolver(view, nil, req.Command, CallbackFn(req.Callback), CallbackFn(req.Error))
+	r.responder.protocol = respond
+	return r
+}
+
+func (r InvokeResponse) protocolReply() ProtocolReply {
+	if r.IsErr {
+		return ProtocolReply{IsErr: true, Body: ProtocolBody{Data: r.Err.Value}}
+	}
+	if r.Ok.Kind == InvokeResponseBodyRaw {
+		return ProtocolReply{Body: ProtocolBody{Raw: true, Data: r.Ok.Raw}}
+	}
+	return ProtocolReply{Body: ProtocolBody{Data: []byte(r.Ok.JSON)}}
+}
+
+// ResolveJSON takes one private copy of an encoded response. Scheme
+// replies consume bytes directly instead of first converting to a string.
+func (r InvokeResolver) ResolveJSON(data []byte) error {
+	fn, protocol := r.responder.take()
+	if protocol != nil {
+		var body []byte
+		if len(data) == 0 {
+			body = []byte("null")
+		} else {
+			body = slices.Clone(data)
+		}
+		protocol(ProtocolReply{Body: ProtocolBody{Data: body}})
+		return nil
+	}
+	if fn == nil {
+		return ErrResolverConsumed
+	}
+	body := NewInvokeResponseBodyJSON(string(data))
+	fn(r.webview, r.cmd, InvokeResponse{Ok: body.normalized()}, r.Callback, r.Error)
+	return nil
+}
+
 // ProtocolView supplies the manager, InvokeResolver, Channel and
 // format_callback. IsLocalURL must compare the parsed URL against trusted
 // application settings. A caller-supplied header cannot designate locality.
-// Dispatch may answer asynchronously. It is false if the authorization has ended and nothing ran. FormatRaw takes validated JSON.
+// Dispatch may answer asynchronously. It transfers ownership of the reply
+// bytes to the callback. It is false if the authorization has ended and
+// nothing ran. FormatRaw takes validated JSON.
 type ProtocolView interface {
 	Label() string
 	IsRegistered() bool
@@ -96,13 +142,17 @@ type DocumentPolicy interface {
 // Protocol is installed for one manager. Lookup must acquire a live view or
 // return nil. The host owns the isolation key and must keep it immutable.
 type Protocol struct {
-	Policy       DocumentPolicy
-	Lookup       func(label string) ProtocolView
-	Authority    *RuntimeAuthority
-	InvokeKey    string
-	Debug, Apple bool
-	WebKitGTK    bool
-	Isolation    *[32]byte
+	// JSONCommands names bindings that consume serde_json values directly.
+	JSONCommands      map[string]bool
+	JSONFeatures      serdejson.Features
+	Policy            DocumentPolicy
+	Lookup            func(label string) ProtocolView
+	Authority         *RuntimeAuthority
+	InvokeKey         string
+	Debug, Apple      bool
+	WebKitGTK         bool
+	ownsSchemeRequest bool
+	Isolation         *[32]byte
 	// Documents has the documents of a view. Without it every request over a custom scheme is refused.
 	Documents func(ProtocolView) *Documents
 }
@@ -110,7 +160,16 @@ type Protocol struct {
 // MessageHandler returns the postMessage transport for an installed manager.
 func (p Protocol) MessageHandler() func(string, http.Request[string]) { return p.handleIPCMessage }
 
+// GetOwned is the native scheme handler. Each desktop WebView gives Wry
+// a fresh Go body and header map and transfers them to this handler.
+// The caller must not use either after the call, even for delayed replies.
+func (p Protocol) GetOwned() func(string, http.Request[[]byte], func(http.Response[[]byte])) {
+	p.ownsSchemeRequest = true
+	return p.Get()
+}
+
 // Get returns the custom protocol handler for POST and preflight requests.
+// It keeps a snapshot for callers that reuse the source request.
 func (p Protocol) Get() func(string, http.Request[[]byte], func(http.Response[[]byte])) {
 	return func(label string, r http.Request[[]byte], respond func(http.Response[[]byte])) {
 		send := func(res http.Response[[]byte]) {
@@ -143,8 +202,11 @@ func (p Protocol) Get() func(string, http.Request[[]byte], func(http.Response[[]
 			// for other origins it would use the message route from then on.
 			gone := func() { fail(http.StatusForbidden, "the document that sent the request is gone") }
 			p.SchemeSender(view, r, func(sender CommittedSender) {
-				req.Headers.RemoveStr(DocumentHeader)
-				if sender.Label == "" {
+				if !p.ownsSchemeRequest {
+					// SchemeSender already removed it from the original map.
+					req.Headers.RemoveStr(DocumentHeader)
+				}
+				if !IsSchemeSender(sender, view.Label()) {
 					fail(DocumentRefused, "the document that sent the request is not known")
 					return
 				}
@@ -156,7 +218,9 @@ func (p Protocol) Get() func(string, http.Request[[]byte], func(http.Response[[]
 					} else if reply.Body.Raw {
 						kind = rawType
 					}
-					res := http.NewResponse(slices.Clone(reply.Body.Data))
+					res := http.NewResponse(reply.Body.Data)
+					// Status, content type and the two CORS headers added by send.
+					res.Headers.ReserveKeys(4)
 					setHeader(res.Headers, responseHeader, status)
 					setHeader(res.Headers, "Content-Type", kind)
 					send(res)
@@ -353,25 +417,39 @@ func (p Protocol) AuthorizeScheme(view ProtocolView, command string, r http.Requ
 // Empty denial means drop without responding. A transport Origin only
 // corroborates the native sender. Use the committed document for ACL lookup.
 func (p Protocol) Authorize(view ProtocolView, req InvokeRequest) (AuthorizedInvoke, string) {
-	allowed, denied := p.authorize(view, req)
+	allowed, denied, hostErr := p.authorize(view, req)
+	if hostErr != nil {
+		denied = hostErr.Error()
+	}
 	if denied != "" && p.Policy != nil {
 		p.Policy.Refused(view.WindowLabel(), view.Label(), req.Sender.URL, req.Command, denied)
+		// Keep the host diagnosis in the log. Only a source ACL refusal
+		// can supply a validated origin for a development page.
+		if policy, ok := p.Policy.(interface{ TauriACLErrors() bool }); ok && policy.TauriACLErrors() {
+			if !p.Debug {
+				denied = "Command " + req.Command + " not allowed by ACL"
+			} else if aclErr, ok := hostErr.(interface{ ACLOrigin() Origin }); ok {
+				if msg := p.accessMessage(req.Command, view.WindowLabel(), view.Label(), aclErr.ACLOrigin()); msg != "allowed" {
+					denied = msg
+				}
+			}
+		}
 	}
 	return allowed, denied
 }
 
-func (p Protocol) authorize(view ProtocolView, req InvokeRequest) (AuthorizedInvoke, string) {
+func (p Protocol) authorize(view ProtocolView, req InvokeRequest) (AuthorizedInvoke, string, error) {
 	if !validInvokeKey(p.InvokeKey, req.InvokeKey) || !view.IsRegistered() {
-		return AuthorizedInvoke{}, ""
+		return AuthorizedInvoke{}, "", nil
 	}
 	label := view.Label()
 	denied := "Command " + req.Command + " not allowed by ACL"
 	if !req.DocumentCurrent() {
-		return AuthorizedInvoke{}, ""
+		return AuthorizedInvoke{}, "", nil
 	}
 	u := p.senderURL(req)
 	if req.Sender.Label != label || u == nil {
-		return AuthorizedInvoke{}, denied
+		return AuthorizedInvoke{}, denied, nil
 	}
 	req.URL = u
 	req.Context = nil
@@ -380,17 +458,17 @@ func (p Protocol) authorize(view ProtocolView, req InvokeRequest) (AuthorizedInv
 		o = LocalOrigin()
 	}
 	if p.Authority == nil || o == (Origin{}) {
-		return AuthorizedInvoke{}, denied
+		return AuthorizedInvoke{}, denied, nil
 	}
 	window := view.WindowLabel()
 	access := p.Authority.ResolveAccess
 	if p.Policy != nil {
 		ctx, canonical, err := p.Policy.Authorize(window, label, u.String(), req.Command)
 		if err != nil {
-			return AuthorizedInvoke{}, err.Error()
+			return AuthorizedInvoke{}, "", err
 		}
 		if ctx == nil || ctx.Err() != nil {
-			return AuthorizedInvoke{}, ""
+			return AuthorizedInvoke{}, "", nil
 		}
 		// The host can name its own servers. Keep the native checks for opaque origins.
 		if local, ok := ctx.Value(Origin{}).(bool); ok && u.Origin().IsTuple() {
@@ -404,7 +482,7 @@ func (p Protocol) authorize(view ProtocolView, req InvokeRequest) (AuthorizedInv
 			return p.Authority.hostAccess(cmd, window, webview, o, u.String())
 		}
 		if canonical != req.Command && access(canonical, window, label, o) == nil {
-			return AuthorizedInvoke{}, denied
+			return AuthorizedInvoke{}, denied, nil
 		}
 		req.Context = ctx
 	}
@@ -413,20 +491,20 @@ func (p Protocol) authorize(view ProtocolView, req InvokeRequest) (AuthorizedInv
 	if (plugin || p.Authority.HasAppManifest() || !o.local) && req.Command != FetchChannelCommand && entries == nil {
 		msg := "Command " + req.Command + " not allowed by ACL"
 		if p.Debug {
-			key, name := acl.AppACLKey, req.Command
-			if plugin {
-				parts := strings.SplitN(strings.TrimPrefix(req.Command, "plugin:"), "|", 3)
-				key = parts[0]
-				name = ""
-				if len(parts) > 1 {
-					name = parts[1]
-				}
-			}
-			msg = p.Authority.ResolveAccessMessage(key, name, window, label, o)
+			msg = p.accessMessage(req.Command, window, label, o)
 		}
-		return AuthorizedInvoke{}, msg
+		return AuthorizedInvoke{}, msg, nil
 	}
-	return AuthorizedInvoke{view, req, entries, window}, ""
+	return AuthorizedInvoke{view, req, entries, window}, "", nil
+}
+
+func (p Protocol) accessMessage(command, window, label string, o Origin) string {
+	key, name := acl.AppACLKey, command
+	if rest, ok := strings.CutPrefix(command, "plugin:"); ok {
+		key, name, _ = strings.Cut(rest, "|")
+		name, _, _ = strings.Cut(name, "|")
+	}
+	return p.Authority.ResolveAccessMessage(key, name, window, label, o)
 }
 func jsonString(s string) []byte {
 	var b bytes.Buffer
@@ -562,7 +640,7 @@ func (p Protocol) parseMessage(data []byte) (req InvokeRequest, blocked bool, er
 		}
 		err = fmt.Errorf("JSON error: %w", err)
 	}()
-	if _, err := protocolJSON(data); err != nil {
+	if err := p.validateJSON(data); err != nil {
 		return req, false, err
 	}
 	f, e := protocolFields(data, "cmd", "callback", "error", "payload", "options", "__TAURI_INVOKE_KEY__", "__TAURI_DOCUMENT__")
@@ -621,7 +699,7 @@ func (p Protocol) parseMessage(data []byte) (req InvokeRequest, blocked bool, er
 			payload = plain
 		}
 	}
-	req.Body.Data, err = protocolJSON(payload)
+	req.Body.Data, err = p.protocolJSON(payload)
 	return
 }
 func (p Protocol) handleIPCMessage(label string, r http.Request[string]) {
@@ -780,7 +858,7 @@ func readCallback(h *http.HeaderMap, name, what string) (uint32, error) {
 func (p Protocol) parseInvokeRequest(r http.Request[[]byte]) (req InvokeRequest, err error) {
 	path := strings.TrimPrefix(r.URI.Path(), "/")
 	req.Command = lossyCommand(url.PercentDecodeStr(path))
-	body := slices.Clone(r.Body)
+	body := r.Body
 	hasPayload := len(body) > 0
 	kind := rawType
 	if h, ok := r.Headers.GetStr("content-type"); ok {
@@ -792,7 +870,7 @@ func (p Protocol) parseInvokeRequest(r http.Request[[]byte]) (req InvokeRequest,
 		}
 	}
 	if p.Isolation != nil && hasPayload {
-		if _, err = protocolJSON(body); err != nil {
+		if err = p.validateJSON(body); err != nil {
 			return req, err
 		}
 		var m string
@@ -805,7 +883,10 @@ func (p Protocol) parseInvokeRequest(r http.Request[[]byte]) (req InvokeRequest,
 			kind = rawType
 		}
 	}
-	req.Headers = r.Headers.Clone()
+	req.Headers = r.Headers
+	if !p.ownsSchemeRequest {
+		req.Headers = r.Headers.Clone()
+	}
 	req.InvokeKey, err = readHeader(r.Headers, invokeKeyHeader, "Tauri invoke key")
 	if err != nil {
 		return req, err
@@ -828,12 +909,27 @@ func (p Protocol) parseInvokeRequest(r http.Request[[]byte]) (req InvokeRequest,
 	}
 	switch kind {
 	case rawType:
-		req.Body = ProtocolBody{Raw: true, Data: body}
+		if !p.ownsSchemeRequest {
+			body = slices.Clone(body)
+		}
+		req.Body = ProtocolBody{Raw: true, Data: slices.Clip(body)}
 	case jsonType:
 		if !hasPayload {
 			body = []byte("{}")
 		}
-		req.Body.Data, err = protocolJSON(body)
+		if p.JSONCommands[req.Command] {
+			// Tauri decodes the JSON once, before visiting individual arguments.
+			// Keep the bytes as well for Request and for routers that edit them.
+			var v any
+			v, err = p.JSONFeatures.Parse(body)
+			if err == nil {
+				req.Body.Data = p.jsonBody(body)
+				req.Arguments, _ = v.(*serdejson.Object)
+				req.ArgumentFeatures = p.JSONFeatures
+			}
+		} else {
+			req.Body.Data, err = p.protocolJSON(body)
+		}
 	default:
 		err = fmt.Errorf("content type %s is not implemented", kind)
 	}
@@ -951,98 +1047,28 @@ func jsonAt(data []byte, pos int, detail string) error {
 	return fmt.Errorf("%s at line %d column %d", detail, line, col)
 }
 
-// serde_json rejects malformed UTF-8, unpaired surrogates, non-finite numbers
-// and a 128th nested container. RawMessage alone would accept all four.
-func protocolJSON(b []byte) ([]byte, error) {
-	var raw json.RawMessage
-	if err := json.Unmarshal(b, &raw); err != nil {
-		var syntax *json.SyntaxError
-		if !errors.As(err, &syntax) {
-			return nil, err
-		}
-		pos := int(syntax.Offset)
-		msg := syntax.Error()
-		detail := "expected value"
-		switch {
-		case strings.Contains(msg, "unexpected end"):
-			detail = "EOF while parsing a value"
-			trimmed := bytes.TrimSpace(b)
-			if len(trimmed) > 0 && trimmed[len(trimmed)-1] == '{' {
-				detail = "EOF while parsing an object"
-			}
-		case strings.Contains(msg, "object key string"):
-			detail = "key must be a string"
-		case strings.Contains(msg, "after top-level"):
-			detail = "trailing characters"
-		case strings.Contains(msg, "after object key:value"):
-			detail = "expected `,` or `}`"
-		case strings.Contains(msg, "after object key"):
-			detail = "expected `:`"
-		case strings.Contains(msg, "after array element"):
-			detail = "expected `,` or `]`"
-		case strings.Contains(msg, "string escape"):
-			detail = "invalid escape"
-		case strings.Contains(msg, "literal"):
-			detail = "expected ident"
-		case strings.Contains(msg, "number"):
-			detail = "invalid number"
-		}
-		if pos > 0 && pos <= len(b) && (b[pos-1] == ']' || b[pos-1] == '}') && bytes.HasSuffix(bytes.TrimSpace(b[:pos-1]), []byte(",")) {
-			detail = "trailing comma"
-		}
-		return nil, jsonAt(b, pos, detail)
+func (p Protocol) validateJSON(b []byte) error {
+	if p.JSONFeatures.ArbitraryPrecision {
+		return serdejson.ValidateIgnoreOverflow(b)
 	}
-	if !utf8.Valid(b) {
-		return nil, errors.New("invalid unicode code point")
+	return serdejson.Validate(b)
+}
+
+// Keep the original spelling and duplicate fields for the command visitor.
+func (p Protocol) protocolJSON(b []byte) ([]byte, error) {
+	if err := p.validateJSON(b); err != nil {
+		return nil, err
 	}
-	depth := 0
-	for i := 0; i < len(b); i++ {
-		switch b[i] {
-		case '{', '[':
-			depth++
-			if depth >= 128 {
-				return nil, jsonAt(b, i+1, "recursion limit exceeded")
-			}
-		case '}', ']':
-			depth--
-		case '"':
-			i++
-			for ; i < len(b) && b[i] != '"'; i++ {
-				if b[i] != '\\' {
-					continue
-				}
-				i++
-				if b[i] != 'u' {
-					continue
-				}
-				code, _ := strconv.ParseUint(string(b[i+1:i+5]), 16, 16)
-				i += 4
-				if code < 0xd800 || code > 0xdfff {
-					continue
-				}
-				if code >= 0xdc00 {
-					return nil, jsonAt(b, i+1, "lone leading surrogate in hex escape")
-				}
-				if i+6 >= len(b) || b[i+1] != '\\' || b[i+2] != 'u' {
-					return nil, jsonAt(b, i+2, "unexpected end of hex escape")
-				}
-				low, _ := strconv.ParseUint(string(b[i+3:i+7]), 16, 16)
-				if low < 0xdc00 || low > 0xdfff {
-					return nil, jsonAt(b, i+7, "lone leading surrogate in hex escape")
-				}
-				i += 6
-			}
-		default:
-			if b[i] == '-' || b[i] >= '0' && b[i] <= '9' {
-				start := i
-				for i+1 < len(b) && strings.IndexByte("0123456789+-.eE", b[i+1]) >= 0 {
-					i++
-				}
-				if _, err := strconv.ParseFloat(string(b[start:i+1]), 64); err != nil {
-					return nil, jsonAt(b, i+1, "number out of range")
-				}
-			}
-		}
+	return p.jsonBody(b), nil
+}
+
+// A potentially deferred command needs its own bytes. Clip the native
+// buffer so an append cannot expose anything after the JSON. Copy a
+// heavily padded document to avoid retaining a large unused backing array.
+func (p Protocol) jsonBody(b []byte) []byte {
+	body := bytes.Trim(b, " \t\r\n")
+	if !p.ownsSchemeRequest || (cap(b) > 4096 && len(body) < cap(b)/2) {
+		return slices.Clone(body)
 	}
-	return raw, nil
+	return slices.Clip(body)
 }

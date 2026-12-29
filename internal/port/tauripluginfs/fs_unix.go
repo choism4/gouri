@@ -45,6 +45,8 @@ func openFile(name string, o openOptions) (*os.File, error) {
 	if o.mode != nil {
 		mode = *o.mode
 	}
+	// OpenOptionsExt cannot override the access mode.
+	flags |= o.customFlags &^ syscall.O_ACCMODE
 	return open(name, flags, mode)
 }
 

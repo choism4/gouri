@@ -26,6 +26,35 @@ import (
 	"github.com/choism4/gouri/internal/port/url"
 )
 
+func TestHostWindowSetupRetainsCreate(t *testing.T) {
+	ctx := &Context{HostCreatesWindows: true}
+	ctx.Config.App.Windows = []tauriutils.WindowConfig{tauriutils.DefaultWindowConfig(), tauriutils.DefaultWindowConfig()}
+	ctx.Config.App.Windows[1].Label = "later"
+	ctx.Config.App.Windows[1].Create = false
+	ran := false
+	ctx.SetupAssets = func(a *App) error {
+		ran = true
+		windows := a.Config().App.Windows
+		if !windows[0].Create || windows[1].Create || len(a.Windows()) != 0 {
+			t.Fatal("startup flags or existing windows changed")
+		}
+		return nil
+	}
+	b := fakeBuilder()
+	b.owner.Load().configured = func(*App, *tauriutils.WindowConfig) (*WebviewWindow, error) {
+		t.Fatal("duplicate window creation")
+		return nil, nil
+	}
+	a, err := b.Build(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	if err := a.setup(); err != nil || !ran {
+		t.Fatalf("setup ran=%v, err=%v", ran, err)
+	}
+}
+
 func fakeBuilder() *Builder { return AdapterBuilderForTest(&runtimetest.Fake{}) }
 
 func runKind(e RunEvent) string {
@@ -159,6 +188,31 @@ func TestApplicationRecording(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestPluginScriptForSourceVersion(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake owns the event loop")
+	p := &Plugin{Name: "sample", InitializationScript: &rt.InitializationScript{Script: "default", ForMainFrameOnly: true},
+		InitializationScriptForVersion: func(version string) string { return "from " + version },
+	}
+	b, err := fakeBuilder().Plugin(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app, err := b.Build(&Context{TauriPluginVersions: map[string]string{"sample": "2.6.0"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Close()
+	if p.InitializationScript.Script != "default" {
+		t.Fatal("builder changed the caller's plugin")
+	}
+	for _, s := range app.manager().plugins.scripts() {
+		if s.ForMainFrameOnly && strings.Contains(s.Script, "from 2.6.0") {
+			return
+		}
+	}
+	t.Fatal("missing source plugin script")
 }
 
 func TestApplicationHooks(t *testing.T) {
@@ -979,5 +1033,64 @@ func TestDisplayHandle(t *testing.T) {
 	}
 	if got, err := a.Handle().DisplayHandle(); err != nil || got != "display" {
 		t.Fatalf("AppHandle.DisplayHandle() = %v, %v", got, err)
+	}
+	window := &Window{managerRef: managerRef{app: a.Handle()}}
+	if got, err := window.DisplayHandle(); err != nil || got != "display" {
+		t.Fatalf("Window.DisplayHandle() = %v, %v", got, err)
+	}
+}
+
+// Releasing an app resource can call back into a different resource table.
+// As of Tauri 2.13 those tables must already be empty when that happens.
+func TestExitDetachesAllResourcesBeforeCleanup(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake uses in-memory windows and resource tables")
+	a, err := fakeBuilder().Build(&Context{TauriCrateVersion: "2.13.1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	w, v, err := fakePair(a, "cleanup", "child")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var order []string
+	tables := []*resources.ResourceTable{a.table, w.table, v.table}
+	for i, table := range tables {
+		name := []string{"app", "window", "webview"}[i]
+		table.Add(trackedResource{func() {
+			for j, other := range tables {
+				if len(other.Names()) != 0 {
+					t.Errorf("closing %s still exposes table %d", name, j)
+				}
+			}
+			order = append(order, name)
+		}})
+	}
+	a.CleanupBeforeExit()
+	a.CleanupBeforeExit()
+	if got := strings.Join(order, ","); got != "app,window,webview" {
+		t.Fatal(got)
+	}
+}
+
+func TestLockedMonitorLayout(t *testing.T) {
+	for _, tt := range []struct {
+		version    string
+		linux, mac rt.MonitorLayout
+	}{
+		{"", rt.PhysicalWorkArea, rt.PhysicalWorkArea},
+		{"invalid", rt.PhysicalWorkArea, rt.PhysicalWorkArea},
+		{"2.5.1", rt.FullMonitor, rt.FullMonitor},
+		{"2.6.0", rt.GTKLogicalWorkArea, rt.CocoaVisibleOrigin},
+		{"2.7.0", rt.GTKLogicalWorkArea, rt.CocoaMonitorY},
+		{"2.9.2", rt.GTKLogicalWorkArea, rt.CocoaMonitorY},
+		{"2.9.3", rt.PhysicalWorkArea, rt.CocoaMonitorY},
+		{"2.10.1", rt.PhysicalWorkArea, rt.CocoaMonitorY},
+		{"2.11.0", rt.PhysicalWorkArea, rt.PhysicalWorkArea},
+		{"2.14.0", rt.PhysicalWorkArea, rt.PhysicalWorkArea},
+	} {
+		if monitorLayout("linux", tt.version) != tt.linux || monitorLayout("darwin", tt.version) != tt.mac || monitorLayout("windows", tt.version) != rt.PhysicalWorkArea {
+			t.Errorf("monitor selection for tauri-runtime-wry %q", tt.version)
+		}
 	}
 }

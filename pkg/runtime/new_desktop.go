@@ -3,8 +3,11 @@
 package runtime
 
 import (
+	"errors"
+
 	"github.com/choism4/gouri/internal/desktopadapter/publicassets"
 	"github.com/choism4/gouri/internal/desktopapp"
+	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/pkg/core"
 )
 
@@ -33,6 +36,17 @@ func windowByLabel(app core.App, label string) core.Window {
 
 func platformOptions(opts AppOptions) []desktopapp.Option {
 	var out []desktopapp.Option
+	for _, registration := range opts.States {
+		if registration.option != nil {
+			out = append(out, registration.option)
+		}
+	}
+	if opts.RunEvent != nil {
+		out = append(out, desktopapp.WithRunEvent(nativeRunHandler(opts.RunEvent)))
+	}
+	if opts.Setup != nil {
+		out = append(out, desktopapp.WithSetup(opts.Setup))
+	}
 	if opts.Logger != nil {
 		out = append(out, desktopapp.WithLogger(opts.Logger))
 	}
@@ -45,11 +59,17 @@ func platformOptions(opts AppOptions) []desktopapp.Option {
 	if len(opts.MainThreadCommands) > 0 {
 		out = append(out, desktopapp.WithMainThreadCommands(opts.MainThreadCommands...))
 	}
+	if len(opts.TauriRequestCommands) > 0 {
+		out = append(out, desktopapp.WithTauriRequestCommands(opts.TauriRequestCommands...))
+	}
 	if opts.DirectIPCHandler != nil {
 		out = append(out, desktopapp.WithDirectIPCHandler(opts.DirectIPCHandler))
 	}
 	if opts.AssetProvider != nil {
 		out = append(out, desktopapp.WithAssetProvider(opts.Scheme, opts.AssetProvider))
+	}
+	for scheme, fn := range opts.URISchemes {
+		out = append(out, desktopapp.WithURISchemeProtocol(scheme, nativeURIScheme(fn)))
 	}
 	if opts.ProtocolHandler != nil {
 		out = append(out, desktopapp.WithSchemeHandler(opts.Scheme, schemeAdapter(opts.ProtocolHandler, opts.DevMode)))
@@ -63,11 +83,36 @@ func platformOptions(opts AppOptions) []desktopapp.Option {
 	if opts.DevMode {
 		out = append(out, desktopapp.WithDevMode(true))
 	}
-	if len(opts.MenuItems) > 0 {
+	if m := opts.AppMenu; m != nil {
+		out = append(out, desktopapp.WithAppMenu(*m))
+	} else if len(opts.MenuItems) > 0 {
 		out = append(out, desktopapp.WithMenu(opts.MenuItems))
 	}
 	if opts.MenuHandler != nil {
 		out = append(out, desktopapp.WithMenuHandler(opts.MenuHandler))
+	}
+	for _, fn := range opts.MenuEvents {
+		if fn != nil {
+			out = append(out, desktopapp.WithOnMenuEvent(nativeMenuHandler(fn)))
+		}
+	}
+	for _, fn := range opts.TrayIconEvents {
+		if fn != nil {
+			out = append(out, desktopapp.WithOnTrayIconEvent(nativeTrayHandler(fn)))
+		}
+	}
+	for _, fn := range opts.WindowEvents {
+		if fn != nil {
+			out = append(out, desktopapp.WithOnWindowEvent(func(w *tauri.Window, e tauri.WindowEvent) { fn(w, e) }))
+		}
+	}
+	if fn := opts.OnWebviewPageLoad; fn != nil {
+		out = append(out, desktopapp.WithOnWebviewPageLoad(func(v *tauri.Webview, e core.PageLoadEvent) { fn(commandWebview{v}, e) }))
+	}
+	for _, fn := range opts.WebviewEvents {
+		if fn != nil {
+			out = append(out, desktopapp.WithOnWebviewEvent(func(v *tauri.Webview, e tauri.WebviewEvent) { fn(commandWebview{v}, e) }))
+		}
 	}
 	if opts.OnWindowCloseRequested != nil {
 		out = append(out, desktopapp.WithOnWindowCloseRequested(opts.OnWindowCloseRequested))
@@ -98,6 +143,9 @@ func platformOptions(opts AppOptions) []desktopapp.Option {
 	}
 	if opts.OnWindowResized != nil {
 		out = append(out, desktopapp.WithOnWindowResized(opts.OnWindowResized))
+	}
+	if opts.OnWindowMoved != nil {
+		out = append(out, desktopapp.WithOnWindowMoved(opts.OnWindowMoved))
 	}
 	if opts.OnWindowDestroyed != nil {
 		out = append(out, desktopapp.WithOnWindowDestroyed(opts.OnWindowDestroyed))
@@ -142,4 +190,28 @@ func schemeAdapter(handlerFn ProtocolHandlerFunc, asyncMode bool) desktopapp.Sch
 		}
 		run()
 	}
+}
+
+func onMenuEvent(app core.App, fn MenuEventHandler) error {
+	if a, ok := app.(*desktopapp.App); ok && a != nil {
+		if h, _ := a.TauriHandle().(*tauri.AppHandle); h != nil {
+			h.OnMenuEvent(nativeMenuHandler(fn))
+			return nil
+		}
+	}
+	return errors.New("menu event: expected a running desktop application")
+}
+
+func nativeMenuHandler(fn MenuEventHandler) func(*tauri.AppHandle, tauri.MenuEvent) {
+	return func(h *tauri.AppHandle, e tauri.MenuEvent) { fn(menuApp{h}, e.ID) }
+}
+
+type menuApp struct{ *tauri.AppHandle }
+
+func (a menuApp) WebviewWindow(label string) EventWindow {
+	w := a.GetWebviewWindow(label)
+	if w == nil {
+		return nil
+	}
+	return w.Window
 }

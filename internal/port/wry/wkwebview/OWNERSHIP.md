@@ -65,13 +65,13 @@ returns a `Retained`, which is dropped at once.
   as `Owned` has. All copies are the same web view, and `Close` on any of them closes it for all.
 - **There is one `Close`.** It is the only place that gives back what `InnerWebView` holds, it is also what a
   constructor calls that fails half way, and only its first call does anything.
-- **A responder owns nothing native.** Go cannot see that an application has dropped one, so what it holds
-  upstream would never come back. The task is held by a registry on the main thread instead. It leaves the registry
-  when it is answered, when WebKit stops it, and when its web view is closed; after that, a responder finds nothing
-  and does nothing. An answer uses the responder up, so the task is given back also if the answer cannot be sent. If it
-  came on another thread and cannot be handed to the main one, the next call for a task on the main thread does that.
-- **The task is in the registry before anything is asked of it**, so a stop is noticed while the request is still being
-  read. Each function that sends it messages has a reference to it and to its URL of its own until it returns.
+- **A pending responder owns nothing native.** The main-thread registry holds the task and its URL while
+  the application has the responder. Stopping the task or closing its web view removes it and cancels its
+  request. If the application is already sending its one response, it has claimed those references with
+  an atomic state transition. It gives them back on the main thread after the last call returns. If that
+  cleanup cannot be queued, the next protocol callback on the main thread performs it.
+- **The task is in the registry before anything is asked of it**, so a stop is noticed while the request is
+  still being read.
 - **A scheme handler belongs to the configuration alone.** The reference of `new` is given back.
 
 - **The web view is allocated before the preferences are read**, as upstream, and initialized after the configuration is
@@ -105,11 +105,12 @@ that pointer. A new task at the same address is another pointer.
 | after the web view was closed | dropped, the id is gone from `WEBVIEW_STATE` | dropped, and the task is released on closing |
 | after a new task got the address | dropped, the UUID is another one | dropped, the pointer is another one |
 | stopped between the response, the data and the end | checked before each message | checked before each message |
-| on another thread | sent on that thread, where WebKit waits for the main one with each of the three messages; an exception from WebKit is caught | the three messages are queued for the main thread one after the other, and checked there |
+| on another thread | sent on that thread, with an exception boundary for each WebKit message | same, using an autorelease pool on the responding thread |
 
-The last line is a departure. Stopping happens on the main thread, so there the check and the message cannot be
-separated, and nothing is released on another thread. The application sees one difference: `Respond` returns before the answer is sent if it is called on
-another thread.
+Only the main thread accesses the registry and the web view. A response checks its own atomic state
+before each message. WebKit can stop the task during a message, including while the caller waits for the
+main thread. The task and URL stay alive, and `objc.Try` catches any exception from that message.
+An earlier response finishing at a reused address cannot remove the new entry.
 
 ## Windows that a page opens
 

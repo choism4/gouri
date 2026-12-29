@@ -16,6 +16,7 @@ import (
 	"runtime"
 
 	"github.com/choism4/gouri/internal/port/plugincommand"
+	"github.com/choism4/gouri/internal/port/semver"
 	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
@@ -64,13 +65,37 @@ func (c *config) read(data json.RawMessage) error {
 	return nil
 }
 
+// The guest and the native side changed their wire format independently
+// of Tauri core. Unversioned Go callers use the current format.
+type fsAPI struct {
+	jsonFileIO, jsonText, readPadded  bool
+	bodyFirst, looseWrites, byteLines bool
+}
+
+func apiForVersion(version string) fsAPI {
+	v, err := semver.ParseVersion(version)
+	if err != nil || v.Major != 2 {
+		return fsAPI{}
+	}
+	return fsAPI{
+		jsonFileIO:  v.Minor == 0 && v.Patch < 2,
+		jsonText:    v.Minor == 0,
+		bodyFirst:   v.Minor < 4 || v.Minor == 4 && v.Patch < 3,
+		byteLines:   v.Minor < 5,
+		looseWrites: v.Minor < 6,
+		readPadded:  v.Minor < 7,
+	}
+}
+
 // plugin has what the commands need. paths, entries and dev are of the application.
 type plugin struct {
 	config
-	scope   *scope.Scope // is Scope: what the application and the person have allowed while it runs
-	paths   func() *path.PathResolver
-	entries func(ipc.Invoke) (allow, deny []string, err error)
-	dev     bool // cfg!(debug_assertions)
+	debounce08 bool
+	api        fsAPI
+	scope      *scope.Scope // is Scope: what the application and the person have allowed while it runs
+	paths      func() *path.PathResolver
+	entries    func(ipc.Invoke) (allow, deny []string, err error)
+	dev        bool // cfg!(debug_assertions)
 }
 
 // FsScopeConfig for scope.New.
@@ -179,16 +204,27 @@ func (p *plugin) leadingDot() bool {
 
 // Init is init.
 func Init() *tauri.Plugin {
-	p := &plugin{}
+	return InitWithOptions(true, false)
+}
+
+// InitWithOptions also models a Rust build without the watch feature.
+// The debounce08 switch selects the notify-debouncer-full 0.8 behavior.
+func InitWithOptions(watch, debounce08 bool) *tauri.Plugin {
+	p := &plugin{debounce08: debounce08}
+	commands := p.commands()
+	if !watch {
+		delete(commands, "watch")
+	}
 	return &tauri.Plugin{
 		Name:      "fs",
 		GlobalAPI: globalAPI,
-		ExtendAPI: plugincommand.Handler(p.commands(), "create", "open", "mkdir", "read_text_file_lines", "remove", "rename", "stat",
+		ExtendAPI: plugincommand.Handler(commands, "create", "open", "mkdir", "read_text_file_lines", "remove", "rename", "stat",
 			"lstat", "fstat", "exists", "watch"),
 		Initialize: func(app *tauri.AppHandle, data json.RawMessage) (err error) {
 			if err := p.config.read(data); err != nil {
 				return err
 			}
+			p.api = apiForVersion(app.PluginVersion("fs"))
 			p.paths, p.entries, p.dev = app.Path, entriesOf(app), app.IsDev()
 			if p.scope, err = p.newScope(nil, nil); err == nil {
 				tauri.Manage(app, p)

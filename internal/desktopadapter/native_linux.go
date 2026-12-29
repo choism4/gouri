@@ -5,6 +5,8 @@ package desktopadapter
 import (
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 
@@ -151,10 +153,17 @@ func (g *gtk) clearIcon(widget uintptr) error {
 // SystemNative is the Native of this system. GTK has no child views of other toolkits.
 func SystemNative() Native {
 	return Native{
-		identity: func(identifier, name string) {
+		identity: func(identifier, name string, tauriDefaults bool) {
 			g := loadGTK()
-			if identifier != "" && g.setProgram != nil {
-				g.setProgram(identifier)
+			// gtk-rs passes argv[0] to gtk_init_check. GTK uses its basename
+			// for WM_CLASS even when the GtkApplication has a separate ID.
+			// The .desktop entry also uses the basename for StartupWMClass.
+			program := identifier
+			if tauriDefaults && len(os.Args) > 0 && os.Args[0] != "" {
+				program = filepath.Base(os.Args[0])
+			}
+			if program != "" && g.setProgram != nil {
+				g.setProgram(program)
 			}
 			if name = strings.TrimSpace(name); name != "" && g.setAppName != nil {
 				g.setAppName(name)

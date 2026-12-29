@@ -14,6 +14,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/internal/port/dpi"
@@ -385,7 +386,41 @@ func TestTrayListenerReplacedDuringItsCall(t *testing.T) {
 	s.end()
 }
 
-// The listeners outlive the tray icon: a new one with the id has them again.
+func TestTrayListenerLivesWithIcon213(t *testing.T) {
+	guitest.Headless(t, "in-memory tray and menu events")
+	s := newMenuApp(t, muda.TargetOSMacOS)
+	defer s.end()
+	s.app.manager().context.TauriCrateVersion = "2.13.1"
+	var got []string
+	send := func() {
+		s.main.do(func() {
+			s.app.dispatch(rt.RunEventUserEvent{Event: TrayIconEvent{Type: TrayIconEventLeave, ID: "t"}}, nil)
+		})
+	}
+	b := NewTrayIconBuilderWithID("t").OnMenuEvent(func(_ *AppHandle, e MenuEvent) { got = append(got, "menu "+e.ID) })
+	b.setListener(func(*TrayIcon, TrayIconEvent) { got = append(got, "old") }, func() { got = append(got, "released") })
+	retained := need[*TrayIcon](t)(b.Build(s.app))
+	send()
+	s.app.RemoveTrayByID("t").Close()
+	again := NewTrayIconBuilderWithID("t")
+	again.setListener(func(tray *TrayIcon, _ TrayIconEvent) {
+		tray.OnTrayIconEvent(func(*TrayIcon, TrayIconEvent) { got = append(got, "next") })
+		got = append(got, "new")
+	}, func() { got = append(got, "replaced") })
+	need[*TrayIcon](t)(again.Build(s.app)).Close()
+	send()
+	retained.Close()
+	retained.Close()
+	send()
+	s.main.do(func() {
+		s.app.dispatch(rt.RunEventUserEvent{Event: MenuEvent{ID: "x"}}, nil)
+	})
+	if want := []string{"old", "new", "replaced", "released", "next", "menu x"}; !slices.Equal(got, want) {
+		t.Errorf("%q, want %q", got, want)
+	}
+}
+
+// Through 2.12 listeners outlive the tray icon: a new one with the id has them again.
 func TestTrayListenerOutlivesItsIcon(t *testing.T) {
 	guitest.Headless(t, "runtimetest.Fake has only windows in memory, and the menus are not shown")
 	s := newMenuApp(t, muda.TargetOSMacOS)
@@ -429,4 +464,129 @@ func TestCorePluginsIncludeTrayUnconditionally(t *testing.T) {
 			t.Errorf("core plugin %q is not registered", name)
 		}
 	}
+}
+
+func TestTrayCommands213(t *testing.T) {
+	guitest.Headless(t, "tray commands use an in-memory platform")
+	for _, target := range []muda.TargetOS{muda.TargetOSMacOS, muda.TargetOSWindows, muda.TargetOSLinux} {
+		s := newMenuApp(t, target)
+		b := NewTrayIconBuilderWithID("status").IconTemplated(seed(1)).NativeIcon(NativeIconFolder).AutosaveName("org.example.status").ShowMenuOnRightClick(false)
+		if b.icon != nil || b.attrs.NativeIcon == nil || *b.attrs.NativeIcon != NativeIconFolder || b.attrs.IconIsTemplate || b.attrs.MenuOnRightClick || *b.attrs.AutosaveName != "org.example.status" {
+			t.Fatal("tray options")
+		}
+		tray := need[*TrayIcon](t)(b.Build(s.app))
+		s.menus.take()
+		err := errors.Join(tray.SetNativeIcon(ref(NativeIconAdd)), tray.SetIconTemplated(ref(seed(1))), tray.SetShowMenuOnRightClick(false), tray.ShowMenu())
+		if err != nil {
+			t.Error(err)
+		}
+		got := s.menus.take()
+		check := func(part string, want bool) {
+			if strings.Contains(got, part) != want {
+				t.Errorf("%v %q should contain %q = %t", target, got, part, want)
+			}
+		}
+		check("set_native_icon list-add-symbolic", true)
+		check("set_show_menu_on_right_click false", target != muda.TargetOSLinux)
+		check("show_menu\n", true)
+		check("set_icon_with_as_template 1x1:[1, 0, 0, 255] true", target == muda.TargetOSMacOS)
+		check("set_icon 1x1:[1, 0, 0, 255]", target != muda.TargetOSMacOS)
+		tray.Close()
+		s.end()
+	}
+}
+
+func TestVersionedTrayOptions(t *testing.T) {
+	guitest.Headless(t, "tray commands use an in-memory platform")
+	const nine = `[null,null,null,null,null,null,null,null,null]`
+	const thirteen = `[null,null,null,null,null,null,null,null,null,null,null,null,null]`
+	for _, version := range []string{"2.12.7", "2.13.1"} {
+		t.Run(version, func(t *testing.T) {
+			s := newMenuApp(t, muda.TargetOSLinux)
+			defer s.end()
+			s.app.manager().context.TauriCrateVersion = version
+			for _, test := range []struct{ options, legacy, modern string }{
+				{`{"id":"compat","nativeIcon":12}`, "", "expected string or map"},
+				{`{"id":"older","iconIsTemplate":"bad"}`, "", "expected a boolean"},
+				{nine, "", "invalid length 9, expected struct TrayIconOptions with 13 elements"},
+				{thirteen, "invalid length 13, expected fewer elements in array", ""},
+				{`[false]`, "expected a string", "expected a string"},
+				{`[null,false]`, "expected a tuple of size 2", "expected a tuple of size 2"},
+			} {
+				answer, ok := s.invoke("tray|new", `{"handler":"__CHANNEL__:0","options":`+test.options+`}`)
+				want := test.legacy
+				if version == "2.13.1" {
+					want = test.modern
+				}
+				if !ok || answer.IsErr != (want != "") {
+					t.Fatalf("options %s: wanted %q, got %s", test.options, want, answer.Err.Value)
+				}
+				if want != "" {
+					var msg string
+					if err := json.Unmarshal(answer.Err.Value, &msg); err != nil || !strings.HasSuffix(msg, want) {
+						t.Fatalf("options %s: got %s, want %q", test.options, answer.Err.Value, want)
+					}
+				}
+			}
+		})
+	}
+}
+
+type observingReleases struct {
+	rt.RuntimeHandle
+	posted chan struct{}
+}
+
+func (h observingReleases) ReleaseOnMainThread(f func()) error {
+	err := h.RuntimeHandle.ReleaseOnMainThread(f)
+	if err == nil {
+		select {
+		case h.posted <- struct{}{}:
+		default:
+		}
+	}
+	return err
+}
+
+func TestTauri13ExitWaitsForTrayRelease(t *testing.T) {
+	guitest.Headless(t, "the tray and its event queue use in-memory native objects")
+	s := newMenuApp(t, muda.TargetOSWindows)
+	s.app.manager().context.TauriCrateVersion = "2.13.1"
+	tray := need[*TrayIcon](t)(NewTrayIconBuilderWithID("t").Build(s.app))
+	tray.Close() // only the application table still owns it
+	h := s.app.app
+	posted := make(chan struct{}, 2)
+	h.handle = observingReleases{RuntimeHandle: h.handle, posted: posted}
+	s.main.hold(true)
+	defer s.main.hold(false)
+	returned := make(chan struct{})
+	go func() { h.CleanupBeforeExit(); close(returned) }()
+	// Both the native release and a signal after it must be queued.
+	for range 2 {
+		select {
+		case <-posted:
+		case <-returned:
+			t.Fatal("exit returned before the tray release ran")
+		case <-time.After(5 * time.Second):
+			t.Fatal("missing main-thread release")
+		}
+	}
+	select {
+	case <-returned:
+		t.Fatal("exit did not wait for the native release")
+	default:
+	}
+	// Ending the loop drops ordinary messages but must run queued releases.
+	s.main.end()
+	select {
+	case <-returned:
+	case <-time.After(5 * time.Second):
+		t.Fatal("exit stranded at event loop shutdown")
+	}
+	s.menus.mu.Lock()
+	if len(s.menus.open) != 0 {
+		t.Errorf("still open after cleanup: %v", s.menus.open)
+	}
+	s.menus.mu.Unlock()
+	s.end()
 }

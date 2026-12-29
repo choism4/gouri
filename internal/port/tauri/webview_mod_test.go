@@ -470,6 +470,58 @@ func TestWebviewWindowBuildFailure(t *testing.T) {
 		t.Fatal(b.closed, releases)
 	}
 }
+func TestConfiguredDataDirectoryByVersion(t *testing.T) {
+	guitest.Headless(t, "Only constructs pending webviews with an in-memory dispatcher.")
+	h, _, _ := recordingApp(t)
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	base, err := path.NewPathResolver("", "").LocalDataDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := tauriutils.DefaultWindowConfig()
+	cfg.Label = "documents"
+	rel := "profiles/reader"
+	cfg.DataDirectory = &rel
+	explicit := t.TempDir()
+	resolved := filepath.Join(base, cfg.Label, rel)
+	for _, tc := range []struct {
+		version  string
+		override bool
+		want     string
+	}{
+		{"2.12.7", false, ""},
+		{"2.13.0", false, resolved},
+		{"2.13.1", false, resolved},
+		{"", false, resolved},
+		{"2.12.7", true, explicit},
+		{"2.13.1", true, explicit},
+	} {
+		h.manager().context.TauriCrateVersion = tc.version
+		b, err := WebviewBuilderFromConfig(&cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if tc.override {
+			b = b.DataDirectory(explicit)
+		}
+		p, err := b.pending(h)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := p.WebviewAttributes.DataDirectory
+		if tc.want == "" && got != nil {
+			t.Errorf("%s should reuse the default app data directory, got %q", tc.version, *got)
+		}
+		if tc.want != "" && (got == nil || *got != tc.want) {
+			t.Errorf("%s override=%v got %v, want %q", tc.version, tc.override, got, tc.want)
+		}
+		p.Close()
+	}
+	if *cfg.DataDirectory != "profiles/reader" {
+		t.Error("changed source config")
+	}
+}
+
 func TestWebviewConfiguredWindow(t *testing.T) {
 	guitest.Headless(t, "The webview and window dispatchers are in-memory fakes.")
 	h, b, r := recordingApp(t)
@@ -1332,4 +1384,74 @@ func (d parentRawDispatch) WindowHandle() (any, error) {
 
 func (d parentRawDispatch) GTKWindow() (any, error) {
 	return d.raw, nil
+}
+
+type applicationCommandHost struct {
+	DesktopIPC
+	handle func(ipc.InvokeRequest, ipc.InvokeResolver) bool
+}
+
+func (h applicationCommandHost) Invoke(_ *Webview, r ipc.InvokeRequest, resolver ipc.InvokeResolver, next func([]byte, ipc.InvokeResolver) bool) bool {
+	if next != nil {
+		panic("application command received a plugin")
+	}
+	return h.handle(r, resolver)
+}
+
+func TestApplicationCommandHostFallback(t *testing.T) {
+	guitest.Headless(t, "The webview and window dispatchers are in-memory fakes.")
+	for _, handled := range []bool{true, false} {
+		v, _ := testView(t)
+		hostCalls, fallbackCalls := 0, 0
+		v.manager().context.DesktopIPC = applicationCommandHost{handle: func(r ipc.InvokeRequest, resolver ipc.InvokeResolver) bool {
+			hostCalls++
+			if r.Command != "send" || string(r.Body.Data) != `{"a":2}` {
+				t.Fatal(r.Command, string(r.Body.Data))
+			}
+			if handled {
+				_ = resolver.ResolveAny("host")
+			}
+			return handled
+		}}
+		v.manager().invoke = func(i ipc.Invoke) bool {
+			fallbackCalls++
+			if i.Message.Command() != "send" || string(i.Message.Payload().JSON) != `{"a":2}` {
+				t.Fatal("fallback lost the request")
+			}
+			_ = i.Resolver.ResolveAny("fallback")
+			return true
+		}
+		req := ipc.InvokeRequest{Command: "send", Body: ipc.ProtocolBody{Data: []byte(`{"a":2}`)}}
+		var replies []string
+		v.invoke(req, nil, func(_ ipc.Webview, _ string, r ipc.InvokeResponse, _, _ ipc.CallbackFn) {
+			replies = append(replies, r.Ok.JSON)
+		})
+		want, calls := `"host"`, 0
+		if !handled {
+			want, calls = `"fallback"`, 1
+		}
+		if hostCalls != 1 || fallbackCalls != calls || len(replies) != 1 || replies[0] != want {
+			t.Fatalf("handled=%t host=%d fallback=%d replies=%v", handled, hostCalls, fallbackCalls, replies)
+		}
+	}
+}
+
+func TestWebviewWindowProfileOptions(t *testing.T) {
+	guitest.Headless(t, "The webview and window dispatchers are in-memory fakes.")
+	h, _, r := recordingApp(t)
+	data := [16]byte{0: 34, 15: 255}
+	profile := [16]byte{1: 18, 14: 203}
+	w, err := NewWebviewWindowBuilder(h, "reader", tauriutils.DefaultWebviewUrl()).
+		DataDirectory(t.TempDir()).
+		DataStoreIdentifier(data).
+		BrowserAcceleratorKeys(false).
+		ProfileIdentifier(profile).Build()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Destroy()
+	if r.attrs.DataStoreIdentifier == nil || *r.attrs.DataStoreIdentifier != data ||
+		r.attrs.ProfileIdentifier == nil || *r.attrs.ProfileIdentifier != profile || r.attrs.BrowserAcceleratorKeys {
+		t.Fatalf("data store %v, profile %v, accelerators %v", r.attrs.DataStoreIdentifier, r.attrs.ProfileIdentifier, r.attrs.BrowserAcceleratorKeys)
+	}
 }

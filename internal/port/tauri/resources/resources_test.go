@@ -24,6 +24,27 @@ type resB struct{ val int }
 func (r *resB) ResourceName() string { return "" }
 func (r *resB) Close()               {}
 
+func TestSwapIfResourceIdentity(t *testing.T) {
+	tbl := NewTable()
+	old := &resA{name: "first"}
+	next := &resA{name: "second"}
+	rid := tbl.Add(old)
+	if !SwapIf(tbl, rid, old, next) || SwapIf(tbl, rid, old, nil) || SwapIf(tbl, rid, &resB{}, nil) {
+		t.Fatal("a stale handle changed the table")
+	}
+	if current, err := Get[*resA](tbl, rid); err != nil || current != next {
+		t.Fatal(current, err)
+	}
+	if !SwapIf(tbl, rid, next, nil) || tbl.Has(rid) || SwapIf(tbl, rid, next, old) {
+		t.Fatal("a removed id was reused")
+	}
+	if old.closed.Load() != 0 || next.closed.Load() != 0 {
+		t.Fatal("replacement must transfer ownership")
+	}
+	old.Close()
+	next.Close()
+}
+
 func TestResourceTableSemanticsAndErrors(t *testing.T) {
 	tbl := NewTable()
 	a := &resA{name: "alpha"}

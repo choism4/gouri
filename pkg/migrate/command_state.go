@@ -1,0 +1,296 @@
+package migrate
+
+import (
+	"bytes"
+	"fmt"
+	"regexp"
+	"strconv"
+	"strings"
+)
+
+// Follow use declarations and aliases before deciding which value a
+// command needs. The lifetime belongs to the borrow, not to the type.
+func (idx *moduleTypes) commandStateType(m *rustModule, expr string) string {
+	return idx.resolveManagedType(m, stripRustRefAndLifetime(expr), true, map[*moduleAlias]bool{})
+}
+
+func (idx *moduleTypes) resolveManagedType(m *rustModule, expr string, outer bool, seen map[*moduleAlias]bool) string {
+	base, inner, generic := strings.Cut(expr, "<")
+	base = strings.TrimSpace(base)
+	var args []string
+	if generic {
+		for _, s := range splitTopLevel(strings.TrimSuffix(inner, ">"), ',') {
+			if s = strings.TrimSpace(s); s != "" && !strings.HasPrefix(s, "'") {
+				args = append(args, s)
+			}
+		}
+	}
+	if a := idx.aliases.lookup(m, base); a != nil && !seen[a] && len(args) == len(a.parameters) && ((outer && (a.kind == "State" || isScopeKind(a.kind))) || (!outer && a.kind == "")) {
+		seen[a] = true
+		defer delete(seen, a)
+		values := map[string]string{}
+		for i, param := range a.parameters {
+			values[param.name] = idx.resolveManagedType(m, args[i], false, seen)
+		}
+		return idx.resolveManagedType(a.scope, substituteParams(a.RustTarget, values), outer, seen)
+	}
+	if outer {
+		if len(args) != 1 {
+			return ""
+		}
+		return idx.resolveManagedType(m, args[0], false, seen)
+	}
+	path := m.importedPath(base)
+	if len(args) == 1 && (path == "std::sync::Mutex" || path == "std::sync::RwLock") {
+		return path + "<" + idx.resolveManagedType(m, args[0], false, seen) + ">"
+	}
+	return idx.expression(m, expr, nil)
+}
+
+// A different concrete Rust type must always get a different registration,
+// even when it has no Serde representation or two types map to Go's any.
+type managedType struct{ name, rust string }
+
+func managedScalar(s string) string {
+	if strings.ReplaceAll(s, " ", "") == "&'staticstr" {
+		return "tauricmd.StaticStr"
+	}
+	switch s {
+	case "i8", "i16", "i32", "i64":
+		return "int" + s[1:]
+	case "u8", "u16", "u32", "u64":
+		return "uint" + s[1:]
+	case "isize":
+		return "int"
+	case "usize":
+		return "uint"
+	case "f32", "f64":
+		return "float" + s[1:]
+	case "bool":
+		return "bool"
+	case "String", "std::string::String":
+		return "string"
+	}
+	return ""
+}
+
+func bindCommandStates(cmds []RustCommand, declared map[string]bool, structs []RustStruct, enums []RustEnum) ([]managedType, []string) {
+	concrete := map[string]bool{}
+	for _, s := range structs {
+		concrete[s.Name] = true
+	}
+	for _, e := range enums {
+		concrete[e.Name] = true
+	}
+	var generated []managedType
+	var warnings []string
+	assigned := map[string]string{}
+	var resolve func(string) string
+	resolve = func(rust string) string {
+		if name := assigned[rust]; name != "" {
+			return name
+		}
+		if t := managedScalar(rust); t != "" {
+			return t
+		}
+		if concrete[rust] {
+			return rust
+		}
+		if inner, ok := unwrapGenericType(rust, "std::sync::Mutex", "std::sync::RwLock"); ok {
+			base, _, _ := strings.Cut(rust, "<")
+			return "tauricmd." + lastRustName(base) + "[" + resolve(inner) + "]"
+		}
+		stem := sanitizeGoIdent("Managed"+rustIdentToGoPascal(rust), "ManagedState")
+		name := stem
+		for i := 2; declared[name]; i++ {
+			name = stem + strconv.Itoa(i)
+		}
+		declared[name] = true
+		assigned[rust] = name
+		generated = append(generated, managedType{name, rust})
+		warnings = append(warnings, fmt.Sprintf("port application state %s to the generated %s type and register its value with gourirt.WithState", rust, name))
+		return name
+	}
+	for i := range cmds {
+		used := map[string]int{}
+		for j := range cmds[i].InjectedParams {
+			p := &cmds[i].InjectedParams[j]
+			if isScopeKind(p.injectedKind) {
+				p.GoName = uniqueGoIdent("scope"+p.GoName, used)
+				name := p.bindingExpr
+				switch {
+				case concrete[name]:
+					p.GoType = name
+				case managedScalar(name) != "":
+					p.GoType = managedScalar(name)
+				default:
+					p.GoType = "any"
+					if name != "Value" && name != "serde_json::Value" {
+						warnings = append(warnings, fmt.Sprintf("command %s: port the custom scope object %s before using the permission entries", cmds[i].Name, p.RustType))
+					}
+				}
+				continue
+			}
+			if p.injectedKind != "State" {
+				continue
+			}
+			rust := p.bindingExpr
+			if rust == "" {
+				rust = p.RustType
+			}
+			p.GoType = resolve(rust)
+			p.GoName = uniqueGoIdent("state"+p.GoName, used)
+		}
+	}
+	return generated, warnings
+}
+
+func isScopeKind(kind string) bool { return kind == "CommandScope" || kind == "GlobalScope" }
+
+func (p RustParam) backendType() string {
+	if p.injectedKind == "State" {
+		return "tauricmd.State[" + p.GoType + "]"
+	}
+	if isScopeKind(p.injectedKind) {
+		return "tauricmd.Scope[" + p.GoType + "]"
+	}
+	return ""
+}
+
+func (c RustCommand) hasBackendArgs() bool {
+	for _, p := range c.InjectedParams {
+		if p.backendType() != "" {
+			return true
+		}
+	}
+	return false
+}
+
+func (c RustCommand) diagnosticName() string {
+	if c.RenameLiteral != "" {
+		return c.RenameLiteral
+	}
+	return c.localName()
+}
+
+// Keep the order of State, WebviewWindow and payload arguments. Each
+// extraction can fail and Tauri rejects with the first error.
+func (c RustCommand) emitInjected(buf *bytes.Buffer, before int) {
+	for _, p := range c.InjectedParams {
+		if p.beforeArg != before {
+			continue
+		}
+		switch p.injectedKind {
+		case "State":
+			fmt.Fprintf(buf, "%s,err:=tauricmd.StateFromContext[%s](ctx,%q,%q)\nif err!=nil{return nil,err}\n", p.GoName, p.GoType, p.JSONName, c.diagnosticName())
+		case "CommandScope":
+			fmt.Fprintf(buf, "%s,err:=tauricmd.CommandScopeFromContext[%s](ctx)\nif err!=nil{return nil,err}\n", p.GoName, p.GoType)
+		case "GlobalScope":
+			// The command macro uses the defining crate. An inline plugin
+			// belongs to the app even when called with a plugin prefix.
+			fmt.Fprintf(buf, "%s,err:=tauricmd.GlobalScopeFromContext[%s](ctx,%q)\nif err!=nil{return nil,err}\n", p.GoName, p.GoType, c.scopePlugin)
+		case "WebviewWindow":
+			buf.WriteString("if err:=tauricmd.RequireWebviewWindow(ctx);err!=nil{return nil,err}\n")
+		}
+	}
+}
+
+var (
+	manageCall    = regexp.MustCompile(`\.\s*manage\s*\(`)
+	managedNumber = regexp.MustCompile(`^(-?)([0-9][0-9_]*)([iu](?:8|16|32|64|size))?$`)
+)
+
+// Infer only closed, typed values. An unsuffixed integer in Builder::manage
+// uses Rust's i32 fallback, regardless of the types requested by commands.
+func (b *pluginBuilder) managedValue(expr string) (typ, value string) {
+	expr = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(expr), ","))
+	if literal, ok := decodeRustString(expr); ok {
+		return "tauricmd.StaticStr", "tauricmd.StaticStr(" + strconv.Quote(literal) + ")"
+	}
+	if expr == "true" || expr == "false" {
+		return "bool", expr
+	}
+	if m := managedNumber.FindStringSubmatch(expr); m != nil {
+		rust := m[3]
+		if rust == "" {
+			rust = "i32"
+		}
+		typ = managedScalar(rust)
+		width := 32
+		if !strings.HasSuffix(rust, "size") {
+			width, _ = strconv.Atoi(rust[1:])
+		}
+		digits := m[1] + strings.ReplaceAll(m[2], "_", "")
+		if rust[0] == 'i' {
+			n, err := strconv.ParseInt(digits, 10, width)
+			if err == nil {
+				return typ, typ + "(" + strconv.FormatInt(n, 10) + ")"
+			}
+		} else {
+			n, err := strconv.ParseUint(digits, 10, width)
+			if err == nil {
+				return typ, typ + "(" + strconv.FormatUint(n, 10) + ")"
+			}
+		}
+		return "", ""
+	}
+	if name, arg, ok := b.call(expr); ok {
+		switch name {
+		case "std::sync::Mutex::new", "std::sync::RwLock::new":
+			inner, v := b.managedValue(arg)
+			if inner == "" {
+				return "", ""
+			}
+			typ = "tauricmd." + strings.TrimSuffix(strings.TrimPrefix(name, "std::sync::"), "::new") + "[" + inner + "]"
+			return typ, typ + "{Value:" + v + "}"
+		case "String::from", "std::string::String::from":
+			if literal := b.label(arg); literal != "" {
+				return "string", literal
+			}
+		case "String::new", "std::string::String::new":
+			if arg == "" {
+				return "string", `""`
+			}
+		}
+	}
+	if strings.HasSuffix(expr, ".to_owned()") || strings.HasSuffix(expr, ".to_string()") {
+		if literal := b.label(expr); literal != "" {
+			return "string", literal
+		}
+	}
+	return b.managedRecord(expr)
+}
+
+// Keep setup registration in the original branch and statement order.
+// A bool returned by app.manage can be discarded but not silently consumed
+// if the rest of the Rust callback tests it.
+var setupManage = regexp.MustCompile(`^(?:let\s+_\s*=\s*)?(\w+)\s*\.\s*(?:handle\s*\(\s*\)\s*\.\s*)?manage\s*\(`)
+
+func (p *setupParser) managedStatement(stmt string) string {
+	m := setupManage.FindStringSubmatch(stmt)
+	if m == nil || m[1] != p.app {
+		return ""
+	}
+	end, _ := matchBalanced(stmt, len(m[0])-1, '(', ')')
+	if end != len(stmt) || end <= len(m[0]) || stmt[end-1] != ')' {
+		return ""
+	}
+	_, value := p.managedValue(stmt[len(m[0]) : end-1])
+	return value
+}
+
+func (s desktopSetup) managedValues() []string {
+	values := s.managed[:len(s.managed):len(s.managed)]
+	var collect func([]*setupStep)
+	collect = func(steps []*setupStep) {
+		for _, step := range steps {
+			if step.managed != "" {
+				values = append(values, step.managed)
+			}
+			collect(step.present)
+			collect(step.absent)
+		}
+	}
+	collect(s.steps)
+	return values
+}

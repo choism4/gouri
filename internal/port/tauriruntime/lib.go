@@ -302,6 +302,10 @@ type RuntimeHandle interface {
 	// RemoveDataStore removes a data store and gives cb the result (macOS and iOS). If it returns an
 	// error, cb never runs.
 	RemoveDataStore(uuid [16]byte, cb func(error)) error
+	// Profile commands also support Windows. The data directories belong
+	// to this application and are ignored by Apple's WebKit.
+	FetchProfileIdentifiers(dataDirectories []string, cb func([][16]byte)) error
+	RemoveProfile(dataDirectories []string, identifier [16]byte, cb func(error)) error
 }
 
 // EventLoopProxy sends user events to the event loop from every goroutine. Copying it is Clone.
@@ -311,8 +315,28 @@ type EventLoopProxy interface {
 	SendEvent(event UserEvent) error
 }
 
+// MonitorLayout keeps window creation, center() and the monitor API on
+// the same coordinate system. The runtime version can change independently
+// of the tauri version. Unknown versions use the current layout.
+type MonitorLayout uint8
+
+const (
+	PhysicalWorkArea MonitorLayout = iota
+	FullMonitor
+	GTKLogicalWorkArea
+	CocoaVisibleOrigin
+	CocoaMonitorY
+)
+
 // RuntimeInitArgs are the arguments a runtime starts with. The zero value is upstream's default.
 type RuntimeInitArgs struct {
+	// MonitorLayout selects the coordinate conventions of the original runtime.
+	MonitorLayout MonitorLayout
+	// ZeroExitStatus keeps the exit request code in the event but ends
+	// the process with status zero, as tauri-runtime-wry did before 2.12.
+	ZeroExitStatus bool
+	// Devtools carries the application build setting to the runtime.
+	Devtools bool
 	// AppID is the GTK application id (Linux and the BSDs).
 	AppID *string
 	// MsgHook sees every message of the loop before it is translated, as a pointer to a MSG that is

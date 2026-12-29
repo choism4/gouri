@@ -24,3 +24,18 @@ func loadDefaultWindowIcon(goos string) *tauriruntime.Icon {
 		Height: img.Height(),
 	}
 }
+
+// App.Ready installs a separate development icon in the macOS Dock.
+// The default window icon is the fallback when codegen has no separate file.
+func (app Application) dockIcon() []byte {
+	if app.GOOS != "darwin" {
+		return nil
+	}
+	if len(app.DevDockIconData) > 0 {
+		return app.DevDockIconData
+	}
+	if len(app.WindowIconData) > 0 {
+		return app.WindowIconData
+	}
+	return nil
+}

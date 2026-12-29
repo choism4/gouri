@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/choism4/gouri/internal/port/http"
+	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/internal/port/tauriutils/acl"
 	"github.com/choism4/gouri/internal/port/url"
 )
@@ -30,7 +31,7 @@ func (p *Protocol) at(sender CommittedSender) *Documents {
 	return d
 }
 
-func post(t *testing.T, cmd, kind string, data []byte) http.Request[[]byte] {
+func post(t testing.TB, cmd, kind string, data []byte) http.Request[[]byte] {
 	t.Helper()
 	b := http.NewRequestBuilder().Header(DocumentHeader, testDocument).Method("POST").URI("ipc://localhost/"+cmd).Header("Origin", "tauri://localhost").Header("Tauri-Invoke-Key", "1234ahdsjkl123").Header("Tauri-Callback", "12378123").Header("Tauri-Error", "6243")
 	if kind != "" {
@@ -42,6 +43,121 @@ func post(t *testing.T, cmd, kind string, data []byte) http.Request[[]byte] {
 	}
 	return r
 }
+func TestSchemeRequestOwnership(t *testing.T) {
+	for _, tc := range []struct{ kind, cmd, source, want string }{
+		{rawType, "raw", "\x00\xffA", "\x00\xffA"},
+		{jsonType, "plain", "  {\"a\":1,\"a\":2}\r\n", `{"a":1,"a":2}`},
+		{jsonType, "typed", "  {\"a\":1,\"a\":2}\r\n", `{"a":1,"a":2}`},
+	} {
+		p, v := protocolFixture(t)
+		p.JSONCommands = map[string]bool{"typed": true}
+		// Reusing the Protocol for Get must not transfer ownership implicitly.
+		native := p.GetOwned()
+		for _, owned := range []bool{true, false} {
+			serve := p.Get()
+			if owned {
+				serve = native
+			}
+			r := post(t, tc.cmd, tc.kind, []byte(tc.source))
+			source := bytes.Index(r.Body, []byte(tc.want))
+			serve("main", r, func(http.Response[[]byte]) {})
+			last := v.last
+			if _, present := last.Headers.GetStr(DocumentHeader); present {
+				t.Fatal("document header exposed")
+			}
+			if last.Command != tc.cmd || last.Body.Raw != (tc.kind == rawType) || (last.Arguments != nil) != (tc.cmd == "typed") {
+				t.Fatalf("%s: wrong argument kind", tc.cmd)
+			}
+			if string(last.Body.Data) != tc.want {
+				t.Fatalf("body %q", last.Body.Data)
+			}
+			if same := &last.Body.Data[0] == &r.Body[source]; same != owned || (last.Headers == r.Headers) != owned {
+				t.Errorf("%s: ownership = %t (headers %t), want %t", tc.cmd, same, last.Headers == r.Headers, owned)
+			}
+			if owned {
+				if cap(last.Body.Data) != len(last.Body.Data) {
+					t.Fatal("exposed trailing capacity")
+				}
+			} else {
+				clear(r.Body)
+				r.Headers.RemoveStr("Origin")
+				if _, ok := last.Headers.GetStr("Origin"); !ok || string(last.Body.Data) != tc.want {
+					t.Fatal("lost snapshot")
+				}
+			}
+		}
+	}
+	p, v := protocolFixture(t)
+	padded := append(bytes.Repeat([]byte(" "), 65536), '[', ']')
+	p.GetOwned()("main", post(t, "plain", jsonType, padded), func(http.Response[[]byte]) {})
+	if string(v.last.Body.Data) != "[]" || &v.last.Body.Data[0] == &padded[65536] {
+		t.Fatal("retained padding")
+	}
+}
+
+func BenchmarkSchemeCommandBody(b *testing.B) {
+	for _, name := range []string{"raw", "plain", "typed"} {
+		for _, owned := range []bool{false, true} {
+			mode := "snapshot"
+			if owned {
+				mode = "owned"
+			}
+			b.Run(name+"/"+mode, func(b *testing.B) {
+				p := Protocol{JSONCommands: map[string]bool{"typed": true}, ownsSchemeRequest: owned}
+				kind := jsonType
+				if name == "raw" {
+					kind = rawType
+				}
+				body := []byte(`{"s":"` + strings.Repeat("x", 1<<20) + `"}`)
+				r := post(b, name, kind, body)
+				b.ReportAllocs()
+				b.SetBytes(int64(len(body)))
+				for b.Loop() {
+					req, err := p.parseInvokeRequest(r)
+					if err != nil || len(req.Body.Data) != len(body) {
+						b.Fatal(err)
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestParseInvokeCommandObject(t *testing.T) {
+	p := Protocol{JSONCommands: map[string]bool{"echo": true}}
+	body := []byte(` {"a":1,"a":2} `)
+	req, err := p.parseInvokeRequest(post(t, "echo", jsonType, body))
+	clear(body)
+	if err != nil || req.Arguments == nil || len(req.Arguments.Pairs) != 2 || string(req.Body.Data) != `{"a":1,"a":2}` {
+		t.Fatalf("command body %#v, %v", req.Body, err)
+	}
+	for _, other := range []struct{ command, kind string }{{"echo", rawType}, {"plain", jsonType}} {
+		req, err := p.parseInvokeRequest(post(t, other.command, other.kind, []byte(`{"x":1}`)))
+		if err != nil || req.Arguments != nil {
+			t.Fatalf("unexpected object on %s: %v", other.command, err)
+		}
+	}
+	for _, input := range []string{`{"a":1e999}`, `{"name":"\ud800"}`, `{"a":1} trailing`, `{"a":[1,]}`} {
+		_, a := p.parseInvokeRequest(post(t, "echo", jsonType, []byte(input)))
+		_, b := p.parseInvokeRequest(post(t, "plain", jsonType, []byte(input)))
+		if a == nil || b == nil || a.Error() != b.Error() {
+			t.Errorf("input %s produced %v and %v", input, a, b)
+		}
+	}
+}
+
+func TestParseInvokeCommandNumbers(t *testing.T) {
+	p := Protocol{JSONCommands: map[string]bool{"echo": true}}
+	body := []byte(`{"input":0.9999999999999999}`)
+	req, err := p.parseInvokeRequest(post(t, "echo", jsonType, body))
+	if err != nil || req.Arguments == nil || len(req.Arguments.Pairs) != 1 || req.Arguments.Pairs[0].Val != 1.0 {
+		t.Fatalf("default serde_json conversion: %#v, %v", req.Arguments, err)
+	}
+	if !bytes.Equal(req.Body.Data, body) {
+		t.Fatalf("lost original input for float_roundtrip: %s", req.Body.Data)
+	}
+}
+
 func TestParseInvokeRequest(t *testing.T) {
 	for _, tc := range []struct {
 		kind       string
@@ -145,7 +261,7 @@ func (v *protocolTestView) FormatRaw(id uint32, b string) (string, error) {
 	return fmt.Sprintf("%d:%s", id, b), nil
 }
 func (v *protocolTestView) Eval(js string) error { v.js = js; return nil }
-func protocolFixture(t *testing.T) (Protocol, *protocolTestView) {
+func protocolFixture(t testing.TB) (Protocol, *protocolTestView) {
 	v := &protocolTestView{reply: ProtocolReply{Body: ProtocolBody{Data: []byte("true")}}}
 	p := Protocol{Authority: testAuthority(t, nil, &acl.Resolved{}), Lookup: func(label string) ProtocolView {
 		if label == "missing" {
@@ -289,15 +405,15 @@ func TestMessageHandler(t *testing.T) {
 
 func TestProtocolJSONAndLossyCommand(t *testing.T) {
 	for _, tc := range [][2]string{{"not-json", "expected ident at line 1 column 2"}, {"{", "EOF while parsing an object at line 1 column 1"}, {`[1,]`, "trailing comma at line 1 column 4"}, {`"\uD800"`, "unexpected end of hex escape at line 1 column 8"}, {"1e400", "number out of range at line 1 column 5"}} {
-		_, err := protocolJSON([]byte(tc[0]))
+		_, err := (Protocol{}).protocolJSON([]byte(tc[0]))
 		if err == nil || err.Error() != tc[1] {
 			t.Error(tc, err)
 		}
 	}
-	if _, err := protocolJSON([]byte(`"\uD800\uDC00"`)); err != nil {
+	if _, err := (Protocol{}).protocolJSON([]byte(`"\uD800\uDC00"`)); err != nil {
 		t.Error(err)
 	}
-	if _, err := protocolJSON([]byte(strings.Repeat("[", 128) + strings.Repeat("]", 128))); err == nil {
+	if _, err := (Protocol{}).protocolJSON([]byte(strings.Repeat("[", 128) + strings.Repeat("]", 128))); err == nil {
 		t.Fatal("recursion limit")
 	}
 	if got := lossyCommand([]byte{0xe2, 0x82, 'a', 0xff, 0xfe}); got != "�a��" {
@@ -646,5 +762,90 @@ func TestAuthorizedInvokeChecksRecipient(t *testing.T) {
 	v.live, current = true, false
 	if _, _, ok := a.For(v); ok {
 		t.Fatal("old document")
+	}
+}
+
+// serde_json::from_slice::<serde_json::Value> as in parse_invoke_request
+// in Tauri 2.12.7. Error positions refer to bytes, not runes.
+func TestInvokeJSONDiagnostics(t *testing.T) {
+	for input, want := range map[string]string{
+		"[":                        "EOF while parsing a list at line 1 column 1",
+		"fal":                      "EOF while parsing a value at line 1 column 3",
+		"1234e":                    "EOF while parsing a value at line 1 column 5",
+		"007":                      "invalid number at line 1 column 2",
+		`"abc`:                     "EOF while parsing a string at line 1 column 4",
+		`"\uD8"`:                   "EOF while parsing a string at line 1 column 6",
+		`"\uazzz"`:                 "invalid escape at line 1 column 7",
+		`"\uD800\r"`:               "unexpected end of hex escape at line 1 column 9",
+		"\n [\"x\", \"\\uazzz\"] ": "invalid escape at line 2 column 14",
+	} {
+		_, err := (Protocol{}).parseInvokeRequest(post(t, "run", jsonType, []byte(input)))
+		if err == nil || err.Error() != want {
+			t.Errorf("%q: %v, want %s", input, err, want)
+		}
+	}
+}
+
+func TestInvokeBodyOwnership(t *testing.T) {
+	for _, tc := range []struct{ kind, input, want string }{
+		{jsonType, `  {"n":1.00, "n":1e2, "x":"\u0041"}  `, `{"n":1.00, "n":1e2, "x":"\u0041"}`},
+		{rawType, "\x00a\xff", "\x00a\xff"},
+	} {
+		r := post(t, "run", tc.kind, []byte(tc.input))
+		req, err := (Protocol{}).parseInvokeRequest(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		clear(r.Body)
+		if string(req.Body.Data) != tc.want {
+			t.Errorf("%s: %q", tc.kind, req.Body.Data)
+		}
+	}
+}
+
+func TestPrecisionInvokeValidation(t *testing.T) {
+	p := Protocol{JSONCommands: map[string]bool{"echo": true}, JSONFeatures: serdejson.Features{}.WithPrecision(true, "1.0.157")}
+	for _, name := range []string{"echo", "plugin:store|set"} {
+		body := []byte(`{"x":1e999}`)
+		req, err := p.parseInvokeRequest(post(t, name, jsonType, body))
+		if err != nil || string(req.Body.Data) != string(body) {
+			t.Fatalf("%s: %s %v", name, req.Body.Data, err)
+		}
+		if name == "echo" {
+			if req.Arguments == nil || !req.ArgumentFeatures.SameParser(p.JSONFeatures) {
+				t.Fatal("missing precision arguments")
+			}
+			x, ok := req.Arguments.Pairs[0].Val.(serdejson.Number)
+			if !ok || x.String() != "1e+999" {
+				t.Fatalf("number %v", x)
+			}
+		}
+		for _, bad := range []string{`{"x":1e}`, `{"x": 12,}`, `{"x":"\uD800"}`} {
+			if _, e := p.parseInvokeRequest(post(t, name, jsonType, []byte(bad))); e == nil {
+				t.Errorf("%s accepted %s", name, bad)
+			}
+		}
+	}
+}
+
+func BenchmarkSchemeReply(b *testing.B) {
+	p, _ := protocolFixture(b)
+	send := p.GetOwned()
+	template := post(b, "plain", jsonType, []byte("{}"))
+	var received int
+	reply := func(r http.Response[[]byte]) {
+		if r.Headers.KeysLen() != 4 || string(r.Body) != "true" {
+			b.Fatal("unexpected scheme reply")
+		}
+		received++
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		r := template
+		r.Headers = template.Headers.Clone()
+		send("main", r, reply)
+	}
+	if received != b.N {
+		b.Fatal(received)
 	}
 }

@@ -18,6 +18,17 @@ func TestGeneratedCommandChannel(t *testing.T) {
 	report, _ := pluginApp(t, `{"identifier":"org.example.stream","app":{"withGlobalTauri":true,"windows":[{"label":"detail","width":450,"height":280}]}}`, "", `
  #[tauri::command]
  fn stream_items(on_event: tauri::ipc::Channel<String>) {on_event.send("first".into()).unwrap();}
+ #[tauri::command]
+ fn accept(on_event: tauri::ipc::Channel<String>, count: u32) {let _ = (on_event,count);}
+ #[derive(serde::Deserialize)]
+ #[serde(rename_all="camelCase")]
+ struct Subscription {
+    on_data: tauri::ipc::JavaScriptChannelId,
+    other: Option<tauri::ipc::JavaScriptChannelId>,
+    extra: Vec<tauri::ipc::JavaScriptChannelId>,
+ }
+ #[tauri::command]
+ fn subscribe(subscription: Subscription) { let _ = subscription; }
  `)
 	file := filepath.Join(report.OutputDir, "backend_migrated.go")
 	data, err := os.ReadFile(file)
@@ -26,6 +37,11 @@ func TestGeneratedCommandChannel(t *testing.T) {
 	}
 	code := strings.Replace(string(data), `return fmt.Errorf("not implemented: stream_items")`, `
  ch,err:=b.openChannel(ctx,args.OnEvent)
+ if err!=nil{return err}
+ if err:=ch.Send("first");err!=nil{return err}
+ return ch.Close()`, 1)
+	code = strings.Replace(code, `return fmt.Errorf("not implemented: subscribe")`, `
+ ch,err:=args.Subscription.OnData.ChannelOn(ctx)
  if err!=nil{return err}
  if err:=ch.Send("first");err!=nil{return err}
  return ch.Close()`, 1)
@@ -38,12 +54,13 @@ import (
 	"context"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
+	"strings"
 	"testing"
 )
 
 func TestDelivery(t *testing.T) {
 	var calls []string
-	backend := &MigratedBackend{windowEval: func(label, js string) error {
+	backend := &MigratedBackend{trackChannels: true, windowEval: func(label, js string) error {
 		if label != "second" {
 			t.Errorf("wrong window %q", label)
 		}
@@ -68,9 +85,49 @@ func TestDelivery(t *testing.T) {
 	if len(calls) != 2 || calls[0] != first || calls[1] != end {
 		t.Fatal(calls)
 	}
+	child := (ipc.RuntimeGuard{Origins: []string{"tauri://localhost"}}).Context(page, ipc.PageCall{Window: "second", Webview: "pane", Origin: "tauri://localhost"})
+	if resp := r.Handle(child, req); resp.OK || len(calls) != 2 {
+		t.Fatal("child callback fell back to the host window")
+	}
+	var pane []string
+	child = ipc.WithChannelSender(child, ipc.ChannelSenderFunc(func(js string) error {
+		pane = append(pane, js)
+		return nil
+	}))
+	if resp := r.Handle(child, req); !resp.OK {
+		t.Fatal(resp.Error)
+	}
+	if len(pane) != 2 || pane[0] != first || pane[1] != end || len(calls) != 2 {
+		t.Fatal(pane, calls)
+	}
 	req.Args = []byte("{\"onEvent\":\"bad\"}")
 	if resp := r.Handle(native, req); resp.OK || len(calls) != 2 {
 		t.Fatal("accepted invalid channel")
+	}
+	req.Cmd = "accept"
+	req.Args = []byte("{\"onEvent\":\"__CHANNEL__:4294967296\",\"count\":\"bad\"}")
+	if resp := r.Handle(native, req); resp.OK || !strings.Contains(resp.Error, "invalid channel value") {
+		t.Fatal("expected channel error before count", resp.Error)
+	}
+	req.Args = []byte("{\"onEvent\":\"__CHANNEL__:23\",\"count\":\"bad\"}")
+	dropped, _ := ipc.FormatChannelEndJS(23, 0)
+	if resp := r.Handle(child, req); resp.OK || !strings.Contains(resp.Error, "count") || len(pane) != 3 || pane[2] != dropped {
+		t.Fatal("channel not dropped on invalid count", resp.Error, pane)
+	}
+	req.Args = []byte("{\"onEvent\":\"__CHANNEL__:24\",\"count\":0}")
+	dropped, _ = ipc.FormatChannelEndJS(24, 0)
+	if resp := r.Handle(child, req); resp.OK || !strings.Contains(resp.Error, "not implemented: accept") || len(pane) != 4 || pane[3] != dropped {
+		t.Fatal("unused channel not dropped on handler return", resp.Error, pane)
+	}
+	req.Cmd = "subscribe"
+	req.Args = []byte("{\"subscription\":{\"onData\":\"__CHANNEL__:+42\",\"other\":\"__CHANNEL__:43\",\"extra\":[\"__CHANNEL__:44\"]}}")
+	pane = nil
+	if resp := r.Handle(child, req); !resp.OK || len(pane) != 2 || pane[0] != first || pane[1] != end {
+		t.Fatal("embedded callback delivery",resp.Error,pane)
+	}
+	req.Args = []byte("{\"subscription\":{\"onData\":\"__CHANNEL__:42\",\"extra\":[null]}}")
+	if resp := r.Handle(child, req); resp.OK || !strings.Contains(resp.Error, "subscription") || !strings.HasSuffix(resp.Error, "invalid type: null, expected a string") || len(pane)!=2 {
+		t.Fatal("invalid nested channel", resp.Error, pane)
 	}
 }
 `
@@ -121,6 +178,11 @@ Promise.all([received, invoke("stream_items", {onEvent: channel})])
  })
 `
 	code := strings.Replace(string(data), "if err := app.Run();", record+"if err := app.Run();", 1)
+	code = strings.Replace(code, `return fmt.Errorf("not implemented: subscribe")`, `
+ ch,err:=args.Subscription.OnData.ChannelOn(ctx)
+ if err!=nil{return err}
+ if err:=ch.Send("first");err!=nil{return err}
+ return ch.Close()`, 1)
 	if err := os.WriteFile(file, []byte(code), 0644); err != nil {
 		t.Fatal(err)
 	}
@@ -178,5 +240,32 @@ func TestApplicationChannelStruct(t *testing.T) {
  `)
 	if len(cmds) != 1 || len(cmds[0].Params) != 1 || cmds[0].Params[0].GoType != "Channel" || hasCommandChannels(cmds) {
 		t.Fatal(cmds)
+	}
+}
+
+func TestImportedChannelTypes(t *testing.T) {
+	structs, cmds := ParseRustSource("main.rs", `
+ mod events {
+    pub use tauri::ipc::{Channel as Sender,JavaScriptChannelId as Token};
+ }
+ use events::{Sender as Pipe,Token as Id};
+ #[derive(serde::Deserialize)]
+ struct Watch { target: Id, other:Option<Id>, more:Vec<Id> }
+ #[tauri::command]
+ fn subscribe(watch:Watch,output:Pipe<String>) {}
+`)
+	if len(cmds) != 1 || len(cmds[0].Params) != 2 || !hasCommandChannels(cmds) {
+		t.Fatal(cmds)
+	}
+	if p := cmds[0].Params[1]; p.RustType != "Pipe<String>" || p.GoType != "string" || !p.Channel {
+		t.Fatal(p)
+	}
+	if len(structs) != 1 || len(structs[0].Fields) != 3 {
+		t.Fatal(structs)
+	}
+	for i, want := range []string{"JavaScriptChannelId", "*JavaScriptChannelId", "[]JavaScriptChannelId"} {
+		if got := structs[0].Fields[i].GoType; got != want {
+			t.Errorf("field %d: got %s, want %s", i, got, want)
+		}
 	}
 }

@@ -214,14 +214,21 @@ func singleInstanceWndProc(hwnd, msg, wparam, lparam uintptr) uintptr {
 	}
 }
 
+func copyDataPayload(cwd string, args []string, legacy bool) (uintptr, []byte) {
+	if legacy {
+		// The original receiver reads a C string separated by pipes.
+		return wmCopyDataSingleInstanceData, []byte(cwd + "|" + strings.Join(args, "|") + "\x00")
+	}
+	// Neither the cwd nor an argument can contain a NUL on Windows.
+	return wmCopyDataSingleInstanceDataNUL, []byte(strings.Join(append([]string{cwd}, args...), "\x00"))
+}
+
 // forwardArguments sends what this instance was started with to the event target
 // window of the running one, and waits until its callback has returned.
-func forwardArguments(hwnd uintptr, cwd string, args []string) (bool, error) {
-	// Neither the cwd nor an argument can contain a NUL on Windows, so it separates
-	// them unambiguously.
-	data := []byte(strings.Join(append([]string{cwd}, args...), "\x00"))
+func forwardArguments(hwnd uintptr, cwd string, args []string, legacy bool) (bool, error) {
+	kind, data := copyDataPayload(cwd, args, legacy)
 	cds := copyDataStruct{
-		dwData: wmCopyDataSingleInstanceDataNUL,
+		dwData: kind,
 		cbData: uint32(len(data)),
 		lpData: unsafe.SliceData(data),
 	}
@@ -237,11 +244,11 @@ func forwardArguments(hwnd uintptr, cwd string, args []string) (bool, error) {
 	return sent != 0, err
 }
 
-func platformInit(cb Callback, _ *string) *tauri.Plugin {
+func platformInit(cb Callback, options instanceOptions) *tauri.Plugin {
 	return &tauri.Plugin{
 		Name: "single-instance",
 		Initialize: func(app *tauri.AppHandle, _ json.RawMessage) error {
-			id := app.Config().Identifier
+			id := app.Config().Identifier + options.suffix(app)
 			className := encodeWide(id + "-sic")
 			windowName := encodeWide(id + "-siw")
 			mutexName := encodeWide(id + "-sim")
@@ -266,7 +273,7 @@ func platformInit(cb Callback, _ *string) *tauri.Plugin {
 						_, _, _ = procAllowSetForegroundWin.Call(uintptr(pid))
 					}
 					cwd, _ := os.Getwd()
-					sent, sendErr := forwardArguments(hwnd, cwd, os.Args)
+					sent, sendErr := forwardArguments(hwnd, cwd, os.Args, before(app.PluginVersion("single-instance"), 5, 4))
 					if !sent {
 						slog.Warn("single_instance failed to forward arguments to the running instance", "error", sendErr)
 					}

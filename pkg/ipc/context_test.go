@@ -48,3 +48,28 @@ func TestWindowLabelContext(t *testing.T) {
 		t.Fatalf("HandleRaw with explicit ctx = %+v, want hub", resp)
 	}
 }
+
+func TestExactTauriLabelsReachCommand(t *testing.T) {
+	r := ipc.NewRouter()
+	r.Bind("who", func(ctx context.Context, _ json.RawMessage) (any, error) {
+		if !ipc.HasNativeWindowLabel(ctx) {
+			t.Error("lost native identity")
+		}
+		return [3]string{ipc.WindowLabelFromContext(ctx), ipc.NativeWindowLabelFromContext(ctx), ipc.NativeWebviewLabelFromContext(ctx)}, nil
+	})
+	guard := ipc.RuntimeGuard{Policy: ipc.AllowAll()}
+	for _, labels := range [][2]string{{"", ""}, {"main", ""}, {"", "child"}} {
+		w, v := labels[0], labels[1]
+		ctx := guard.Context(context.Background(), ipc.PageCall{Window: w, Webview: v, ExactLabels: true, Origin: "gouri://localhost"})
+		resp := r.HandleRaw(ctx, []byte(`{"id":"1","cmd":"who","windowLabel":"other"}`))
+		if !resp.OK || resp.Data != [3]string{w, w, v} {
+			t.Errorf("window %q view %q: %+v", w, v, resp)
+		}
+	}
+	if ctx := ipc.WithNativeWindowLabel(nil, ""); !ipc.HasNativeWindowLabel(ctx) || ipc.WindowLabelFromContext(ctx) != "" {
+		t.Fatal("registered empty label changed")
+	}
+	if ipc.HasNativeWindowLabel(ipc.WithWindowLabel(nil, "main")) {
+		t.Fatal("client label used as native identity")
+	}
+}

@@ -123,6 +123,18 @@ func TestBuildRejectsMissingFrontendDistAndPlaceholderIdentifier(t *testing.T) {
 	}
 }
 
+func TestSyncFrontendAssetsProductionURL(t *testing.T) {
+	app := t.TempDir()
+	b := core.BuildConfig{FrontendDist: "https://example.org/app/"}
+	synced, src, err := syncFrontendAssets(app, b, true)
+	if err != nil || synced || src != "" {
+		t.Fatalf("staged a remote URL: %t %q %v", synced, src, err)
+	}
+	if entries, err := os.ReadDir(app); err != nil || len(entries) != 0 {
+		t.Errorf("unexpected staged files: %v, %v", entries, err)
+	}
+}
+
 func TestSyncFrontendAssetsFileListAndIsolation(t *testing.T) {
 	appDir := t.TempDir()
 	web := filepath.Join(t.TempDir(), "web")
@@ -369,7 +381,7 @@ func TestRunBlockingHookInterrupt(t *testing.T) {
 	}()
 	start := time.Now()
 	var out bytes.Buffer
-	err := runBlockingHook(ctx, "beforeBuildCommand", dir, &core.HookCommand{Script: script}, false, &out, &out)
+	err := (buildInputs{}).runBlockingHook(ctx, "beforeBuildCommand", dir, &core.HookCommand{Script: script}, false, &out, &out)
 	if err == nil || !strings.Contains(err.Error(), "interrupted") {
 		t.Fatalf("expected an interrupted error, got %v", err)
 	}
@@ -442,7 +454,7 @@ func TestRunBlockingHookHasTheInputOfGouri(t *testing.T) {
 	_, _ = write.WriteString("an answer\n")
 	_ = write.Close()
 	var out bytes.Buffer
-	if err := runBlockingHook(context.Background(), "beforeBuildCommand", t.TempDir(), &core.HookCommand{Script: "sort"}, false, &out, &out); err != nil {
+	if err := (buildInputs{}).runBlockingHook(context.Background(), "beforeBuildCommand", t.TempDir(), &core.HookCommand{Script: "sort"}, false, &out, &out); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out.String(), "an answer") {
@@ -453,7 +465,7 @@ func TestRunBlockingHookHasTheInputOfGouri(t *testing.T) {
 // A watcher ends with its input, so that of a background hook stays open.
 func TestBackgroundHookHasAnOpenInput(t *testing.T) {
 	var out bytes.Buffer
-	hook, err := startBackgroundHook(t.TempDir(), &core.HookCommand{Script: "sort"}, &out, &out)
+	hook, err := (buildInputs{}).startBackgroundHook(t.TempDir(), &core.HookCommand{Script: "sort"}, &out, &out)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -474,7 +486,7 @@ func TestBackgroundHookStopKillsSIGTERMResistantChild(t *testing.T) {
 	childPID := filepath.Join(t.TempDir(), "child.pid")
 	script := `trap '' TERM; sleep 60 & echo $! > ` + shellQuoteForTest(childPID) + `; wait`
 	var out, errb bytes.Buffer
-	hook, err := startBackgroundHook(t.TempDir(), &core.HookCommand{Script: script}, &out, &errb)
+	hook, err := (buildInputs{}).startBackgroundHook(t.TempDir(), &core.HookCommand{Script: script}, &out, &errb)
 	if err != nil {
 		t.Fatalf("startBackgroundHook: %v", err)
 	}
@@ -514,5 +526,50 @@ func TestBackgroundHookStopKillsSIGTERMResistantChild(t *testing.T) {
 	}
 	if err := hook.exitedWithError(); err != nil {
 		t.Fatalf("stopped hook reported an error: %v", err)
+	}
+}
+
+func TestBeforeBundleCommandRunsAfterCompilationAndBeforeResourceCopy(t *testing.T) {
+	t.Setenv("GOOS", "linux")
+	t.Setenv("GOARCH", "amd64")
+	dir := pageApp(t, "page")
+	if err := os.Mkdir(filepath.Join(dir, "pack"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cfg := map[string]any{
+		"productName": "Viewer", "mainBinaryName": "viewer", "version": "1.0.0", "identifier": "org.example.viewer",
+		"bundle": map[string]any{"active": true, "targets": []string{"deb", "rpm"}, "resources": []string{"pack/resource.txt"}, "license": "MIT"},
+	}
+	script := "test -f ../out/Viewer/viewer && echo packed >> resource.txt"
+	if runtime.GOOS == "windows" {
+		script = `if exist ..\out\Viewer\viewer (echo packed>>resource.txt) else (exit /b 2)`
+	}
+	write := func(cmd string) {
+		cfg["build"] = map[string]any{"frontendDist": "dist", "beforeBundleCommand": map[string]any{"cwd": "pack", "script": cmd}}
+		data, err := json.Marshal(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeFiles(t, dir, map[string]string{core.ConfigFileName: string(data)})
+	}
+	write(script)
+	var out, log bytes.Buffer
+	args := []string{"build", "--dir", dir, "--out", filepath.Join(dir, "out"), "--no-sign", "--json"}
+	if err := dispatch(args, &out, &log); err != nil {
+		t.Fatalf("bundle: %v\n%s", err, log.String())
+	}
+	var result BuildReport
+	if err := json.Unmarshal(out.Bytes(), &result); err != nil || len(result.Installers) != 2 {
+		t.Fatalf("build result: %v %s", err, out.String())
+	}
+	if data := strings.TrimSpace(string(mustRead(t, filepath.Join(dir, "pack", "resource.txt")))); data != "packed" {
+		t.Fatalf("hook executions: %q", data)
+	}
+	write("exit 7")
+	if err := dispatch(append(args, "--no-bundle"), &out, &log); err != nil {
+		t.Fatalf("no-bundle: %v", err)
+	}
+	if err := dispatch(args, &out, &log); err == nil || !strings.Contains(err.Error(), "beforeBundleCommand") {
+		t.Errorf("missing hook failure: %v", err)
 	}
 }

@@ -326,6 +326,39 @@ func TestAppImageExcluded(t *testing.T) {
 	}
 }
 
+func TestAppImageFileModes(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Unix permissions")
+	}
+	root := filepath.Join(t.TempDir(), "App.AppDir")
+	lib := filepath.Join(root, "usr", "lib")
+	if err := os.MkdirAll(lib, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	run, data := filepath.Join(root, "AppRun"), filepath.Join(lib, "data")
+	external := filepath.Join(t.TempDir(), "outside")
+	for file, mode := range map[string]os.FileMode{run: 0o700, data: 0o600, external: 0o600} {
+		if err := os.WriteFile(file, []byte("test"), mode); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(external, filepath.Join(lib, "link")); err != nil {
+		t.Fatal(err)
+	}
+	if err := appImageFileModes(root); err != nil {
+		t.Fatal(err)
+	}
+	for file, want := range map[string]os.FileMode{root: 0o755, lib: 0o755, run: 0o755, data: 0o644, external: 0o600} {
+		fi, err := os.Stat(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := fi.Mode().Perm(); got != want {
+			t.Errorf("%s got %o want %o", file, got, want)
+		}
+	}
+}
+
 func TestCopyAppImageFiles(t *testing.T) {
 	src := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(src, "data", "sub"), 0o755); err != nil {
@@ -416,5 +449,23 @@ func TestBundleAppImageLibrariesOnHost(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestBundleAppImageTray(t *testing.T) {
+	for _, lib := range []string{"libappindicator3", "libayatana-appindicator3"} {
+		host := newFakeGTKHost(t)
+		appDir := newFakeAppDir(t)
+		opts := appImageBundleOptions{trayLibrary: lib}
+		host.lib("usr/lib/x86_64-linux-gnu/"+lib+".so.1", "libindicator-dep.so.1")
+		host.lib("usr/lib/x86_64-linux-gnu/libindicator-dep.so.1")
+		if _, err := bundleAppImageLibraries(appDir, "amd64", host.root, opts, io.Discard); err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range []string{lib + ".so.1", "libindicator-dep.so.1"} {
+			if _, err := os.Stat(filepath.Join(appDir, "usr", "lib", name)); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
 }

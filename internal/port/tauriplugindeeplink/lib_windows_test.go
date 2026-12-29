@@ -74,3 +74,27 @@ func TestSchemesOnWindows(t *testing.T) {
 	}
 	expect("is_registered", "true")
 }
+
+func TestPerUserDeepLink(t *testing.T) {
+	scheme := fmt.Sprintf("gouri-per-user-%d", os.Getpid())
+	d := &DeepLink{goos: "windows"}
+	if _, _, err := startVersion(t, d, "2.2.0", ""); err != nil {
+		t.Fatal(err)
+	}
+	if registered, err := d.IsRegistered(scheme); registered || !errors.Is(err, syscall.ERROR_FILE_NOT_FOUND) {
+		t.Fatalf("before registration: %v, %v", registered, err)
+	}
+	t.Cleanup(func() { _ = registry.CurrentUser.RemoveTree(`Software\Classes\` + scheme) })
+	if err := d.Register(scheme); err != nil {
+		t.Fatal(err)
+	}
+	if registered, err := d.IsRegistered(scheme); !registered || err != nil {
+		t.Fatalf("registered: %v, %v", registered, err)
+	}
+	if err := d.Unregister(scheme); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Unregister(scheme); !errors.Is(err, syscall.ERROR_FILE_NOT_FOUND) {
+		t.Fatalf("already removed: %v", err)
+	}
+}

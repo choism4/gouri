@@ -8,7 +8,6 @@ import (
 
 	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/internal/port/tauripluginupdater"
-	"github.com/choism4/gouri/pkg/core"
 )
 
 // Updater is tauri-plugin-updater. Its settings are in plugins.updater of gouri.conf.json.
@@ -57,6 +56,9 @@ func (o updaterOptions) configure(b *tauripluginupdater.UpdaterBuilder) error {
 		})
 	}
 	b.InstallerArgs(o.installerArgs...)
+	if o.noZip {
+		b.NoZip()
+	}
 	if o.noRestart {
 		b.RestartAfterInstall(false)
 	}
@@ -72,7 +74,7 @@ func (o updaterOptions) configure(b *tauripluginupdater.UpdaterBuilder) error {
 	return nil
 }
 
-func updater(app core.App, opts []UpdaterOption) (*tauripluginupdater.Updater, error) {
+func updater(app Manager, opts []UpdaterOption) (*tauripluginupdater.Updater, error) {
 	_, handle, err := find[tauripluginupdater.State](app, "updater")
 	if err != nil {
 		return nil, err
@@ -88,7 +90,7 @@ func updater(app core.App, opts []UpdaterOption) (*tauripluginupdater.Updater, e
 }
 
 // CheckUpdate asks the server for an update with the plugin Updater. It returns nil if there is none.
-func CheckUpdate(ctx context.Context, app core.App, opts ...UpdaterOption) (*Update, error) {
+func CheckUpdate(ctx context.Context, app Manager, opts ...UpdaterOption) (*Update, error) {
 	u, err := updater(app, opts)
 	if err != nil {
 		return nil, err
@@ -99,7 +101,7 @@ func CheckUpdate(ctx context.Context, app core.App, opts ...UpdaterOption) (*Upd
 // RestoreUpdate makes an update of an Update.RawJSON that the application has kept, without a request. It returns nil if
 // the application has that version by now. The answer is not signed, so the signature of the package has to name the
 // version, as gouri build does it.
-func RestoreUpdate(app core.App, rawJSON []byte, opts ...UpdaterOption) (*Update, error) {
+func RestoreUpdate(app Manager, rawJSON []byte, opts ...UpdaterOption) (*Update, error) {
 	u, err := updater(app, opts)
 	if err != nil {
 		return nil, err

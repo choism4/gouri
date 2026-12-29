@@ -9,6 +9,9 @@ import (
 	"sort"
 	"strings"
 	"unicode"
+
+	"github.com/choism4/gouri/internal/buildmode"
+	"github.com/choism4/gouri/internal/port/tauriutils/acl"
 )
 
 // tauriPermissionDef is one entry of the generated upstream permission table
@@ -39,10 +42,22 @@ func (s *CommandScope) clone() *CommandScope {
 	if s == nil {
 		return nil
 	}
-	return &CommandScope{
-		Allow: append([]json.RawMessage(nil), s.Allow...),
-		Deny:  append([]json.RawMessage(nil), s.Deny...),
+	var copied CommandScope
+	copied.merge(s)
+	return &copied
+}
+
+// A policy lives across calls, while a command is free to mutate its own
+// scope. Each JSON entry needs its own bytes, not just a new slice of entries.
+func appendScopeEntries(dst, entries []json.RawMessage) []json.RawMessage {
+	if len(entries) == 0 {
+		return dst
 	}
+	dst = slices.Grow(dst, len(entries))
+	for _, entry := range entries {
+		dst = append(dst, slices.Clone(entry))
+	}
+	return dst
 }
 
 // intersect returns the limits of two policies together. Every deny entry
@@ -75,8 +90,8 @@ func (s *CommandScope) merge(o *CommandScope) {
 	if s == nil || o == nil {
 		return
 	}
-	s.Allow = append(s.Allow, o.Allow...)
-	s.Deny = append(s.Deny, o.Deny...)
+	s.Allow = appendScopeEntries(s.Allow, o.Allow)
+	s.Deny = appendScopeEntries(s.Deny, o.Deny)
 }
 
 // ScopedCommands attaches a command scope to a set of command patterns.
@@ -163,22 +178,41 @@ func camelToSnake(s string) string {
 	return b.String()
 }
 
-// commandMatches reports whether pattern matches cmd either literally or in
-// canonical Tauri form, so camelCase/snake_case aliases of the same command can
-// never be used to step around an allow or deny entry.
-func commandMatches(pattern, cmd string) bool {
+// UsesExactCommandNames reports whether cmd belongs to an imported plugin
+// whose command names must be kept distinct, even when one looks like an alias.
+func (p *IPCPolicy) UsesExactCommandNames(cmd string) bool {
+	if p == nil || len(p.sourcePlugins) == 0 {
+		return false
+	}
+	prefix, _, ok := strings.Cut(cmd, "|")
+	return ok && p.sourcePlugins[prefix]
+}
+
+// CommandKey names the command in this policy's permission and scope
+// tables. A Tauri plugin may declare two commands whose spellings would
+// be aliases in a native Gouri policy.
+func (p *IPCPolicy) CommandKey(cmd string) string {
+	if p.UsesExactCommandNames(cmd) {
+		return cmd
+	}
+	return CanonicalCommand(cmd)
+}
+
+// commandMatches also checks camelCase/snake_case aliases for native
+// Gouri policies and for explicit host denials.
+func commandMatches(pattern, cmd string, literal bool) bool {
 	if pattern == "" {
 		return false
 	}
 	if matchGlob(pattern, cmd) {
 		return true
 	}
-	return matchGlob(CanonicalCommand(pattern), CanonicalCommand(cmd))
+	return !literal && matchGlob(CanonicalCommand(pattern), CanonicalCommand(cmd))
 }
 
-func commandListMatches(patterns []string, cmd string) bool {
-	for _, p := range patterns {
-		if commandMatches(p, cmd) {
+func commandListMatches(patterns []string, cmd string, literal bool) bool {
+	for _, pattern := range patterns {
+		if commandMatches(pattern, cmd, literal) {
 			return true
 		}
 	}
@@ -194,21 +228,25 @@ func pluginOfCommand(cmd string) string {
 	return plugin
 }
 
-// currentTauriPlatform returns the Tauri platform name for runtime.GOOS.
-func currentTauriPlatform() string {
-	switch runtime.GOOS {
+func tauriPlatform(goos string) string {
+	switch goos {
 	case "darwin":
 		return "macOS"
+	case "ios":
+		return "iOS"
 	default:
-		return runtime.GOOS
+		return goos
 	}
 }
 
-func platformListIncludesCurrent(platforms []string) bool {
+func (r permissionResolver) includesTarget(platforms []string) bool {
 	if len(platforms) == 0 {
 		return true
 	}
-	cur := currentTauriPlatform()
+	cur := r.target
+	if cur == "" {
+		cur = tauriPlatform(runtime.GOOS)
+	}
 	for _, p := range platforms {
 		if strings.EqualFold(strings.TrimSpace(p), cur) {
 			return true
@@ -220,12 +258,14 @@ func platformListIncludesCurrent(platforms []string) bool {
 // resolvedPermission is the flattened result of expanding a permission
 // identifier (including nested sets) against the upstream table.
 type resolvedPermission struct {
-	allow        []string
-	deny         []string
-	scopes       []ScopedCommands
-	globalScopes map[string]*CommandScope
-	appACL       bool
-	notes        []string // for the log
+	references    []permissionReference
+	buildCommands []string
+	allow         []string
+	deny          []string
+	scopes        []ScopedCommands
+	globalScopes  map[string]*CommandScope
+	appACL        bool
+	notes         []string // for the log
 }
 
 // capabilityPermission is one entry of a capability's "permissions" array.
@@ -288,7 +328,11 @@ func validateIdentifier(id string) error {
 	return nil
 }
 
-func resolveTauriPermission(entry capabilityPermission) (resolvedPermission, error) {
+func (r permissionResolver) resolveTauriPermission(entry capabilityPermission) (resolvedPermission, error) {
+	return r.resolvePermission(entry, true)
+}
+
+func (r permissionResolver) resolvePermission(entry capabilityPermission, expandSets bool) (resolvedPermission, error) {
 	out := resolvedPermission{globalScopes: map[string]*CommandScope{}}
 	id := entry.Identifier
 	if id == "" {
@@ -299,7 +343,10 @@ func resolveTauriPermission(entry capabilityPermission) (resolvedPermission, err
 	}
 	extra := &CommandScope{Allow: entry.Allow, Deny: entry.Deny}
 
-	if !strings.Contains(id, ":") {
+	if r.app == nil && !strings.Contains(id, ":") {
+		if r.target != "" {
+			return out, fmt.Errorf("unknown application permission %q", id)
+		}
 		// Application permission (no plugin prefix). Without an app ACL
 		// manifest Gouri maps "allow-foo-bar"/"deny-foo-bar" onto the
 		// "foo_bar" command, mirroring tauri-build's autogenerated app
@@ -322,25 +369,81 @@ func resolveTauriPermission(entry capabilityPermission) (resolvedPermission, err
 	}
 
 	visited := map[string]bool{}
-	var walk func(pid string, depth int) error
-	walk = func(pid string, depth int) error {
+	// Only a bundled permission set may refer to members introduced
+	// after the project's locked version. Every explicit source member,
+	// even inside another set, must resolve in the project's manifests.
+	var walk func(pid string, depth int, fromBundle bool) error
+	walk = func(pid string, depth int, fromBundle bool) error {
 		if depth > 32 {
 			return fmt.Errorf("permission set %q nests too deeply", id)
 		}
-		if visited[pid] {
+		prefix, base, qualified := strings.Cut(pid, ":")
+		local := r.inlined[prefix]
+		if qualified && r.linked != nil && prefix != "core" && local == nil && !r.linked[prefix] {
+			return fmt.Errorf("unknown permission %q: plugin %q has no manifest for %s", pid, prefix, r.target)
+		}
+		if local == nil && r.plugins.absent[pid] {
+			if !fromBundle {
+				return fmt.Errorf("unknown permission %q", pid)
+			}
+			// A later release added a command to this default set.
+			return nil
+		}
+		def, ok := r.plugins.permission(pid)
+		if qualified && local != nil {
+			def, ok = local[base]
+			if !ok {
+				return fmt.Errorf("unknown permission %q", pid)
+			}
+		} else if !qualified {
+			out.appACL = true
+			def, ok = r.app[pid]
+			if !ok {
+				return fmt.Errorf("unknown application permission %q", pid)
+			}
+		}
+		if !ok {
+			if _, official := tauriPermissionTable[prefix+":default"]; r.linked != nil && official {
+				return fmt.Errorf("unknown permission %q", pid)
+			}
+			previous := len(out.allow)
+			err := resolveUnknownPermission(pid, &out)
+			if r.collectCommands {
+				out.buildCommands = append(out.buildCommands, out.allow[previous:]...)
+			}
+			return err
+		}
+		if strings.HasPrefix(pid, "core:") && !availableInCore(def, r.coreMinor) {
+			if !fromBundle {
+				return resolveUnknownPermission(pid, &out)
+			}
+			// The member had not been added to this default set yet.
+			return nil
+		}
+		if !expandSets || visited[pid] {
 			return nil
 		}
 		visited[pid] = true
-		def, ok := tauriPermissionTable[pid]
-		if !ok {
-			return resolveUnknownPermission(pid, &out)
+		// tauri-utils collects allow lists at build time before platform
+		// filtering. A deny or an inactive platform still applies at runtime.
+		if r.collectCommands {
+			out.buildCommands = append(out.buildCommands, def.Allow...)
 		}
-		if !platformListIncludesCurrent(def.Platforms) {
+		if (def.Platforms != nil && len(def.Platforms) == 0) || !r.includesTarget(def.Platforms) {
 			return nil
 		}
 		for _, member := range def.Set {
-			if err := walk(member, depth+1); err != nil {
+			if err := walk(member, depth+1, qualified && local == nil); err != nil {
 				return err
+			}
+		}
+		if r.target != "" && !buildmode.Production() {
+			name := pid[strings.LastIndexByte(pid, ':')+1:]
+			for _, cmd := range def.Allow {
+				out.references = append(out.references, permissionReference{cmd, name, false})
+			}
+			for _, cmd := range def.Deny {
+				out.references = append(out.references, permissionReference{cmd, name, true})
 			}
 		}
 		out.allow = append(out.allow, def.Allow...)
@@ -356,14 +459,13 @@ func resolveTauriPermission(entry capabilityPermission) (resolvedPermission, err
 			return nil
 		}
 		if len(def.Allow) == 0 && len(def.Deny) == 0 {
-			plugin, _, _ := strings.Cut(pid, ":")
-			addGlobalScope(out.globalScopes, plugin, scope)
+			addGlobalScope(out.globalScopes, globalScopeOwner(pid), scope)
 			return nil
 		}
 		out.scopes = append(out.scopes, ScopedCommands{Commands: append([]string(nil), def.Allow...), Scope: *scope})
 		return nil
 	}
-	if err := walk(id, 0); err != nil {
+	if err := walk(id, 0, false); err != nil {
 		return out, err
 	}
 
@@ -372,8 +474,7 @@ func resolveTauriPermission(entry capabilityPermission) (resolvedPermission, err
 		// commands enabled by that permission, or to the whole plugin when the
 		// referenced permission only carries scope (e.g. "fs:scope").
 		if len(out.allow) == 0 && len(out.deny) == 0 {
-			plugin, _, _ := strings.Cut(id, ":")
-			addGlobalScope(out.globalScopes, plugin, extra)
+			addGlobalScope(out.globalScopes, globalScopeOwner(id), extra)
 		} else {
 			out.scopes = append(out.scopes, ScopedCommands{Commands: append([]string(nil), out.allow...), Scope: *extra})
 		}
@@ -412,6 +513,13 @@ func resolveUnknownPermission(pid string, out *resolvedPermission) error {
 		return nil
 	}
 	return fmt.Errorf("unknown permission %q: only <plugin>:allow-<command> and <plugin>:deny-<command> can be resolved for plugins without a bundled manifest", pid)
+}
+
+func globalScopeOwner(id string) string {
+	if plugin, _, qualified := strings.Cut(id, ":"); qualified {
+		return plugin
+	}
+	return acl.AppACLKey
 }
 
 func addGlobalScope(m map[string]*CommandScope, plugin string, s *CommandScope) {
@@ -455,6 +563,10 @@ func TauriPermission(id string) (TauriPermissionDef, bool) {
 	if !ok {
 		return TauriPermissionDef{}, false
 	}
+	return copyPermissionDef(def), true
+}
+
+func copyPermissionDef(def tauriPermissionDef) TauriPermissionDef {
 	return TauriPermissionDef{
 		Allow:      slices.Clone(def.Allow),
 		Deny:       slices.Clone(def.Deny),
@@ -462,5 +574,5 @@ func TauriPermission(id string) (TauriPermissionDef, bool) {
 		ScopeDeny:  slices.Clone(def.ScopeDeny),
 		Platforms:  slices.Clone(def.Platforms),
 		Set:        slices.Clone(def.Set),
-	}, true
+	}
 }

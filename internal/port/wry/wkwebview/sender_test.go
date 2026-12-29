@@ -108,3 +108,98 @@ func TestSenderAfterOpener(t *testing.T) {
 		f.drop(config)
 	}
 }
+
+func TestSharedViewHandlers(t *testing.T) {
+	for _, order := range []string{"popup first", "opener first"} {
+		t.Run(order, func(t *testing.T) {
+			f := newFake(t)
+			var got []string
+			var tasks []request
+			handlers := func(label string) func(*options) {
+				return func(o *options) {
+					o.ID = ptr(label)
+					o.Extension.WebKitViewHandlers = true
+					o.IPCHandler = func(r wry.Request[string]) {
+						sender, ok := http.GetExtension[wry.RequestSender](r.Extensions)
+						if !ok || !sender.ThisWebView || sender.MainFrame != (r.Body != "sub") || sender.URL != "tauri://localhost/" {
+							t.Errorf("sender of %s: %+v", r.Body, sender)
+						}
+						got = append(got, label+" "+r.Body)
+					}
+					o.CustomProtocols["tauri"] = func(id string, r wry.Request[[]byte], reply *wry.RequestAsyncResponder) {
+						if id != label {
+							t.Errorf("request for %s arrived at %s", id, label)
+						}
+						tasks = append(tasks, request{id, r, reply})
+					}
+				}
+			}
+			opener, _ := f.webview(handlers("main"), serve("extra", func(string, wry.Request[[]byte], *wry.RequestAsyncResponder) {
+				t.Error("the opener received an unregistered scheme from the popup")
+			}))
+			popup, _ := f.webview(handlers("popup"), func(o *options) {
+				o.WebViewConfiguration = NewOwned(f.Retain(f.o(opener.webview).config))
+			})
+			if opener.manager != popup.manager || popup.ipcHandlerDelegate != 0 {
+				t.Fatal("expected one controller and one delegate")
+			}
+			post := func(id ID, s string) {
+				if !f.post(id, s, "tauri://localhost/", true) {
+					t.Fatalf("no listener for %q", s)
+				}
+			}
+			post(opener.webview, "first")
+			post(popup.webview, "second")
+			f.changeFrame = func(o *object) { o.main = false }
+			post(popup.webview, "sub")
+			f.changeFrame = nil
+			other, _ := f.webview(handlers("unrelated"))
+			f.changeFrame = func(o *object) { o.from = popup.webview }
+			post(other.webview, "wrong controller")
+			f.changeFrame = nil
+			missing := f.start(popup.webview, "extra://localhost/page")
+			if o := f.o(missing); o.state != "finished" || o.status != 404 {
+				t.Errorf("unregistered scheme: %s status %d", o.state, o.status)
+			}
+			f.drop(missing)
+			task := f.start(popup.webview, "tauri://localhost/page")
+			if len(tasks) != 1 || tasks[0].id != "popup" {
+				t.Fatal("the popup did not receive its own request")
+			}
+			if _, ok := http.GetExtension[wry.RequestSender](tasks[0].Extensions); ok {
+				t.Fatal("a protocol request acquired a frame sender")
+			}
+			first, second, label := popup, opener, "main"
+			if order == "opener first" {
+				first, second, label = opener, popup, "popup"
+			}
+			retained := f.Retain(first.webview)
+			first.Close()
+			if order == "opener first" {
+				if schemeTasks[task] == nil {
+					t.Error("closing the opener cancelled the popup request")
+				}
+				tasks[0].r.Respond(wry.DefaultResponse[[]byte](nil))
+			} else {
+				if schemeTasks[task] != nil {
+					t.Error("closing the popup left its request alive")
+				}
+				post(retained, "late")
+				f.drop(f.start(retained, "tauri://localhost/late"))
+			}
+			f.drop(task)
+			f.drop(retained)
+			post(second.webview, "last")
+			task = f.start(second.webview, "tauri://localhost/next")
+			if len(tasks) != 2 || tasks[1].id != label {
+				t.Fatalf("the surviving view %q did not receive its request", label)
+			}
+			tasks[1].r.Respond(wry.DefaultResponse[[]byte](nil))
+			f.drop(task)
+			if want := []string{"main first", "popup second", "popup sub", label + " last"}; !slices.Equal(got, want) {
+				t.Errorf("messages %v, want %v", got, want)
+			}
+			second.Close()
+		})
+	}
+}

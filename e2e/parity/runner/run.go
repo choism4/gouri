@@ -193,6 +193,7 @@ func (r *run) collect(s *oracle.Step, state *nativeState, last bool) string {
 	}
 	s.Facts["native.read"] = "ok"
 	oracle.Flatten("native", r.app.tidy(decoded(state.Facts)), s.Facts)
+	previous := r.windows
 	r.windows = state.Windows
 
 	labels := make([]string, 0, len(state.Windows))
@@ -205,7 +206,14 @@ func (r *run) collect(s *oracle.Step, state *nativeState, last bool) string {
 	for _, label := range labels {
 		for _, op := range []string{"dom", "api"} {
 			query := "page." + label + "." + op
-			v, err := r.app.ask(label, op, nil, 4*time.Second)
+			const timeout = 4 * time.Second
+			var v any
+			var err error
+			if _, existed := previous[label]; !existed && label != "main" {
+				v, err = r.app.askNewWindow(label, op, timeout)
+			} else {
+				v, err = r.app.ask(label, op, nil, timeout)
+			}
 			if err != nil {
 				s.Facts[oracle.Unanswered(query)] = err.Error()
 				continue

@@ -111,9 +111,30 @@ type UpdaterWindowsConfig struct {
 // BundleConfig configures application bundle resources such as icons, native frameworks,
 // extra resources, and platform-specific bundle metadata.
 type BundleConfig struct {
+	// The mobile CLI decodes these with tauri-utils at build time.
+	IOS     json.RawMessage `json:"iOS,omitempty"`
+	Android json.RawMessage `json:"android,omitempty"`
+	// IOSPlistDir locates automatic Info.plist and Info.ios.plist inputs
+	// when migration moved the configuration away from the source directory.
+	IOSPlistDir string `json:"iOSPlistDir,omitempty"`
+	// UseLocalToolsDir stores bundler downloads in target/.tauri. Migration
+	// preserves the Cargo working directory and any non-default target
+	// directory so a Go build can resolve the same paths without Cargo.
+	UseLocalToolsDir bool   `json:"useLocalToolsDir,omitempty"`
+	ToolsBaseDir     string `json:"toolsBaseDir,omitempty"`
+	ToolsTargetDir   string `json:"toolsTargetDir,omitempty"`
+	// FileAssociations preserves Tauri's document types, extensions and MIME
+	// settings. The desktop adapter and bundlers share the Tauri decoder.
+	FileAssociations json.RawMessage `json:"fileAssociations,omitempty"`
+	// Category is the Tauri application category for the desktop menu and Info.plist.
+	Category   string          `json:"category,omitempty"`
 	Icon       []string        `json:"icon,omitempty"`
 	Frameworks []string        `json:"frameworks,omitempty"`
 	Resources  BundleResources `json:"resources,omitempty"`
+	// PreserveResourceGlobPaths keeps subdirectories for a Tauri list that
+	// migration rebased into a source-to-destination map. Explicit Tauri
+	// glob maps place each file directly under its destination.
+	PreserveResourceGlobPaths bool `json:"preserveResourceGlobPaths,omitempty"`
 	// ExternalBin lists sidecar binaries like Tauri's bundle.externalBin: each entry is a
 	// path without the target suffix; `gouri build` copies "<path>-<rust-target-triple>"
 	// (plus ".exe" on Windows) next to the app executable as "<name>" (Contents/MacOS on macOS).
@@ -123,10 +144,14 @@ type BundleConfig struct {
 	// Tauri v1 updater expects. It requires plugins.updater.pubkey.
 	CreateUpdaterArtifacts UpdaterArtifacts   `json:"createUpdaterArtifacts,omitempty"`
 	MacOS                  *MacOSBundleConfig `json:"macOS,omitempty"`
+	// Active controls packaging for Tauri v2 projects. When unset in a
+	// native Gouri project, configuring targets opts into packaging.
+	Active *bool `json:"active,omitempty"`
 	// Targets mirrors Tauri's bundle.targets: "all" or a list of installer formats to
-	// build after the app (app, dmg, deb, rpm, appimage, nsis, msi). Formats for another OS are
-	// ignored, like tauri-bundler. Unset builds only the app bundle or folder.
-	Targets BundleTargets `json:"targets,omitempty"`
+	// build after the app (app, dmg, deb, rpm, appimage, pacman, nsis, msi). Formats for another OS are
+	// ignored, like tauri-bundler. With active=true an omitted list means "all".
+	// Keep an explicitly empty list through a config round trip.
+	Targets BundleTargets `json:"targets,omitzero"`
 	// Publisher, Homepage, Copyright, ShortDescription and LongDescription fill installer
 	// metadata the way tauri-bundler does (deb Maintainer/Description, NSIS and MSI
 	// publisher, Add/Remove Programs links).
@@ -135,6 +160,9 @@ type BundleConfig struct {
 	Copyright        string `json:"copyright,omitempty"`
 	ShortDescription string `json:"shortDescription,omitempty"`
 	LongDescription  string `json:"longDescription,omitempty"`
+	// EmptyLongDescription preserves an explicit empty string. In an RPM it
+	// suppresses the fallback to ShortDescription without changing its value.
+	EmptyLongDescription bool `json:"-"`
 	// License is bundle.license, the package's license identifier (the RPM License tag).
 	License string `json:"license,omitempty"`
 	// LicenseFile is bundle.licenseFile, shown on the Windows installers' license page.
@@ -143,10 +171,50 @@ type BundleConfig struct {
 	Windows     *WindowsBundleConfig `json:"windows,omitempty"`
 }
 
+// Keep the public string field while distinguishing an explicit "" from an
+// absent or null longDescription, including across platform overlays.
+type bundleWire BundleConfig
+
+func (b BundleConfig) MarshalJSON() ([]byte, error) {
+	if b.LongDescription != "" || !b.EmptyLongDescription {
+		return json.Marshal(bundleWire(b))
+	}
+	return json.Marshal(struct {
+		bundleWire
+		LongDescription string `json:"longDescription"`
+	}{bundleWire: bundleWire(b)})
+}
+
+func (b *BundleConfig) UnmarshalJSON(data []byte) error {
+	v := struct {
+		*bundleWire
+		LongDescription *string `json:"longDescription"`
+	}{bundleWire: (*bundleWire)(b)}
+	if err := json.Unmarshal(data, &v); err != nil {
+		return err
+	}
+	b.EmptyLongDescription = v.LongDescription != nil && *v.LongDescription == ""
+	if v.LongDescription != nil {
+		b.LongDescription = *v.LongDescription
+	}
+	return nil
+}
+
 // WindowsBundleConfig is bundle.windows.
 type WindowsBundleConfig struct {
-	Wix  *WixConfig  `json:"wix,omitempty"`
-	NSIS *NSISConfig `json:"nsis,omitempty"`
+	// These settings apply only during packaging. A custom command takes
+	// precedence over the default Windows SDK signing tool.
+	DigestAlgorithm       *string         `json:"digestAlgorithm,omitempty"`
+	CertificateThumbprint *string         `json:"certificateThumbprint,omitempty"`
+	TimestampURL          *string         `json:"timestampUrl,omitempty"`
+	TSP                   bool            `json:"tsp,omitempty"`
+	SignCommand           json.RawMessage `json:"signCommand,omitempty"`
+	// SignCommandDir retains the source project directory for relative paths.
+	SignCommandDir string `json:"signCommandDir,omitempty"`
+	// BundleVCRuntime adds the Visual C++ runtime DLLs for the target architecture to NSIS and MSI.
+	BundleVCRuntime bool        `json:"bundleVCRuntime,omitempty"`
+	Wix             *WixConfig  `json:"wix,omitempty"`
+	NSIS            *NSISConfig `json:"nsis,omitempty"`
 	// WebviewInstallMode is how the installers make sure the WebView2 runtime is
 	// present; unset is {"type": "downloadBootstrapper", "silent": true}, like Tauri.
 	WebviewInstallMode *WebviewInstallMode `json:"webviewInstallMode,omitempty"`
@@ -158,11 +226,14 @@ type WindowsBundleConfig struct {
 
 // WebviewInstallMode is tauri-utils' WebviewInstallMode: {"type": "skip"},
 // {"type": "downloadBootstrapper"|"embedBootstrapper"|"offlineInstaller", "silent": b}.
-// tauri-bundler's {"type": "fixedRuntime", "path": ...} is rejected by gouri build.
+// A fixedRuntime path names the WebView2 folder relative to the installed executable.
 type WebviewInstallMode struct {
 	Type   string `json:"type"`
 	Silent *bool  `json:"silent,omitempty"`
 	Path   string `json:"path,omitempty"`
+	// Source is used only when migration moves the build configuration.
+	// It locates the original folder without changing the installed path.
+	Source string `json:"source,omitempty"`
 }
 
 // WebView2 install modes.
@@ -349,7 +420,27 @@ const (
 type LinuxBundleConfig struct {
 	Deb      *DebConfig      `json:"deb,omitempty"`
 	Rpm      *RpmConfig      `json:"rpm,omitempty"`
+	Pacman   *PacmanConfig   `json:"pacman,omitempty"`
 	AppImage *AppImageConfig `json:"appimage,omitempty"`
+}
+
+// PacmanConfig is bundle.linux.pacman in Tauri 2.13. An explicit empty
+// package name or release is invalid, unlike an omitted one.
+type PacmanConfig struct {
+	Pkgname         *string           `json:"pkgname,omitempty"`
+	Pkgrel          *string           `json:"pkgrel,omitempty"`
+	Epoch           *uint32           `json:"epoch,omitempty"`
+	Maintainer      *string           `json:"maintainer,omitempty"`
+	Depends         []string          `json:"depends,omitempty"`
+	Optdepends      []string          `json:"optdepends,omitempty"`
+	Provides        []string          `json:"provides,omitempty"`
+	Conflicts       []string          `json:"conflicts,omitempty"`
+	Replaces        []string          `json:"replaces,omitempty"`
+	Files           map[string]string `json:"files,omitempty"`
+	DesktopTemplate string            `json:"desktopTemplate,omitempty"`
+	Install         string            `json:"install,omitempty"`
+	Changelog       string            `json:"changelog,omitempty"`
+	Source          []string          `json:"source,omitempty"`
 }
 
 // AppImageConfig is bundle.linux.appimage. The AppImage always carries the build host's
@@ -407,12 +498,24 @@ const (
 	RpmCompressionNone  = "none"
 )
 
-// DebConfig is bundle.linux.deb: extra control fields for the .deb package.
+// DebConfig is bundle.linux.deb. File and script sources are relative to the
+// app directory. The builder packages maintainer scripts without running them.
 type DebConfig struct {
-	Depends    []string `json:"depends,omitempty"`
-	Recommends []string `json:"recommends,omitempty"`
-	Section    string   `json:"section,omitempty"`
-	Priority   string   `json:"priority,omitempty"`
+	Compression *DebCompression `json:"compression,omitempty"`
+	Depends     []string        `json:"depends,omitempty"`
+	Recommends  []string        `json:"recommends,omitempty"`
+	Provides    []string        `json:"provides,omitempty"`
+	Conflicts   []string        `json:"conflicts,omitempty"`
+	Replaces    []string        `json:"replaces,omitempty"`
+	// Files maps an absolute or package-relative destination to a file or directory.
+	Files             map[string]string `json:"files,omitempty"`
+	Changelog         string            `json:"changelog,omitempty"`
+	PreInstallScript  string            `json:"preInstallScript,omitempty"`
+	PostInstallScript string            `json:"postInstallScript,omitempty"`
+	PreRemoveScript   string            `json:"preRemoveScript,omitempty"`
+	PostRemoveScript  string            `json:"postRemoveScript,omitempty"`
+	Section           string            `json:"section,omitempty"`
+	Priority          string            `json:"priority,omitempty"`
 	// DesktopTemplate is a handlebars template for the .desktop entry of the .deb and the
 	// AppImage, like tauri-bundler's (see RpmConfig.DesktopTemplate).
 	DesktopTemplate string `json:"desktopTemplate,omitempty"`
@@ -425,6 +528,7 @@ const (
 	BundleTargetDeb      = "deb"
 	BundleTargetRpm      = "rpm"
 	BundleTargetAppImage = "appimage"
+	BundleTargetPacman   = "pacman"
 	BundleTargetNSIS     = "nsis"
 	BundleTargetMSI      = "msi"
 )
@@ -437,7 +541,7 @@ func BundleTargetsForOS(goos string) []string {
 	case "windows":
 		return []string{BundleTargetNSIS, BundleTargetMSI}
 	case "linux":
-		return []string{BundleTargetDeb, BundleTargetRpm, BundleTargetAppImage}
+		return []string{BundleTargetDeb, BundleTargetRpm, BundleTargetAppImage, BundleTargetPacman}
 	}
 	return nil
 }
@@ -454,11 +558,11 @@ func ParseBundleTargets(names []string) (BundleTargets, error) {
 		switch name {
 		case "":
 			continue
-		case "all", BundleTargetApp, BundleTargetDMG, BundleTargetDeb, BundleTargetRpm, BundleTargetAppImage, BundleTargetNSIS, BundleTargetMSI:
+		case "all", BundleTargetApp, BundleTargetDMG, BundleTargetDeb, BundleTargetRpm, BundleTargetAppImage, BundleTargetPacman, BundleTargetNSIS, BundleTargetMSI:
 		case "updater":
 			return nil, errors.New("bundle target \"updater\" is Tauri v1 only; set bundle.createUpdaterArtifacts instead")
 		default:
-			return nil, fmt.Errorf("unknown bundle target %q (valid: all, app, dmg, deb, rpm, appimage, nsis, msi)", raw)
+			return nil, fmt.Errorf("unknown bundle target %q (valid: all, app, dmg, deb, rpm, appimage, pacman, nsis, msi)", raw)
 		}
 		if !seen[name] {
 			seen[name] = true
@@ -486,6 +590,9 @@ func (t *BundleTargets) UnmarshalJSON(data []byte) error {
 	parsed, err := ParseBundleTargets(list)
 	if err != nil {
 		return fmt.Errorf("bundle.targets: %w", err)
+	}
+	if parsed == nil && list != nil {
+		parsed = BundleTargets{}
 	}
 	*t = parsed
 	return nil
@@ -580,9 +687,7 @@ func (r *BundleResources) UnmarshalJSON(data []byte) error {
 		}
 		out := make(BundleResources, 0, len(list))
 		for _, item := range list {
-			if src := strings.TrimSpace(item); src != "" {
-				out = append(out, BundleResource{Source: src})
-			}
+			out = append(out, BundleResource{Source: item})
 		}
 		*r = out
 		return nil
@@ -598,13 +703,9 @@ func (r *BundleResources) UnmarshalJSON(data []byte) error {
 		sort.Strings(keys)
 		out := make(BundleResources, 0, len(keys))
 		for _, k := range keys {
-			src := strings.TrimSpace(k)
-			if src == "" {
-				continue
-			}
 			out = append(out, BundleResource{
-				Source: src,
-				Dest:   strings.TrimSpace(mapping[k]),
+				Source: k,
+				Dest:   mapping[k],
 			})
 		}
 		*r = out
@@ -644,11 +745,27 @@ func (r BundleResources) MarshalJSON() ([]byte, error) {
 // MacOSBundleConfig configures macOS-specific .app bundle overrides, native frameworks,
 // and code-signing settings.
 type MacOSBundleConfig struct {
+	// DMG contains Tauri's Finder layout and background for a disk image.
+	DMG json.RawMessage `json:"dmg,omitempty"`
+	// Files maps destinations under the app's Contents directory to source
+	// files or directories relative to the configuration file.
+	Files             map[string]string `json:"files,omitempty"`
+	ProviderShortName *string           `json:"providerShortName,omitempty"`
+	BundleName        *string           `json:"bundleName,omitempty"`
+	BundleVersion     *string           `json:"bundleVersion,omitempty"`
+	ExceptionDomain   *string           `json:"exceptionDomain,omitempty"`
+	// Nil selects the bundler default. An empty string omits the key
+	// (minimumSystemVersion set to null in the source Tauri config).
+	MinimumSystemVersion *string `json:"minimumSystemVersion,omitempty"`
+	// BaseInfoPlist is the automatic Info.plist when a project also
+	// specifies a second file via bundle.macOS.infoPlist.
+	BaseInfoPlist   string           `json:"baseInfoPlist,omitempty"`
 	InfoPlist       *InfoPlistConfig `json:"infoPlist,omitempty"`
 	Frameworks      []string         `json:"frameworks,omitempty"`
 	SigningIdentity string           `json:"signingIdentity,omitempty"`
 	Entitlements    string           `json:"entitlements,omitempty"`
-	HardenedRuntime bool             `json:"hardenedRuntime,omitempty"`
+	// Explicit false must survive a platform override of Tauri's true default.
+	HardenedRuntime bool `json:"hardenedRuntime"`
 }
 
 // InfoPlistConfig represents custom Info.plist overrides specified either as a file path
@@ -701,6 +818,49 @@ func (p InfoPlistConfig) MarshalJSON() ([]byte, error) {
 	return []byte("null"), nil
 }
 
+// TauriFeatures describes the Tauri dependency selected by Cargo. A nil
+// feature set keeps the defaults of projects created directly with Gouri.
+// The tray feature also controls packaging and is stored in CargoTrayIcon.
+type TauriFeatures struct {
+	JSONPreserveOrder      bool `json:"jsonPreserveOrder,omitempty"`
+	JSONConfigOrder        bool `json:"jsonConfigOrder,omitempty"`
+	JSONFloatRoundtrip     bool `json:"jsonFloatRoundtrip,omitempty"`
+	JSONArbitraryPrecision bool `json:"jsonArbitraryPrecision,omitempty"`
+	Unstable               bool `json:"unstable,omitempty"`
+	Devtools               bool `json:"devtools,omitempty"`
+	ImagePNG               bool `json:"imagePng,omitempty"`
+	ImageICO               bool `json:"imageIco,omitempty"`
+	WebviewDataURL         bool `json:"webviewDataUrl,omitempty"`
+	URLPattern             bool `json:"urlPattern,omitempty"`
+	MacOSProxy             bool `json:"macOSProxy,omitempty"`
+	ConfigJSON5            bool `json:"configJson5,omitempty"`
+}
+
+// TauriACL describes the permission manifests supplied to tauri-build.
+// A nil ACL means the original build graph is unknown. A known build
+// with no plugins still validates the core and application permissions.
+type TauriACL struct {
+	BuildVersion  string              `json:"buildVersion"`
+	Plugins       []string            `json:"plugins,omitempty"`
+	TargetPlugins map[string][]string `json:"targetPlugins,omitempty"`
+}
+
+// TauriTarget holds a complete selection when a Cargo dependency differs
+// by architecture within one platform.
+type TauriTarget struct {
+	Features TauriFeatures `json:"features"`
+	TrayIcon bool          `json:"trayIcon,omitempty"`
+}
+
+// TauriForArch uses the compiled app's GOARCH, or the requested packaging
+// target when selecting libraries for an installer.
+func (b *BuildConfig) TauriForArch(goarch string) (*TauriFeatures, bool) {
+	if target, ok := b.TauriTargets[goarch]; ok {
+		return &target.Features, target.TrayIcon
+	}
+	return b.TauriFeatures, b.CargoTrayIcon
+}
+
 // BuildConfig configures development server and static frontend asset paths, and the
 // frontend hook commands `gouri dev` and `gouri build` run (Tauri v2 build.* semantics).
 //
@@ -708,21 +868,89 @@ func (p InfoPlistConfig) MarshalJSON() ([]byte, error) {
 // FrontendDist::Files, a JSON array of individual files (FrontendDistFiles) that are
 // served from the asset root by file name. Remote URLs are rejected by ParseConfig
 // because Gouri always embeds production assets.
+//
+// For an imported project CargoPackageName is the original CARGO_PKG_NAME,
+// and CargoBinaryName is the selected executable before mainBinaryName
+// overrides it. Neither sets the display name. CargoTrayIcon records the
+// dependency on the tray library, including programmatically created trays.
 type BuildConfig struct {
-	DevURL             string       `json:"devUrl,omitempty"`
-	FrontendDist       string       `json:"-"`
-	FrontendDistFiles  []string     `json:"-"`
-	BeforeDevCommand   *HookCommand `json:"beforeDevCommand,omitempty"`
-	BeforeBuildCommand *HookCommand `json:"beforeBuildCommand,omitempty"`
+	// Runner retains Tauri's executable or {cmd, cwd, args} form. RunnerBaseDir
+	// is where the source CLI resolves its relative working directory.
+	Runner            json.RawMessage    `json:"runner,omitempty"`
+	RunnerDevFeatures []string           `json:"runnerDevFeatures,omitempty"`
+	RunnerBaseDir     string             `json:"runnerBaseDir,omitempty"`
+	Windows           WindowsBuildConfig `json:"windows,omitzero"`
+	// Features records the source feature selection for migration and Go builds.
+	Features []string `json:"features,omitempty"`
+	// RemoveUnusedCommands limits command registration to commands named by
+	// the selected capabilities, as in tauri-macros' generate_handler!.
+	RemoveUnusedCommands bool `json:"removeUnusedCommands,omitempty"`
+	// TauriCrateVersion is the source app's compatibility version for
+	// getTauriVersion. It is independent of the app version and the bundler.
+	TauriCrateVersion string `json:"tauriCrateVersion,omitempty"`
+	// TauriPluginVersions records unambiguous direct Cargo dependencies
+	// keyed by the plugin name without the tauri-plugin- prefix.
+	TauriPluginVersions map[string]string `json:"tauriPluginVersions,omitempty"`
+	// TauriDependencies records behavior-affecting Cargo.lock edges
+	// as "parent-crate/dependency". They do not register plugins or permissions.
+	TauriDependencies map[string]string `json:"tauriDependencies,omitempty"`
+	// TauriConfigSource records original paths and optional fields for
+	// Manager::config results. It has no effect on runtime policy.
+	TauriConfigSource json.RawMessage `json:"tauriConfigSource,omitempty"`
+	TauriACL          *TauriACL       `json:"tauriAcl,omitempty"`
+	// TauriCLIVersion records the resolved JS CLI behind the original bundles.
+	TauriCLIVersion        string                 `json:"tauriCliVersion,omitempty"`
+	CargoPackageName       string                 `json:"cargoPackageName,omitempty"`
+	CargoBinaryName        string                 `json:"cargoBinaryName,omitempty"`
+	CargoTrayIcon          bool                   `json:"cargoTrayIcon,omitempty"`
+	TauriFeatures          *TauriFeatures         `json:"tauriFeatures,omitempty"`
+	TauriTargets           map[string]TauriTarget `json:"tauriTargets,omitempty"`
+	CargoAuthors           []string               `json:"cargoAuthors,omitempty"`
+	CargoDescription       string                 `json:"cargoDescription,omitempty"`
+	DevURL                 string                 `json:"devUrl,omitempty"`
+	FrontendDist           string                 `json:"-"`
+	FrontendDistFiles      []string               `json:"-"`
+	AdditionalWatchFolders []string               `json:"additionalWatchFolders,omitempty"`
+	BeforeDevCommand       *HookCommand           `json:"beforeDevCommand,omitempty"`
+	BeforeBuildCommand     *HookCommand           `json:"beforeBuildCommand,omitempty"`
+	BeforeBundleCommand    *HookCommand           `json:"beforeBundleCommand,omitempty"`
+}
+
+// WindowsBuildConfig retains the MSVC runtime preference exposed by Tauri.
+// A Go build without cgo links no MSVC runtime. Installer DLL selection is
+// a separate option under bundle.windows.bundleVCRuntime.
+type WindowsBuildConfig struct {
+	StaticVCRuntime *bool `json:"staticVCRuntime,omitempty"`
 }
 
 // buildConfigJSON is the wire shape of BuildConfig; frontendDist is decoded separately
 // because it may be a string or an array of file paths.
 type buildConfigJSON struct {
-	DevURL             string          `json:"devUrl,omitempty"`
-	FrontendDist       json.RawMessage `json:"frontendDist,omitempty"`
-	BeforeDevCommand   *HookCommand    `json:"beforeDevCommand,omitempty"`
-	BeforeBuildCommand *HookCommand    `json:"beforeBuildCommand,omitempty"`
+	Runner                 json.RawMessage        `json:"runner,omitempty"`
+	RunnerDevFeatures      []string               `json:"runnerDevFeatures,omitempty"`
+	RunnerBaseDir          string                 `json:"runnerBaseDir,omitempty"`
+	Windows                WindowsBuildConfig     `json:"windows,omitzero"`
+	Features               []string               `json:"features,omitempty"`
+	RemoveUnusedCommands   bool                   `json:"removeUnusedCommands,omitempty"`
+	TauriCrateVersion      string                 `json:"tauriCrateVersion,omitempty"`
+	TauriPluginVersions    map[string]string      `json:"tauriPluginVersions,omitempty"`
+	TauriDependencies      map[string]string      `json:"tauriDependencies,omitempty"`
+	TauriConfigSource      json.RawMessage        `json:"tauriConfigSource,omitempty"`
+	TauriACL               *TauriACL              `json:"tauriAcl,omitempty"`
+	TauriCLIVersion        string                 `json:"tauriCliVersion,omitempty"`
+	CargoPackageName       string                 `json:"cargoPackageName,omitempty"`
+	CargoBinaryName        string                 `json:"cargoBinaryName,omitempty"`
+	CargoTrayIcon          bool                   `json:"cargoTrayIcon,omitempty"`
+	TauriFeatures          *TauriFeatures         `json:"tauriFeatures,omitempty"`
+	TauriTargets           map[string]TauriTarget `json:"tauriTargets,omitempty"`
+	CargoAuthors           []string               `json:"cargoAuthors,omitempty"`
+	CargoDescription       string                 `json:"cargoDescription,omitempty"`
+	DevURL                 string                 `json:"devUrl,omitempty"`
+	FrontendDist           json.RawMessage        `json:"frontendDist,omitempty"`
+	AdditionalWatchFolders []string               `json:"additionalWatchFolders,omitempty"`
+	BeforeDevCommand       *HookCommand           `json:"beforeDevCommand,omitempty"`
+	BeforeBuildCommand     *HookCommand           `json:"beforeBuildCommand,omitempty"`
+	BeforeBundleCommand    *HookCommand           `json:"beforeBundleCommand,omitempty"`
 }
 
 // UnmarshalJSON decodes build.frontendDist from either a directory string or a file list.
@@ -734,9 +962,30 @@ func (b *BuildConfig) UnmarshalJSON(data []byte) error {
 		return fmt.Errorf("build: %w", err)
 	}
 	*b = BuildConfig{
-		DevURL:             raw.DevURL,
-		BeforeDevCommand:   raw.BeforeDevCommand,
-		BeforeBuildCommand: raw.BeforeBuildCommand,
+		Windows:                raw.Windows,
+		Runner:                 raw.Runner,
+		RunnerDevFeatures:      raw.RunnerDevFeatures,
+		RunnerBaseDir:          raw.RunnerBaseDir,
+		Features:               raw.Features,
+		RemoveUnusedCommands:   raw.RemoveUnusedCommands,
+		TauriCrateVersion:      raw.TauriCrateVersion,
+		TauriPluginVersions:    raw.TauriPluginVersions,
+		TauriDependencies:      raw.TauriDependencies,
+		TauriConfigSource:      raw.TauriConfigSource,
+		TauriACL:               raw.TauriACL,
+		TauriCLIVersion:        raw.TauriCLIVersion,
+		CargoPackageName:       raw.CargoPackageName,
+		CargoBinaryName:        raw.CargoBinaryName,
+		CargoTrayIcon:          raw.CargoTrayIcon,
+		TauriFeatures:          raw.TauriFeatures,
+		TauriTargets:           raw.TauriTargets,
+		CargoAuthors:           raw.CargoAuthors,
+		CargoDescription:       raw.CargoDescription,
+		DevURL:                 raw.DevURL,
+		AdditionalWatchFolders: raw.AdditionalWatchFolders,
+		BeforeDevCommand:       raw.BeforeDevCommand,
+		BeforeBuildCommand:     raw.BeforeBuildCommand,
+		BeforeBundleCommand:    raw.BeforeBundleCommand,
 	}
 	trimmed := bytes.TrimSpace(raw.FrontendDist)
 	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
@@ -763,9 +1012,30 @@ func (b *BuildConfig) UnmarshalJSON(data []byte) error {
 // MarshalJSON encodes frontendDist as a file list when FrontendDistFiles is set, else as a string.
 func (b BuildConfig) MarshalJSON() ([]byte, error) {
 	out := buildConfigJSON{
-		DevURL:             b.DevURL,
-		BeforeDevCommand:   b.BeforeDevCommand,
-		BeforeBuildCommand: b.BeforeBuildCommand,
+		Windows:                b.Windows,
+		Runner:                 b.Runner,
+		RunnerDevFeatures:      b.RunnerDevFeatures,
+		RunnerBaseDir:          b.RunnerBaseDir,
+		Features:               b.Features,
+		RemoveUnusedCommands:   b.RemoveUnusedCommands,
+		TauriCrateVersion:      b.TauriCrateVersion,
+		TauriPluginVersions:    b.TauriPluginVersions,
+		TauriDependencies:      b.TauriDependencies,
+		TauriConfigSource:      b.TauriConfigSource,
+		TauriACL:               b.TauriACL,
+		TauriCLIVersion:        b.TauriCLIVersion,
+		CargoPackageName:       b.CargoPackageName,
+		CargoBinaryName:        b.CargoBinaryName,
+		CargoTrayIcon:          b.CargoTrayIcon,
+		TauriFeatures:          b.TauriFeatures,
+		TauriTargets:           b.TauriTargets,
+		CargoAuthors:           b.CargoAuthors,
+		CargoDescription:       b.CargoDescription,
+		DevURL:                 b.DevURL,
+		AdditionalWatchFolders: b.AdditionalWatchFolders,
+		BeforeDevCommand:       b.BeforeDevCommand,
+		BeforeBuildCommand:     b.BeforeBuildCommand,
+		BeforeBundleCommand:    b.BeforeBundleCommand,
 	}
 	var err error
 	switch {
@@ -780,7 +1050,7 @@ func (b BuildConfig) MarshalJSON() ([]byte, error) {
 	return json.Marshal(out)
 }
 
-// HookCommand is a Tauri v2 beforeDevCommand/beforeBuildCommand: either a plain shell
+// HookCommand is a Tauri v2 development, build or packaging hook: either a plain shell
 // script string or an object {"script", "cwd", "wait"}. Scripts run through `sh -c`
 // (`cmd /S /C` on Windows). Cwd is relative to the directory holding gouri.conf.json
 // and defaults to it. Wait only affects beforeDevCommand: when false (the default) the
@@ -830,20 +1100,34 @@ func (h *HookCommand) IsEmpty() bool {
 // TrayIconConfig describes the tray created before plugin initialization.
 // IconData holds the PNG or ICO bytes so a packaged app needs no source tree.
 type TrayIconConfig struct {
-	ID                  *string `json:"id,omitempty"`
-	IconPath            string  `json:"iconPath"`
-	IconData            []byte  `json:"iconData,omitempty"`
-	IconAsTemplate      bool    `json:"iconAsTemplate,omitempty"`
-	MenuOnLeftClick     *bool   `json:"menuOnLeftClick,omitempty"`
-	ShowMenuOnLeftClick *bool   `json:"showMenuOnLeftClick,omitempty"`
-	Title               *string `json:"title,omitempty"`
-	Tooltip             *string `json:"tooltip,omitempty"`
+	ID                   *string `json:"id,omitempty"`
+	IconPath             string  `json:"iconPath"`
+	IconData             []byte  `json:"iconData,omitempty"`
+	IconAsTemplate       bool    `json:"iconAsTemplate,omitempty"`
+	IconIsTemplate       bool    `json:"iconIsTemplate,omitempty"`
+	AutosaveName         *string `json:"autosaveName,omitempty"`
+	ShowMenuOnRightClick *bool   `json:"showMenuOnRightClick,omitempty"`
+	MenuOnLeftClick      *bool   `json:"menuOnLeftClick,omitempty"`
+	ShowMenuOnLeftClick  *bool   `json:"showMenuOnLeftClick,omitempty"`
+	Title                *string `json:"title,omitempty"`
+	Tooltip              *string `json:"tooltip,omitempty"`
 }
 
 // AppConfig holds window declarations and security settings.
 type AppConfig struct {
-	EnableGTKAppID bool            `json:"enableGTKAppId,omitempty"`
-	TrayIcon       *TrayIconConfig `json:"trayIcon,omitempty"`
+	// AndroidTauriProtocolHostname preserves the Android-only Tauri setting
+	// in a shared project. It has no effect on desktop page origins.
+	AndroidTauriProtocolHostname *string `json:"androidTauriProtocolHostname,omitempty"`
+	// AppDirectoriesOverride is Tauri's shared root string or an object with
+	// per-directory paths. Resolve variables on the machine running the app.
+	AppDirectoriesOverride json.RawMessage `json:"appDirectoriesOverride,omitempty"`
+	// WindowIconData embeds the PNG selected by Tauri codegen on Unix.
+	// Windows reads the application icon from its executable resource.
+	WindowIconData []byte `json:"windowIconData,omitempty"`
+	// DevDockIconData carries the separate icon chosen by gouri dev on macOS.
+	DevDockIconData []byte          `json:"devDockIconData,omitempty"`
+	EnableGTKAppID  bool            `json:"enableGTKAppId,omitempty"`
+	TrayIcon        *TrayIconConfig `json:"trayIcon,omitempty"`
 	// TauriWindowDefaults preserves empty window lists and explicit blank titles
 	// from migrated v2 projects. Title bar styles only affect macOS there.
 	TauriWindowDefaults bool            `json:"tauriWindowDefaults,omitempty"`
@@ -864,10 +1148,26 @@ type AppConfig struct {
 	UseTauriOrigin bool `json:"useTauriOrigin,omitempty"`
 }
 
+// IsolationPage holds the processed iframe and its CSP hashes for the desktop
+// runtime. The CLI embeds it after the frontend build hook has run.
+type IsolationPage struct {
+	HTML    []byte   `json:"html"`
+	Scripts []string `json:"scripts"`
+	Styles  []string `json:"styles"`
+}
+
 // SecurityConfig defines webview content security settings.
 type SecurityConfig struct {
-	CSP    string `json:"csp,omitempty"`
-	DevCSP string `json:"devCsp,omitempty"`
+	// Pattern selects Tauri's brownfield or isolation IPC pattern.
+	Pattern   json.RawMessage `json:"pattern,omitempty"`
+	Isolation *IsolationPage  `json:"isolationPage,omitempty"`
+	// FreezePrototype freezes Object.prototype during webview initialization.
+	FreezePrototype bool `json:"freezePrototype,omitempty"`
+	// Headers contains the Tauri response headers for the application protocol.
+	// A value can be a string, an array of strings or a string map.
+	Headers json.RawMessage `json:"headers,omitempty"`
+	CSP     string          `json:"csp,omitempty"`
+	DevCSP  string          `json:"devCsp,omitempty"`
 	// DangerousDisableAssetCSPModification is Tauri's app.security.dangerousDisableAssetCspModification. With false, or
 	// with the names of the directives that stay as they are, the scripts and styles of the application's own pages are
 	// named in its policy, as in Tauri: script-src gets a hash of each script, and style-src a nonce for each <style>. A
@@ -887,6 +1187,12 @@ type SecurityConfig struct {
 	// declares them, like AppManifest::commands in a Tauri build script. The
 	// commands then need a permission (allow-<command>) too.
 	DeclaredCommands []string `json:"declaredCommands,omitempty"`
+	// AppPermissions contains the application's own Tauri permission files
+	// as JSON. IPC resolves them alongside autogenerated command permissions.
+	AppPermissions []json.RawMessage `json:"appPermissions,omitempty"`
+	// InlinedPlugins holds permission manifests from tauri-build Attributes
+	// and project-local Cargo plugins, keyed by plugin name.
+	InlinedPlugins map[string]json.RawMessage `json:"inlinedPlugins,omitempty"`
 }
 
 // DisabledCSPModification is a boolean, or a list of directives, in the configuration.
@@ -977,6 +1283,7 @@ type Position struct {
 // SetPosition, SetMinSize, InnerSize, OuterSize, InnerPosition, OuterPosition)
 // and the resize/move event payloads are physical pixels with a top-left origin.
 type WindowOptions struct {
+	WindowBehavior
 	// WindowEffects is the Tauri effect list and its platform-specific options.
 	WindowEffects *json.RawMessage `json:"windowEffects,omitempty"`
 	// Create controls automatic creation only. Nil defaults to true.
@@ -986,13 +1293,16 @@ type WindowOptions struct {
 	Width  int    `json:"width"`  // logical inner width
 	Height int    `json:"height"` // logical inner height
 	// MinWidth/MinHeight are the logical minimum inner size.
-	MinWidth      int    `json:"minWidth,omitempty"`
-	MinHeight     int    `json:"minHeight,omitempty"`
-	Resizable     bool   `json:"resizable"`
-	Visible       *bool  `json:"visible,omitempty"`
-	TitleBarStyle string `json:"titleBarStyle,omitempty"`
-	HiddenTitle   bool   `json:"hiddenTitle,omitempty"`
-	Transparent   bool   `json:"transparent,omitempty"`
+	MinWidth  int `json:"minWidth,omitempty"`
+	MinHeight int `json:"minHeight,omitempty"`
+	// ExactSize keeps fractional logical pixels and explicit zeroes from a
+	// config file. SetLogicalSize also populates the integer fields above.
+	ExactSize     WindowDimensions `json:"-"`
+	Resizable     bool             `json:"resizable"`
+	Visible       *bool            `json:"visible,omitempty"`
+	TitleBarStyle string           `json:"titleBarStyle,omitempty"`
+	HiddenTitle   bool             `json:"hiddenTitle,omitempty"`
+	Transparent   bool             `json:"transparent,omitempty"`
 	// BackgroundColor sets an optional hex RGBA window/webview backdrop color
 	// (e.g. "#111111" or "#111111ff"). When combined with Transparent=true on macOS,
 	// the window stays non-opaque with a transparent webview while painting this
@@ -1015,7 +1325,10 @@ type WindowOptions struct {
 	Vibrancy             string    `json:"vibrancy,omitempty"`
 	URL                  string    `json:"url,omitempty"`
 	UserAgent            string    `json:"userAgent,omitempty"`
-	DisableIPC           bool      `json:"disableIpc,omitempty"`
+	// EmptyUserAgent preserves an explicit empty string through overlays.
+	// A missing userAgent inherits the application's user agent.
+	EmptyUserAgent bool `json:"-"`
+	DisableIPC     bool `json:"disableIpc,omitempty"`
 	// DragDropEnabled mirrors Tauri's dragDropEnabled (default true): the runtime
 	// handles OS file drops and emits tauri://drag-* events. On Windows this
 	// disables HTML5 drag and drop inside the page; set it to false to use that.
@@ -1024,6 +1337,12 @@ type WindowOptions struct {
 	// On Windows and Android with app.useTauriOrigin enabled, true serves the
 	// window from https://tauri.localhost instead of http://tauri.localhost.
 	UseHTTPSScheme bool `json:"useHttpsScheme,omitempty"`
+}
+
+// CreatesOnStartup reports whether the app instantiates this declaration
+// during setup. A hidden window still has a live label.
+func (w WindowOptions) CreatesOnStartup() bool {
+	return w.Create == nil || *w.Create
 }
 
 // IsVisible reports whether the window should be shown immediately upon creation.
@@ -1114,6 +1433,9 @@ func ParseConfig(data []byte) (Config, error) {
 	if err := validateFrontendDist(&cfg.Build); err != nil {
 		return Config{}, err
 	}
+	if cfg.Build.BeforeBundleCommand != nil && cfg.Build.BeforeBundleCommand.Wait {
+		return Config{}, errors.New("config: build.beforeBundleCommand does not accept \"wait\" (it always runs to completion)")
+	}
 	if cfg.Build.BeforeBuildCommand != nil && cfg.Build.BeforeBuildCommand.Wait {
 		return Config{}, errors.New("config: build.beforeBuildCommand does not accept \"wait\" (it always runs to completion); remove the key")
 	}
@@ -1133,45 +1455,63 @@ func ParseConfig(data []byte) (Config, error) {
 		}
 	}
 
+	if !cfg.App.TauriWindowDefaults {
+		// Tauri resource paths can contain leading or trailing spaces.
+		resources := cfg.Bundle.Resources[:0]
+		for _, r := range cfg.Bundle.Resources {
+			r.Source, r.Dest = strings.TrimSpace(r.Source), strings.TrimSpace(r.Dest)
+			if r.Source != "" {
+				resources = append(resources, r)
+			}
+		}
+		cfg.Bundle.Resources = resources
+	}
 	seenLabels := make(map[string]struct{}, len(cfg.App.Windows))
 	for i := range cfg.App.Windows {
 		w := &cfg.App.Windows[i]
-		w.Label = strings.TrimSpace(w.Label)
-		if w.Label == "" {
-			if i == 0 {
-				w.Label = DefaultWindowLabel
-			} else {
-				w.Label = fmt.Sprintf("window-%d", i)
+		if !cfg.App.TauriWindowDefaults {
+			w.Label = strings.TrimSpace(w.Label)
+			if w.Label == "" {
+				if i == 0 {
+					w.Label = DefaultWindowLabel
+				} else {
+					w.Label = fmt.Sprintf("window-%d", i)
+				}
 			}
 		}
-		if _, dup := seenLabels[w.Label]; dup {
-			return Config{}, fmt.Errorf("config: duplicate window label %q", w.Label)
+		if !cfg.App.TauriWindowDefaults || w.CreatesOnStartup() {
+			if _, dup := seenLabels[w.Label]; dup {
+				return Config{}, fmt.Errorf("config: duplicate window label %q", w.Label)
+			}
+			seenLabels[w.Label] = struct{}{}
 		}
-		seenLabels[w.Label] = struct{}{}
 
 		if !cfg.App.TauriWindowDefaults && strings.TrimSpace(w.Title) == "" {
 			w.Title = cfg.ProductName
 		}
 
-		if w.Width < 0 {
-			return Config{}, fmt.Errorf("config: window %q width must be non-negative, got %d", w.Label, w.Width)
+		if !cfg.App.TauriWindowDefaults {
+			// Native Gouri sizes use zero for an unspecified dimension.
+			w.ExactSize.dropZeroes()
 		}
-		if w.Width == 0 {
+		size := w.LogicalSize()
+		for _, field := range []struct {
+			name  string
+			value *float64
+		}{
+			{"width", size.Width}, {"height", size.Height},
+			{"minWidth", size.MinWidth}, {"minHeight", size.MinHeight},
+		} {
+			// Tauri hands logical sizes to the platform unchanged.
+			if !cfg.App.TauriWindowDefaults && field.value != nil && *field.value < 0 {
+				return Config{}, fmt.Errorf("config: window %q %s must be non-negative, got %g", w.Label, field.name, *field.value)
+			}
+		}
+		if size.Width == nil {
 			w.Width = DefaultWindowWidth
 		}
-
-		if w.Height < 0 {
-			return Config{}, fmt.Errorf("config: window %q height must be non-negative, got %d", w.Label, w.Height)
-		}
-		if w.Height == 0 {
+		if size.Height == nil {
 			w.Height = DefaultWindowHeight
-		}
-
-		if w.MinWidth < 0 {
-			return Config{}, fmt.Errorf("config: window %q minWidth must be non-negative, got %d", w.Label, w.MinWidth)
-		}
-		if w.MinHeight < 0 {
-			return Config{}, fmt.Errorf("config: window %q minHeight must be non-negative, got %d", w.Label, w.MinHeight)
 		}
 		if bc := strings.TrimSpace(w.BackgroundColor); bc != "" {
 			if _, _, _, _, ok := ParseHexColor(bc); !ok {

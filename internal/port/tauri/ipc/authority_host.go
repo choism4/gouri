@@ -15,9 +15,11 @@ import (
 // Tauri matches. The authority that is made of such a policy has to
 // read the entries in the same way, or it refuses what the policy allows and misses what it denies.
 type hostRules struct {
-	covers  func(entry, cmd string) bool
-	names   func(origin, page string) bool
-	decides bool
+	denyAcrossOrigins bool
+	references        func(capability, command string, denied bool) []string
+	covers            func(entry, cmd string) bool
+	names             func(origin, page string) bool
+	decides           bool
 }
 
 // hostAccess is ResolveAccess for a command that the DocumentPolicy has allowed. A rule of
@@ -45,8 +47,48 @@ func (a *RuntimeAuthority) hostAccess(cmd, window, webview string, o Origin, pag
 func (a *RuntimeAuthority) ReadLikeHost(covers func(entry, cmd string) bool, names func(origin, page string) bool, decides bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.host = hostRules{covers, names, decides}
+	a.host = hostRules{covers: covers, names: names, decides: decides}
 	a.covered.forget()
+}
+
+// SourcePermissions selects the original Tauri deny semantics and supplies
+// the permission names required for development messages.
+func (a *RuntimeAuthority) SourcePermissions(denyAcrossOrigins bool, references func(capability, command string, denied bool) []string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.host.denyAcrossOrigins = denyAcrossOrigins
+	a.host.references = references
+}
+
+// describe expands repeated source permissions solely for diagnostics.
+// One rule can have multiple URL contexts. Tauri lists all the contexts
+// for a permission before listing the next permission's contexts.
+func (a *RuntimeAuthority) describe(entries []acl.ResolvedCommand, denied bool) []acl.ResolvedCommand {
+	if a.host.references == nil {
+		return entries
+	}
+	var out []acl.ResolvedCommand
+	for len(entries) > 0 {
+		ref := entries[0].ReferencedBy
+		n := 1
+		for n < len(entries) && entries[n].ReferencedBy == ref {
+			n++
+		}
+		group := entries[:n]
+		entries = entries[n:]
+		names := a.host.references(ref.Capability, ref.Permission, denied)
+		if len(names) == 0 {
+			out = append(out, group...)
+			continue
+		}
+		for _, name := range names {
+			for _, entry := range group {
+				entry.ReferencedBy.Permission = name
+				out = append(out, entry)
+			}
+		}
+	}
+	return out
 }
 
 // Replace takes the rules of other, which must not be used any more. Decoded scopes are forgotten.

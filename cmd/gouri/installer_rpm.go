@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"compress/gzip"
 	"crypto/md5"
 	"crypto/sha1"
 	"crypto/sha256"
@@ -17,6 +16,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -124,15 +124,21 @@ var rpmDepOps = map[string]uint32{
 // parseRpmDep reads one dependency: a name, "name op version", or a rich dependency in
 // parentheses (passed to rpm verbatim). tauri-bundler sends the whole string as the name,
 // which rpm can only match for a bare name.
-func parseRpmDep(s string) (rpmDep, error) {
-	s = strings.TrimSpace(s)
-	if s == "" {
+func parseRpmDep(s string, imported bool) (rpmDep, error) {
+	if !imported {
+		s = strings.TrimSpace(s)
+	}
+	if strings.TrimSpace(s) == "" {
 		return rpmDep{}, errors.New("empty dependency")
 	}
 	for _, r := range s {
 		if r < 0x20 || r == 0x7f {
 			return rpmDep{}, fmt.Errorf("dependency %q contains a control character", s)
 		}
+	}
+	if imported {
+		// tauri-bundler uses Dependency::any even for "name >= version".
+		return rpmDep{name: s}, nil
 	}
 	if strings.HasPrefix(s, "(") {
 		if !strings.HasSuffix(s, ")") {
@@ -156,8 +162,12 @@ func parseRpmDep(s string) (rpmDep, error) {
 
 // defaultRpmRequires are the sonames Gouri's Linux backend loads (WebKitGTK 4.1 and GTK 3),
 // the requirements tauri-cli adds to every .rpm, with the ()(64bit) mark on 64-bit targets.
-func defaultRpmRequires(goarch string) []string {
-	libs := []string{"libwebkit2gtk-4.1.so.0", "libgtk-3.so.0"}
+func defaultRpmRequires(cfg core.Config, goarch string) []string {
+	var libs []string
+	if lib := linuxTrayLibrary(cfg, goarch); lib != "" {
+		libs = append(libs, lib+".so.1")
+	}
+	libs = append(libs, "libwebkit2gtk-4.1.so.0", "libgtk-3.so.0")
 	switch goarch {
 	case "amd64", "arm64", "riscv64":
 		for i := range libs {
@@ -181,7 +191,7 @@ func validateRpmConfig(cfg core.Config) error {
 	}
 	for field, list := range map[string][]string{"depends": rc.Depends, "recommends": rc.Recommends, "provides": rc.Provides, "conflicts": rc.Conflicts, "obsoletes": rc.Obsoletes} {
 		for _, d := range list {
-			if _, err := parseRpmDep(d); err != nil {
+			if _, err := parseRpmDep(d, cfg.Build.CargoPackageName != ""); err != nil {
 				return fmt.Errorf("bundle.linux.rpm.%s: %w", field, err)
 			}
 		}
@@ -205,30 +215,7 @@ func validateRpmConfig(cfg core.Config) error {
 // rpmCompression resolves bundle.linux.rpm.compression to the payload compressor name and
 // level, clamped to the algorithm's range like tauri-bundler (default gzip 6).
 func rpmCompression(rc core.RpmConfig) (string, int, error) {
-	c := rc.Compression
-	if c == nil {
-		return core.RpmCompressionGzip, 6, nil
-	}
-	var lo, hi, def int
-	switch c.Type {
-	case core.RpmCompressionNone:
-		return core.RpmCompressionNone, 0, nil
-	case core.RpmCompressionGzip:
-		lo, hi, def = 0, 9, 9
-	case core.RpmCompressionXz:
-		lo, hi, def = 0, 9, 9
-	case core.RpmCompressionBzip2:
-		lo, hi, def = 1, 9, 9
-	case core.RpmCompressionZstd:
-		lo, hi, def = -131072, 22, 19
-	default:
-		return "", 0, fmt.Errorf("bundle.linux.rpm.compression.type %q is invalid (gzip, zstd, xz, bzip2 or none)", c.Type)
-	}
-	level := def
-	if c.Level != nil {
-		level = min(max(*c.Level, lo), hi)
-	}
-	return c.Type, level, nil
+	return linuxCompression(rc.Compression)
 }
 
 // rpmFile is one payload entry: a regular file, a directory or a symlink.
@@ -244,14 +231,19 @@ func (f rpmFile) open() (io.ReadCloser, int64, error) {
 	return linuxTreeFile{src: f.src, data: f.data}.open()
 }
 
-// rpmPayloadFiles is the package file list: the shared Linux install tree, the directories
-// the package owns (the resource and library directories and everything below them, and
-// directories copied through bundle.linux.rpm.files), and bundle.linux.rpm.files.
-func rpmPayloadFiles(appDir string, cfg core.Config, app builtApp, rc core.RpmConfig) ([]rpmFile, error) {
+// rpmPayloadFiles starts with the shared Linux install tree. The Rust
+// bundler owns the top resource directory and adds only regular files
+// from custom source trees. Native projects also own intermediate directories.
+func rpmPayloadFiles(appDir string, cfg core.Config, app builtApp, rc core.RpmConfig, plugin []byte) ([]rpmFile, error) {
 	tree, err := linuxInstallTree(appDir, cfg, app, rc.DesktopTemplate)
 	if err != nil {
 		return nil, err
 	}
+	tree, err = addLinuxAssetPlugin(tree, cfg.ProductName, plugin, 0o755)
+	if err != nil {
+		return nil, err
+	}
+	imported := cfg.Build.CargoPackageName != ""
 	byPath := map[string]rpmFile{}
 	owned := map[string]bool{}
 	ownBelow := func(root, p string) {
@@ -264,10 +256,31 @@ func rpmPayloadFiles(appDir string, cfg core.Config, app builtApp, rc core.RpmCo
 	libRoot := "/usr/lib/" + app.binaryName
 	for _, f := range tree {
 		p := "/" + f.rel
-		byPath[p] = rpmFile{path: p, src: f.src, data: f.data, mode: uint32(f.mode)}
+		mode := uint32(f.mode)
+		isPlugin := len(plugin) != 0 && f.rel == gstAssetPath(cfg.ProductName)
+		if isPlugin {
+			owned[path.Dir(p)] = true
+		} else if imported && runtime.GOOS != "windows" {
+			// rpm::FileOptions inherits the source permissions. Use the
+			// generated launcher as the mode source for the installed entry.
+			src := f.src
+			if src == "" && f.rel == linuxDesktopFileRel(cfg) {
+				src = filepath.Join(app.dir, app.binaryName+".desktop")
+			}
+			info, err := os.Stat(src)
+			if err != nil {
+				return nil, fmt.Errorf("permissions of %s: %w", p, err)
+			}
+			mode = uint32(info.Mode().Perm())
+		}
+		byPath[p] = rpmFile{path: p, src: f.src, data: f.data, mode: mode}
 		for _, root := range []string{resRoot, libRoot} {
 			if strings.HasPrefix(p, root+"/") {
-				ownBelow(root, p)
+				if imported {
+					owned[root] = true
+				} else {
+					ownBelow(root, p)
+				}
 			}
 		}
 	}
@@ -291,7 +304,12 @@ func rpmPayloadFiles(appDir string, cfg core.Config, app builtApp, rc core.RpmCo
 				return fmt.Errorf("bundle.linux.rpm.files would install a second file at %s", p)
 			}
 			mode := uint32(0o644)
-			if fi.Mode()&0o111 != 0 {
+			if !fi.Mode().IsRegular() {
+				return fmt.Errorf("%s is not a regular file", s)
+			}
+			if imported && runtime.GOOS != "windows" {
+				mode = uint32(fi.Mode().Perm())
+			} else if fi.Mode()&0o111 != 0 {
 				mode = 0o755
 			}
 			byPath[p] = rpmFile{path: p, src: s, mode: mode}
@@ -303,7 +321,9 @@ func rpmPayloadFiles(appDir string, cfg core.Config, app builtApp, rc core.RpmCo
 			}
 			continue
 		}
-		owned[dest] = true
+		if !imported {
+			owned[dest] = true
+		}
 		err = filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
 			if err != nil {
 				return err
@@ -314,15 +334,14 @@ func rpmPayloadFiles(appDir string, cfg core.Config, app builtApp, rc core.RpmCo
 			}
 			target := dest + "/" + filepath.ToSlash(rel)
 			if d.IsDir() {
-				owned[target] = true
+				if !imported {
+					owned[target] = true
+				}
 				return nil
 			}
 			fi, err := os.Stat(p)
 			if err != nil {
 				return err
-			}
-			if !fi.Mode().IsRegular() {
-				return fmt.Errorf("%s is not a regular file", p)
 			}
 			return addFile(target, p, fi)
 		})
@@ -575,49 +594,16 @@ func (c *countingWriter) Write(p []byte) (int, error) {
 
 // compressRPMPayload compresses the cpio archive with the configured algorithm.
 func compressRPMPayload(archive []byte, kind string, level int) ([]byte, error) {
-	switch kind {
-	case core.RpmCompressionNone:
+	if kind == core.RpmCompressionNone {
 		return archive, nil
-	case core.RpmCompressionGzip:
-		var b bytes.Buffer
-		zw, err := gzip.NewWriterLevel(&b, level)
-		if err != nil {
-			return nil, err
-		}
-		if _, err := zw.Write(archive); err != nil {
-			return nil, err
-		}
-		if err := zw.Close(); err != nil {
-			return nil, err
-		}
-		return b.Bytes(), nil
 	}
-	tool := map[string]string{core.RpmCompressionZstd: "zstd", core.RpmCompressionXz: "xz", core.RpmCompressionBzip2: "bzip2"}[kind]
-	bin, err := exec.LookPath(tool)
+	var out bytes.Buffer
+	err := writeCompressedArchive(&out, "rpm", kind, level, func(w io.Writer) error {
+		_, err := w.Write(archive)
+		return err
+	})
 	if err != nil {
-		return nil, fmt.Errorf("bundle.linux.rpm.compression %q needs the %s command on PATH", kind, tool)
-	}
-	args := []string{"-c", "-" + strconv.Itoa(level)}
-	switch kind {
-	case core.RpmCompressionZstd:
-		args = []string{"-q", "-c", "--no-progress", "-T0"}
-		switch {
-		case level > 19:
-			args = append(args, "--ultra", "-"+strconv.Itoa(level))
-		case level < 1:
-			args = append(args, "--fast="+strconv.Itoa(max(-level, 1)))
-		default:
-			args = append(args, "-"+strconv.Itoa(level))
-		}
-	case core.RpmCompressionXz:
-		args = []string{"-c", "-" + strconv.Itoa(level), "--check=crc32"}
-	}
-	cmd := exec.Command(bin, args...)
-	cmd.Stdin = bytes.NewReader(archive)
-	var out, stderr bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &out, &stderr
-	if err := cmd.Run(); err != nil {
-		return nil, fmt.Errorf("%s: %v\n%s", tool, err, stderr.String())
+		return nil, err
 	}
 	return out.Bytes(), nil
 }
@@ -655,7 +641,7 @@ func rpmScripts(appDir string, rc core.RpmConfig) (map[uint32]string, error) {
 }
 
 // buildRpm writes <productName>-<version>-<release>.<arch>.rpm into outDir.
-func buildRpm(appDir, outDir string, cfg core.Config, app builtApp, goarch string) (string, error) {
+func buildRpm(appDir, outDir string, cfg core.Config, app builtApp, goarch string, noSign bool) (string, error) {
 	arch, err := rpmArch(goarch)
 	if err != nil {
 		return "", err
@@ -671,7 +657,15 @@ func buildRpm(appDir, outDir string, cfg core.Config, app builtApp, goarch strin
 	if err != nil {
 		return "", err
 	}
-	files, err := rpmPayloadFiles(appDir, cfg, app, rc)
+	imported := cfg.Build.CargoPackageName != ""
+	// Tauri CLI 2.12.3 switched RPM writers. Without an exact version
+	// use the newer writer, the baseline for the installer templates.
+	legacy := imported && versionBefore("v"+cfg.Build.TauriCLIVersion, "v2.12.3")
+	plugin, err := linuxAssetPlugin(appDir, app.dir, cfg, goarch)
+	if err != nil {
+		return "", err
+	}
+	files, err := rpmPayloadFiles(appDir, cfg, app, rc, plugin)
 	if err != nil {
 		return "", err
 	}
@@ -710,6 +704,11 @@ func buildRpm(appDir, outDir string, cfg core.Config, app builtApp, goarch strin
 		var body io.ReadCloser
 		if f.dir {
 			mode = f.mode | 0o040000
+			if legacy {
+				// The bundler supplies an empty backing file for this directory.
+				empty := sha256.Sum256(nil)
+				digest = hex.EncodeToString(empty[:])
+			}
 		} else {
 			body, size, err = f.open()
 			if err != nil {
@@ -766,20 +765,25 @@ func buildRpm(appDir, outDir string, cfg core.Config, app builtApp, goarch strin
 
 	// Dependencies.
 	evr := fmt.Sprintf("%d:%s-%s", rc.Epoch, version, release)
+	isa := rpmISA(arch)
+	if legacy {
+		// The older rpm-rs advertises the upstream version and literal target arch.
+		evr, isa = version, arch
+	}
 	provides := []rpmDep{{name: name, version: evr, flags: rpmSenseEqual}}
-	if isa := rpmISA(arch); isa != "" {
+	if isa != "" {
 		provides = append(provides, rpmDep{name: name + "(" + isa + ")", version: evr, flags: rpmSenseEqual})
 	}
 	parse := func(list []string) []rpmDep {
 		var out []rpmDep
 		for _, s := range list {
-			d, _ := parseRpmDep(s) // validated by validateRpmConfig
+			d, _ := parseRpmDep(s, imported) // validated by validateRpmConfig
 			out = append(out, d)
 		}
 		return out
 	}
 	provides = append(provides, parse(rc.Provides)...)
-	requires := parse(append(defaultRpmRequires(goarch), rc.Depends...))
+	requires := parse(linuxDependencies(cfg, rc.Depends, defaultRpmRequires(cfg, goarch)))
 	rich := false
 	for _, list := range [][]string{rc.Depends, rc.Recommends, rc.Conflicts, rc.Obsoletes, rc.Provides} {
 		for _, s := range list {
@@ -787,7 +791,11 @@ func buildRpm(appDir, outDir string, cfg core.Config, app builtApp, goarch strin
 		}
 	}
 	rpmlib := func(feature, ver string) rpmDep {
-		return rpmDep{name: "rpmlib(" + feature + ")", version: ver, flags: rpmSenseRpmlib | rpmSenseLess | rpmSenseEqual}
+		flags := uint32(rpmSenseRpmlib | rpmSenseEqual)
+		if !legacy {
+			flags |= rpmSenseLess
+		}
+		return rpmDep{name: "rpmlib(" + feature + ")", version: ver, flags: flags}
 	}
 	requires = append(requires,
 		rpmlib("CompressedFileNames", "3.0.4-1"),
@@ -797,15 +805,19 @@ func buildRpm(appDir, outDir string, cfg core.Config, app builtApp, goarch strin
 	case core.RpmCompressionZstd:
 		requires = append(requires, rpmlib("PayloadIsZstd", "5.4.18-1"))
 	case core.RpmCompressionXz:
-		requires = append(requires, rpmlib("PayloadIsXz", "5.2-1"))
+		if !legacy {
+			requires = append(requires, rpmlib("PayloadIsXz", "5.2-1"))
+		}
 	case core.RpmCompressionBzip2:
-		requires = append(requires, rpmlib("PayloadIsBzip2", "3.0.5-1"))
+		if !legacy {
+			requires = append(requires, rpmlib("PayloadIsBzip2", "3.0.5-1"))
+		}
 	}
-	if rich {
+	if rich && !legacy {
 		requires = append(requires, rpmlib("RichDependencies", "4.12.0-1"))
 	}
 	for tag, phase := range map[uint32]uint32{rpmTagPreIn: rpmSenseScriptPre, rpmTagPostIn: rpmSenseScriptPost, rpmTagPreUn: rpmSenseScriptPreun, rpmTagPostUn: rpmSenseScriptPostun} {
-		if _, ok := scripts[tag]; ok {
+		if _, ok := scripts[tag]; ok && !legacy {
 			requires = append(requires, rpmDep{name: "/bin/sh", flags: rpmSenseInterp | phase})
 		}
 	}
@@ -819,7 +831,7 @@ func buildRpm(appDir, outDir string, cfg core.Config, app builtApp, goarch strin
 	summary := strings.TrimSpace(cfg.Bundle.ShortDescription)
 	h.i18n(rpmTagSummary, summary)
 	desc := cfg.Bundle.LongDescription
-	if desc == "" {
+	if desc == "" && !cfg.Bundle.EmptyLongDescription {
 		desc = summary
 	}
 	h.i18n(rpmTagDescription, desc)
@@ -828,7 +840,7 @@ func buildRpm(appDir, outDir string, cfg core.Config, app builtApp, goarch strin
 		h.str(rpmTagBuildHost, host)
 	}
 	h.int32s(rpmTagSize, []uint32{uint32(total)})
-	if p := strings.TrimSpace(cfg.Bundle.Publisher); p != "" {
+	if p := strings.TrimSpace(cfg.Bundle.Publisher); p != "" && !imported {
 		h.str(rpmTagVendor, p)
 	}
 	h.str(rpmTagLicense, cfg.Bundle.License)
@@ -845,7 +857,7 @@ func buildRpm(appDir, outDir string, cfg core.Config, app builtApp, goarch strin
 	if compression != core.RpmCompressionNone {
 		h.str(rpmTagPayloadCompressor, compression)
 		h.str(rpmTagPayloadFlags, strconv.Itoa(level))
-	} else {
+	} else if !imported {
 		h.str(rpmTagPayloadFlags, "")
 	}
 	h.int32s(rpmTagFileSizes, sizes)
@@ -873,7 +885,9 @@ func buildRpm(appDir, outDir string, cfg core.Config, app builtApp, goarch strin
 	progTags := map[uint32]uint32{rpmTagPreIn: rpmTagPreInProg, rpmTagPostIn: rpmTagPostInProg, rpmTagPreUn: rpmTagPreUnProg, rpmTagPostUn: rpmTagPostUnProg}
 	for tag, script := range scripts {
 		h.str(tag, script)
-		h.str(progTags[tag], "/bin/sh")
+		if !imported {
+			h.str(progTags[tag], "/bin/sh")
+		}
 	}
 	payloadSum := sha256.Sum256(payload)
 	archiveSum := sha256.Sum256(rawArchive)
@@ -882,7 +896,7 @@ func buildRpm(appDir, outDir string, cfg core.Config, app builtApp, goarch strin
 	h.int32s(rpmTagPayloadSHA256Algo, []uint32{8})
 	header := h.build(rpmTagHeaderImmutable)
 
-	sig, err := rpmSignatureHeader(header, payload, uint32(len(rawArchive)))
+	sig, err := rpmSignatureHeader(header, payload, uint32(len(rawArchive)), noSign)
 	if err != nil {
 		return "", err
 	}
@@ -956,7 +970,7 @@ const rpmSignatureReservedSpace = 4128
 // rpmSignatureHeader builds the signature header (padded to 8 bytes): SHA-1 and SHA-256 of
 // the main header, MD5 and size of header+payload, the uncompressed payload size, and,
 // with TAURI_SIGNING_RPM_KEY, an OpenPGP signature of the header made by gpg.
-func rpmSignatureHeader(header, payload []byte, archiveSize uint32) ([]byte, error) {
+func rpmSignatureHeader(header, payload []byte, archiveSize uint32, noSign bool) ([]byte, error) {
 	s := newRPMHeader()
 	sha1Sum := sha1.Sum(header)
 	sha256Sum := sha256.Sum256(header)
@@ -972,7 +986,7 @@ func rpmSignatureHeader(header, payload []byte, archiveSize uint32) ([]byte, err
 	s.int32s(rpmSigTagSize, []uint32{uint32(len(header) + len(payload))})
 	s.int32s(rpmSigTagPayloadSize, []uint32{archiveSize})
 	reserved := rpmSignatureReservedSpace
-	if key := os.Getenv("TAURI_SIGNING_RPM_KEY"); key != "" {
+	if key := os.Getenv("TAURI_SIGNING_RPM_KEY"); !noSign && key != "" {
 		sig, algo, err := gpgSignRPMHeader(key, os.Getenv("TAURI_SIGNING_RPM_KEY_PASSPHRASE"), header)
 		if err != nil {
 			return nil, fmt.Errorf("sign the .rpm with TAURI_SIGNING_RPM_KEY: %w", err)

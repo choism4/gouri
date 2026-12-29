@@ -18,15 +18,15 @@
 //     eventual working directory; platform adapters must return an absolute path.
 //   - Arguments: ArgsOS[0] is skipped; ArgsOS[1:] are forwarded verbatim.
 //   - macOS .app bundle: when currentBinary lives at <bundle>/Contents/MacOS/<bin>:
-//     1. First runs `/usr/bin/open -n -g <bundle> --args <args[1:]...>` with
-//        stdin=/dev/null; if exit status is 0, calls Exit(0).
+//     1. Since 2.12.2, first runs `/usr/bin/open -n <bundle> --args <args[1:]...>`
+//        with stdin=/dev/null. Since 2.12.6, adds -g after -n. On success calls Exit(0).
 //     2. Otherwise reads `<bundle>/Contents/Info.plist` using the shared
 //        internal/port/plist reader (full-document validation for XML, binary
 //        `bplist00`, and OpenStep ASCII, matching plist 1.10.0) for the
 //        top-level `CFBundleExecutable` string; if present, spawns
 //        `<bundle>/Contents/MacOS/<CFBundleExecutable>` (preserving spaces,
 //        empty string, and Rust Path::join semantics) with
-//        stdin/stdout/stderr=/dev/null and process_group(0), and calls Exit(0)
+//        (since 2.12.2) stdin/stdout/stderr=/dev/null and process_group(0), and calls Exit(0)
 //        even if Spawn fails (logging the error). Incomplete or malformed
 //        plists are rejected as a whole and fall through to step 3.
 //     3. If neither path exited, falls through to spawning currentBinary directly
@@ -42,6 +42,7 @@ import (
 	"strings"
 
 	"github.com/choism4/gouri/internal/port/plist"
+	"github.com/choism4/gouri/internal/port/semver"
 )
 
 // ErrSymlinkExecutableMacOS is returned on macOS when the startup executable path
@@ -50,8 +51,9 @@ var ErrSymlinkExecutableMacOS = errors.New("current executable path contains sym
 
 // Env mirrors the subset of tauri::Env consumed by src/process.rs.
 type Env struct {
-	ArgsOS   []string
-	AppImage *string
+	ArgsOS            []string
+	AppImage          *string
+	TauriCrateVersion string // selects the restart behavior of an imported application
 }
 
 // SpawnSpec describes a child process launch requested by Restart.
@@ -95,7 +97,7 @@ func Restart(sys ProcessSys, env Env) {
 	exe, err := CurrentBinary(sys, env)
 	if err == nil {
 		if sys.OS() == "darwin" {
-			if restartMacOSApp(sys, exe, args) {
+			if restartMacOSApp(sys, exe, args, env.TauriCrateVersion) {
 				return
 			}
 		}
@@ -112,7 +114,7 @@ func Restart(sys ProcessSys, env Env) {
 // restartMacOSApp mirrors process::restart_macos_app (src/process.rs:92-159).
 // Returns true when Exit(0) was already invoked (LaunchServices succeeded or
 // Info.plist CFBundleExecutable fallback ran).
-func restartMacOSApp(sys ProcessSys, currentBinary string, args []string) bool {
+func restartMacOSApp(sys ProcessSys, currentBinary string, args []string, version string) bool {
 	cleaned := path.Clean(currentBinary)
 	macosDir := path.Dir(cleaned)
 	if path.Base(macosDir) != "MacOS" {
@@ -122,10 +124,18 @@ func restartMacOSApp(sys ProcessSys, currentBinary string, args []string) bool {
 	if path.Base(contentsDir) != "Contents" {
 		return false
 	}
+	// 2.12.2 moved bundle restarts to LaunchServices and detached the
+	// fallback process from the original app's streams and process group.
+	v, err := semver.ParseVersion(version)
+	detached := err != nil || v.Compare(semver.Version{Major: 2, Minor: 12, Patch: 2}) >= 0
 	bundleRoot := path.Dir(contentsDir)
-	if bundleRoot != "" && bundleRoot != "." {
+	if detached && bundleRoot != "" && bundleRoot != "." {
 		openArgs := make([]string, 0, 4+len(args))
-		openArgs = append(openArgs, "-n", "-g", bundleRoot, "--args")
+		openArgs = append(openArgs, "-n")
+		if err != nil || v.Compare(semver.Version{Major: 2, Minor: 12, Patch: 6}) >= 0 {
+			openArgs = append(openArgs, "-g")
+		}
+		openArgs = append(openArgs, bundleRoot, "--args")
 		openArgs = append(openArgs, args...)
 		stderr, code, err := sys.RunOutput(SpawnSpec{
 			Path:      "/usr/bin/open",
@@ -149,10 +159,10 @@ func restartMacOSApp(sys ProcessSys, currentBinary string, args []string) bool {
 			if err := sys.Spawn(SpawnSpec{
 				Path:            rustPathJoin(macosDir, binName),
 				Args:            args,
-				NullStdin:       true,
-				NullStdout:      true,
-				NullStderr:      true,
-				NewProcessGroup: true,
+				NullStdin:       detached,
+				NullStdout:      detached,
+				NullStderr:      detached,
+				NewProcessGroup: detached,
 			}); err != nil {
 				slog.Error(fmt.Sprintf("tauri: failed to restart app: %v", err))
 			}

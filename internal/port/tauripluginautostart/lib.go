@@ -20,6 +20,7 @@ import (
 	"github.com/choism4/gouri/internal/port/autolaunch"
 	"github.com/choism4/gouri/internal/port/plugincommand"
 	"github.com/choism4/gouri/internal/port/rustio"
+	"github.com/choism4/gouri/internal/port/semver"
 	"github.com/choism4/gouri/internal/port/tauri"
 )
 
@@ -31,6 +32,22 @@ type Builder struct {
 	Args        []string
 	AppName     string // the name in the configuration if it is empty
 	AppleScript bool   // MacosLauncher::AppleScript instead of LaunchAgent
+}
+
+// The 2.7 plugin permits both auto-launch 0.6.0 and 0.6.1. Only
+// 0.6.1 escapes arguments written to the desktop entry.
+func launchVersion(plugin, crate string) autolaunch.Version {
+	v, err := semver.ParseVersion(plugin)
+	if err == nil && v.Major == 2 && v.Minor < 7 {
+		if v.Minor < 6 {
+			return autolaunch.V05
+		}
+		return autolaunch.V05IgnoreMissing
+	}
+	if crate == "0.6.0" {
+		return autolaunch.V060
+	}
+	return autolaunch.V061
 }
 
 func (b Builder) Build() *tauri.Plugin {
@@ -51,7 +68,10 @@ func (b Builder) Build() *tauri.Plugin {
 			if err != nil {
 				return err
 			}
-			a = &autolaunch.AutoLaunch{Name: name, Path: path, Args: b.Args, AppleScript: b.AppleScript, Home: app.Path().HomeDir}
+			a = &autolaunch.AutoLaunch{
+				Name: name, Path: path, Args: b.Args, AppleScript: b.AppleScript, Home: app.Path().HomeDir,
+				Version: launchVersion(app.PluginVersion("autostart"), app.PluginDependencyVersion("autostart", "auto-launch")),
+			}
 			tauri.Manage(app, a)
 			return nil
 		},

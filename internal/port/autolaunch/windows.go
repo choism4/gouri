@@ -7,6 +7,7 @@ package autolaunch
 
 import (
 	"errors"
+	"io/fs"
 	"strings"
 )
 
@@ -32,7 +33,7 @@ var (
 // registry is the part of windows-registry that is needed. Its errors are errNotFound, or have errAccessDenied in them, or
 // are others.
 type registry interface {
-	// setString makes the key if it does not exist.
+	// setString makes the key if it does not exist from auto-launch 0.6.
 	setString(r root, key, name, value string) error
 	// setBytes and remove need the key.
 	setBytes(r root, key, name, value string) error
@@ -46,6 +47,18 @@ func (a *AutoLaunch) enableWindows(reg registry) error {
 	command, err := buildCommandLine(a.Path, a.Args)
 	if err != nil {
 		return err
+	}
+	if a.Version != V061 {
+		// The earlier formats concatenated the arguments as supplied.
+		// Keep a path with spaces unambiguous on Windows.
+		path := a.Path
+		if strings.ContainsAny(path, " \t") && !strings.HasPrefix(path, `"`) {
+			path = `"` + path + `"`
+		}
+		command = path + " " + strings.Join(a.Args, " ")
+	}
+	if a.Version.is05() {
+		return a.enableWithRoot(reg, currentUser, command)
 	}
 	err = a.enableWithRoot(reg, localMachine, command)
 	if errors.Is(err, errAccessDenied) {
@@ -66,6 +79,13 @@ func (a *AutoLaunch) enableWithRoot(reg registry, r root, command string) error 
 }
 
 func (a *AutoLaunch) disableWindows(reg registry) error {
+	if a.Version.is05() {
+		err := reg.remove(currentUser, runKey, a.Name)
+		if a.Version == V05IgnoreMissing && (errors.Is(err, errNotFound) || errors.Is(err, fs.ErrNotExist)) {
+			return nil
+		}
+		return err
+	}
 	if err := reg.remove(localMachine, runKey, a.Name); err != nil && !errors.Is(err, errAccessDenied) && !errors.Is(err, errNotFound) {
 		return err
 	}
@@ -76,6 +96,16 @@ func (a *AutoLaunch) disableWindows(reg registry) error {
 }
 
 func (a *AutoLaunch) isEnabledWindows(reg registry) (bool, error) {
+	if a.Version.is05() {
+		if err := reg.hasString(currentUser, runKey, a.Name); err != nil {
+			if errors.Is(err, errNotFound) {
+				return false, nil
+			}
+			return false, err
+		}
+		value, err := reg.bytes(currentUser, taskManagerKey, a.Name)
+		return err != nil || !disabledByTaskManager(value), nil
+	}
 	registered := false
 	for _, r := range []root{localMachine, currentUser} {
 		err := reg.hasString(r, runKey, a.Name)
@@ -97,11 +127,16 @@ func (a *AutoLaunch) isEnabledWindows(reg registry) (bool, error) {
 		if err != nil {
 			return false, err
 		}
-		if n := len(value); n >= 8 && value[n-8:] != "\x00\x00\x00\x00\x00\x00\x00\x00" {
+		if disabledByTaskManager(value) {
 			return false, nil // the time at which the person switched it off
 		}
 	}
 	return true, nil
+}
+
+func disabledByTaskManager(value string) bool {
+	n := len(value)
+	return n >= 8 && value[n-8:] != "\x00\x00\x00\x00\x00\x00\x00\x00"
 }
 
 func buildCommandLine(path string, args []string) (string, error) {

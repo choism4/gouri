@@ -3,8 +3,8 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 71	macos,windows,linux,ios,android	method	StoreBuilder::new	b6d6db11057a	translated	unit		internal/port/tauripluginstore/store.go#newStoreBuilder	Not checked by a second person yet.
 104	macos,windows,linux,ios,android	method	StoreBuilder::defaults	205c45253561	translated	unit		internal/port/tauripluginstore/lib.go#state.builder	Fields in Go. Not checked by a second person yet.
 122	macos,windows,linux,ios,android	method	StoreBuilder::default	a50b281acafb	translated	unit		internal/port/tauripluginstore/lib.go#state.builder	Fields in Go. Not checked by a second person yet.
-144	macos,windows,linux,ios,android	method	StoreBuilder::serialize	08651aa5bcce	translated	unit		internal/port/tauripluginstore/lib.go#state.builder	Fields in Go. Not checked by a second person yet.
-162	macos,windows,linux,ios,android	method	StoreBuilder::deserialize	c5a2ee3098d1	translated	unit		internal/port/tauripluginstore/lib.go#state.builder	Fields in Go. Not checked by a second person yet.
+144	macos,windows,linux,ios,android	method	StoreBuilder::serialize	08651aa5bcce	translated	unit		internal/port/tauripluginstore/store.go#StoreBuilder.Serialize	Not checked by a second person yet.
+162	macos,windows,linux,ios,android	method	StoreBuilder::deserialize	c5a2ee3098d1	translated	unit		internal/port/tauripluginstore/store.go#StoreBuilder.Deserialize	Not checked by a second person yet.
 180	macos,windows,linux,ios,android	method	StoreBuilder::auto_save	859e84eb2944	translated	unit		internal/port/tauripluginstore/store.go#StoreBuilder.AutoSave	Not checked by a second person yet.
 186	macos,windows,linux,ios,android	method	StoreBuilder::disable_auto_save	d5997fd45616	translated	unit		internal/port/tauripluginstore/store.go#StoreBuilder.DisableAutoSave	Not checked by a second person yet.
 192	macos,windows,linux,ios,android	method	StoreBuilder::create_new	025d628e84a8	translated	unit		internal/port/tauripluginstore/lib.go#state.builder	Fields in Go. Not checked by a second person yet.

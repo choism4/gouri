@@ -64,10 +64,6 @@ func (c *connection) migrate(migrations []Migration) error {
 	if dirty != nil {
 		return fmt.Errorf("migration %d is partially applied; fix and remove row from `_sqlx_migrations` table", *dirty)
 	}
-	type applied struct {
-		version  int64
-		checksum []byte
-	}
 	var done []applied
 	if _, err := c.run(listMigrations, []any{}, true, func(r *Row) error {
 		version, err := versionOf(r)
@@ -80,6 +76,15 @@ func (c *connection) migrate(migrations []Migration) error {
 	}); err != nil {
 		return executeError(err)
 	}
+	return verifyMigrations(migrations, done, c.apply)
+}
+
+type applied struct {
+	version  int64
+	checksum []byte
+}
+
+func verifyMigrations(migrations []Migration, done []applied, apply func(Migration, []byte) error) error {
 	known := map[int64]bool{}
 	for _, m := range migrations {
 		known[m.Version] = true
@@ -94,7 +99,7 @@ func (c *connection) migrate(migrations []Migration) error {
 	for _, m := range migrations {
 		sum := sha512.Sum384([]byte(m.SQL))
 		if before, ok := checksums[m.Version]; !ok {
-			if err := c.apply(m, sum[:]); err != nil {
+			if err := apply(m, sum[:]); err != nil {
 				return err
 			}
 		} else if !bytes.Equal(before, sum[:]) {

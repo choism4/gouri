@@ -48,7 +48,11 @@ func connectedFor(t *testing.T, cfg core.Config, opts publicassets.Options, sett
 	if e != nil {
 		t.Fatal(e)
 	}
-	ctx := &tauri.Context{Config: app.Config, PackageInfo: app.Package}
+	ctx := &tauri.Context{
+		Config: app.Config, PackageInfo: app.Package,
+		TauriCrateVersion: app.TauriCrateVersion,
+		TauriDependencies: app.TauriDependencies,
+	}
 	b, e := publicassets.Connect(opts)(tauri.AdapterBuilderForTest(&runtimetest.Fake{}), ctx, app)
 	if e != nil {
 		t.Fatal(e)
@@ -541,6 +545,104 @@ func TestConfiguredAssetWinsOverLocalRoot(t *testing.T) {
 	if got.Status.Uint16() != 200 || string(got.Body) != "bundled" {
 		t.Fatalf("got %d %q", got.Status.Uint16(), got.Body)
 	}
+}
+
+func TestTauriAssetMimeFollowsResolvedLibrary(t *testing.T) {
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		version, name, data, want string
+	}{
+		{"2.9.3", "book.js", "/* %PDF */", "text/javascript"},
+		{"2.10.0", "book.js", "/* %PDF */", "application/pdf"},
+		{"2.10.2", "app.JS", "const n = 1", "text/html"},
+		{"2.10.3", "app.JS", "const n = 1", "text/javascript"},
+		{"2.10.3", "book.js", "/* %PDF */", "application/pdf"},
+		{"2.10.4", "book.js", "/* %PDF */", "text/javascript"},
+		{"", "book.js", "/* %PDF */", "text/javascript"},
+	} {
+		file := filepath.Join(dir, tc.name)
+		data := []byte(tc.data)
+		if err := os.WriteFile(file, data, 0600); err != nil {
+			t.Fatal(err)
+		}
+		cfg := core.Config{Assets: fstest.MapFS{tc.name: {Data: data}}}
+		cfg.Build.TauriDependencies = map[string]string{"tauri/tauri-utils": tc.version}
+		cfg.App.UseTauriOrigin = true
+		cfg.App.Security.AssetProtocol = &core.AssetProtocolConfig{Enable: true}
+		h, c, _ := connected(t, cfg, publicassets.Options{})
+		c.AllowDrop(file, false, false)
+		for scheme, path := range map[string]string{"asset": url.PathEscape(file), "tauri": tc.name} {
+			got := request(t, h[scheme], "GET", scheme+"://localhost/"+path, nil)
+			ct, _ := got.Headers.GetStr("content-type")
+			if got.Status.Uint16() != 200 || string(got.Body) != tc.data || string(ct.Bytes()) != tc.want {
+				t.Errorf("tauri-utils %q %s %s: got %d %q %q, want 200 %q %q", tc.version, scheme, tc.name, got.Status.Uint16(), got.Body, ct.Bytes(), tc.data, tc.want)
+			}
+		}
+	}
+}
+
+func TestTauriAssetRangeUnitFollowsResolvedLibrary(t *testing.T) {
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(dir, "text.txt")
+	if err := os.WriteFile(file, []byte("hello"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		version string
+		unit    string
+		status  uint16
+	}{
+		{"0.1.5", "bytes", 206},
+		{"0.1.5", "Bytes", 416},
+		{"0.1.6", "Bytes", 206},
+		{"", "Bytes", 206},
+	} {
+		cfg := core.Config{}
+		cfg.Build.TauriDependencies = map[string]string{"tauri/http-range": tc.version}
+		cfg.App.UseTauriOrigin = true
+		cfg.App.Security.AssetProtocol = &core.AssetProtocolConfig{Enable: true}
+		h, c, _ := connected(t, cfg, publicassets.Options{})
+		c.AllowDrop(file, false, false)
+		got := request(t, h["asset"], "GET", "asset://localhost/"+url.PathEscape(file), map[string]string{"Range": tc.unit + "=1-3"})
+		if got.Status.Uint16() != tc.status || (tc.status == 206 && string(got.Body) != "ell") {
+			t.Errorf("http-range %q %s: got %d %q, want %d", tc.version, tc.unit, got.Status.Uint16(), got.Body, tc.status)
+		}
+	}
+}
+
+func TestTauriAssetHandlerSeesLaterSelections(t *testing.T) {
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(dir, "art 작품 [3].txt")
+	other := filepath.Join(dir, "unselected.txt")
+	for _, path := range []string{file, other} {
+		if err := os.WriteFile(path, []byte("hello"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cfg := core.Config{}
+	cfg.App.UseTauriOrigin = true
+	cfg.App.Security.AssetProtocol = &core.AssetProtocolConfig{Enable: true}
+	h, c, _ := connected(t, cfg, publicassets.Options{})
+	read := func(path string, want int, body string) {
+		t.Helper()
+		r := request(t, h["asset"], "GET", "asset://localhost/"+url.PathEscape(path), map[string]string{"Range": "bytes=1-3"})
+		if int(r.Status.Uint16()) != want || string(r.Body) != body {
+			t.Fatalf("%s: got status %d and %q, want %d and %q", path, r.Status.Uint16(), r.Body, want, body)
+		}
+	}
+	read(file, 403, "")
+	c.AllowDrop(file, false, false)
+	read(file, 206, "ell")
+	read(other, 403, "")
 }
 
 func TestDynamicHTTPSAssetOrigin(t *testing.T) {

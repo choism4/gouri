@@ -1,0 +1,44 @@
+{
+  "productName": "WireExample",
+  "version": "0.1.0",
+  "identifier": "org.example.wireexample",
+  "build": {
+    "frontendDist": "../web"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "title": "Wire",
+        "url": "index.html",
+        "width": 600,
+        "height": 500
+      }
+    ],
+    "security": {
+      "capabilities": [
+        {
+          "identifier": "paths",
+          "windows": [
+            "main"
+          ],
+          "permissions": [
+            "core:default",
+            "core:app:allow-fetch-profile-identifiers",
+            "core:app:allow-remove-profile",
+            "core:window:allow-create",
+            "core:webview:allow-create-webview-window"
+          ]
+        }
+      ],
+      "freezePrototype": true,
+      "csp": "default-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self' ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": {
+    "active": false,
+    "icon": [
+      "icon.png"
+    ]
+  }
+}

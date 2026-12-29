@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
-	"strconv"
 	"strings"
 )
 
@@ -1001,30 +1000,7 @@ func extractRustStringLiteral(expr string) (string, bool) {
 	}
 	trimmed = strings.TrimSpace(strings.TrimPrefix(trimmed, "&"))
 
-	if len(trimmed) >= 2 && trimmed[0] == '"' && trimmed[len(trimmed)-1] == '"' {
-		if unquoted, err := strconv.Unquote(trimmed); err == nil {
-			return unquoted, true
-		}
-		return trimmed[1 : len(trimmed)-1], true
-	}
-
-	// Handle Rust raw strings: r"...", r#"..."#, r##"..."##
-	if len(trimmed) >= 3 && trimmed[0] == 'r' {
-		hashes := 0
-		k := 1
-		for k < len(trimmed) && trimmed[k] == '#' {
-			hashes++
-			k++
-		}
-		if k < len(trimmed) && trimmed[k] == '"' {
-			closing := `"` + strings.Repeat("#", hashes)
-			if strings.HasSuffix(trimmed[k+1:], closing) {
-				return trimmed[k+1 : len(trimmed)-len(closing)], true
-			}
-		}
-	}
-
-	return "", false
+	return decodeRustString(trimmed)
 }
 
 func buildLineOffsets(src string) []int {

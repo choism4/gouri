@@ -288,7 +288,7 @@ jobs:
       # Those with native windows skip themselves.
       - name: Public plugin tests
         shell: bash
-        run: GOURI_GUI_TESTS= CGO_ENABLED=0 go test -p 2 -count=1 ./pkg/plugin/... ./pkg/ipc
+        run: GOURI_GUI_TESTS= CGO_ENABLED=0 go test -p 2 -count=1 ./pkg/plugin/... ./pkg/ipc/...
 
       - name: Compare the desktop scheme handlers without opening a window
         shell: bash
@@ -383,6 +383,13 @@ jobs:
           if [ "$RUNNER_OS" = macOS ]; then dir=darwin; fi
           CGO_ENABLED=0 go test -count=1 -v -run 'OwnPagesInAWebView$' "./pkg/runtime/$dir" 2>&1 | tee packaged-page.log
           grep -qE -- '--- PASS: Test[A-Za-z0-9]*OwnPagesInAWebView' packaged-page.log
+
+      - name: Migrated commands and channels in a webview (macOS, Windows)
+        if: runner.os != 'Linux'
+        shell: bash
+        env:
+          GOURI_GUI_TESTS: "1"
+        run: bash scripts/migrated-invoke.sh
 
       # macOS and Linux: Gate 2.
       - name: Example application (Windows)
@@ -576,12 +583,12 @@ jobs:
         with:
           go-version: '1.26'
 
-      - name: Install GTK3, WebKitGTK 4.1 and xvfb
+      - name: Install GTK3, WebKitGTK 4.1, AppIndicator and xvfb
         shell: bash
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libgtk-3-0 libwebkit2gtk-4.1-0 xvfb xauth dbus-x11 openbox gstreamer1.0-plugins-base gstreamer1.0-plugins-good
+          sudo apt-get install -y --no-install-recommends libgtk-3-0 libwebkit2gtk-4.1-0 libayatana-appindicator3-1 xvfb xauth dbus-x11 openbox gstreamer1.0-plugins-base gstreamer1.0-plugins-good
 
       - name: Linux runtime tests with a real GTK main loop and WebKitGTK
         shell: bash
@@ -595,6 +602,9 @@ jobs:
             exit 1
           fi
           grep -q -- '--- PASS: TestLinuxOwnPagesInAWebView' linux-gtk.log
+
+      - name: Migrated commands and channels in WebKitGTK
+        run: dbus-run-session -- xvfb-run -a -s '-screen 0 1280x800x24' bash scripts/migrated-invoke.sh
 
       - name: Pages keep their data after an update
         run: dbus-run-session -- xvfb-run -a -s '-screen 0 1280x800x24' e2e/upgrade/run.sh

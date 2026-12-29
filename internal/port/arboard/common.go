@@ -83,19 +83,6 @@ func encodePNG(img ImageData) ([]byte, error) {
 	if !img.valid() {
 		return nil, ErrConversionFailure
 	}
-	var out bytes.Buffer
-	chunk := func(kind string, data []byte) {
-		head := binary.BigEndian.AppendUint32(nil, uint32(len(data)))
-		out.Write(append(head, kind...))
-		out.Write(data)
-		sum := crc32.Update(crc32.ChecksumIEEE([]byte(kind)), crc32.IEEETable, data)
-		out.Write(binary.BigEndian.AppendUint32(nil, sum))
-	}
-	out.Write(pngSignature)
-	head := binary.BigEndian.AppendUint32(nil, uint32(img.Width))
-	head = binary.BigEndian.AppendUint32(head, uint32(img.Height))
-	chunk("IHDR", append(head, 8, 6, 0, 0, 0)) // 8 bits, RGBA
-
 	var data bytes.Buffer
 	z, err := zlib.NewWriterLevel(&data, zlib.BestSpeed)
 	if err != nil {
@@ -117,7 +104,25 @@ func encodePNG(img ImageData) ([]byte, error) {
 	if err := z.Close(); err != nil {
 		return nil, ErrConversionFailure
 	}
-	chunk("IDAT", data.Bytes())
+	return img.wrapPNG(data.Bytes()), nil
+}
+
+// wrapPNG writes the signature, header, compressed rows and checksums.
+func (img ImageData) wrapPNG(idat []byte) []byte {
+	out := bytes.NewBuffer(make([]byte, 0, len(idat)+57))
+	chunk := func(kind string, data []byte) {
+		head := binary.BigEndian.AppendUint32(nil, uint32(len(data)))
+		out.Write(append(head, kind...))
+		out.Write(data)
+		sum := crc32.Update(crc32.ChecksumIEEE([]byte(kind)), crc32.IEEETable, data)
+		out.Write(binary.BigEndian.AppendUint32(nil, sum))
+	}
+	out.Write(pngSignature)
+	head := binary.BigEndian.AppendUint32(nil, uint32(img.Width))
+	head = binary.BigEndian.AppendUint32(head, uint32(img.Height))
+	chunk("IHDR", append(head, 8, 6, 0, 0, 0)) // 8 bits, RGBA
+
+	chunk("IDAT", idat)
 	chunk("IEND", nil)
-	return out.Bytes(), nil
+	return out.Bytes()
 }

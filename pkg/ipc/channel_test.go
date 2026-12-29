@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math"
 	"strings"
 	"testing"
 
@@ -260,5 +261,74 @@ func TestChannelEmitterAndSendChannelHelpers(t *testing.T) {
 		if !strings.Contains(scripts[i], sub) {
 			t.Fatalf("script[%d] = %s, want substring %s", i, scripts[i], sub)
 		}
+	}
+}
+
+func TestTauriChannelAllowsCallbackZero(t *testing.T) {
+	var scripts []string
+	sender := ipc.ChannelSenderFunc(func(js string) error { scripts = append(scripts, js); return nil })
+	ch := ipc.NewTauriChannel[string](0, sender)
+	if b, err := json.Marshal(ch); err != nil || string(b) != `"__CHANNEL__:0"` {
+		t.Fatalf("%s %v", b, err)
+	}
+	formatted, err := ch.FormatJS("text")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ch.Send("text"); err != nil {
+		t.Fatal(err)
+	}
+	if err := ch.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if len(scripts) != 2 || scripts[0] != formatted || !strings.Contains(formatted, `runCallback(0,{message:"text",index:0})`) || !strings.Contains(scripts[1], "runCallback(0,{end:true,index:1})") {
+		t.Fatal(scripts)
+	}
+	if err := ipc.NewChannel[string](0, sender).Send("text"); err == nil {
+		t.Fatal("native zero-value channel sent a message")
+	}
+}
+
+func TestTauriChannelCollections(t *testing.T) {
+	var scripts []string
+	sender := ipc.ChannelSenderFunc(func(js string) error { scripts = append(scripts, js); return nil })
+	ch := ipc.NewTauriChannel[any](7, sender)
+	var empty map[bool]float64
+	for i, tt := range []struct {
+		value any
+		want  string
+	}{
+		{&empty, `message:{},index:0`},
+		{(*map[bool]float64)(nil), `message:null,index:1`},
+		{map[bool]float64{true: math.NaN(), false: 1.5}, `message:{"false":1.5,"true":null},index:2`},
+	} {
+		formatted, err := ch.FormatJS(tt.value)
+		if err != nil || !strings.Contains(formatted, tt.want) {
+			t.Fatal(formatted, err)
+		}
+		if err := ch.Send(tt.value); err != nil || scripts[i] != formatted {
+			t.Fatal(err, scripts)
+		}
+	}
+	legacy := ipc.NewChannel[any](7, sender)
+	if err := legacy.Send(empty); err == nil {
+		t.Fatal("legacy channel accepted boolean map keys")
+	}
+}
+
+func TestChannelRawBinaryFallback(t *testing.T) {
+	var sent string
+	ch := ipc.NewTauriChannel[any](8, ipc.ChannelSenderFunc(func(js string) error { sent = js; return nil }))
+	b := ipc.NewRawBinary([]byte{0, 127, 255}, "")
+	script, err := ch.FormatJS(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ch.Send(&b); err != nil {
+		t.Fatal(err)
+	}
+	want, err := ipc.FormatChannelBinaryMessageJS(8, 0, b.Data)
+	if err != nil || sent != want || script != want {
+		t.Fatalf("binary channel %q, %v", sent, err)
 	}
 }

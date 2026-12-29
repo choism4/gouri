@@ -1,2 +1,2 @@
 line	os	kind	id	hash	status	evidence	checker	go	note
-11	macos,windows,linux,ios,android	fn	to_json	caa0063f11d1	missing	read			The feature mysql is not translated.
+11	macos,windows,linux,ios,android	fn	to_json	caa0063f11d1	translated	unit		internal/port/tauripluginsql/sqlmysql/query.go#decode	Desktop drivers. Not checked by anyone but the translator yet.

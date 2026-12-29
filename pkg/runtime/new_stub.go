@@ -14,3 +14,5 @@ func newPlatformApp(func() AppOptions) (core.App, error) {
 }
 
 func windowByLabel(core.App, string) core.Window { return nil }
+
+func onMenuEvent(core.App, MenuEventHandler) error { return ErrUnsupportedPlatform }

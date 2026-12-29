@@ -140,6 +140,21 @@ type FailedToRemoveDataStoreError struct{}
 func (FailedToRemoveDataStoreError) runtimeError() {}
 func (FailedToRemoveDataStoreError) Error() string { return "failed to remove data store" }
 
+// ProfileInUseError identifies the live WebView2 instance using a profile.
+type ProfileInUseError struct{ Label string }
+
+func (ProfileInUseError) runtimeError()   {}
+func (e ProfileInUseError) Error() string { return "profile is in use by webview `" + e.Label + "`" }
+
+// FailedToRemoveProfileError reports a failed profile directory rename.
+type FailedToRemoveProfileError struct{ Err error }
+
+func (FailedToRemoveProfileError) runtimeError()   {}
+func (e FailedToRemoveProfileError) Unwrap() error { return e.Err }
+func (e FailedToRemoveProfileError) Error() string {
+	return withCause("failed to remove profile: ", e.Err)
+}
+
 // WebviewRuntimeNotInstalledError is Error::WebviewRuntimeNotInstalled.
 type WebviewRuntimeNotInstalledError struct{}
 

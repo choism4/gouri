@@ -24,17 +24,20 @@ type XlibWindowHandle struct{ Window uintptr }
 
 // x11Data is X11Data.
 type x11Data struct {
-	isChild    bool
-	x11Display uintptr // of GDK
-	x11Window  uintptr // made here for a child, else the window of the application
-	gtkWindow  ID      // owned
+	destroyWindow bool
+	isChild       bool
+	x11Display    uintptr // of GDK
+	x11Window     uintptr // made here for a child, else the window of the application
+	gtkWindow     ID      // owned
 }
 
 // close is Drop for X11Data.
 //
-// Upstream quirk: this destroys the window of the application, if the web view is not a child.
+// Starting with wry 0.58.2, only a child created here belongs to the web view.
 func (x *x11Data) close() {
-	sys.X11DestroyWindow(x.x11Display, x.x11Window)
+	if x.destroyWindow {
+		sys.X11DestroyWindow(x.x11Display, x.x11Window)
+	}
 	sys.WindowClose(x.gtkWindow)
 	sys.Unref(take(&x.gtkWindow))
 }
@@ -77,7 +80,8 @@ type innerWebView struct {
 	webview         ID // owned
 	isInspectorOpen bool
 	pendingScripts  *pendingScripts
-	isInFixedParent bool
+	isInFixedParent bool // wry 0.57 used only the initial parent
+	fixedLayout     bool // wry 0.58 follows the current parent
 	x11             *x11Data
 
 	closed bool // not in upstream
@@ -287,10 +291,25 @@ func (w *InnerWebView) Bounds() (rect wry.Rect, err error) {
 			}
 			return
 		}
+		if p := w.fixedParent(webview); p != 0 {
+			x, y, width, height := sys.FixedBounds(p, webview)
+			rect.Position = tao.LogicalPosition{X: float64(x), Y: float64(y)}
+			rect.Size = wry.LogicalSize{Width: float64(width), Height: float64(height)}
+			return
+		}
 		width, height := sys.WidgetAllocatedSize(webview)
 		rect.Size = wry.LogicalSize{Width: float64(width), Height: float64(height)}
 	})
 	return rect, err
+}
+
+func (w *InnerWebView) fixedParent(webview ID) ID {
+	if w.fixedLayout {
+		if p := sys.WidgetParent(webview); p != 0 && sys.TypeName(p) == "GtkFixed" {
+			return p
+		}
+	}
+	return 0
 }
 
 // SetBounds is set_bounds.
@@ -309,7 +328,10 @@ func (w *InnerWebView) SetBounds(bounds wry.Rect) error {
 			sys.WindowResize(window, width, height)
 			sys.WidgetSizeAllocate(window, 0, 0, width, height)
 		}
-		if w.isInFixedParent {
+		if p := w.fixedParent(webview); p != 0 {
+			sys.WidgetSetSizeRequest(webview, width, height)
+			sys.FixedMove(p, webview, x, y)
+		} else if !w.fixedLayout && w.isInFixedParent {
 			sys.WidgetSizeAllocate(webview, x, y, width, height)
 		}
 		return nil
@@ -383,7 +405,7 @@ func (w *InnerWebView) FocusParent() error { return w.do(call(webkit.ParentWindo
 
 // ReparentWidget is reparent. The container is an Owned, or the address of the object; it is only borrowed.
 //
-// Upstream quirk: whether the web view is in a GtkFixed is not looked at again, so SetBounds goes on as before.
+// wry 0.58 keeps the position across fixed parents and drops the size request outside one.
 func (w *InnerWebView) ReparentWidget(container any) error {
 	return w.enter(func(webview ID) error {
 		target := widget(container)
@@ -396,15 +418,26 @@ func (w *InnerWebView) ReparentWidget(container any) error {
 		}
 		target = sys.Ref(target)
 		defer sys.Unref(target)
+		_, fixed := container.(FixedContainer)
+		w.fixedLayout = w.fixedLayout || fixed
+		var x, y int32
+		old := w.fixedParent(webview)
+		if old != 0 {
+			x, y, _, _ = sys.FixedBounds(old, webview)
+		}
 		sys.ContainerRemove(parent, webview)
 		if w.closed {
 			return ErrWebViewClosed // the application closed it as it was taken out
 		}
-		switch sys.TypeName(target) {
+		kind := sys.TypeName(target)
+		if old != 0 && kind != "GtkFixed" {
+			sys.WidgetSetSizeRequest(webview, -1, -1)
+		}
+		switch kind {
 		case "GtkBox":
 			sys.BoxPackStart(target, webview)
 		case "GtkFixed":
-			sys.FixedPut(target, webview, 0, 0)
+			sys.FixedPut(target, webview, x, y)
 		default:
 			sys.ContainerAdd(target, webview)
 		}

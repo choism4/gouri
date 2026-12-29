@@ -85,7 +85,7 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 1677	macos,windows,linux	method	Webview::set_focus	e1f157605340	translated	read		internal/port/tauri/webview_mod.go#Webview.SetFocus	Internal only, awaiting independent review.
 1682	macos,windows,linux	method	Webview::hide	0bb2ab2cf0f8	translated	read		internal/port/tauri/webview_mod.go#Webview.Hide	Internal only, awaiting independent review.
 1687	macos,windows,linux	method	Webview::show	32e50ee049d4	translated	read		internal/port/tauri/webview_mod.go#Webview.Show	Internal only, awaiting independent review.
-1732	macos,windows,linux	method	Webview::reparent	49777730adbb	translated	unit		internal/port/tauri/webview_mod.go#Webview.Reparent	Owner changes before dispatch. The runtime closes a detached view on failure, so retire that generation and its resources.
+1732	macos,windows,linux	method	Webview::reparent	49777730adbb	translated	unit		internal/port/tauri/webview_mod.go#Webview.Reparent	Webview.Reparent updates the owner before dispatch. The page command applies the stable Cargo guard. The runtime closes a detached view on failure.
 1754	macos,windows,linux	method	Webview::set_auto_resize	1444ad9dff78	translated	unit		internal/port/tauri/webview_mod.go#Webview.SetAutoResize	Internal only, awaiting independent review.
 1763	macos,windows,linux	method	Webview::bounds	bbd78a34063d	translated	read		internal/port/tauri/webview_mod.go#Webview.Bounds	Internal only, awaiting independent review.
 1771	macos,windows,linux	method	Webview::position	07f7c8c3720a	translated	read		internal/port/tauri/webview_mod.go#Webview.Position	Internal only, awaiting independent review.

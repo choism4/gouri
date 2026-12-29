@@ -269,6 +269,24 @@ func DefaultNotificationData() NotificationData {
 	}
 }
 
+// The original NotificationData ends at silent. Serde ignores newer
+// keys, even when their values would be invalid on 2.8 and later.
+type originalNotificationData NotificationData
+
+func (n *originalNotificationData) UnmarshalJSON(data []byte) error {
+	v, err := serdejson.Parse(data)
+	if err != nil {
+		return err
+	}
+	out := DefaultNotificationData()
+	const fieldsThroughSilent = 20
+	if err := decodeStructFields(v, "NotificationData", &out, fieldsThroughSilent); err != nil {
+		return err
+	}
+	*n = originalNotificationData(out)
+	return nil
+}
+
 func (n *NotificationData) UnmarshalJSON(data []byte) error {
 	out := DefaultNotificationData()
 	if err := decodeStruct(data, "NotificationData", &out); err != nil {

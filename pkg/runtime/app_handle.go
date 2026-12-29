@@ -1,0 +1,158 @@
+//go:build (darwin && !ios) || windows || (linux && !android)
+
+package runtime
+
+import (
+	"context"
+	"errors"
+
+	"github.com/choism4/gouri/internal/desktopadapter"
+	"github.com/choism4/gouri/internal/port/dpi"
+	"github.com/choism4/gouri/internal/port/tauri"
+	"github.com/choism4/gouri/pkg/ipc/tauricmd"
+)
+
+// Monitor describes one display in physical coordinates.
+// Before Tauri 2.6 WorkArea is nil and omitted from the command response.
+type Monitor = tauricmd.Monitor
+
+// PhysicalPositionF64 is a point in physical pixels, including fractional offsets.
+type PhysicalPositionF64 = dpi.PhysicalPositionF64
+
+// AppHandle is the live desktop application of a command, window or
+// webview. Its lifetime is independent of the invoking document. Each
+// collection is a snapshot keyed by label. Editing it does not change
+// the application. The handles in it refer to the original native objects.
+type AppHandle interface {
+	Events
+	Path() PathResolver
+	PackageInfo() PackageInfo
+	// Config returns an independent snapshot in the source Tauri schema.
+	Config() (tauricmd.Config, error)
+	GetWindow(label string) (Window, bool)
+	GetFocusedWindow() (Window, bool)
+	GetWebview(label string) (Webview, bool)
+	GetWebviewWindow(label string) (WebviewWindow, bool)
+	Windows() map[string]Window
+	Webviews() map[string]Webview
+	WebviewWindows() map[string]WebviewWindow
+	RunOnMainThread(func()) error
+	PrimaryMonitor() (*Monitor, error)
+	MonitorFromPoint(x, y float64) (*Monitor, error)
+	AvailableMonitors() ([]Monitor, error)
+	CursorPosition() (PhysicalPositionF64, error)
+	SetTheme(*WindowTheme)
+	SetDockVisibility(bool) error
+	Show() error
+	Hide() error
+	Exit(code int32) error
+	RequestRestart() error
+}
+
+type appHandle struct{ *tauri.AppHandle }
+
+// AppHandleFor corresponds to Manager::app_handle. Use it in or after
+// setup with the running application, or with a native desktop handle.
+func AppHandleFor(source any) (AppHandle, error) {
+	m := desktopManager(source)
+	if m == nil || m.AppHandle() == nil {
+		return nil, errors.New("app handle: application is not running")
+	}
+	return appHandle{m.AppHandle()}, nil
+}
+
+// AppHandleFromContext resolves a tauri::AppHandle argument using the
+// invoking document. A payload field or window label cannot select it.
+func AppHandleFromContext(ctx context.Context) (AppHandle, error) {
+	d, err := invokingDocument(ctx)
+	if err != nil {
+		return nil, err
+	}
+	v, err := d.CommandWebview()
+	if err != nil {
+		return nil, err
+	}
+	return AppHandleFor(v)
+}
+
+func (a appHandle) PrimaryMonitor() (*Monitor, error) { return tauricmd.PrimaryMonitorFor(a) }
+func (a appHandle) MonitorFromPoint(x, y float64) (*Monitor, error) {
+	return tauricmd.MonitorFromPointFor(a, x, y)
+}
+func (a appHandle) AvailableMonitors() ([]Monitor, error) { return tauricmd.AvailableMonitorsFor(a) }
+
+// Keep the adapter usable with state, tray and event helpers.
+func (a appHandle) TauriHandle() any { return a.AppHandle }
+
+// GetWindow includes native windows without a paired webview.
+func GetWindow(source any, label string) (Window, bool) {
+	a, err := AppHandleFor(source)
+	if err != nil {
+		return nil, false
+	}
+	return a.GetWindow(label)
+}
+
+// GetWebview includes child webviews whose labels differ from their parent.
+func GetWebview(source any, label string) (Webview, bool) {
+	a, err := AppHandleFor(source)
+	if err != nil {
+		return nil, false
+	}
+	return a.GetWebview(label)
+}
+
+func (a appHandle) GetWindow(label string) (Window, bool) {
+	if w := a.AppHandle.GetWindow(label); w != nil {
+		return w, true
+	}
+	return nil, false
+}
+
+func (a appHandle) GetFocusedWindow() (Window, bool) {
+	if w := a.AppHandle.GetFocusedWindow(); w != nil {
+		return w, true
+	}
+	return nil, false
+}
+
+func (a appHandle) GetWebview(label string) (Webview, bool) {
+	if v := a.AppHandle.GetWebview(label); v != nil {
+		return commandWebview{v}, true
+	}
+	return nil, false
+}
+
+func (a appHandle) GetWebviewWindow(label string) (WebviewWindow, bool) {
+	if w := a.AppHandle.GetWebviewWindow(label); w != nil {
+		return &desktopadapter.ManagedWebviewWindow{WebviewWindow: w}, true
+	}
+	return nil, false
+}
+
+func (a appHandle) Windows() map[string]Window {
+	windows := a.AppHandle.Windows()
+	out := make(map[string]Window, len(windows))
+	for label, window := range windows {
+		out[label] = window
+	}
+	return out
+}
+
+func (a appHandle) Webviews() map[string]Webview {
+	views := a.AppHandle.Webviews()
+	out := make(map[string]Webview, len(views))
+	for label, view := range views {
+		out[label] = commandWebview{view}
+	}
+	return out
+}
+
+func (a appHandle) WebviewWindows() map[string]WebviewWindow {
+	pairs := a.AppHandle.WebviewWindows()
+	out := make(map[string]WebviewWindow, len(pairs))
+	for label, pair := range pairs {
+		out[label] = &desktopadapter.ManagedWebviewWindow{WebviewWindow: pair}
+	}
+	return out
+}

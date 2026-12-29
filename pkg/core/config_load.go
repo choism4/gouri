@@ -11,22 +11,26 @@ import (
 	"reflect"
 	"sort"
 	"strings"
+
+	porturl "github.com/choism4/gouri/internal/port/url"
 )
 
 // ConfigFileName is the base Gouri configuration file name.
 const ConfigFileName = "gouri.conf.json"
 
 // PlatformConfigFileName returns the per-platform overlay file name for a GOOS value
-// (gouri.macos.conf.json, gouri.windows.conf.json, gouri.linux.conf.json), mirroring
+// (macos, windows, linux, android or ios), mirroring
 // Tauri's tauri.<platform>.conf.json. It returns "" for platforms without an overlay.
 func PlatformConfigFileName(goos string) string {
-	switch strings.ToLower(strings.TrimSpace(goos)) {
+	switch platform := strings.ToLower(strings.TrimSpace(goos)); platform {
 	case "darwin", "macos":
 		return "gouri.macos.conf.json"
 	case "windows":
 		return "gouri.windows.conf.json"
 	case "linux":
 		return "gouri.linux.conf.json"
+	case "android", "ios":
+		return "gouri." + platform + ".conf.json"
 	default:
 		return ""
 	}
@@ -239,10 +243,24 @@ func ValidateIdentifier(id string) error {
 	return nil
 }
 
+// FrontendURL returns the production page base for an HTTP(S) frontendDist.
+// Files, directories and development server URLs are separate inputs.
+func (b BuildConfig) FrontendURL() string {
+	dist := strings.TrimSpace(b.FrontendDist)
+	if len(b.FrontendDistFiles) > 0 || !strings.Contains(dist, "://") {
+		return ""
+	}
+	u, err := porturl.Parse(dist)
+	if err != nil || !u.HasHost() || (u.Scheme() != "https" && u.Scheme() != "http") {
+		return ""
+	}
+	return u.AsStr()
+}
+
 func validateFrontendDist(b *BuildConfig) error {
 	dist := strings.TrimSpace(b.FrontendDist)
-	if lower := strings.ToLower(dist); strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://") || strings.Contains(lower, "://") {
-		return fmt.Errorf("config: build.frontendDist %q is a URL; Gouri embeds production frontend assets and cannot load a remote URL, so set it to a directory or a list of files", dist)
+	if strings.Contains(dist, "://") && b.FrontendURL() == "" {
+		return fmt.Errorf("config: build.frontendDist must be an HTTP(S) URL, directory or list of files")
 	}
 	b.FrontendDist = dist
 	for i, f := range b.FrontendDistFiles {
@@ -303,10 +321,11 @@ func collectUnknownKeys(v any, t reflect.Type, path string, out *[]string) {
 			return
 		}
 		fields := make(map[string]reflect.Type, t.NumField())
-		for i := 0; i < t.NumField(); i++ {
-			f := t.Field(i)
+		// encoding/json promotes the exported fields of an untagged
+		// embedded struct, including WindowBehavior on WindowOptions.
+		for _, f := range reflect.VisibleFields(t) {
 			name := strings.Split(f.Tag.Get("json"), ",")[0]
-			if name == "-" || !f.IsExported() {
+			if name == "-" || !f.IsExported() || f.Anonymous && name == "" {
 				continue
 			}
 			if name == "" {

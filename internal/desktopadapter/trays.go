@@ -64,11 +64,11 @@ func (t *Trays) Create(icon *tray.TrayIcon, events func(tray.Event), installed f
 		if n.menu, err = t.menu(icon.Menu()); err != nil {
 			return fmt.Errorf("attach tray menu: %w", err)
 		}
-		b := tauri.NewTrayIconBuilderWithID(id).
-			IconAsTemplate(icon.IsIconAsTemplate()).ShowMenuOnLeftClick(icon.ShowMenuOnLeftClick())
+		b := tauri.NewTrayIconBuilderWithID(id).ShowMenuOnLeftClick(icon.ShowMenuOnLeftClick())
 		if img != nil {
 			b.Icon(*img)
 		}
+		b.IconAsTemplate(icon.IsIconAsTemplate())
 		if title := icon.Title(); title != "" {
 			b.Title(title)
 		}

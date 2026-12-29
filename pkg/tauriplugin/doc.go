@@ -25,12 +25,31 @@ package tauriplugin
 
 import (
 	"crypto/tls"
+	"io"
 
 	"github.com/choism4/gouri/internal/tauripluginref"
 )
 
 // Plugin is a plugin for runtime.WithTauriPlugins.
 type Plugin = tauripluginref.Plugin
+
+// GuestOnly includes the JS API supplied by a Cargo dependency when the
+// Rust app does not register the plugin on this target. Its setup, event
+// hooks and commands are not installed. This does not change p itself.
+func GuestOnly(p Plugin) Plugin {
+	if _, ok := p.Port.(tauripluginref.Guest); !ok && p.Port != nil {
+		p.Port = tauripluginref.Guest{Port: p.Port}
+	}
+	return p
+}
+
+// FSOptions describes the Rust plugin build. Watch enables watch and
+// watchImmediate. Debounce08 selects the batching used by tauri-plugin-fs
+// 2.8 (notify-debouncer-full 0.8). It has no effect on watchImmediate.
+type FSOptions struct {
+	Watch      bool
+	Debounce08 bool
+}
 
 // StateFlags says what WindowState saves and restores.
 type StateFlags uint32
@@ -79,7 +98,11 @@ type (
 		shortcuts []string
 		handler   func(shortcut string, pressed bool)
 	}
-	httpOptions      struct{ DangerousSettings, UnsafeHeaders, NoCookies bool }
+	httpOptions struct {
+		DangerousSettings, UnsafeHeaders, NoCookies bool
+		Gzip, Deflate                               bool
+		Brotli, Zstd                                func(io.Reader) (io.ReadCloser, error)
+	}
 	localhostOptions struct {
 		host      string
 		onRequest func(url string, header map[string]string)
@@ -89,8 +112,10 @@ type (
 	singleInstanceOptions struct {
 		dbusID    string
 		deepLinks bool
+		semver    bool
 	}
 	sqlOptions struct {
+		drivers    []SQLDriver
 		migrations map[string][]SQLMigration
 		library    string
 	}
@@ -134,6 +159,26 @@ func OnShortcut(fn func(shortcut string, pressed bool)) GlobalShortcutOption {
 	return func(o *globalShortcutOptions) { o.handler = fn }
 }
 
+// HTTPGzip enables negotiation and decoding of gzip responses.
+func HTTPGzip() HTTPOption {
+	return func(o *httpOptions) { o.Gzip = true }
+}
+
+// HTTPDeflate enables zlib-wrapped deflate responses.
+func HTTPDeflate() HTTPOption {
+	return func(o *httpOptions) { o.Deflate = true }
+}
+
+// HTTPBrotli enables Brotli responses. Pass httpbrotli.Open.
+func HTTPBrotli(open func(io.Reader) (io.ReadCloser, error)) HTTPOption {
+	return func(o *httpOptions) { o.Brotli = open }
+}
+
+// HTTPZstd enables Zstandard responses. Pass httpzstd.Open.
+func HTTPZstd(open func(io.Reader) (io.ReadCloser, error)) HTTPOption {
+	return func(o *httpOptions) { o.Zstd = open }
+}
+
 // HTTPDangerousSettings is the feature dangerous-settings of the Rust crate: a page may take a server whose certificate is
 // not valid, with the option danger of fetch.
 func HTTPDangerousSettings() HTTPOption {
@@ -160,6 +205,12 @@ func OpenLinksOnClick(open bool) OpenerOption {
 // DBusID replaces the identifier of the application in the name that SingleInstance takes on the session bus of Linux.
 func DBusID(id string) SingleInstanceOption {
 	return func(o *singleInstanceOptions) { o.dbusID = id }
+}
+
+// SingleInstanceSemver enables the semver feature of tauri-plugin-single-instance.
+// The instance name then includes the compatible range of the app version.
+func SingleInstanceSemver() SingleInstanceOption {
+	return func(o *singleInstanceOptions) { o.semver = true }
 }
 
 // ForwardDeepLinks is the feature deep-link of the Rust crate: a URL that the second process was started with goes to the

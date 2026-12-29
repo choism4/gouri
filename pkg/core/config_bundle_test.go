@@ -155,10 +155,10 @@ func TestParseConfigBundleResourcesAndMacOSInfoPlist(t *testing.T) {
 func TestBundleTargetsParseAndResolve(t *testing.T) {
 	base := `{"productName":"P","version":"1.0.0","identifier":"com.example.p","bundle":{"targets":`
 	for raw, want := range map[string]map[string]string{
-		`"all"`:                {"linux": "deb,rpm,appimage", "windows": "nsis,msi", "darwin": "app,dmg"},
+		`"all"`:                {"linux": "deb,rpm,appimage,pacman", "windows": "nsis,msi", "darwin": "app,dmg"},
 		`"deb"`:                {"linux": "deb", "windows": "", "darwin": ""},
 		`["NSIS","msi","deb"]`: {"linux": "deb", "windows": "nsis,msi"},
-		`["appimage","all"]`:   {"linux": "deb,rpm,appimage"},
+		`["appimage","all"]`:   {"linux": "deb,rpm,appimage,pacman"},
 	} {
 		cfg, err := core.ParseConfig([]byte(base + raw + `}}`))
 		if err != nil {

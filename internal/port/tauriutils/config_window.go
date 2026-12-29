@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/choism4/gouri/internal/port/semver"
 	"github.com/choism4/gouri/internal/port/serdejson"
 	porturl "github.com/choism4/gouri/internal/port/url"
 )
@@ -43,15 +44,19 @@ func decodeWebviewUrl(v any) (WebviewUrl, error) {
 	if err != nil {
 		return WebviewUrl{}, fmt.Errorf("data did not match any variant of untagged enum WebviewUrlDeserializer")
 	}
-	// Match src/config.rs:88-107: parse via WHATWG url first, then select
-	// External (http/https) vs CustomProtocol (other schemes) vs App (path).
+	return ParseWebviewUrl(s), nil
+}
+
+// ParseWebviewUrl follows src/config.rs:88-107. Parse via WHATWG url first,
+// then select External (http/https), CustomProtocol (other schemes) or App (path).
+func ParseWebviewUrl(s string) WebviewUrl {
 	if u, err := porturl.Parse(s); err == nil {
 		if u.Scheme() == "https" || u.Scheme() == "http" {
-			return WebviewUrl{Kind: WebviewUrlExternal, Value: u.AsStr()}, nil
+			return WebviewUrl{Kind: WebviewUrlExternal, Value: u.AsStr()}
 		}
-		return WebviewUrl{Kind: WebviewUrlCustomProtocol, Value: u.AsStr()}, nil
+		return WebviewUrl{Kind: WebviewUrlCustomProtocol, Value: u.AsStr()}
 	}
-	return WebviewUrl{Kind: WebviewUrlApp, Value: s}, nil
+	return WebviewUrl{Kind: WebviewUrlApp, Value: s}
 }
 
 func (u WebviewUrl) writeJSON(j *jsonBuf) {
@@ -66,13 +71,88 @@ type Color struct {
 	A uint8
 }
 
+// WindowSchema selects the formats of WindowConfig and WindowEffectsConfig
+// for both project files and IPC. Cargo can update tauri-utils independently.
+type WindowSchema struct {
+	Minor uint64
+	Color ColorFormat
+}
+
+var currentWindowSchema = WindowSchema{Minor: 11}
+
+// WindowSchemaForVersion returns the current schema and false without a
+// recognized lock. Callers can supply a fallback for older Tauri versions.
+func WindowSchemaForVersion(version string) (WindowSchema, bool) {
+	v, err := semver.ParseVersion(version)
+	if err != nil || v.Major != 2 {
+		return currentWindowSchema, false
+	}
+	return windowSchema(v), true
+}
+
+func windowSchema(v semver.Version) WindowSchema {
+	s := WindowSchema{Minor: v.Minor}
+	switch {
+	case v.Minor == 0:
+		s.Color = TupleColor
+	case v.Minor < 10 || v.Minor == 10 && v.Patch < 3:
+		s.Color = RadixColor
+	}
+	return s
+}
+
+// HasField checks a canonical name from the current WindowConfig.
+func (s WindowSchema) HasField(name string) bool { return s.Minor >= windowFieldSince(name) }
+
+func windowFieldSince(name string) uint64 {
+	switch name {
+	case "windowClassname", "useHttpsScheme", "devtools", "backgroundColor":
+		return 1
+	case "backgroundThrottling":
+		return 2
+	case "trafficLightPosition", "javascriptDisabled":
+		return 3
+	case "preventOverflow", "allowLinkPreview", "disableInputAccessoryView":
+		return 4
+	case "focusable":
+		return 7
+	case "dataDirectory", "dataStoreIdentifier", "scrollBarStyle":
+		return 8
+	case "activityName", "createdByActivityName", "requestedBySceneIdentifier", "generalAutofillEnabled":
+		return 9
+	case "noRedirectionBitmap", "limitNavigationsToAppBoundDomains":
+		return 10
+	case "browserAcceleratorKeys", "profileIdentifier", "onNewWindow":
+		return 11
+	}
+	return 0
+}
+
+// ColorFormat selects the Color deserializer of a tauri-utils release.
+type ColorFormat uint8
+
+const (
+	CurrentColor ColorFormat = iota
+	TupleColor               // 2.0 accepted only a tuple struct with four u8 values.
+	RadixColor               // 2.1 through 2.10.2 parsed each byte before reporting invalid digits.
+)
+
 // ParseColor mirrors Color::from_str in src/config.rs:1766-1791.
 func ParseColor(color string) (Color, error) {
-	s := strings.TrimSpace(color)
-	s = strings.TrimPrefix(s, "#")
-	for i := 0; i < len(s); i++ {
-		if !isASCIIHexDigit(s[i]) {
-			return Color{}, fmt.Errorf("Invalid hex color, must only contain hexadecimal digits, for example: #fff, #ffffff, or #ffffffff")
+	return CurrentColor.parse(color)
+}
+
+func (format ColorFormat) parse(color string) (Color, error) {
+	s, hash := strings.CutPrefix(strings.TrimSpace(color), "#")
+	if format == RadixColor {
+		if !hash {
+			s = color
+		}
+	} else {
+		for i := 0; i < len(s); i++ {
+			if !isASCIIHexDigit(s[i]) {
+				return Color{}, fmt.Errorf("Invalid hex color, must only contain hexadecimal digits, for example: #fff, #ffffff, or #ffffffff")
+			}
 		}
 	}
 	switch len(s) {
@@ -83,6 +163,20 @@ func ParseColor(color string) (Color, error) {
 	case 8:
 	default:
 		return Color{}, fmt.Errorf("Invalid hex color length, must be either 3, 6 or 8, for example: #fff, #ffffff, or #ffffffff")
+	}
+	if format == RadixColor {
+		// Rust u8::from_str_radix permits an initial '+' in a pair.
+		var hex [8]byte
+		for i := range hex {
+			hex[i] = s[i]
+			if i%2 == 0 && hex[i] == '+' {
+				hex[i] = '0'
+			}
+			if !isASCIIHexDigit(hex[i]) {
+				return Color{}, fmt.Errorf("invalid digit found in string")
+			}
+		}
+		s = string(hex[:])
 	}
 	r, err := strconv.ParseUint(s[0:2], 16, 8)
 	if err != nil {
@@ -110,10 +204,32 @@ var colorObjectKeys = map[string]string{
 	"alpha": "alpha",
 }
 
-func decodeColor(v any) (Color, error) {
+// Decode accepts values from the serde_json parser.
+func (format ColorFormat) Decode(v any) (Color, error) {
+	if format == TupleColor {
+		items, ok := v.([]any)
+		if !ok {
+			return Color{}, fmt.Errorf("invalid type: %s, expected tuple struct Color", serdeTypeName(v))
+		}
+		var rgba [4]uint8
+		for i := range rgba {
+			if i >= len(items) {
+				return Color{}, fmt.Errorf("invalid length %d, expected tuple struct Color with 4 elements", i)
+			}
+			n, err := serdeExpectU8(items[i])
+			if err != nil {
+				return Color{}, err
+			}
+			rgba[i] = n
+		}
+		if len(items) > len(rgba) {
+			return Color{}, fmt.Errorf("invalid length %d, expected fewer elements in array", len(items))
+		}
+		return Color{R: rgba[0], G: rgba[1], B: rgba[2], A: rgba[3]}, nil
+	}
 	switch x := v.(type) {
 	case string:
-		return ParseColor(x)
+		return format.parse(x)
 	case []any:
 		if len(x) == 3 {
 			r, err1 := serdeExpectU8(x[0])
@@ -209,7 +325,7 @@ var windowEffectsKeys = map[string]string{
 	"interactive": "interactive",
 }
 
-func decodeWindowEffectsConfig(v any) (WindowEffectsConfig, error) {
+func (schema WindowSchema) decodeWindowEffectsConfig(v any) (WindowEffectsConfig, error) {
 	m, err := serdeExpectObject(v)
 	if err != nil {
 		return WindowEffectsConfig{}, err
@@ -217,6 +333,9 @@ func decodeWindowEffectsConfig(v any) (WindowEffectsConfig, error) {
 	fm, err := serdeMatchFields(m, windowEffectsKeys, "`effects`, `state`, `radius`, `color`, `interactive`", true)
 	if err != nil {
 		return WindowEffectsConfig{}, err
+	}
+	if _, present := fm["interactive"]; present && schema.Minor < 10 {
+		return WindowEffectsConfig{}, fmt.Errorf("unknown field `interactive`, expected one of `effects`, `state`, `radius`, `color`")
 	}
 	ev, ok := fm["effects"]
 	if !ok {
@@ -231,6 +350,9 @@ func decodeWindowEffectsConfig(v any) (WindowEffectsConfig, error) {
 		s, err := serdeExpectString(item)
 		if err != nil {
 			return WindowEffectsConfig{}, err
+		}
+		if schema.Minor < 10 && (WindowEffect(s) == WindowEffectLiquidGlassRegular || WindowEffect(s) == WindowEffectLiquidGlassClear) {
+			return WindowEffectsConfig{}, serdeUnknownVariant(s, strings.Replace(windowEffectVariants, "`liquidGlassRegular`, `liquidGlassClear`, ", "", 1))
 		}
 		if !validWindowEffects[WindowEffect(s)] {
 			return WindowEffectsConfig{}, serdeUnknownVariant(s, windowEffectVariants)
@@ -255,7 +377,7 @@ func decodeWindowEffectsConfig(v any) (WindowEffectsConfig, error) {
 		}
 	}
 	if val, ok := fm["color"]; ok && val != nil {
-		c, err := decodeColor(val)
+		c, err := schema.Color.Decode(val)
 		if err != nil {
 			return WindowEffectsConfig{}, err
 		}
@@ -269,7 +391,7 @@ func decodeWindowEffectsConfig(v any) (WindowEffectsConfig, error) {
 	return out, nil
 }
 
-func (c WindowEffectsConfig) writeJSON(j *jsonBuf) {
+func (c WindowEffectsConfig) writeJSON(j *jsonBuf, interactive bool) {
 	j.writeByte('{')
 	first := true
 	j.writeFieldPrefix(&first, "effects")
@@ -290,8 +412,10 @@ func (c WindowEffectsConfig) writeJSON(j *jsonBuf) {
 		j.writeFieldPrefix(&first, "color")
 		c.Color.writeJSON(j)
 	}
-	j.writeFieldPrefix(&first, "interactive")
-	j.writeBool(c.Interactive)
+	if interactive {
+		j.writeFieldPrefix(&first, "interactive")
+		j.writeBool(c.Interactive)
+	}
 	j.writeByte('}')
 }
 
@@ -412,6 +536,7 @@ type WindowConfig struct {
 	ProxyURL                         *string
 	ZoomHotkeysEnabled               bool
 	BrowserExtensionsEnabled         bool
+	BrowserAcceleratorKeys           bool
 	UseHTTPSScheme                   bool
 	Devtools                         *bool
 	BackgroundColor                  *Color
@@ -421,12 +546,14 @@ type WindowConfig struct {
 	DisableInputAccessoryView        bool
 	DataDirectory                    *string
 	DataStoreIdentifier              *[16]uint8
+	ProfileIdentifier                *[16]uint8
 	ScrollBarStyle                   ScrollBarStyle
 	LimitNavigationsToAppBoundDomain bool
 	ActivityName                     *string
 	CreatedByActivityName            *string
 	RequestedBySceneIdentifier       *string
 	GeneralAutofillEnabled           bool
+	OnNewWindow                      OnNewWindow
 }
 
 // DefaultWindowConfig returns WindowConfig::default().
@@ -449,9 +576,11 @@ func DefaultWindowConfig() WindowConfig {
 		Decorations:            true,
 		TitleBarStyle:          DefaultTitleBarStyle(),
 		Shadow:                 true,
+		BrowserAcceleratorKeys: true,
 		AllowLinkPreview:       true,
 		ScrollBarStyle:         ScrollBarStyleDefault,
 		GeneralAutofillEnabled: true,
+		OnNewWindow:            OnNewWindow{Action: NewWindowDeny},
 	}
 }
 
@@ -525,6 +654,8 @@ var windowKeys = map[string]string{
 	"proxy-url":                              "proxyUrl",
 	"zoomHotkeysEnabled":                     "zoomHotkeysEnabled",
 	"zoom-hotkeys-enabled":                   "zoomHotkeysEnabled",
+	"browserAcceleratorKeys":                 "browserAcceleratorKeys",
+	"browser-accelerator-keys":               "browserAcceleratorKeys",
 	"browserExtensionsEnabled":               "browserExtensionsEnabled",
 	"browser-extensions-enabled":             "browserExtensionsEnabled",
 	"useHttpsScheme":                         "useHttpsScheme",
@@ -544,7 +675,9 @@ var windowKeys = map[string]string{
 	"dataDirectory":                          "dataDirectory",
 	"data-directory":                         "dataDirectory",
 	"dataStoreIdentifier":                    "dataStoreIdentifier",
+	"profileIdentifier":                      "profileIdentifier",
 	"data-store-identifier":                  "dataStoreIdentifier",
+	"profile-identifier":                     "profileIdentifier",
 	"scrollBarStyle":                         "scrollBarStyle",
 	"scroll-bar-style":                       "scrollBarStyle",
 	"limitNavigationsToAppBoundDomains":      "limitNavigationsToAppBoundDomains",
@@ -555,6 +688,8 @@ var windowKeys = map[string]string{
 	"created-by-activity-name":               "createdByActivityName",
 	"requestedBySceneIdentifier":             "requestedBySceneIdentifier",
 	"requested-by-scene-identifier":          "requestedBySceneIdentifier",
+	"onNewWindow":                            "onNewWindow",
+	"on-new-window":                          "onNewWindow",
 	"generalAutofillEnabled":                 "generalAutofillEnabled",
 	"general-autofill-enabled":               "generalAutofillEnabled",
 }
@@ -562,13 +697,18 @@ var windowKeys = map[string]string{
 // DecodeWindowConfig parses a JSON object into a typed WindowConfig using
 // serde-compatible field validation (including unknown-field rejection).
 func DecodeWindowConfig(data []byte) (WindowConfig, error) {
+	return currentWindowSchema.DecodeWindowConfig(data)
+}
+
+// DecodeWindowConfig validates the window using the locked tauri-utils format.
+func (schema WindowSchema) DecodeWindowConfig(data []byte) (WindowConfig, error) {
 	v, err := serdejson.Parse(data)
 	if err != nil {
 		return WindowConfig{}, err
 	}
 	switch x := v.(type) {
 	case *serdejson.Object:
-		return decodeWindowConfig(x)
+		return schema.decodeWindowConfig(x)
 	case []any:
 		return WindowConfig{}, fmt.Errorf("invalid length %d, expected struct WindowConfig with 63 elements", len(x))
 	default:
@@ -576,12 +716,19 @@ func DecodeWindowConfig(data []byte) (WindowConfig, error) {
 	}
 }
 
-func decodeWindowConfig(v any) (WindowConfig, error) {
+func (schema WindowSchema) decodeWindowConfig(v any) (WindowConfig, error) {
 	m, err := serdeExpectObject(v)
 	if err != nil {
 		return WindowConfig{}, err
 	}
-	fm, err := serdeMatchFields(m, windowKeys, "`label`, `create`, `url`, `user-agent`, `userAgent`, `drag-drop-enabled`, `dragDropEnabled`, `center`, `x`, `y`, `width`, `height`, `min-width`, `minWidth`, `min-height`, `minHeight`, `max-width`, `maxWidth`, `max-height`, `maxHeight`, `prevent-overflow`, `preventOverflow`, `resizable`, `maximizable`, `minimizable`, `closable`, `title`, `fullscreen`, `focus`, `focusable`, `transparent`, `maximized`, `visible`, `decorations`, `always-on-bottom`, `alwaysOnBottom`, `always-on-top`, `alwaysOnTop`, `visible-on-all-workspaces`, `visibleOnAllWorkspaces`, `content-protected`, `contentProtected`, `skip-taskbar`, `skipTaskbar`, `windowClassname`, `no-redirection-bitmap`, `noRedirectionBitmap`, `theme`, `title-bar-style`, `titleBarStyle`, `traffic-light-position`, `trafficLightPosition`, `hidden-title`, `hiddenTitle`, `accept-first-mouse`, `acceptFirstMouse`, `tabbing-identifier`, `tabbingIdentifier`, `additional-browser-args`, `additionalBrowserArgs`, `shadow`, `window-effects`, `windowEffects`, `incognito`, `parent`, `proxy-url`, `proxyUrl`, `zoom-hotkeys-enabled`, `zoomHotkeysEnabled`, `browser-extensions-enabled`, `browserExtensionsEnabled`, `use-https-scheme`, `useHttpsScheme`, `devtools`, `background-color`, `backgroundColor`, `background-throttling`, `backgroundThrottling`, `javascript-disabled`, `javascriptDisabled`, `allow-link-preview`, `allowLinkPreview`, `disable-input-accessory-view`, `disableInputAccessoryView`, `disable_input_accessory_view`, `data-directory`, `dataDirectory`, `data-store-identifier`, `dataStoreIdentifier`, `scroll-bar-style`, `scrollBarStyle`, `limit-navigations-to-app-bound-domains`, `limitNavigationsToAppBoundDomains`, `activity-name`, `activityName`, `created-by-activity-name`, `createdByActivityName`, `requested-by-scene-identifier`, `requestedBySceneIdentifier`, `general-autofill-enabled`, `generalAutofillEnabled`", true)
+	if schema.Minor < currentWindowSchema.Minor {
+		for _, pair := range m.Pairs {
+			if name, ok := windowKeys[pair.Key]; ok && !schema.HasField(name) {
+				return WindowConfig{}, fmt.Errorf("unknown field `%s` in tauri-utils 2.%d", pair.Key, schema.Minor)
+			}
+		}
+	}
+	fm, err := serdeMatchFields(m, windowKeys, "`label`, `create`, `url`, `user-agent`, `userAgent`, `drag-drop-enabled`, `dragDropEnabled`, `center`, `x`, `y`, `width`, `height`, `min-width`, `minWidth`, `min-height`, `minHeight`, `max-width`, `maxWidth`, `max-height`, `maxHeight`, `prevent-overflow`, `preventOverflow`, `resizable`, `maximizable`, `minimizable`, `closable`, `title`, `fullscreen`, `focus`, `focusable`, `transparent`, `maximized`, `visible`, `decorations`, `always-on-bottom`, `alwaysOnBottom`, `always-on-top`, `alwaysOnTop`, `visible-on-all-workspaces`, `visibleOnAllWorkspaces`, `content-protected`, `contentProtected`, `skip-taskbar`, `skipTaskbar`, `windowClassname`, `no-redirection-bitmap`, `noRedirectionBitmap`, `theme`, `title-bar-style`, `titleBarStyle`, `traffic-light-position`, `trafficLightPosition`, `hidden-title`, `hiddenTitle`, `accept-first-mouse`, `acceptFirstMouse`, `tabbing-identifier`, `tabbingIdentifier`, `additional-browser-args`, `additionalBrowserArgs`, `shadow`, `window-effects`, `windowEffects`, `incognito`, `parent`, `proxy-url`, `proxyUrl`, `zoom-hotkeys-enabled`, `zoomHotkeysEnabled`, `browser-extensions-enabled`, `browserExtensionsEnabled`, `browser-accelerator-keys`, `browserAcceleratorKeys`, `use-https-scheme`, `useHttpsScheme`, `devtools`, `background-color`, `backgroundColor`, `background-throttling`, `backgroundThrottling`, `javascript-disabled`, `javascriptDisabled`, `allow-link-preview`, `allowLinkPreview`, `disable-input-accessory-view`, `disableInputAccessoryView`, `disable_input_accessory_view`, `data-directory`, `dataDirectory`, `data-store-identifier`, `dataStoreIdentifier`, `profile-identifier`, `profileIdentifier`, `scroll-bar-style`, `scrollBarStyle`, `limit-navigations-to-app-bound-domains`, `limitNavigationsToAppBoundDomains`, `activity-name`, `activityName`, `created-by-activity-name`, `createdByActivityName`, `requested-by-scene-identifier`, `requestedBySceneIdentifier`, `general-autofill-enabled`, `generalAutofillEnabled`, `on-new-window`, `onNewWindow`", true)
 	if err != nil {
 		return WindowConfig{}, err
 	}
@@ -806,7 +953,7 @@ func decodeWindowConfig(v any) (WindowConfig, error) {
 		}
 	}
 	if val, ok := fm["windowEffects"]; ok && val != nil {
-		we, err := decodeWindowEffectsConfig(val)
+		we, err := schema.decodeWindowEffectsConfig(val)
 		if err != nil {
 			return WindowConfig{}, err
 		}
@@ -838,6 +985,11 @@ func decodeWindowConfig(v any) (WindowConfig, error) {
 			return WindowConfig{}, err
 		}
 	}
+	if val, ok := fm["browserAcceleratorKeys"]; ok {
+		if out.BrowserAcceleratorKeys, err = serdeExpectBool(val); err != nil {
+			return WindowConfig{}, err
+		}
+	}
 	if val, ok := fm["browserExtensionsEnabled"]; ok {
 		if out.BrowserExtensionsEnabled, err = serdeExpectBool(val); err != nil {
 			return WindowConfig{}, err
@@ -854,7 +1006,7 @@ func decodeWindowConfig(v any) (WindowConfig, error) {
 		}
 	}
 	if val, ok := fm["backgroundColor"]; ok && val != nil {
-		c, err := decodeColor(val)
+		c, err := schema.Color.Decode(val)
 		if err != nil {
 			return WindowConfig{}, err
 		}
@@ -887,7 +1039,17 @@ func decodeWindowConfig(v any) (WindowConfig, error) {
 			return WindowConfig{}, err
 		}
 	}
-	if val, ok := fm["dataStoreIdentifier"]; ok && val != nil {
+	for _, field := range []struct {
+		name string
+		dst  **[16]byte
+	}{
+		{"dataStoreIdentifier", &out.DataStoreIdentifier},
+		{"profileIdentifier", &out.ProfileIdentifier},
+	} {
+		val := fm[field.name]
+		if val == nil {
+			continue
+		}
 		arr, err := serdeExpectArray(val)
 		if err != nil {
 			return WindowConfig{}, err
@@ -903,7 +1065,7 @@ func decodeWindowConfig(v any) (WindowConfig, error) {
 			}
 			id[i] = b
 		}
-		out.DataStoreIdentifier = &id
+		*field.dst = &id
 	}
 	if val, ok := fm["scrollBarStyle"]; ok {
 		if out.ScrollBarStyle, err = decodeScrollBarStyle(val); err != nil {
@@ -930,6 +1092,11 @@ func decodeWindowConfig(v any) (WindowConfig, error) {
 			return WindowConfig{}, err
 		}
 	}
+	if val, ok := fm["onNewWindow"]; ok {
+		if out.OnNewWindow, err = decodeOnNewWindow(val); err != nil {
+			return WindowConfig{}, err
+		}
+	}
 	if val, ok := fm["generalAutofillEnabled"]; ok {
 		if out.GeneralAutofillEnabled, err = serdeExpectBool(val); err != nil {
 			return WindowConfig{}, err
@@ -938,7 +1105,19 @@ func decodeWindowConfig(v any) (WindowConfig, error) {
 	return out, nil
 }
 
-func (c WindowConfig) writeJSON(j *jsonBuf) {
+func (c WindowConfig) writeJSON(j *jsonBuf) { c.writeForSchema(j, nil) }
+
+// MarshalWindowConfig preserves the fields and defaults of a command's
+// resolved tauri-utils release. Untargeted config files retain their
+// existing compatibility defaults.
+func (s WindowSchema) MarshalWindowConfig(c WindowConfig) ([]byte, error) {
+	var j jsonBuf
+	c.writeForSchema(&j, &s)
+	return j.b.Bytes(), nil
+}
+
+func (c WindowConfig) writeForSchema(j *jsonBuf, s *WindowSchema) {
+	has := func(field string) bool { return s == nil || s.HasField(field) }
 	j.writeByte('{')
 	first := true
 	j.writeFieldPrefix(&first, "label")
@@ -962,7 +1141,7 @@ func (c WindowConfig) writeJSON(j *jsonBuf) {
 	j.writeOptF64(&first, "minHeight", c.MinHeight, true)
 	j.writeOptF64(&first, "maxWidth", c.MaxWidth, true)
 	j.writeOptF64(&first, "maxHeight", c.MaxHeight, true)
-	if c.PreventOverflow != nil {
+	if c.PreventOverflow != nil && has("preventOverflow") {
 		j.writeFieldPrefix(&first, "preventOverflow")
 		c.PreventOverflow.writeJSON(j)
 	}
@@ -980,8 +1159,10 @@ func (c WindowConfig) writeJSON(j *jsonBuf) {
 	j.writeBool(c.Fullscreen)
 	j.writeFieldPrefix(&first, "focus")
 	j.writeBool(c.Focus)
-	j.writeFieldPrefix(&first, "focusable")
-	j.writeBool(c.Focusable)
+	if has("focusable") {
+		j.writeFieldPrefix(&first, "focusable")
+		j.writeBool(c.Focusable)
+	}
 	j.writeFieldPrefix(&first, "transparent")
 	j.writeBool(c.Transparent)
 	j.writeFieldPrefix(&first, "maximized")
@@ -1000,16 +1181,20 @@ func (c WindowConfig) writeJSON(j *jsonBuf) {
 	j.writeBool(c.ContentProtected)
 	j.writeFieldPrefix(&first, "skipTaskbar")
 	j.writeBool(c.SkipTaskbar)
-	j.writeOptString(&first, "windowClassname", c.WindowClassname, true)
-	j.writeFieldPrefix(&first, "noRedirectionBitmap")
-	j.writeBool(c.NoRedirectionBitmap)
+	if has("windowClassname") {
+		j.writeOptString(&first, "windowClassname", c.WindowClassname, true)
+	}
+	if has("noRedirectionBitmap") {
+		j.writeFieldPrefix(&first, "noRedirectionBitmap")
+		j.writeBool(c.NoRedirectionBitmap)
+	}
 	if c.Theme != nil {
 		j.writeFieldPrefix(&first, "theme")
 		j.writeString(c.Theme.String())
 	}
 	j.writeFieldPrefix(&first, "titleBarStyle")
 	j.writeString(c.TitleBarStyle.String())
-	if c.TrafficLightPosition != nil {
+	if c.TrafficLightPosition != nil && has("trafficLightPosition") {
 		j.writeFieldPrefix(&first, "trafficLightPosition")
 		c.TrafficLightPosition.writeJSON(j)
 	}
@@ -1023,7 +1208,7 @@ func (c WindowConfig) writeJSON(j *jsonBuf) {
 	j.writeBool(c.Shadow)
 	if c.WindowEffects != nil {
 		j.writeFieldPrefix(&first, "windowEffects")
-		c.WindowEffects.writeJSON(j)
+		c.WindowEffects.writeJSON(j, s == nil || s.Minor >= 10)
 	}
 	j.writeFieldPrefix(&first, "incognito")
 	j.writeBool(c.Incognito)
@@ -1033,28 +1218,48 @@ func (c WindowConfig) writeJSON(j *jsonBuf) {
 	j.writeBool(c.ZoomHotkeysEnabled)
 	j.writeFieldPrefix(&first, "browserExtensionsEnabled")
 	j.writeBool(c.BrowserExtensionsEnabled)
-	j.writeFieldPrefix(&first, "useHttpsScheme")
-	j.writeBool(c.UseHTTPSScheme)
-	j.writeOptBool(&first, "devtools", c.Devtools, true)
-	if c.BackgroundColor != nil {
+	// Preserve the 2.12 serialization when the 2.13 option is at its default.
+	if (s == nil && !c.BrowserAcceleratorKeys) || (s != nil && s.HasField("browserAcceleratorKeys")) {
+		j.writeFieldPrefix(&first, "browserAcceleratorKeys")
+		j.writeBool(c.BrowserAcceleratorKeys)
+	}
+	if has("useHttpsScheme") {
+		j.writeFieldPrefix(&first, "useHttpsScheme")
+		j.writeBool(c.UseHTTPSScheme)
+	}
+	if has("devtools") {
+		j.writeOptBool(&first, "devtools", c.Devtools, true)
+	}
+	if c.BackgroundColor != nil && has("backgroundColor") {
 		j.writeFieldPrefix(&first, "backgroundColor")
 		c.BackgroundColor.writeJSON(j)
 	}
-	if c.BackgroundThrottling != nil {
+	if c.BackgroundThrottling != nil && has("backgroundThrottling") {
 		j.writeFieldPrefix(&first, "backgroundThrottling")
 		j.writeString(string(*c.BackgroundThrottling))
 	}
-	j.writeFieldPrefix(&first, "javascriptDisabled")
-	j.writeBool(c.JavaScriptDisabled)
-	j.writeFieldPrefix(&first, "allowLinkPreview")
-	j.writeBool(c.AllowLinkPreview)
-	j.writeFieldPrefix(&first, "disableInputAccessoryView")
-	j.writeBool(c.DisableInputAccessoryView)
-	j.writeOptString(&first, "dataDirectory", c.DataDirectory, true)
-	if c.DataStoreIdentifier != nil {
-		j.writeFieldPrefix(&first, "dataStoreIdentifier")
+	if has("javascriptDisabled") {
+		j.writeFieldPrefix(&first, "javascriptDisabled")
+		j.writeBool(c.JavaScriptDisabled)
+	}
+	if has("allowLinkPreview") {
+		j.writeFieldPrefix(&first, "allowLinkPreview")
+		j.writeBool(c.AllowLinkPreview)
+	}
+	if has("disableInputAccessoryView") {
+		j.writeFieldPrefix(&first, "disableInputAccessoryView")
+		j.writeBool(c.DisableInputAccessoryView)
+	}
+	if has("dataDirectory") {
+		j.writeOptString(&first, "dataDirectory", c.DataDirectory, true)
+	}
+	writeID := func(name string, id *[16]byte) {
+		if id == nil {
+			return
+		}
+		j.writeFieldPrefix(&first, name)
 		j.writeByte('[')
-		for i, b := range *c.DataStoreIdentifier {
+		for i, b := range *id {
 			if i > 0 {
 				j.writeByte(',')
 			}
@@ -1062,15 +1267,37 @@ func (c WindowConfig) writeJSON(j *jsonBuf) {
 		}
 		j.writeByte(']')
 	}
-	j.writeFieldPrefix(&first, "scrollBarStyle")
-	j.writeString(string(c.ScrollBarStyle))
-	j.writeFieldPrefix(&first, "limitNavigationsToAppBoundDomains")
-	j.writeBool(c.LimitNavigationsToAppBoundDomain)
-	j.writeOptString(&first, "activityName", c.ActivityName, true)
-	j.writeOptString(&first, "createdByActivityName", c.CreatedByActivityName, true)
-	j.writeOptString(&first, "requestedBySceneIdentifier", c.RequestedBySceneIdentifier, true)
-	j.writeFieldPrefix(&first, "generalAutofillEnabled")
-	j.writeBool(c.GeneralAutofillEnabled)
+	if has("dataStoreIdentifier") {
+		writeID("dataStoreIdentifier", c.DataStoreIdentifier)
+	}
+	if has("profileIdentifier") {
+		writeID("profileIdentifier", c.ProfileIdentifier)
+	}
+	if has("scrollBarStyle") {
+		j.writeFieldPrefix(&first, "scrollBarStyle")
+		j.writeString(string(c.ScrollBarStyle))
+	}
+	if has("limitNavigationsToAppBoundDomains") {
+		j.writeFieldPrefix(&first, "limitNavigationsToAppBoundDomains")
+		j.writeBool(c.LimitNavigationsToAppBoundDomain)
+	}
+	if has("activityName") {
+		j.writeOptString(&first, "activityName", c.ActivityName, true)
+	}
+	if has("createdByActivityName") {
+		j.writeOptString(&first, "createdByActivityName", c.CreatedByActivityName, true)
+	}
+	if has("requestedBySceneIdentifier") {
+		j.writeOptString(&first, "requestedBySceneIdentifier", c.RequestedBySceneIdentifier, true)
+	}
+	if has("generalAutofillEnabled") {
+		j.writeFieldPrefix(&first, "generalAutofillEnabled")
+		j.writeBool(c.GeneralAutofillEnabled)
+	}
+	if (s == nil && c.OnNewWindow.Action != "" && c.OnNewWindow.Action != NewWindowDeny) || (s != nil && s.HasField("onNewWindow")) {
+		j.writeFieldPrefix(&first, "onNewWindow")
+		c.OnNewWindow.writeJSON(j)
+	}
 	j.writeByte('}')
 }
 

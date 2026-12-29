@@ -157,7 +157,7 @@ func TestBuildRpm(t *testing.T) {
 		DesktopTemplate:   "desktop.hbs",
 		PostInstallScript: "post.sh",
 	}}
-	rpmPath, err := buildRpm(appDir, t.TempDir(), cfg, app, "amd64")
+	rpmPath, err := buildRpm(appDir, t.TempDir(), cfg, app, "amd64", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -397,7 +397,7 @@ func TestBuildRpmCompressionAndSigning(t *testing.T) {
 			} else {
 				t.Setenv("TAURI_SIGNING_RPM_KEY", "")
 			}
-			p, err := buildRpm(appDir, t.TempDir(), cfg, app, "arm64")
+			p, err := buildRpm(appDir, t.TempDir(), cfg, app, "arm64", false)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -445,12 +445,12 @@ func TestRpmVersionAndDeps(t *testing.T) {
 		"foo = 1":         {name: "foo", version: "1", flags: rpmSenseEqual},
 		"(a if b else c)": {name: "(a if b else c)"},
 	} {
-		if got, err := parseRpmDep(in); err != nil || got != want {
+		if got, err := parseRpmDep(in, false); err != nil || got != want {
 			t.Errorf("parseRpmDep(%q) = %+v, %v", in, got, err)
 		}
 	}
 	for _, bad := range []string{"", "foo >=", "foo ~ 1", "(open", "a\nb"} {
-		if _, err := parseRpmDep(bad); err == nil {
+		if _, err := parseRpmDep(bad, false); err == nil {
 			t.Errorf("parseRpmDep(%q) accepted", bad)
 		}
 	}

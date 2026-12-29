@@ -1,6 +1,6 @@
 {
  "common": [
-  {"step": "place", "facts": {"page.main.api.window.outerPosition.x": 60, "page.main.api.window.outerPosition.y": 30}},
+  {"step": "place", "facts": {"page.main.api.window.outerPosition.x": 60}, "windows": {"facts": {"page.main.api.window.outerPosition.y": 30}}, "darwin": {"facts": {"page.main.api.window.outerPosition.y": 40}}},
   {"step": "activate", "events": ["dom:main.click"], "inputs": ["click 0"]}
  ],
  "scenarios": {
@@ -114,11 +114,17 @@
    {"step": "hide", "facts": {"native.hidden.visible": false}},
    {"step": "close-main", "events": ["host.close-requested", "host.destroyed"], "inputs": ["click 0"]}
   ],
+  "drag-command": [
+   {"step": "place"},
+   {"step": "activate"},
+   {"step": "add-handle", "events": ["runtime:main.drag-handle.ready"]},
+   {"step": "drag", "events": ["dom:main.mousedown", "runtime:main.drag-handle.started"], "inputs": ["down 0", "drag 0", "up 0"], "facts": {"page.main.api.window.outerPosition.x": 140}, "windows": {"facts": {"page.main.api.window.outerPosition.y": 90}}, "darwin": {"facts": {"page.main.api.window.outerPosition.y": 100}}}
+  ],
   "drag-region": [
    {"step": "place"},
    {"step": "activate"},
    {"step": "drag-held", "events": ["dom:main.mousedown"], "inputs": ["down 0", "drag 0"]},
-   {"step": "drag-released", "facts": {"page.main.api.window.outerPosition.x": 130, "page.main.api.window.outerPosition.y": 70}, "inputs": ["up 0"]},
+   {"step": "drag-released", "facts": {"page.main.api.window.outerPosition.x": 130}, "windows": {"facts": {"page.main.api.window.outerPosition.y": 70}}, "darwin": {"facts": {"page.main.api.window.outerPosition.y": 80}}, "inputs": ["up 0"]},
    {"step": "double-click", "facts": {"page.main.api.window.isMaximized": true}, "inputs": ["click 0"]},
    {"step": "double-click-again", "facts": {"page.main.api.window.isMaximized": false}, "inputs": ["click 0"]}
   ],
@@ -141,6 +147,15 @@
    {"step": "left-click", "events": ["runtime:main.tray:Click"], "inputs": ["click 0"], "windows": {"facts": {"native.otherVisibleWindows.#32768": 1}}, "darwin": {"events": ["native.NSMenuDidBeginTracking"]}},
    {"step": "choose-first", "events": ["runtime:main.menu"], "inputs": ["press Down", "press Return"], "windows": {"facts": {"native.otherVisibleWindows.#32768": "(absent)"}}, "darwin": {"events": ["native.NSMenuDidEndTracking"]}},
    {"step": "right-click", "events": ["runtime:main.tray:Click"], "inputs": ["click 1"], "windows": {"facts": {"native.otherVisibleWindows.#32768": 1}}, "darwin": {"events": ["native.NSMenuDidBeginTracking"]}},
+   {"step": "escape", "inputs": ["press Escape"], "windows": {"facts": {"native.otherVisibleWindows.#32768": "(absent)"}}, "darwin": {"events": ["native.NSMenuDidEndTracking"]}},
+   {"step": "quit", "events": ["host.destroyed"]}
+  ],
+  "tray-setup": [
+   {"step": "place"},
+   {"step": "activate"},
+   {"step": "left-click", "events": ["host.tray-global", "host.tray-local"], "inputs": ["click 0"], "windows": {"facts": {"native.otherVisibleWindows.#32768": 1}}, "darwin": {"events": ["native.NSMenuDidBeginTracking"]}},
+   {"step": "choose-first", "events": ["host.tray-menu"], "inputs": ["press Down", "press Return"], "windows": {"facts": {"native.otherVisibleWindows.#32768": "(absent)"}}, "darwin": {"events": ["native.NSMenuDidEndTracking"]}},
+   {"step": "right-click", "events": ["host.tray-global", "host.tray-local"], "inputs": ["click 1"], "windows": {"facts": {"native.otherVisibleWindows.#32768": 1}}, "darwin": {"events": ["native.NSMenuDidBeginTracking"]}},
    {"step": "escape", "inputs": ["press Escape"], "windows": {"facts": {"native.otherVisibleWindows.#32768": "(absent)"}}, "darwin": {"events": ["native.NSMenuDidEndTracking"]}},
    {"step": "quit", "events": ["host.destroyed"]}
   ],
@@ -192,6 +207,14 @@
    {"step": "place"},
    {"step": "activate"},
    {"step": "press", "events": ["host.close-requested", "host.destroyed"], "inputs": ["press F4 mod 4"]}
+  ],
+  "menu-key": [
+   {"step": "place"},
+   {"step": "activate"},
+   {"step": "install", "facts": {"native.main.menuBar": true}},
+   {"step": "focus-field", "facts": {"page.main.dom.active": "text", "page.main.dom.hasFocus": true}},
+   {"step": "press", "events": ["runtime:main.menu-key"], "inputs": ["chord k mod 3"]},
+   {"step": "press-again", "events": ["runtime:main.menu-key"], "inputs": ["chord k mod 3"]}
   ],
   "ctrl-w": [
    {"step": "place"},

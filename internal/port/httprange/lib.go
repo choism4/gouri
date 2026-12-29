@@ -12,6 +12,9 @@ import (
 	"bytes"
 	"errors"
 	"math"
+	"strings"
+
+	"github.com/choism4/gouri/internal/port/semver"
 )
 
 const prefixLen = 6
@@ -20,11 +23,11 @@ func hasBytesUnit(header []byte) bool {
 	if len(header) < prefixLen {
 		return false
 	}
-	return ((header[0]|0x20) == 'b') &&
-		((header[1]|0x20) == 'y') &&
-		((header[2]|0x20) == 't') &&
-		((header[3]|0x20) == 'e') &&
-		((header[4]|0x20) == 's') &&
+	return ((header[0] | 0x20) == 'b') &&
+		((header[1] | 0x20) == 'y') &&
+		((header[2] | 0x20) == 't') &&
+		((header[3] | 0x20) == 'e') &&
+		((header[4] | 0x20) == 's') &&
 		(header[5] == '=')
 }
 
@@ -38,6 +41,23 @@ var ErrNoOverlap = errors.New("no overlap")
 type HttpRange struct {
 	Start  uint64
 	Length uint64
+}
+
+// Parser selects the unit spelling used by the source http-range crate.
+// The zero value accepts a case-insensitive bytes unit.
+type Parser struct{ exactUnit bool }
+
+func ForVersion(version string) Parser {
+	v, err := semver.ParseVersion(version)
+	return Parser{exactUnit: err == nil && v.Compare(semver.Version{Minor: 1, Patch: 6}) < 0}
+}
+
+// Parse applies the selected unit rule before parsing the byte positions.
+func (p Parser) Parse(header string, size uint64) ([]HttpRange, error) {
+	if p.exactUnit && header != "" && !strings.HasPrefix(header, "bytes=") {
+		return nil, ErrInvalidRange
+	}
+	return Parse(header, size)
 }
 
 // Parse mirrors HttpRange::parse.

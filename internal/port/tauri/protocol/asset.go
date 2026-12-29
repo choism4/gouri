@@ -44,6 +44,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/choism4/gouri/internal/port/httprange"
+	"github.com/choism4/gouri/internal/port/rustio"
+	"github.com/choism4/gouri/internal/port/semver"
 )
 
 // AssetMaxLen is MAX_LEN in asset.rs (1000 * 1024 bytes).
@@ -103,6 +105,22 @@ type AssetOptions struct {
 	Mime         AssetMimeParser
 	FS           AssetFS
 	Boundary     BoundarySource
+	Ranges       httprange.Parser
+
+	headWithBody, unexposedRange, legacyOpenErrors bool
+}
+
+// WithTauriVersion selects the response rules from the application's tauri
+// crate. Resolve once when the handler is created, never from the request.
+func (o AssetOptions) WithTauriVersion(version string) AssetOptions {
+	v, err := semver.ParseVersion(version)
+	before := func(minor, patch uint64) bool {
+		return err == nil && v.Major == 2 && v.Compare(semver.Version{Major: 2, Minor: minor, Patch: patch}) < 0
+	}
+	o.headWithBody = before(0, 3)
+	o.unexposedRange = before(0, 5)
+	o.legacyOpenErrors = before(10, 0)
+	return o
 }
 
 // GetAssetResponse translates src/protocol/asset.rs::get_response (and get's error wrapper).
@@ -157,6 +175,11 @@ func getAssetResponseErr(req Request, opts AssetOptions) (Response, error) {
 
 	file, err := opts.FS.Open(safePath)
 	if err != nil {
+		// Through 2.9, File::open propagated the I/O error to the
+		// outer 500 handler. Scope denials above still return 403.
+		if opts.legacyOpenErrors {
+			return Response{}, rustio.Error(err)
+		}
 		if errors.Is(err, fs.ErrNotExist) {
 			slog.Error(fmt.Sprintf("tauri: File does not exist at path: %s", decoded))
 			resp.Status = 404
@@ -203,7 +226,9 @@ func getAssetResponseErr(req Request, opts AssetOptions) (Response, error) {
 	// HeaderValue::to_str accepts only HTAB (0x09) and visible ASCII / space (0x20..=0x7E).
 	if rangeHeader, hasRange := req.GetHeader("range"); hasRange && isValidHeaderValueStr(rangeHeader) {
 		resp.AddHeader("accept-ranges", "bytes")
-		resp.AddHeader("access-control-expose-headers", "content-range")
+		if !opts.unexposedRange {
+			resp.AddHeader("access-control-expose-headers", "content-range")
+		}
 
 		notSatisfiable := func() Response {
 			return Response{
@@ -215,7 +240,7 @@ func getAssetResponseErr(req Request, opts AssetOptions) (Response, error) {
 			}
 		}
 
-		parsed, err := httprange.Parse(rangeHeader, fileLen)
+		parsed, err := opts.Ranges.Parse(rangeHeader, fileLen)
 		if err != nil {
 			return notSatisfiable(), nil
 		}
@@ -302,7 +327,7 @@ func getAssetResponseErr(req Request, opts AssetOptions) (Response, error) {
 		return resp, nil
 	}
 
-	if req.Method == "HEAD" {
+	if req.Method == "HEAD" && !opts.headWithBody {
 		resp.AddHeader("content-length", strconv.FormatUint(fileLen, 10))
 		resp.Body = []byte{}
 		return resp, nil

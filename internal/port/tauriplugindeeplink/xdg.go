@@ -26,6 +26,7 @@ import (
 
 // xdg is what the functions for Linux need of the application. The tests also run them on macOS.
 type xdg struct {
+	linkAPI
 	exe, appImage      string
 	productName        *string
 	dataDir, configDir func() (string, error)
@@ -48,6 +49,9 @@ func (x xdg) register(scheme string) error {
 		program = x.exe
 	}
 	command := `"` + lossy(program) + `" %u`
+	if x.before(4, 7) {
+		command = lossy(program) + " %u"
+	}
 	data, err := x.dataDir()
 	if err != nil {
 		return err
@@ -58,15 +62,18 @@ func (x xdg) register(scheme string) error {
 	}
 	file, mime := filepath.Join(folder, name), handler+scheme
 
-	if desktop, err := loadDesktop(file); err == nil {
+	load := loadDesktop
+	if x.before(6, 2) {
+		load = loadLegacyDesktop
+	}
+	if desktop, err := load(file); err == nil {
 		if section := desktop.Section(entryGroup); section != nil {
-			change := addListEntry(section, mimeType, mime)
-			if old, _ := section.Get("Exec"); old != command {
-				section.Insert("Exec", command)
-				change = true
-			}
-			if change {
-				if err := write(file, desktop.String()); err != nil {
+			if x.updateEntry(section, mime, command) {
+				text := desktop.String()
+				if x.before(6, 2) {
+					text = desktop.Escaped()
+				}
+				if err := write(file, text); err != nil {
 					return err
 				}
 			}
@@ -76,11 +83,24 @@ func (x xdg) register(scheme string) error {
 		if x.productName != nil {
 			title = *x.productName
 		}
-		if err := write(file, "[Desktop Entry]\nType=Application\nName="+title+"\nExec="+command+"\nTerminal=false\nMimeType="+mime+"\nNoDisplay=true\n"); err != nil {
+		text := "[Desktop Entry]\nType=Application\nName=" + title + "\nExec=" + command + "\nTerminal=false\nMimeType=" + mime + "\nNoDisplay=true"
+		if !x.before(4, 4) {
+			text += "\n"
+		}
+		if err := write(file, text); err != nil {
 			return err
 		}
 	}
-	if err := updateDesktopDatabase(folder); err != nil {
+	if x.before(6, 2) {
+		if err := x.legacyCommand("update-desktop-database", folder); err != nil {
+			return err
+		}
+		if x.before(4, 1) {
+			mime = scheme
+		}
+		return x.legacyCommand("xdg-mime", "default", name, mime)
+	}
+	if err := x.updateDatabase(folder); err != nil {
 		return err
 	}
 	return runCommand("xdg-mime", "default", name, mime)
@@ -96,6 +116,9 @@ func (x xdg) unregister(scheme string) error {
 		return err
 	}
 	apps := filepath.Join(config, "mimeapps.list")
+	if x.before(6, 2) {
+		return x.unregisterLegacy(apps, name, mime)
+	}
 	switch text, err := readText(apps); {
 	case err == nil:
 		if text, changed := removeMimeappsAssociation(text, mime, name); changed {
@@ -132,7 +155,7 @@ func (x xdg) unregister(scheme string) error {
 		})
 	}
 	if changed {
-		return updateDesktopDatabase(folder)
+		return x.updateDatabase(folder)
 	}
 	return nil
 }
@@ -141,7 +164,10 @@ func (x xdg) isRegistered(scheme string) (bool, error) {
 	cmd := exec.Command("xdg-mime", "query", "default", handler+scheme)
 	out, err := cmd.Output()
 	if cmd.ProcessState == nil {
-		return false, rustio.Error(err)
+		return false, x.startError("xdg-mime", err)
+	}
+	if x.before(6, 2) {
+		return strings.Contains(lossy(string(out)), x.fileName()), nil
 	}
 	const actionFailed = 4 // there is no program for the scheme
 	if cmd.ProcessState.ExitCode() == actionFailed {
@@ -168,6 +194,13 @@ func checkStatus(name string, s *os.ProcessState) error {
 		return nil
 	}
 	return fmt.Errorf("OS command `%s` failed: %s", name, rustio.ExitStatus(s)) //nolint:staticcheck // the text of the plugin
+}
+
+func (x xdg) updateDatabase(folder string) error {
+	if x.before(6, 3) {
+		return runCommand("update-desktop-database", folder)
+	}
+	return updateDesktopDatabase(folder)
 }
 
 // updateDesktopDatabase is no error if the program is missing: what it writes only makes a search faster.

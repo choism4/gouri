@@ -1052,6 +1052,40 @@ func TestAdapterExitRequests(t *testing.T) {
 	})
 }
 
+func TestAdapterExitStatusByRuntimeVersion(t *testing.T) {
+	guitest.Headless(t, "tauriruntimewry on an event loop and windows in memory")
+	for _, tc := range []struct {
+		version string
+		result  error
+	}{
+		{"2.7.2", nil},
+		{"2.11.4", nil},
+		{"2.12.0", desktopadapter.ExitError{Code: 37}},
+		{"", desktopadapter.ExitError{Code: 37}},
+	} {
+		t.Run("wry-"+tc.version, func(t *testing.T) {
+			onEach(t, func(d *desk, o *desktopadapter.Options) {
+				o.Connect = append(o.Connect, func(b *tauri.Builder, ctx *tauri.Context, _ desktopadapter.Application) (*tauri.Builder, error) {
+					ctx.TauriDependencies = map[string]string{"tauri/tauri-runtime-wry": tc.version}
+					return b, nil
+				})
+				o.OnRunEvent = func(e tauri.RunEvent) {
+					if exit, ok := e.Runtime.(tauriruntime.RunEventExitRequested); ok && exit.Code != nil {
+						d.note("requested %d", *exit.Code)
+					}
+				}
+			}, func(d *desk) {
+				d.create("main")
+				if err := d.handle.Exit(37); err != nil {
+					d.t.Fatal(err)
+				}
+				d.run(tc.result)
+				d.want("new main", "requested 37", "destroyed main", "returned")
+			})
+		})
+	}
+}
+
 // An exit with a code is over once it was answered. If a plugin of Tauri prevented it, the next request, which
 // is that of a page, asks again.
 func TestAdapterExitWithACodeIsOneRequest(t *testing.T) {

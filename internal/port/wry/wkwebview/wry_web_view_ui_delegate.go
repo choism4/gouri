@@ -58,15 +58,17 @@ type wryWebViewUIDelegateIvars struct {
 // uiRunOpenPanel is webView:runOpenPanelWithParameters:initiatedByFrame:completionHandler:. The panel
 // runs the loop, so the application can do anything in here.
 func uiRunOpenPanel(self, openPanelParams, handler ID) {
+	// Wry retains the panel through the completion handler, including on
+	// cancellation. WebKit can reenter the delegate while receiving the URLs.
+	var openPanel ID
 	answered(uiDelegates, self, "runOpenPanel", 0, func(*wryWebViewUIDelegateIvars) ID {
 		// +[NSOpenPanel openPanel] returns nil when AppKit can't reach the
 		// panel's XPC service, e.g. after the app bundle was replaced on
 		// disk while running. Cancel the upload instead of panicking.
-		openPanel := mac.OpenPanel()
+		openPanel = mac.OpenPanel()
 		if openPanel == 0 {
 			return 0
 		}
-		defer sys.Release(openPanel)
 		mac.OpenPanelSetCanChooseFiles(openPanel, true)
 		mac.OpenPanelSetAllowsMultipleSelection(openPanel, mac.OpenPanelParametersAllowsMultipleSelection(openPanelParams))
 		mac.OpenPanelSetCanChooseDirectories(openPanel, mac.OpenPanelParametersAllowsDirectories(openPanelParams))
@@ -75,6 +77,7 @@ func uiRunOpenPanel(self, openPanelParams, handler ID) {
 		}
 		return mac.OpenPanelURLs(openPanel)
 	}, func(urls ID) {
+		defer sys.Release(openPanel)
 		defer sys.Release(urls)
 		sys.CallBlockID(handler, urls)
 	})

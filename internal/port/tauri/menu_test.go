@@ -821,8 +821,18 @@ func TestMenuTrayPermissions(t *testing.T) {
 		name     string
 		commands map[string]command
 		n        int
-	}{{menuPlugin, "menu", menuCommands, 22}, {trayPlugin, "tray", trayCommands, 12}} {
+	}{{menuPlugin, "menu", menuCommands, 22}, {trayPlugin, "tray", trayCommands, 16}} {
 		want := permitted(t, x.name)
+		if x.name == "tray" {
+			// Keep all 2.12 commands and compare the complete set against
+			// crates/tauri/permissions/tray in tauri-v2.13.1.
+			for _, old := range want {
+				if _, ok := x.commands[old]; !ok {
+					t.Errorf("missing legacy command %q", old)
+				}
+			}
+			want = permitted(t, "tray-2.13")
+		}
 		if got := slices.Sorted(maps.Keys(x.commands)); !slices.Equal(got, want) || len(want) != x.n {
 			t.Errorf("%s: %v, want %v", x.name, got, want)
 		}
@@ -875,7 +885,7 @@ func TestNewRejectsInvalidInputWithoutPanicking(t *testing.T) {
 	guitest.Headless(t, "runtimetest.Fake has only windows in memory, and the menus are not shown")
 	s := newMenuApp(t, muda.TargetOSMacOS)
 	newItem := func(kind ItemKind, text string) error {
-		var options NewOptions
+		var options NewOptions[predefined]
 		if err := json.Unmarshal([]byte(text), &options); err != nil {
 			t.Fatal(err)
 		}
@@ -1054,4 +1064,66 @@ func TestMenuFailures(t *testing.T) {
 		t.Error("a command without a webview")
 	}
 	s.end()
+}
+
+func TestMenuSchemaComesFromEachApp(t *testing.T) {
+	guitest.Headless(t, "tests the command decoder with in-memory menus")
+	for _, version := range []string{"2.12.7", "2.13.0", "2.13.1", ""} {
+		t.Run("version-"+version, func(t *testing.T) {
+			s := newMenuApp(t, muda.TargetOSMacOS)
+			defer s.end()
+			s.app.manager().context.TauriCrateVersion = version
+			modern := version == "2.13.0" || version == "2.13.1"
+			for _, test := range []struct{ options, errPart string }{
+				{`{"item":"SectionHeader"}`, ""},
+				{`{"item":"Invalid"}`, "unknown variant"},
+				{`false`, "expected struct NewOptions"},
+				{`[]`, "expected struct NewOptions with 8 elements"},
+			} {
+				answer, ok := s.invoke("menu|new", `{"kind":"Predefined","options":`+test.options+`,"handler":"__CHANNEL__:0"}`)
+				if !ok {
+					t.Fatal("menu command missing")
+				}
+				want := test.errPart
+				if want == "" && !modern {
+					want = "unknown variant"
+				}
+				if want == "" {
+					if answer.IsErr {
+						t.Fatalf("options %s: %s", test.options, answer.Err.Value)
+					}
+					continue
+				}
+				var message string
+				if !answer.IsErr || json.Unmarshal(answer.Err.Value, &message) != nil || !strings.Contains(message, want) {
+					t.Fatalf("options %s: expected %q, got %s", test.options, want, answer.Err.Value)
+				}
+				if want != "unknown variant" && !strings.HasSuffix(message, want) {
+					t.Errorf("wrong struct name: %s", message)
+				}
+				if want == "unknown variant" && strings.Contains(message, "EmojiAndSymbols") != modern {
+					t.Errorf("wrong allowed items: %s", message)
+				}
+			}
+		})
+	}
+}
+
+func TestPredefinedMenuByName(t *testing.T) {
+	guitest.Headless(t, "the menu manager is a fake")
+	s := newMenuApp(t, muda.TargetOSLinux)
+	h := s.app.AppHandle()
+	defer s.end()
+	for _, name := range append(slices.Clone(presets13.names), "close", "toggleFullscreen", "selectAll") {
+		q := need[*PredefinedMenuItem](t)(NewPredefinedMenuItem(h, name, nil))
+		q.Close()
+	}
+	x := need[*PredefinedMenuItem](t)(NewPredefinedMenuItem(h, "CloseWindow", ref("Close file")))
+	defer x.Close()
+	if got := need[string](t)(x.Text()); got != "Close file" {
+		t.Errorf("text %q", got)
+	}
+	if _, err := NewPredefinedMenuItem(h, "invalid", nil); err == nil {
+		t.Fatal("unknown menu name accepted")
+	}
 }

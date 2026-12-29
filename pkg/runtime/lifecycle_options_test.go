@@ -15,6 +15,7 @@ func TestLifecycleAppOptionsPopulateConfig(t *testing.T) {
 		WithOnExitRequested(func() bool { return false }),
 		WithOnWindowFocusChanged(func(string, bool) {}),
 		WithOnWindowResized(func(string, int, int) {}),
+		WithOnWindowMoved(func(string, int, int) {}),
 		WithOnWindowDestroyed(func(string) {}),
 		WithOnWindowLiveResize(func(string, bool) {}),
 		WithOnWindowDPIChanged(func(string, float64) {}),
@@ -26,6 +27,7 @@ func TestLifecycleAppOptionsPopulateConfig(t *testing.T) {
 		cfg.OnExitRequested == nil ||
 		cfg.OnWindowFocusChanged == nil ||
 		cfg.OnWindowResized == nil ||
+		cfg.OnWindowMoved == nil ||
 		cfg.OnWindowDestroyed == nil ||
 		cfg.OnWindowLiveResize == nil ||
 		cfg.OnWindowDPIChanged == nil {
@@ -38,6 +40,7 @@ func TestLifecycleAppOptionsPopulateConfig(t *testing.T) {
 		OnExitRequested:  func() bool { return true },
 		OnFocused:        func(string, bool) {},
 		OnResized:        func(string, int, int) {},
+		OnMoved:          func(string, int, int) {},
 		OnDestroyed:      func(string) {},
 		OnLiveResize:     func(string, bool) {},
 		OnDPIChanged:     func(string, float64) {},
@@ -47,6 +50,7 @@ func TestLifecycleAppOptionsPopulateConfig(t *testing.T) {
 		cfg2.OnExitRequested == nil ||
 		cfg2.OnWindowFocusChanged == nil ||
 		cfg2.OnWindowResized == nil ||
+		cfg2.OnWindowMoved == nil ||
 		cfg2.OnWindowDestroyed == nil ||
 		cfg2.OnWindowLiveResize == nil ||
 		cfg2.OnWindowDPIChanged == nil ||

@@ -18,10 +18,11 @@ import (
 
 var testMenus = struct {
 	sync.Mutex
-	made  []*menuInner
-	calls []string
-	hook  func(call string)
-	shown bool
+	made   []*menuInner
+	calls  []string
+	hook   func(call string)
+	themes []muda.MenuTheme
+	shown  bool
 }{}
 
 // sameThread is a handle of the runtime for whom every thread is the main one.
@@ -34,7 +35,7 @@ func newTestMenu(t *testing.T, id string) *Menu {
 	t.Helper()
 	testMenus.Lock()
 	defer testMenus.Unlock()
-	testMenus.calls, testMenus.hook, testMenus.shown = nil, nil, false
+	testMenus.calls, testMenus.hook, testMenus.shown, testMenus.themes = nil, nil, false, nil
 	testMenus.made = slices.DeleteFunc(testMenus.made, func(m *menuInner) bool { return m.id == id }) // of another test
 	system := testMenuBars{&headless{t: t, os: muda.TargetOSLinux, onMain: func() bool { return true }}}
 	native, err := muda.NewMenuWithID(system, muda.NewMenuId(id))
@@ -86,9 +87,13 @@ func (s testMenuBars) isVisibleOnWindow(_ *muda.Menu, w *Window) bool {
 	_ = s.call("visible " + w.Label())
 	return testMenus.shown
 }
-func (s testMenuBars) setThemeForWindow(_ *muda.Menu, w *Window, _ muda.MenuTheme) error {
+func (s testMenuBars) setThemeForWindow(_ *muda.Menu, w *Window, theme muda.MenuTheme) error {
+	testMenus.Lock()
+	testMenus.themes = append(testMenus.themes, theme)
+	testMenus.Unlock()
 	return s.call("theme " + w.Label())
 }
+
 func (testMenuBars) haccel(*muda.Menu) uintptr           { return 0 }
 func (testMenuBars) hpopupmenu(muda.ContextMenu) uintptr { return 0 }
 
@@ -105,5 +110,39 @@ func wantMenus(t *testing.T, id string, want int) {
 	}
 	if n != want {
 		t.Errorf("menu %s has %d owners, want %d", id, n, want)
+	}
+}
+
+func TestApplicationMenuThemeCommand(t *testing.T) {
+	for _, system := range []string{"windows", "linux", "darwin"} {
+		t.Run(system, func(t *testing.T) {
+			saveWindowGOOS(t, system)
+			h := newTestHarness(system)
+			plugin, err := appPluginForOS(system)
+			if err != nil {
+				t.Fatal(err)
+			}
+			menu := newTestMenu(t, "example")
+			defer menu.Close()
+			h.window.menu = &WindowMenu{Menu: menu}
+			h.app.core.windows["no-menu"] = &Window{}
+			for _, raw := range []string{`{"theme":"dark"}`, `{"theme":"light"}`, `{"theme":null}`} {
+				_, response, _ := dispatchPlugin(t, plugin, h.webview, "plugin:app|set_app_theme", []byte(raw))
+				if response.IsErr {
+					t.Error(response.Err.Error())
+				}
+			}
+			if h.rtH.themeSetCount != 3 || h.rtH.theme != nil {
+				t.Fatal("runtime did not return to system theme")
+			}
+			var want []muda.MenuTheme
+			if system == "windows" {
+				want = []muda.MenuTheme{muda.MenuThemeDark, muda.MenuThemeLight, muda.MenuThemeAuto}
+			}
+			if !slices.Equal(testMenus.themes, want) {
+				t.Errorf("menu themes %v, want %v", testMenus.themes, want)
+			}
+			wantMenus(t, "example", 1)
+		})
 	}
 }

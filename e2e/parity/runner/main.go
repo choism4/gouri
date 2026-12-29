@@ -38,6 +38,7 @@ type options struct {
 	dragSource   string
 	out, scratch string
 	runs         int
+	gouriFirst   bool
 	recording    string
 	storageToken string
 	extraEnv     []string
@@ -82,6 +83,7 @@ func recordAll(args []string) error {
 	fs.StringVar(&o.probe, "probe", "", "macOS: probe dylib")
 	fs.StringVar(&o.dragSource, "dragsource", "", "the Gate 4 drag source helper")
 	fs.StringVar(&o.out, "out", "", "directory for traces and screenshots")
+	fs.BoolVar(&o.gouriFirst, "gouri-first", false, "start each recorded scenario with Gouri")
 	fs.IntVar(&o.runs, "runs", 3, "runs per scenario and runtime")
 	only := fs.String("only", "", "regular expression of scenario names")
 	shard := fs.String("shard", "1/1", "record one part, as index/count")
@@ -147,6 +149,10 @@ func recordAll(args []string) error {
 // transfers about 236 s (21 min for 16 runs scaled to 3), plus part 1
 // already has the 37 s mutant check. Keep the order within each part.
 func scenarioShard(goos, name string, index, count int) int {
+	// Keep the new gesture away from the long dialog and plugins parts.
+	if count == 3 && name == "drag-command" {
+		return 3
+	}
 	if goos == "darwin" && count == 3 && name == "dialog" {
 		return 1
 	}
@@ -167,6 +173,15 @@ func scenarioShard(goos, name string, index, count int) int {
 // notRestored is a machine left changed. It always fails the job.
 type notRestored struct{ error }
 
+// Alternate runtimes while allowing a controlled first launch on a
+// fresh desktop. Keep the runtime identities and the oracle unchanged.
+func (o options) recordOrder(n int) [2]string {
+	if (n%2 == 0) != o.gouriFirst {
+		return [2]string{"gouri", "tauri"}
+	}
+	return [2]string{"tauri", "gouri"}
+}
+
 func recordScenario(o options, in *hands, s scenario) error {
 	var limit constraint
 	if err := checkBlocked(o, in, s); errors.As(err, &limit) {
@@ -178,13 +193,7 @@ func recordScenario(o options, in *hands, s scenario) error {
 		return err
 	}
 	for n := 1; n <= o.runs; n++ {
-		// Alternate which runtime goes first, so that neither always finds the
-		// machine as the other one left it.
-		order := []string{"tauri", "gouri"}
-		if n%2 == 0 {
-			order = []string{"gouri", "tauri"}
-		}
-		for _, name := range order {
+		for _, name := range o.recordOrder(n) {
 			start := time.Now()
 			t, err := record(o, in, s, name, n)
 			if t != nil {
@@ -257,6 +266,9 @@ func prepare(o options, in *hands, s scenario, u *undo, bin, sentinel string) (a
 		if err := s.setup(in, u); err != nil {
 			return nil, err
 		}
+	}
+	if s.name == "tray-setup" {
+		o.extraEnv = append(o.extraEnv, "PARITY_SETUP_TRAY=1")
 	}
 	o.args = s.args
 	return startApp(o, bin, s.config(), sentinel)

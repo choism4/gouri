@@ -206,3 +206,101 @@ func TestDesktopPrograms(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+func TestDesktopFileByPluginVersion(t *testing.T) {
+	const (
+		raw    = "/opt/My App/reader %u"
+		quoted = `"/opt/My App/reader" %u`
+		mime   = "x-scheme-handler/reading"
+	)
+	for _, tc := range []struct {
+		version, command, argument               string
+		repeated, declarationLeft, preservesList bool
+	}{
+		{"2.0.0", raw, "reading", true, true, false},
+		{"2.4.1", raw, mime, false, true, false},
+		{"2.4.6", raw, mime, false, true, false},
+		{"2.4.7", quoted, mime, false, true, false},
+		{"2.5.0", quoted, mime, false, false, false},
+		{"2.6.1", quoted, mime, false, false, false},
+		{"2.6.2", quoted, mime, false, false, true},
+	} {
+		t.Run(tc.version, func(t *testing.T) {
+			dir := t.TempDir()
+			folder := func() (string, error) { return dir, nil }
+			x := xdg{linkAPI: apiForVersion(tc.version), exe: "/opt/My App/reader", dataDir: folder, configDir: folder}
+			calls := programs(t, dir, map[string]string{"xdg-mime": "exit 0", "update-desktop-database": "exit 0"})
+			entry := filepath.Join(dir, "applications", x.fileName())
+			read := func(path string) string {
+				t.Helper()
+				data, err := os.ReadFile(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return string(data)
+			}
+			for range 2 {
+				if err := x.register("reading"); err != nil {
+					t.Fatal(err)
+				}
+				if got := calls(); got != "update-desktop-database <dir>/applications\nxdg-mime default reader-handler.desktop "+tc.argument+"\n" {
+					t.Fatalf("register: %q", got)
+				}
+			}
+			text := read(entry)
+			if !strings.Contains(text, "\nExec="+tc.command+"\n") || strings.Contains(text, mime+";"+mime) != tc.repeated {
+				t.Fatalf("repeated register: %q", text)
+			}
+			path := filepath.Join(dir, "mimeapps.list")
+			before := "# preferred\n[Default Applications]\n" + mime + "=other.desktop;reader-handler.desktop;\n"
+			if err := os.WriteFile(path, []byte(before), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := x.unregister("reading"); err != nil {
+				t.Fatal(err)
+			}
+			if text := read(entry); strings.Contains(text, mime) != tc.declarationLeft {
+				t.Errorf("after unregister: %q", text)
+			}
+			want := "[Default Applications]\n" + mime + "=other.desktop;reader-handler.desktop;\n"
+			if tc.preservesList {
+				want = "# preferred\n[Default Applications]\n" + mime + "=other.desktop;\n"
+			}
+			if got := read(path); got != want {
+				t.Errorf("defaults: %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+func TestDesktopToolFailuresByPluginVersion(t *testing.T) {
+	const missing = "No such file or directory (os error 2)"
+	for _, tc := range []struct {
+		version, missingUpdate string
+		query                  bool
+	}{
+		{"2.4.1", missing, true},
+		{"2.4.2", "Failed to run OS command `update-desktop-database`: " + missing, true},
+		{"2.4.3", missing, true},
+		{"2.6.1", missing, true},
+		{"2.6.2", missing, false},
+		{"2.6.3", "", false},
+	} {
+		t.Run(tc.version, func(t *testing.T) {
+			dir := t.TempDir()
+			folder := func() (string, error) { return dir, nil }
+			x := xdg{linkAPI: apiForVersion(tc.version), exe: "/opt/reader", dataDir: folder, configDir: folder}
+			programs(t, dir, map[string]string{"xdg-mime": "echo other.desktop; echo reader-handler.desktop; if [ \"$1\" = query ]; then exit 4; fi"})
+			var msg string
+			if err := x.register("reading"); err != nil {
+				msg = err.Error()
+			}
+			if msg != tc.missingUpdate {
+				t.Errorf("register: %q, want %q", msg, tc.missingUpdate)
+			}
+			if got, err := x.isRegistered("reading"); err != nil || got != tc.query {
+				t.Errorf("query: %v, %v", got, err)
+			}
+		})
+	}
+}

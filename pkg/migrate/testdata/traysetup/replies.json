@@ -1,0 +1,91 @@
+[
+  {
+    "name": "initial",
+    "ok": "status"
+  },
+  {
+    "name": "other",
+    "ok": "other"
+  },
+  {
+    "name": "missing",
+    "ok": null
+  },
+  {
+    "name": "resource",
+    "ok": true
+  },
+  {
+    "name": "title",
+    "ok": null
+  },
+  {
+    "name": "tooltip",
+    "ok": null
+  },
+  {
+    "name": "click",
+    "ok": null
+  },
+  {
+    "name": "template",
+    "ok": null
+  },
+  {
+    "name": "menu",
+    "ok": null
+  },
+  {
+    "name": "image",
+    "ok": null
+  },
+  {
+    "name": "remove",
+    "ok": null
+  },
+  {
+    "name": "removed",
+    "ok": null
+  },
+  {
+    "name": "remaining",
+    "ok": "other"
+  },
+  {
+    "name": "removeOther",
+    "ok": null
+  },
+  {
+    "name": "removedOther",
+    "ok": null
+  },
+  {
+    "name": "page",
+    "ok": "page"
+  },
+  {
+    "name": "share",
+    "ok": [
+      29,
+      35,
+      231,
+      255
+    ]
+  },
+  {
+    "name": "gone",
+    "ok": null
+  },
+  {
+    "name": "mirror",
+    "ok": "mirror"
+  },
+  {
+    "name": "clear",
+    "ok": null
+  },
+  {
+    "name": "removeAgain",
+    "err": "Can't find a tray associated with this id: status"
+  }
+]

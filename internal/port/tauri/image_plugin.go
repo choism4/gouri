@@ -84,13 +84,35 @@ func (s *wireBorrowedStr) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+// ImageDecoder returns the feature-selected decoder shared by native
+// consumers and the JavaScript image commands.
+func (r managerRef) ImageDecoder() image.Decoder {
+	if ctx := r.manager().context; ctx != nil {
+		return ctx.ImageDecoder
+	}
+	return image.AllFormats
+}
+
+// ResolveImage applies the app's Cargo image features and this view's resources.
+func (w *Webview) ResolveImage(value image.JsImage) (*image.Image, error) {
+	return w.ImageDecoder().IntoImg(value, w.ResourcesTable())
+}
+
 // imagePlugin mirrors tauri::image::plugin::init.
-func imagePlugin() (*Plugin, error) {
+func imagePlugin() (*Plugin, error) { return imagePluginWithDecoder(image.AllFormats) }
+
+func imagePluginWithDecoder(decoder image.Decoder) (*Plugin, error) {
 	return &Plugin{
 		Name: "image",
 		ExtendAPI: func(invoke ipc.Invoke) bool {
 			const plugin = "image"
-			switch invoke.Message.Command() {
+			command := invoke.Message.Command()
+			// Feature-disabled handlers take no arguments in Tauri.
+			if decoder == image.NoFormats && (command == "from_bytes" || command == "from_path") {
+				_ = invoke.Resolver.Reject(decoder.DisabledError(command))
+				return true
+			}
+			switch command {
 			case "new":
 				rgba, ok := decodeCommandArg[[]byte](invoke, plugin, "rgba")
 				if !ok {
@@ -121,7 +143,7 @@ func imagePlugin() (*Plugin, error) {
 				if !ok {
 					return true
 				}
-				rid, err := image.FromBytesCmd(table, data)
+				rid, err := decoder.FromBytesCmd(table, data)
 				resolveCommandResult(invoke, rid, err)
 				return true
 
@@ -134,7 +156,7 @@ func imagePlugin() (*Plugin, error) {
 				if !ok {
 					return true
 				}
-				rid, err := image.FromPathCmd(table, string(p))
+				rid, err := decoder.FromPathCmd(table, string(p))
 				resolveCommandResult(invoke, rid, err)
 				return true
 
@@ -152,7 +174,13 @@ func imagePlugin() (*Plugin, error) {
 					_ = invoke.Resolver.Reject(err)
 					return true
 				}
-				_ = invoke.Resolver.Resolve(ipc.NewResponse(ipc.NewInvokeResponseBodyRaw(rgba)))
+				// Tauri 2.12 switched from Vec<u8> to an IPC Response.
+				// Direct invoke callers can distinguish Array from ArrayBuffer.
+				if coreCommandBefore(invoke, 12) {
+					_ = invoke.Resolver.ResolveAny(rgba)
+				} else {
+					_ = invoke.Resolver.Resolve(ipc.NewResponse(ipc.NewInvokeResponseBodyRaw(rgba)))
+				}
 				return true
 
 			case "size":

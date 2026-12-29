@@ -14,10 +14,11 @@ import (
 // SemverCompatString mirrors semver_compat::semver_compat_string.
 func SemverCompatString(version string) string {
 	// Pre-release versions always isolate each version separately.
-	if strings.Contains(version, "-") {
+	base, _, _ := strings.Cut(version, "+")
+	if strings.Contains(base, "-") {
 		return strings.NewReplacer(".", "_", "-", "_").Replace(version)
 	}
-	parts := strings.Split(version, ".")
+	parts := strings.Split(base, ".")
 	if len(parts) < 3 {
 		return strings.ReplaceAll(version, ".", "_")
 	}

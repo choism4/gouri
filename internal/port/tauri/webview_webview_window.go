@@ -456,11 +456,17 @@ func (b *WebviewWindowBuilder) ZoomHotkeysEnabled(enabled bool) *WebviewWindowBu
 func (b *WebviewWindowBuilder) BrowserExtensionsEnabled(enabled bool) *WebviewWindowBuilder {
 	return b.change(func(s *windowViewOptions) { s.view = s.view.BrowserExtensionsEnabled(enabled) })
 }
+func (b *WebviewWindowBuilder) BrowserAcceleratorKeys(enabled bool) *WebviewWindowBuilder {
+	return b.change(func(s *windowViewOptions) { s.view = s.view.BrowserAcceleratorKeys(enabled) })
+}
 func (b *WebviewWindowBuilder) ExtensionsPath(v string) *WebviewWindowBuilder {
 	return b.change(func(s *windowViewOptions) { s.view = s.view.ExtensionsPath(v) })
 }
 func (b *WebviewWindowBuilder) DataStoreIdentifier(v [16]byte) *WebviewWindowBuilder {
 	return b.change(func(s *windowViewOptions) { s.view = s.view.DataStoreIdentifier(v) })
+}
+func (b *WebviewWindowBuilder) ProfileIdentifier(v [16]byte) *WebviewWindowBuilder {
+	return b.change(func(s *windowViewOptions) { s.view = s.view.ProfileIdentifier(v) })
 }
 func (b *WebviewWindowBuilder) UseHTTPSScheme(enabled bool) *WebviewWindowBuilder {
 	return b.change(func(s *windowViewOptions) { s.view = s.view.UseHTTPSScheme(enabled) })
@@ -665,16 +671,16 @@ func (w *WebviewWindow) SetSizeConstraints(constraints rt.WindowSizeConstraints)
 func (w *WebviewWindow) SetPosition(position dpi.Position) error {
 	return w.Window.SetPosition(position)
 }
-func (w *WebviewWindow) SetFocus() error                           { return w.Window.SetFocus() }
-func (w *WebviewWindow) SetFocusable(focusable bool) error         { return w.Window.SetFocusable(focusable) }
-func (w *WebviewWindow) SetTheme(theme *tauriutils.Theme) error    { return w.Window.SetTheme(theme) }
-func (w *WebviewWindow) Print() error                              { return w.Webview.Print() }
+func (w *WebviewWindow) SetFocus() error                        { return w.Window.SetFocus() }
+func (w *WebviewWindow) SetFocusable(focusable bool) error      { return w.Window.SetFocusable(focusable) }
+func (w *WebviewWindow) SetTheme(theme *tauriutils.Theme) error { return w.Window.SetTheme(theme) }
+func (w *WebviewWindow) Print() error                           { return w.Webview.Print() }
 func (w *WebviewWindow) WithWebview(f func(PlatformWebview), dropped ...func()) error {
 	return w.Webview.WithWebview(f, dropped...)
 }
-func (w *WebviewWindow) URL() (*url.URL, error)                    { return w.Webview.URL() }
-func (w *WebviewWindow) Navigate(url *url.URL) error               { return w.Webview.Navigate(url) }
-func (w *WebviewWindow) Reload() error                             { return w.Webview.Reload() }
+func (w *WebviewWindow) URL() (*url.URL, error)      { return w.Webview.URL() }
+func (w *WebviewWindow) Navigate(url *url.URL) error { return w.Webview.Navigate(url) }
+func (w *WebviewWindow) Reload() error               { return w.Webview.Reload() }
 func (w *WebviewWindow) ConvertFileSrc(file string, scheme *string) (string, error) {
 	return w.Webview.ConvertFileSrc(file, scheme)
 }

@@ -472,3 +472,54 @@ func TestWindowOptionsDragDropEnabledDefaultsTrue(t *testing.T) {
 		t.Fatalf("marshalled options %s lack dragDropEnabled", out)
 	}
 }
+
+func TestWindowLogicalSizeAndIntegerEdits(t *testing.T) {
+	var w core.WindowOptions
+	if err := json.Unmarshal([]byte(`{"width":665.75,"height":493.3,"minWidth":440.75,"minHeight":0,"userAgent":""}`), &w); err != nil {
+		t.Fatal(err)
+	}
+	if w.Width != 666 || w.Height != 493 || w.MinWidth != 441 || w.MinHeight != 0 {
+		t.Fatalf("unexpected integer size %+v", w)
+	}
+	size := w.LogicalSize()
+	if *size.Width != 665.75 || *size.Height != 493.3 || *size.MinWidth != 440.75 || *size.MinHeight != 0 {
+		t.Fatalf("lost logical dimensions %+v", size)
+	}
+	w.Width, w.MinWidth = 900, 0
+	data, err := json.Marshal(w)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var result map[string]any
+	if err := json.Unmarshal(data, &result); err != nil {
+		t.Fatal(err)
+	}
+	if result["width"] != 900.0 || result["height"] != 493.3 || result["minWidth"] != nil || result["minHeight"] != 0.0 || result["userAgent"] != "" {
+		t.Fatalf("unexpected JSON after Go edits %s", data)
+	}
+	if err := json.Unmarshal([]byte(`{"height":512.75}`), &w); err != nil {
+		t.Fatal(err)
+	}
+	if w.Width != 900 || *w.LogicalSize().Height != 512.75 || *size.Height != 493.3 {
+		t.Fatalf("partial update changed an unrelated size %+v", w)
+	}
+}
+
+func TestWindowLogicalSizeNativeDefaults(t *testing.T) {
+	parse := func(fields string) (core.Config, error) {
+		return core.ParseConfig([]byte(`{"productName":"Viewer","identifier":"org.example.viewer","app":{"windows":[{` + fields + `}]}}`))
+	}
+	cfg, err := parse(`"width":0,"height":0,"minWidth":0,"minHeight":0`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := cfg.App.Windows[0]
+	if w.Width != core.DefaultWindowWidth || w.Height != core.DefaultWindowHeight || w.ExactSize != (core.WindowDimensions{}) {
+		t.Fatalf("changed native defaults %+v", w)
+	}
+	for _, key := range []string{"width", "height", "minWidth", "minHeight"} {
+		if _, err := parse(`"` + key + `":-0.25`); err == nil || !strings.Contains(err.Error(), key) {
+			t.Errorf("negative %s: %v", key, err)
+		}
+	}
+}

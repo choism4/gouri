@@ -17,6 +17,58 @@ import (
 	"strings"
 )
 
+// encoding/json matches struct fields case-insensitively and accepts
+// null for string, bool and slice elements. Serde distinguishes missing
+// fields, explicit nulls and unknown names in the capability format.
+type fieldKind uint8
+
+const (
+	required fieldKind = iota
+	defaulted
+	optional
+)
+
+type capabilityField struct {
+	key   string
+	value any
+	kind  fieldKind
+}
+
+func decodeCapabilityFields(data []byte, fields ...capabilityField) error {
+	var obj map[string]json.RawMessage
+	if err := json.Unmarshal(data, &obj); err != nil {
+		return err
+	}
+	for _, f := range fields {
+		raw, ok := obj[f.key]
+		if !ok {
+			if f.kind == required {
+				return fmt.Errorf("missing field `%s`", f.key)
+			}
+			continue
+		}
+		if bytes.Equal(raw, []byte("null")) && f.kind != optional {
+			return fmt.Errorf("invalid null for field `%s`", f.key)
+		}
+		if list, ok := f.value.(*[]string); ok {
+			var items []*string
+			if err := json.Unmarshal(raw, &items); err != nil {
+				return fmt.Errorf("%s: %w", f.key, err)
+			}
+			*list = make([]string, len(items))
+			for i, item := range items {
+				if item == nil {
+					return fmt.Errorf("%s[%d]: expected a string", f.key, i)
+				}
+				(*list)[i] = *item
+			}
+		} else if err := json.Unmarshal(raw, f.value); err != nil {
+			return fmt.Errorf("%s: %w", f.key, err)
+		}
+	}
+	return nil
+}
+
 // PermissionEntry is either a raw permission Identifier or an ExtendedPermission
 // object that references an identifier and extends its scope.
 type PermissionEntry struct {
@@ -61,25 +113,15 @@ func (p *PermissionEntry) UnmarshalJSON(data []byte) error {
 		return nil
 	}
 	if trimmed[0] == '{' {
-		var raw struct {
-			Identifier *Identifier `json:"identifier"`
-			Allow      *[]Value    `json:"allow"`
-			Deny       *[]Value    `json:"deny"`
-		}
-		if err := json.Unmarshal(trimmed, &raw); err != nil {
+		entry := PermissionEntry{Extended: true}
+		if err := decodeCapabilityFields(trimmed,
+			capabilityField{"identifier", &entry.Identifier, required},
+			capabilityField{"allow", &entry.Scope.Allow, optional},
+			capabilityField{"deny", &entry.Scope.Deny, optional},
+		); err != nil {
 			return err
 		}
-		if raw.Identifier == nil {
-			return fmt.Errorf("missing field `identifier`")
-		}
-		*p = PermissionEntry{
-			Extended:   true,
-			Identifier: *raw.Identifier,
-			Scope: Scopes{
-				Allow: raw.Allow,
-				Deny:  raw.Deny,
-			},
-		}
+		*p = entry
 		return nil
 	}
 	return fmt.Errorf("data did not match any variant of untagged enum PermissionEntry")
@@ -92,16 +134,11 @@ type CapabilityRemote struct {
 
 // UnmarshalJSON enforces required field `urls` like Rust.
 func (r *CapabilityRemote) UnmarshalJSON(data []byte) error {
-	var raw struct {
-		URLs *[]string `json:"urls"`
-	}
-	if err := json.Unmarshal(data, &raw); err != nil {
+	var urls []string
+	if err := decodeCapabilityFields(data, capabilityField{"urls", &urls, required}); err != nil {
 		return err
 	}
-	if raw.URLs == nil {
-		return fmt.Errorf("missing field `urls`")
-	}
-	r.URLs = *raw.URLs
+	r.URLs = urls
 	return nil
 }
 
@@ -119,39 +156,20 @@ type Capability struct {
 
 // UnmarshalJSON applies upstream defaults (local defaults to true, description to "").
 func (c *Capability) UnmarshalJSON(data []byte) error {
-	var raw struct {
-		Identifier  *string            `json:"identifier"`
-		Description string             `json:"description"`
-		Remote      *CapabilityRemote  `json:"remote"`
-		Local       *bool              `json:"local"`
-		Windows     []string           `json:"windows"`
-		Webviews    []string           `json:"webviews"`
-		Permissions *[]PermissionEntry `json:"permissions"`
-		Platforms   *[]Target          `json:"platforms"`
-	}
-	if err := json.Unmarshal(data, &raw); err != nil {
+	out := Capability{Local: true}
+	if err := decodeCapabilityFields(data,
+		capabilityField{"identifier", &out.Identifier, required},
+		capabilityField{"description", &out.Description, defaulted},
+		capabilityField{"remote", &out.Remote, optional},
+		capabilityField{"local", &out.Local, defaulted},
+		capabilityField{"windows", &out.Windows, defaulted},
+		capabilityField{"webviews", &out.Webviews, defaulted},
+		capabilityField{"permissions", &out.Permissions, required},
+		capabilityField{"platforms", &out.Platforms, optional},
+	); err != nil {
 		return err
 	}
-	if raw.Identifier == nil {
-		return fmt.Errorf("missing field `identifier`")
-	}
-	if raw.Permissions == nil {
-		return fmt.Errorf("missing field `permissions`")
-	}
-	local := true
-	if raw.Local != nil {
-		local = *raw.Local
-	}
-	*c = Capability{
-		Identifier:  *raw.Identifier,
-		Description: raw.Description,
-		Remote:      raw.Remote,
-		Local:       local,
-		Windows:     raw.Windows,
-		Webviews:    raw.Webviews,
-		Permissions: *raw.Permissions,
-		Platforms:   raw.Platforms,
-	}
+	*c = out
 	return nil
 }
 
@@ -212,17 +230,15 @@ func (cf *CapabilityFile) UnmarshalJSON(data []byte) error {
 		if err := json.Unmarshal(trimmed, &obj); err != nil {
 			return err
 		}
-		if _, has := obj["capabilities"]; has {
-			var named struct {
-				Capabilities *[]Capability `json:"capabilities"`
-			}
-			if err := json.Unmarshal(trimmed, &named); err != nil {
+		if raw, has := obj["capabilities"]; has {
+			var named []Capability
+			if err := json.Unmarshal(raw, &named); err != nil {
 				return err
 			}
-			if named.Capabilities == nil {
+			if named == nil {
 				return fmt.Errorf("missing field `capabilities`")
 			}
-			*cf = CapabilityFile{Kind: CapabilityFileNamedList, Capabilities: *named.Capabilities}
+			*cf = CapabilityFile{Kind: CapabilityFileNamedList, Capabilities: named}
 			return nil
 		}
 		var cap Capability

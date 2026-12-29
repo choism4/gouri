@@ -277,6 +277,7 @@ func CheckCommandArgs(name string) bool {
 	case "version", "name", "tauri_version", "identifier",
 		"app_show", "app_hide", "exit",
 		"fetch_data_store_identifiers", "remove_data_store",
+		"fetch_profile_identifiers", "remove_profile",
 		"default_window_icon", "set_app_theme", "set_dock_visibility",
 		"bundle_type", "supports_multiple_windows":
 		return true

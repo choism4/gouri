@@ -16,7 +16,11 @@ func (a *App) connectEvents(b *tauri.Builder) (*tauri.Builder, error) {
 	if err != nil {
 		return nil, err
 	}
-	return b.OnWindowEvent(a.windowEvent)
+	b, err = b.OnWindowEvent(a.windowEvent)
+	if err != nil {
+		return nil, err
+	}
+	return a.connectWebviewEvents(b)
 }
 
 // watchLiveResize connects OnLiveResize. Linux has nothing that tells it.
@@ -85,10 +89,17 @@ func (a *App) windowEvent(window *tauri.Window, e tauri.WindowEvent) {
 	var name string
 	var f func(label string)
 	hooks := a.opts.Hooks.get()
+	for _, handler := range hooks.WindowEvents {
+		a.tell("on_window_event_panic", func() { handler(window, e) })
+	}
 	switch e := e.(type) {
 	case tauriruntime.WindowEventResized:
 		if g := hooks.OnResized; g != nil {
 			name, f = "on_window_resized_panic", func(l string) { g(l, int(e.Size.Width), int(e.Size.Height)) }
+		}
+	case tauriruntime.WindowEventMoved:
+		if g := hooks.OnMoved; g != nil {
+			name, f = "on_window_moved_panic", func(l string) { g(l, int(e.Position.X), int(e.Position.Y)) }
 		}
 	case tauriruntime.WindowEventFocused:
 		if g := hooks.OnFocused; g != nil {

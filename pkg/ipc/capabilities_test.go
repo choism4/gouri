@@ -147,3 +147,58 @@ func TestHandWrittenDenyKeepsItsWindow(t *testing.T) {
 		t.Errorf("deny of another window: %v", err)
 	}
 }
+
+func TestApplicationPermissionsScopesAndIsolation(t *testing.T) {
+	files := capFS(map[string]string{"main.json": `{"identifier":"main","windows":["main"],"permissions":[{"identifier":"viewer","allow":["inline"]}]}`})
+	security := core.SecurityConfig{AppPermissions: raws(`{
+        "set":[{"identifier":"viewer","description":"Read selected entries","permissions":["pages","core:window:allow-title"]}],
+        "permission":[{"identifier":"pages","commands":{"allow":["read_page"]},"scope":{"allow":["app"],"deny":["private"]}}]
+    }`)}
+	policy, err := LoadCapabilities(files, "capabilities", security)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sc, err := policy.AuthorizeScoped("main", ownPage, "", "read_page")
+	if err != nil || sc == nil || !sameJSONList(sc.Allow, raws(`"app"`, `"inline"`)) || !sameJSONList(sc.Deny, raws(`"private"`)) {
+		t.Fatalf("scope = %#v, err = %v", sc, err)
+	}
+	if policy.AuthorizeNative("main", ownPage, "", "plugin:window|title") != nil || policy.AuthorizeNative("main", ownPage, "", "viewer") == nil {
+		t.Error("app set did not expand its members")
+	}
+	if err := CheckSecurityConfig(policy.Clone(), security); err != nil {
+		t.Fatal(err)
+	}
+	security.AppPermissions[0][0] = '['
+	if err := CheckSecurityConfig(policy, security); err == nil {
+		t.Fatal("changed manifest went unnoticed")
+	}
+	second, err := LoadCapabilities(files, "capabilities", core.SecurityConfig{AppPermissions: raws(`{"permission":[{"identifier":"viewer","commands":{"allow":["other_page"]}}]}`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second.AuthorizeNative("main", ownPage, "", "read_page") == nil || second.AuthorizeNative("main", ownPage, "", "other_page") != nil {
+		t.Error("permissions leaked across projects")
+	}
+}
+
+func TestApplicationPermissionsRequireKnownIdentifiers(t *testing.T) {
+	security := core.SecurityConfig{
+		AppPermissions: raws(`{"permission":[{"identifier":"actions","commands":{"allow":["read_page"]}}]}`),
+	}
+	pol, err := LoadCapabilities(fstest.MapFS{}, "capabilities", security)
+	if err != nil || pol == nil || pol.AuthorizeNative("main", ownPage, "", "read_page") == nil {
+		t.Errorf("no active capability: %v, %v", pol, err)
+	}
+	for _, id := range []string{"allow-read-page", "read-page", "missing"} {
+		security.Capabilities = raws(`{"identifier":"main","windows":["main"],"permissions":["` + id + `"]}`)
+		if _, err := LoadCapabilities(fstest.MapFS{}, "capabilities", security); err == nil || !strings.Contains(err.Error(), id) {
+			t.Errorf("unknown app permission %q: %v", id, err)
+		}
+	}
+	security.DeclaredCommands = []string{"read_page"}
+	security.Capabilities = raws(`{"identifier":"main","windows":["main"],"permissions":["allow-read-page"]}`)
+	pol, err = LoadCapabilities(fstest.MapFS{}, "capabilities", security)
+	if err != nil || pol.AuthorizeNative("main", ownPage, "", "read_page") != nil {
+		t.Errorf("generated permission + app manifest: %v, %v", pol, err)
+	}
+}

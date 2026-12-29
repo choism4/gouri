@@ -40,6 +40,7 @@ func TestOptions(t *testing.T) {
 		option Option
 		set    func(*App) bool
 	}{
+		"WithSetup":                        {WithSetup(func(core.App) error { return nil }), func(a *App) bool { return a.set.setup != nil }},
 		"WithLogger":                       {WithLogger(logger), func(a *App) bool { return a.Logger() == logger }},
 		"WithInitScript":                   {WithInitScript("a"), func(a *App) bool { return slices.Equal(a.set.initScripts, []string{"a"}) }},
 		"WithRouter":                       {WithRouter(router), func(a *App) bool { return a.set.router != nil }},
@@ -68,6 +69,7 @@ func TestOptions(t *testing.T) {
 		"WithOnDownload":                   {WithOnDownload(func(core.DownloadEvent) core.DownloadDecision { return core.DownloadDecision{} }), hook("OnDownload")},
 		"WithOnWindowFocusChanged":         {WithOnWindowFocusChanged(func(string, bool) {}), hook("OnFocused")},
 		"WithOnWindowResized":              {WithOnWindowResized(func(string, int, int) {}), hook("OnResized")},
+		"WithOnWindowMoved":                {WithOnWindowMoved(func(string, int, int) {}), hook("OnMoved")},
 		"WithOnWindowDestroyed":            {WithOnWindowDestroyed(func(string) {}), hook("OnDestroyed")},
 		"WithOnWindowLiveResize":           {WithOnWindowLiveResize(func(string, bool) {}), hook("OnLiveResize")},
 		"WithOnWindowDPIChanged":           {WithOnWindowDPIChanged(func(string, float64) {}), hook("OnDPIChanged")},
@@ -180,6 +182,37 @@ func TestExplicitDevtools(t *testing.T) {
 		}
 		if tc.production && (o.Settings.EnvDevURL != "" || o.Settings.EnvDev != "") {
 			t.Error("production used the development environment")
+		}
+	}
+}
+
+func TestGuestOnlyDoesNotRegister(t *testing.T) {
+	fs := tauriplugin.FS()
+	guest := tauriplugin.GuestOnly(tauriplugin.GuestOnly(fs))
+	a := made(WithTauriPlugins(guest, tauriplugin.OS()))
+	if a.set.err != nil || !slices.Equal(a.set.guestOnly, []string{"fs"}) || len(a.set.plugins) != 1 || a.set.plugins[0].Name != "os" {
+		t.Fatalf("registered guests %v, plugins %v: %v", a.set.guestOnly, a.set.plugins, a.set.err)
+	}
+	override := made(WithTauriPlugins(guest), WithTauriPlugins(fs))
+	if len(override.set.plugins) != 1 || len(override.set.globalAPIs) != 1 {
+		t.Error("a compiled script must occur only once when adding an explicit backend")
+	}
+	both := made(WithTauriPlugins(fs, tauriplugin.OS()))
+	if len(both.set.plugins) != 2 || len(a.set.globalAPIs) != 2 || !slices.Equal(a.set.globalAPIs, both.set.globalAPIs) {
+		t.Fatal("missing a compiled JavaScript API or modified the original registration")
+	}
+}
+
+func TestImportedMainThreadCommandNames(t *testing.T) {
+	const camel = "plugin:reader|listEntries"
+	const snake = "plugin:reader|list_entries"
+	for _, name := range []string{camel, snake} {
+		var a App
+		WithMainThreadCommands(name)(&a)
+		for _, command := range []string{camel, snake} {
+			if a.set.async(command, true) != (command != name) || a.set.async(snake, false) {
+				t.Errorf("registered %q, dispatch %q", name, command)
+			}
 		}
 	}
 }

@@ -9,11 +9,22 @@
 
 package tauriruntimewry
 
-import "github.com/choism4/gouri/internal/port/dpi"
+import (
+	"github.com/choism4/gouri/internal/port/dpi"
+	"github.com/choism4/gouri/internal/port/tauriruntime"
+)
 
 // GdkWorkarea mirrors GdkRectangle returned by gdk_monitor_get_workarea.
 type GdkWorkarea struct {
 	X, Y, Width, Height int32
+}
+
+func gtkWorkArea(layout MonitorLayout, rect GdkWorkarea, scaleFactor float64) PhysicalRect {
+	// 2.6.0 through 2.9.2 copied GDK pixels into a PhysicalRect.
+	if layout == tauriruntime.GTKLogicalWorkArea {
+		scaleFactor = 1
+	}
+	return MonitorWorkAreaLinux(rect, scaleFactor)
 }
 
 // MonitorWorkAreaLinux mirrors MonitorExt::work_area on Linux (src/monitor/linux.rs).

@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/choism4/gouri/internal/port/infer"
+	"github.com/choism4/gouri/internal/port/semver"
 )
 
 const mimeTypePlain = "text/plain"
@@ -65,13 +66,16 @@ func (m MimeType) String() string {
 	}
 }
 
-func uriSuffix(uri string) string {
+func (p MimeParser) suffix(uri string) string {
 	idx := strings.LastIndexByte(uri, '.')
 	var s string
 	if idx < 0 {
 		s = uri
 	} else {
 		s = uri[idx+1:]
+	}
+	if p.caseSensitive {
+		return s
 	}
 	return asciiLower(s)
 }
@@ -148,7 +152,7 @@ func ParseMimeTypeFromURI(uri string) MimeType {
 
 // ParseMimeTypeFromURIWithFallback mirrors MimeType::parse_from_uri_with_fallback.
 func ParseMimeTypeFromURIWithFallback(uri string, fallback MimeType) MimeType {
-	return mimeFromSuffix(uriSuffix(uri), fallback)
+	return mimeFromSuffix(MimeParser{}.suffix(uri), fallback)
 }
 
 // ParseMimeType mirrors MimeType::parse.
@@ -158,11 +162,52 @@ func ParseMimeType(content []byte, uri string) string {
 
 // ParseMimeTypeWithFallback mirrors MimeType::parse_with_fallback.
 func ParseMimeTypeWithFallback(content []byte, uri string, fallback MimeType) string {
-	suffix := uriSuffix(uri)
-	if m, ok := mimeFromKnownExtension(suffix); ok && m.isText() {
+	return MimeParser{}.parse(content, uri, fallback)
+}
+
+// MimeParser follows the tauri-utils version resolved by the source app.
+// Use the zero value for current behavior without a Cargo.lock.
+type MimeParser struct {
+	caseSensitive bool
+	sniffText     bool
+	detector      infer.Version
+}
+
+func MimeParserForVersion(version string) MimeParser {
+	v, err := semver.ParseVersion(version)
+	if err != nil {
+		return MimeParser{}
+	}
+	before := func(minor, patch uint64) bool {
+		return v.Compare(semver.Version{Major: 2, Minor: minor, Patch: patch}) < 0
+	}
+	p := MimeParser{caseSensitive: before(10, 3), sniffText: before(10, 4)}
+	// tauri-utils depends on infer ^0.16, ^0.19 and ^0.22 respectively.
+	switch {
+	case before(2, 0):
+		p.detector = infer.V016
+	case before(10, 0):
+		p.detector = infer.V019
+	}
+	return p
+}
+
+// Parse mirrors MimeType::parse for the selected release.
+func (p MimeParser) Parse(content []byte, uri string) string {
+	return p.parse(content, uri, MimeHtml)
+}
+
+func (p MimeParser) parse(content []byte, uri string, fallback MimeType) string {
+	suffix := p.suffix(uri)
+	if p.sniffText {
+		// Before 2.10.4 only a literal .svg extension bypassed infer.
+		if suffix == "svg" && len(uri) > len(suffix) {
+			return MimeSvg.String()
+		}
+	} else if m, ok := mimeFromKnownExtension(suffix); ok && m.isText() {
 		return m.String()
 	}
-	if typ, ok := infer.Get(content); ok && typ.MimeType != mimeTypePlain {
+	if typ, ok := p.detector.Get(content); ok && typ.MimeType != mimeTypePlain {
 		return typ.MimeType
 	}
 	return mimeFromSuffix(suffix, fallback).String()

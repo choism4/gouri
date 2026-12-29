@@ -731,6 +731,10 @@ func executeScript(webview WebView2, js string, callback func(string)) error {
 
 // LoadExtensions is load_extensions (1549). The answers are ignored.
 func (h handlers) LoadExtensions(webview WebView2, extensionPath string) error {
+	return loadExtensions(webview, extensionPath, func(HRESULT) HRESULT { return S_OK })
+}
+
+func loadExtensions(webview WebView2, extensionPath string, completed func(HRESULT) HRESULT) error {
 	webview13, err := webview.AsWebView13()
 	if err != nil {
 		return err
@@ -765,7 +769,7 @@ func (h handlers) LoadExtensions(webview WebView2, extensionPath string) error {
 		if err != nil {
 			return wry.IOError{Err: err}
 		}
-		if err := profile.AddBrowserExtension(prefix+entries[0].Name(), func(HRESULT) HRESULT { return S_OK }); err != nil {
+		if err := profile.AddBrowserExtension(prefix+entries[0].Name(), completed); err != nil {
 			return err
 		}
 	}

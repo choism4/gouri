@@ -171,6 +171,17 @@ func (a *App) shownPage(viewLabel string) *ipc.PageCall {
 	return a.shown[viewLabel]
 }
 
+// The document remains committed when its webview is reparented. Use the
+// current host for an event or scheme request without changing the snapshot.
+func pageInWindow(page *ipc.PageCall, window, view string) *ipc.PageCall {
+	if page == nil || page.Window == window && page.Webview == view {
+		return page
+	}
+	copy := *page
+	copy.Window, copy.Webview, copy.ExactLabels = window, view, true
+	return &copy
+}
+
 // shouldWarnEvents reports whether events_not_sent should be logged for page.
 func (a *App) shouldWarnEvents(viewLabel string, page *ipc.PageCall) bool {
 	if page == nil {
@@ -202,6 +213,7 @@ func (a *App) ipcGuard(windowLabel string) ipc.RuntimeGuard {
 		useTauriOrigin: cfg.UseTauriOrigin,
 		goos:           cfg.effectiveGOOS(),
 		devURL:         cfg.DevURL,
+		frontendURL:    cfg.FrontendURL,
 		windowHTTPS:    cfg.WindowHTTPS,
 	}
 	return dp.guard(windowLabel)
@@ -225,7 +237,7 @@ func (a *App) schemeRequestContext(ctx context.Context, viewLabel string, r http
 		a.mu.Lock()
 		configured, policy := a.converted.DisableIPC, a.opts.Policy
 		a.mu.Unlock()
-		blocked = w.disableIPC || configured[w.label] || configured[viewLabel] || !policy.ShouldInjectBridge(w.label) || policy.IsWindowDisabled(viewLabel)
+		blocked = w.disableIPC || configured[w.label] || configured[viewLabel] || !policy.ShouldInjectBridgeForWebview(w.label, viewLabel) || policy.IsNativeWindowDisabled(viewLabel)
 	}
 	if ctx == nil {
 		ctx = ipc.WithWindowLabel(context.Background(), winLabel)
@@ -256,6 +268,8 @@ func (a *App) schemePage(winLabel, viewLabel string, r http.Request[[]byte]) *ip
 		if sender.URL != "" {
 			return &ipc.PageCall{
 				Window:      winLabel,
+				Webview:     viewLabel,
+				ExactLabels: true,
 				Origin:      ipc.OriginFromURL(sender.URL),
 				PageURL:     sender.URL,
 				AppDocument: sender.MainFrame && a.isAppHTMLDocument(viewLabel),
@@ -263,7 +277,7 @@ func (a *App) schemePage(winLabel, viewLabel string, r http.Request[[]byte]) *ip
 		}
 	}
 	if a != nil {
-		return a.shownPage(viewLabel)
+		return pageInWindow(a.shownPage(viewLabel), winLabel, viewLabel)
 	}
 	return nil
 }
@@ -287,6 +301,7 @@ func standaloneSchemeContext(ctx context.Context, viewLabel string, r http.Reque
 			useTauriOrigin: app.UseTauriOrigin,
 			goos:           app.effectiveGOOS(),
 			devURL:         app.DevURL,
+			frontendURL:    app.FrontendURL,
 			windowHTTPS:    app.WindowHTTPS,
 		}
 	}
@@ -297,9 +312,11 @@ func standaloneSchemeContext(ctx context.Context, viewLabel string, r http.Reque
 			page = &ipc.PageCall{Window: viewLabel}
 		} else if sender.URL != "" {
 			page = &ipc.PageCall{
-				Window:  viewLabel,
-				Origin:  ipc.OriginFromURL(sender.URL),
-				PageURL: sender.URL,
+				Window:      viewLabel,
+				Webview:     viewLabel,
+				ExactLabels: true,
+				Origin:      ipc.OriginFromURL(sender.URL),
+				PageURL:     sender.URL,
 			}
 		}
 	}
@@ -329,7 +346,7 @@ func (a *App) IPCAccess(webview string) (IPCAccess, error) {
 	a.mu.Unlock()
 	// A second webview in a window has a label of its own. Neither may be excluded. A late Configure
 	// can exclude the label of an open window; to let one in again takes a new window.
-	blocked := w.disableIPC || configured[w.label] || configured[webview] || !policy.ShouldInjectBridge(w.label) || policy.IsWindowDisabled(webview)
+	blocked := w.disableIPC || configured[w.label] || configured[webview] || !policy.ShouldInjectBridgeForWebview(w.label, webview) || policy.IsNativeWindowDisabled(webview)
 	return IPCAccess{Window: w.label, Policy: policy, Blocked: blocked}, nil
 }
 
@@ -352,8 +369,17 @@ func (a *App) replacePolicy(policy *ipc.IPCPolicy) error {
 	if policy != nil && a.opts.IPC == nil {
 		return errNoIPCGate
 	}
-	policy = copyPolicy(policy)
-	next, err := BuildRuntimeAuthority(policy, a.effectiveGOOS())
+	policy = policy.Clone()
+	var source *Application
+	if a.opts.Settings.development() {
+		a.mu.Lock()
+		if a.built.features.source {
+			built := a.built
+			source = &built
+		}
+		a.mu.Unlock()
+	}
+	next, err := buildRuntimeAuthority(policy, a.effectiveGOOS(), source)
 	if err != nil {
 		return err
 	}

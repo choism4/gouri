@@ -324,7 +324,7 @@ func TestSetupRunsBeforeBuildSkipsDuplicateHook(t *testing.T) {
 func TestSessionHook(t *testing.T) {
 	dirs, d := testSession(t)
 	d.BeforeBuild = BuildHook{Script: "build && test", FrontendDir: "unused", Cwd: dirs.Tauri, PlatformVersion: "15.0"}
-	d.Environ = []string{"TAURI_ENV_DEBUG=stale", "IOS_CERTIFICATE_PASSWORD=SECRET_HOST", "HOOK_ALIAS=SECRET_HOST", "PATH=/tools/SECRET_HOST/bin", "NPM_TOKEN=TOKEN_FOR_NPM", "VITE_MAPS_API_KEY=maps", "SENTRY_AUTH_TOKEN=sentry", "NODE_OPTIONS=--max-old-space-size=4096", "KEYCHAIN_PASSWORD=4096"}
+	d.Environ = []string{"TAURI_ENV_DEBUG=stale", "IOS_CERTIFICATE_PASSWORD=SECRET_HOST", "HOOK_ALIAS=SECRET_HOST", "PATH=/tools/SECRET_HOST/bin", "NPM_TOKEN=TOKEN_FOR_NPM", "VITE_MAPS_API_KEY=maps", "SENTRY_AUTH_TOKEN=sentry", "NODE_OPTIONS=--max-old-space-size=4096", "KEYCHAIN_PASSWORD=space-size=4096"}
 	for _, debug := range []bool{true, false} {
 		called := false
 		d.Runner = u.NewRunnerFunc(func(c u.Command) (u.CommandOutput, error) {
@@ -444,7 +444,7 @@ func TestSessionPublicSigningValues(t *testing.T) {
 	if err := os.WriteFile(key, []byte("PRIVATE_BYTES"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	d.Environ = []string{"APPLE_API_KEY_PATH=" + key, "APPLE_API_KEY=" + d.App.StylizedName(), "APPLE_API_ISSUER=release", "KEYCHAIN_PASSWORD=4096", "PATH=/tools/4096/bin"}
+	d.Environ = []string{"APPLE_API_KEY_PATH=" + key, "APPLE_API_KEY=" + d.App.StylizedName(), "APPLE_API_ISSUER=release", "KEYCHAIN_PASSWORD=toolset-4096", "PATH=/tools/toolset-4096/bin"}
 	b, e := RunBuild(context.Background(), BuildOptions{ArchiveOnly: true, Features: []string{d.App.StylizedName(), "release", key}}, cm.NoiseLevelPolite, dirs, d)
 	if e != nil {
 		t.Fatal(e)

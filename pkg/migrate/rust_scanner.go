@@ -6,6 +6,7 @@ import (
 	"go/token"
 	"path"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"unicode"
@@ -13,12 +14,7 @@ import (
 	"github.com/choism4/gouri/internal/port/heck"
 )
 
-var (
-	reRenameAll = regexp.MustCompile(`rename_all\s*=\s*"([^"]+)"`)
-	reRename    = regexp.MustCompile(`rename\s*=\s*"([^"]+)"`)
-	reSerdeSkip = regexp.MustCompile(`\bskip\b`)
-	reCfgTest   = regexp.MustCompile(`^cfg\s*\(\s*(?:test|all\s*\(\s*test\b)`)
-)
+var reCfgTest = regexp.MustCompile(`^cfg\s*\(\s*(?:test|all\s*\(\s*test\b)`)
 
 // ScanRustDir recursively scans <srcTauriDir>/src for *.rs files (skipping
 // #[cfg(test)] blocks and test-only files) and returns deterministically sorted
@@ -35,6 +31,14 @@ func ScanRustDir(srcTauriDir string) ([]RustStruct, []RustCommand, []string, err
 // returns structs, enums, type aliases, #[tauri::command] functions, menus, and
 // detected injected runtime parameter types.
 func ScanRustProject(srcTauriDir string, includeTests bool) (RustScanResult, error) {
+	return scanRustProject(srcTauriDir, includeTests, false)
+}
+
+func scanRustProject(srcTauriDir string, includeTests, forBackend bool) (RustScanResult, error) {
+	return scanRustProjectWithCargo(srcTauriDir, includeTests, forBackend, cargoMember{}, rustFeatures{})
+}
+
+func scanRustProjectWithCargo(srcTauriDir string, includeTests, forBackend bool, member cargoMember, features rustFeatures) (RustScanResult, error) {
 	files, readWarnings, err := readRustSourceFiles(srcTauriDir, includeTests)
 	if err != nil {
 		return RustScanResult{}, err
@@ -47,18 +51,68 @@ func ScanRustProject(srcTauriDir string, includeTests bool) (RustScanResult, err
 	combined.injectedTypes = make(map[string]bool)
 	combined.warnings = append(combined.warnings, readWarnings...)
 
-	for _, f := range files {
-		fileScan := parseRustSourceRaw(f.relPath, f.src, includeTests)
+	ready := forBackend && !includeTests && len(readWarnings) == 0
+	scans := scanModuleFiles(files, features, includeTests, ready)
+	if ready && len(member.pathPlugins) != 0 {
+		var appModules []*rustModule
+		for _, scan := range scans {
+			appModules = append(appModules, scan.modules...)
+		}
+		if hasAppBuilder(appModules) {
+			for _, plugin := range member.pathPlugins {
+				if slices.ContainsFunc(appModules, func(m *rustModule) bool { return m.path == "crate::"+plugin.alias }) {
+					combined.warnings = append(combined.warnings, "local module shadows plugin crate "+plugin.alias)
+					continue
+				}
+				local, err := plugin.scans()
+				if err != nil {
+					combined.warnings = append(combined.warnings, fmt.Sprintf("tauri-plugin-%s: %v", plugin.name, err))
+					continue
+				}
+				scans = append(scans, local...)
+			}
+		}
+	}
+	for _, fileScan := range scans {
+		combined.modules = append(combined.modules, fileScan.modules...)
 		combined.structs = append(combined.structs, fileScan.structs...)
+		combined.stateRecords = append(combined.stateRecords, fileScan.stateRecords...)
+		combined.payloads = append(combined.payloads, fileScan.payloads...)
 		combined.enums = append(combined.enums, fileScan.enums...)
 		combined.typeAliases = append(combined.typeAliases, fileScan.typeAliases...)
 		combined.commands = append(combined.commands, fileScan.commands...)
+		combined.handlers = append(combined.handlers, fileScan.handlers...)
 		for k := range fileScan.injectedTypes {
 			combined.injectedTypes[k] = true
 		}
 	}
 
-	res := finalizeRustScan(combined)
+	var builders pluginSetups
+	var startup desktopSetup
+	if ready {
+		linkSetupCallbacks(combined.modules)
+		resolveSourcePlugins(&combined, srcTauriDir)
+		selectRegisteredCommands(&combined)
+		aliases := member.pluginAliases()
+		for _, m := range combined.modules {
+			m.pluginAliases = aliases
+		}
+		records := indexStateRecords(&combined)
+		builders = resolvePluginSetups(combined.modules, srcTauriDir, records)
+		startup = resolveDesktopSetup(combined.modules, srcTauriDir, records, builders)
+		records.include(&combined)
+	}
+	for _, s := range combined.records() {
+		for i, f := range s.Fields {
+			if len(f.Cfg) > 0 {
+				s.Fields[i].features = features
+			}
+		}
+	}
+	res := finishRustScan(combined, forBackend)
+	res.pluginBuilders = builders
+	res.sourcePlugins = combined.sourcePlugins
+	res.desktop = startup
 	res.Menus = scanRustMenusInFiles(files, includeTests)
 	return res, nil
 }
@@ -82,24 +136,44 @@ type rustAttr struct {
 }
 
 type rawRustCommand struct {
+	target    commandTarget
+	rustName  string // generate_handler! references the Rust function, even for renamed commands.
+	scope     *rustModule
 	cmd       RustCommand
 	rawParams []rawCommandParam
 }
 
 type rawCommandParam struct {
-	rustName string
-	goName   string
-	jsonName string
-	rustType string
+	stateType    string
+	declared     bool
+	injectedKind string
+	channel      bool
+	rustName     string
+	goName       string
+	jsonName     string
+	rustType     string
+	resolved     string
 }
 
 type rawRustScan struct {
-	structs       []RustStruct
-	enums         []RustEnum
-	typeAliases   []RustTypeAlias
+	sourcePlugins []*sourcePlugin
+	external      []moduleDeclaration
+	modules       []*rustModule
+	structs       []moduleStruct
+	stateRecords  []moduleStruct
+	payloads      []moduleStruct
+	enums         []moduleEnum
+	typeAliases   []moduleAlias
 	commands      []rawRustCommand
+	handlers      []invokeHandler
 	injectedTypes map[string]bool
 	warnings      []string
+}
+
+// Payload fields use module imports and default functions just like
+// struct fields. Variants do not introduce new Rust struct names.
+func (r *rawRustScan) records() []moduleStruct {
+	return append(r.structs[:len(r.structs):len(r.structs)], r.payloads...)
 }
 
 // ParseRustSource extracts Serde structs and #[tauri::command] functions from Rust source text.
@@ -117,6 +191,14 @@ func ParseRustSourceWithOptions(relFile, src string, includeTests bool) RustScan
 }
 
 func parseRustSourceRaw(relFile, src string, includeTests bool) rawRustScan {
+	return commandTarget{}.parseRustSource(relFile, src, sourceModule(relFile), includeTests)
+}
+
+func (target commandTarget) parseRustSource(relFile, src, moduleName string, includeTests bool) rawRustScan {
+	return target.parseCrateSource(relFile, src, moduleName, includeTests, nil)
+}
+
+func (target commandTarget) parseCrateSource(relFile, src, moduleName string, includeTests bool, plugin *pathPlugin) rawRustScan {
 	cleaned := stripRustCommentsPreserveLines(src)
 	out := rawRustScan{
 		injectedTypes: make(map[string]bool),
@@ -126,10 +208,14 @@ func parseRustSourceRaw(relFile, src string, includeTests bool) rawRustScan {
 	type candidate struct {
 		line, pos int
 		attrs     []rustAttr
-		imports   map[string]bool
+		scope     *rustModule
 	}
 	var candidates []candidate
-	scopes := []map[string]bool{{}}
+	scopes := []*rustModule{newRustModule(moduleName)}
+	scopes[0].dependency = plugin
+	scopes[0].commandTarget = target
+	scopes[0].conditional = target.unknown || target.guard != ""
+	out.modules = append(out.modules, scopes[0])
 	var pendingAttrs []rustAttr
 	line := 1
 	i := 0
@@ -208,8 +294,9 @@ func parseRustSourceRaw(relFile, src string, includeTests bool) rawRustScan {
 					i = wordEnd
 					continue
 				}
-				// Constant item (`const FOO: ... = ...;`) -> skip to semicolon.
+				// Constants used by field defaults can be defined in another module.
 				endIdx, addedLines := skipRustSemicolonItem(cleaned, wordEnd)
+				scopes[len(scopes)-1].recordDefault(cleaned[wordEnd:endIdx], pendingAttrs, true, relFile)
 				i = endIdx
 				line += addedLines
 				pendingAttrs = nil
@@ -246,6 +333,13 @@ func parseRustSourceRaw(relFile, src string, includeTests bool) rawRustScan {
 			// unless IncludeTests is enabled.
 			if !includeTests && hasCfgTest(pendingAttrs) {
 				var endIdx, addedLines int
+				if word == "mod" {
+					name, end := readIdent(cleaned, skipSpacesAndNewlines(cleaned, wordEnd))
+					end = skipSpacesAndNewlines(cleaned, end)
+					if name != "" && end < n && cleaned[end] == ';' {
+						out.external = append(out.external, scopes[len(scopes)-1].externalModules(name, pendingAttrs)...)
+					}
+				}
 				if word == "use" || word == "type" || word == "static" {
 					endIdx, addedLines = skipRustSemicolonItem(cleaned, wordEnd)
 				} else {
@@ -260,7 +354,7 @@ func parseRustSourceRaw(relFile, src string, includeTests bool) rawRustScan {
 			if word == "use" || word == "static" {
 				endIdx, addedLines := skipRustSemicolonItem(cleaned, wordEnd)
 				if word == "use" {
-					recordCommandImports(scopes[len(scopes)-1], cleaned[wordEnd:endIdx])
+					scopes[len(scopes)-1].recordUse(cleaned[wordEnd:endIdx])
 				}
 				i = endIdx
 				line += addedLines
@@ -298,9 +392,20 @@ func parseRustSourceRaw(relFile, src string, includeTests bool) rawRustScan {
 
 			if word == "enum" {
 				enumLine := line
-				parsed, endIdx, addedLines, ok := parseRustEnum(relFile, enumLine, cleaned, wordEnd)
+				parsed, endIdx, addedLines, ok := parseRustEnum(relFile, enumLine, cleaned, wordEnd, pendingAttrs)
 				if ok {
+					scope := scopes[len(scopes)-1]
+					parsed.scope = scope
 					out.enums = append(out.enums, parsed)
+					scope.enumNames = append(scope.enumNames, parsed.RustName)
+					scope.recordVariants(parsed.RustEnum)
+					if parsed.Tagged != nil {
+						for _, v := range parsed.Tagged.Variants {
+							if v.Payload != nil {
+								out.payloads = append(out.payloads, moduleStruct{scope: scope, generics: parsed.generics, rustName: v.Payload.SerdeName, RustStruct: *v.Payload})
+							}
+						}
+					}
 				}
 				i = endIdx
 				line += addedLines
@@ -310,14 +415,10 @@ func parseRustSourceRaw(relFile, src string, includeTests bool) rawRustScan {
 
 			if word == "type" {
 				typeLine := line
-				alias, isInjected, endIdx, addedLines, ok := parseRustTypeAlias(relFile, typeLine, cleaned, wordEnd)
+				alias, endIdx, addedLines, ok := parseRustTypeAlias(relFile, typeLine, cleaned, wordEnd)
 				if ok {
-					if isInjected {
-						out.injectedTypes[alias.RustName] = true
-						out.injectedTypes[alias.Name] = true
-					} else {
-						out.typeAliases = append(out.typeAliases, alias)
-					}
+					alias.scope = scopes[len(scopes)-1]
+					out.typeAliases = append(out.typeAliases, alias)
 				}
 				i = endIdx
 				line += addedLines
@@ -327,10 +428,17 @@ func parseRustSourceRaw(relFile, src string, includeTests bool) rawRustScan {
 
 			if word == "struct" {
 				structLine := line
-				if hasSerdeDerive(pendingAttrs) {
+				serializable := hasSerdeDerive(pendingAttrs)
+				if serializable || !conditionalPlugin(pendingAttrs) {
 					parsed, endIdx, addedLines, ok := parseRustStruct(relFile, structLine, cleaned, wordEnd, pendingAttrs)
 					if ok {
-						out.structs = append(out.structs, parsed)
+						parsed.scope = scopes[len(scopes)-1]
+						if serializable {
+							collectSerdeStructOptions(&parsed, pendingAttrs)
+							out.structs = append(out.structs, parsed)
+						} else {
+							out.stateRecords = append(out.stateRecords, parsed)
+						}
 					}
 					i = endIdx
 					line += addedLines
@@ -344,10 +452,22 @@ func parseRustSourceRaw(relFile, src string, includeTests bool) rawRustScan {
 			}
 
 			if word == "fn" {
+				scope := scopes[len(scopes)-1]
 				if len(pendingAttrs) != 0 {
-					candidates = append(candidates, candidate{line, wordEnd, pendingAttrs, scopes[len(scopes)-1]})
+					candidates = append(candidates, candidate{line, wordEnd, pendingAttrs, scope})
 				}
 				endIdx, addedLines := skipRustBraceOrSemiItem(cleaned, wordEnd)
+				scope.recordDefault(cleaned[wordEnd:endIdx], pendingAttrs, false, relFile)
+				body := cleaned[wordEnd:endIdx]
+				handler := strings.Contains(body, "invoke_handler")
+				builder := strings.Contains(body, "build") && strings.Contains(body, "::")
+				if handler || builder || setupSignature.MatchString(body) || strings.Contains(body, "plugin") || strings.Contains(body, "generate_context") {
+					fn := pluginFunction{body: body, file: relFile, target: scope.commandTarget.restrict(pendingAttrs), conditional: scope.conditional || conditionalPlugin(pendingAttrs)}
+					if handler || builder {
+						out.handlers = append(out.handlers, findInvokeHandlers(&fn, scope, line)...)
+					}
+					scope.pluginFunctions = append(scope.pluginFunctions, fn)
+				}
 				i = endIdx
 				line += addedLines
 				pendingAttrs = nil
@@ -355,16 +475,25 @@ func parseRustSourceRaw(relFile, src string, includeTests bool) rawRustScan {
 			}
 
 			if word == "mod" {
-				// Allow scanning inside `mod foo { ... }` blocks, while skipping `mod foo;`.
+				// Out-of-line modules are read separately. Carry the same cfg
+				// predicates into foo.rs and foo/mod.rs as into an inline mod.
 				p, nl := skipSpaceAndCountLines(cleaned, wordEnd)
 				line += nl
-				_, p = readIdent(cleaned, p)
+				name, p := readIdent(cleaned, p)
 				p, nl = skipSpaceAndCountLines(cleaned, p)
 				line += nl
+				parent := scopes[len(scopes)-1]
+				modulePath := parent.path + "::" + name
 				if p < n && cleaned[p] == ';' {
+					out.external = append(out.external, parent.externalModules(name, pendingAttrs)...)
 					p++
 				} else if p < n && cleaned[p] == '{' {
-					scopes = append(scopes, map[string]bool{})
+					module := newRustModule(modulePath)
+					module.dependency = plugin
+					module.conditional = parent.conditional || conditionalPlugin(pendingAttrs)
+					module.commandTarget = parent.commandTarget.restrict(pendingAttrs)
+					scopes = append(scopes, module)
+					out.modules = append(out.modules, module)
 					p++
 				}
 				i = p
@@ -387,10 +516,17 @@ func parseRustSourceRaw(relFile, src string, includeTests bool) rawRustScan {
 	}
 
 	for _, fn := range candidates {
-		if ok, rename := hasTauriCommandAttr(fn.attrs, fn.imports); ok {
-			cmd, params, _, _, parsed := parseRustCommand(relFile, fn.line, cleaned, fn.pos, hasInternalAsync(fn.attrs), rename)
+		if attr, ok := tauriCommandAttr(fn.attrs, fn.scope); ok {
+			cmd, params, _, _, parsed := parseRustCommand(relFile, fn.line, cleaned, fn.pos, attr.async, attr.renameAll)
 			if parsed {
-				out.commands = append(out.commands, rawRustCommand{cmd: cmd, rawParams: params})
+				rustName := cmd.Name
+				if name, ok := extractRustStringLiteral(attr.wire); ok && name != "" {
+					cmd.Name = name
+					// tauri-macros passes stringify!(rename) to CommandItem.
+					cmd.RenameLiteral = attr.wire
+					cmd.RustFunction = rustName
+				}
+				out.commands = append(out.commands, rawRustCommand{rustName: rustName, cmd: cmd, rawParams: params, scope: fn.scope, target: fn.scope.commandTarget.restrict(fn.attrs)})
 			}
 		}
 	}
@@ -442,53 +578,42 @@ func extractDerives(attrs []rustAttr) []string {
 	return out
 }
 
-func extractSerdeRenameAll(attrs []rustAttr) string {
-	for _, a := range attrs {
-		trimmed := strings.TrimSpace(a.content)
-		if strings.HasPrefix(trimmed, "serde") {
-			if m := reRenameAll.FindStringSubmatch(trimmed); len(m) == 2 {
-				return m[1]
-			}
-		}
-	}
-	return ""
+type commandAttr struct {
+	renameAll, wire string
+	async           bool
 }
 
-// Only explicit imports identify an unqualified attribute as Tauri's.
-func recordCommandImports(names map[string]bool, item string) {
-	item = strings.TrimSpace(strings.TrimSuffix(item, ";"))
-	path, ok := strings.CutPrefix(strings.TrimPrefix(item, "::"), "tauri::")
-	if !ok {
-		return
-	}
-	path = strings.TrimSpace(path)
-	if strings.HasPrefix(path, "{") && strings.HasSuffix(path, "}") {
-		path = path[1 : len(path)-1]
-	}
-	for _, part := range splitTopLevel(path, ',') {
-		words := strings.Fields(part)
-		if len(words) == 1 && words[0] == "command" {
-			names["command"] = true
-		} else if len(words) == 3 && words[0] == "command" && words[1] == "as" && words[2] != "_" && isCleanRustIdent(words[2]) {
-			names[words[2]] = true
-		}
-	}
-}
-
-func hasTauriCommandAttr(attrs []rustAttr, imports map[string]bool) (bool, string) {
+func tauriCommandAttr(attrs []rustAttr, scope *rustModule) (commandAttr, bool) {
 	for _, a := range attrs {
-		trimmed := strings.TrimSpace(a.content)
-		name, _, _ := strings.Cut(trimmed, "(")
+		name, options, _ := strings.Cut(strings.TrimSpace(a.content), "(")
 		name = strings.TrimSpace(name)
-		if name == "tauri::command" || imports[name] {
-			renameAll := ""
-			if m := reRenameAll.FindStringSubmatch(trimmed); len(m) == 2 {
-				renameAll = m[1]
-			}
-			return true, renameAll
+		path := scope.importedPath(name)
+		if strings.HasPrefix(name, "::") {
+			path = strings.TrimPrefix(pathSeparator.ReplaceAllString(name, "::"), "::")
 		}
+		if path != "tauri::command" {
+			continue
+		}
+		attr := commandAttr{async: hasInternalAsync(attrs)}
+		for _, part := range splitTopLevel(strings.TrimSuffix(options, ")"), ',') {
+			if strings.TrimSpace(part) == "async" {
+				attr.async = true
+				continue
+			}
+			key, value, ok := strings.Cut(part, "=")
+			if !ok {
+				continue
+			}
+			switch strings.TrimSpace(key) {
+			case "rename_all":
+				attr.renameAll, _ = extractRustStringLiteral(value)
+			case "rename":
+				attr.wire = strings.TrimSpace(value)
+			}
+		}
+		return attr, true
 	}
-	return false, ""
+	return commandAttr{}, false
 }
 
 func hasInternalAsync(attrs []rustAttr) bool {
@@ -500,19 +625,24 @@ func hasInternalAsync(attrs []rustAttr) bool {
 	return false
 }
 
-func parseRustStruct(relFile string, structLine int, src string, pos int, attrs []rustAttr) (RustStruct, int, int, bool) {
+func parseRustStruct(relFile string, structLine int, src string, pos int, attrs []rustAttr) (moduleStruct, int, int, bool) {
 	addedLines := 0
 	p, nl := skipSpaceAndCountLines(src, pos)
 	addedLines += nl
 
 	name, p := readIdent(src, p)
 	if name == "" {
-		return RustStruct{}, p, addedLines, false
+		return moduleStruct{}, p, addedLines, false
 	}
 
-	genericParams := make(map[string]bool)
+	p, nl = skipSpaceAndCountLines(src, p)
+	addedLines += nl
+	parameters, genericParams, p, nl := genericParameters(src, p)
+	addedLines += nl
 
-	// Scan forward to '{' or ';' (skipping generics / where clause).
+	// Array lengths and function bounds in a where clause are not
+	// semicolons of unit structs or fields of tuple structs.
+	bodyStart := skipSpacesAndNewlines(src, p)
 	for p < len(src) {
 		ch := src[p]
 		if ch == '\n' {
@@ -520,57 +650,68 @@ func parseRustStruct(relFile string, structLine int, src string, pos int, attrs 
 			p++
 			continue
 		}
-		if ch == '<' {
-			endIdx, nl2 := matchBalanced(src, p, '<', '>')
-			collectGenericTypeParams(src[p+1:endIdx-1], genericParams)
-			p = endIdx
-			addedLines += nl2
+		if ch == '[' || ch == '<' || (ch == '(' && p != bodyStart) {
+			close := byte(']')
+			if ch == '<' {
+				close = '>'
+			} else if ch == '(' {
+				close = ')'
+			}
+			end, nl := matchBalanced(src, p, ch, close)
+			addedLines += nl
+			p = end
 			continue
 		}
-		if ch == '(' || ch == ';' {
-			// Tuple or unit struct; not a named-field JSON struct.
-			return RustStruct{}, p + 1, addedLines, false
-		}
-		if ch == '{' {
-			endIdx, nl2 := matchBalanced(src, p, '{', '}')
-			body := src[p+1 : endIdx-1]
+		if ch == '{' || ch == '(' || ch == ';' {
+			shape, body, endIdx, nl2 := "", "", p+1, 0
+			if ch == ';' {
+				shape = "unit"
+			} else {
+				close := byte('}')
+				if ch == '(' {
+					close, shape = ')', "tuple"
+				}
+				endIdx, nl2 = matchBalanced(src, p, ch, close)
+				if endIdx <= p+1 || endIdx > len(src) || src[endIdx-1] != close {
+					return moduleStruct{}, endIdx, addedLines + nl2, false
+				}
+				body = src[p+1 : endIdx-1]
+			}
 			renameAll := extractSerdeRenameAll(attrs)
-			fields := parseStructFields(body, renameAll, genericParams)
+			skipNone := false
+			for _, attr := range attrs {
+				switch strings.TrimSpace(attr.content) {
+				case "skip_serializing_none", "serde_with::skip_serializing_none":
+					skipNone = true
+				}
+			}
+			fields := parseStructFields(body, renameAll, skipNone, shape == "tuple")
+			if shape == "tuple" && len(fields) == 1 {
+				shape = "newtype"
+				fields[0].GoName = "Value"
+			}
 			goName := sanitizeGoIdent(rustIdentToGoPascal(strings.TrimPrefix(name, "r#")), "MigratedStruct")
-			return RustStruct{
-				Name:       goName,
-				SourceFile: relFile,
-				Line:       structLine,
-				Derives:    extractDerives(attrs),
-				RenameAll:  renameAll,
-				Fields:     fields,
+			return moduleStruct{
+				rustName: name,
+				generics: genericParams, parameters: parameters,
+				RustStruct: RustStruct{
+					Shape:      shape,
+					Name:       goName,
+					SourceFile: relFile,
+					Line:       structLine,
+					Derives:    extractDerives(attrs),
+					RenameAll:  spelling(renameAll.serialize, ""),
+					Fields:     fields,
+				},
 			}, endIdx, addedLines + nl2, true
 		}
 		p++
 	}
 
-	return RustStruct{}, p, addedLines, false
+	return moduleStruct{}, p, addedLines, false
 }
 
-func collectGenericTypeParams(genericList string, out map[string]bool) {
-	for _, part := range splitTopLevel(genericList, ',') {
-		item := strings.TrimSpace(part)
-		if item == "" || strings.HasPrefix(item, "'") || strings.HasPrefix(item, "const ") {
-			continue
-		}
-		if colon := strings.IndexByte(item, ':'); colon >= 0 {
-			item = strings.TrimSpace(item[:colon])
-		}
-		if eq := strings.IndexByte(item, '='); eq >= 0 {
-			item = strings.TrimSpace(item[:eq])
-		}
-		if ident, _ := readIdent(item, 0); ident != "" {
-			out[strings.TrimPrefix(ident, "r#")] = true
-		}
-	}
-}
-
-func parseStructFields(body, structRenameAll string, genericParams map[string]bool) []RustField {
+func parseStructFields(body string, structRenameAll serdeRename, skipNone, positional bool) []RustField {
 	chunks := splitStructItems(body)
 	fields := make([]RustField, 0, len(chunks))
 	seenFieldNames := make(map[string]int)
@@ -596,109 +737,172 @@ func parseStructFields(body, structRenameAll string, genericParams map[string]bo
 				rest = strings.TrimSpace(rest)
 				if strings.HasPrefix(rest, "(") {
 					endIdx, _ := matchBalanced(rest, 0, '(', ')')
-					rest = strings.TrimSpace(rest[endIdx:])
+					// In an unnamed field, `pub (T, U)` is a public tuple.
+					if endIdx > 1 && endIdx <= len(rest) {
+						scope := strings.TrimSpace(rest[1 : endIdx-1])
+						if scope == "crate" || scope == "super" || scope == "self" || strings.HasPrefix(scope, "in ") {
+							rest = strings.TrimSpace(rest[endIdx:])
+						}
+					}
 				}
 				chunk = rest
 			}
 		}
 
-		colonIdx := strings.IndexByte(chunk, ':')
-		if colonIdx <= 0 {
-			continue
+		rustName, rustType := "", chunk
+		if positional {
+			rustName = fmt.Sprintf("%d", len(fields))
+		} else {
+			colonIdx := strings.IndexByte(chunk, ':')
+			if colonIdx <= 0 {
+				continue
+			}
+			rustName = strings.TrimPrefix(strings.TrimSpace(chunk[:colonIdx]), "r#")
+			rustType = strings.TrimSpace(chunk[colonIdx+1:])
 		}
-
-		rustName := strings.TrimSpace(chunk[:colonIdx])
-		rustName = strings.TrimPrefix(rustName, "r#")
-		rustType := strings.TrimSpace(chunk[colonIdx+1:])
 		if rustName == "" || rustType == "" {
 			continue
 		}
 
-		var renameOverride string
-		var skipped bool
+		var renameOverride serdeRename
+		var skipIf, defaultFunc string
+		var aliases, cfg []string
+		var hasDefault bool
+		var skipped, always, skipOut, skipIn, flatten, customOutput bool
 		for _, fa := range fieldAttrs {
-			if strings.HasPrefix(fa, "serde") {
-				if m := reRename.FindStringSubmatch(fa); len(m) == 2 {
-					renameOverride = m[1]
+			if fa == "serialize_always" {
+				always = true
+				continue
+			}
+			cfg = append(cfg, cfgPredicates(fa)...)
+			attr, params, ok := strings.Cut(fa, "(")
+			if !ok || strings.TrimSpace(attr) != "serde" {
+				continue
+			}
+			// Parse individual parameters. A renamed field may itself be
+			// called "skip", and a quoted value may contain commas.
+			for _, part := range splitTopLevel(strings.TrimSuffix(params, ")"), ',') {
+				if renameOverride.read(part, "rename") {
+					continue
 				}
-				if reSerdeSkip.MatchString(fa) && !strings.Contains(fa, "skip_serializing_if") {
+				key, value, _ := strings.Cut(part, "=")
+				if literal, ok := extractRustStringLiteral(value); ok {
+					value = literal
+				} else {
+					value = strings.TrimSpace(value)
+				}
+				switch strings.TrimSpace(key) {
+				case "alias":
+					aliases = append(aliases, value)
+				case "default":
+					hasDefault = true
+					defaultFunc = value
+				case "skip":
 					skipped = true
+				case "skip_serializing":
+					skipOut = true
+				case "skip_deserializing":
+					skipIn = true
+				case "with", "serialize_with":
+					customOutput = true
+				case "flatten":
+					flatten = true
+				case "skip_serializing_if":
+					skipIf = value
 				}
 			}
 		}
+		if skipNone && !always && skipIf == "" && isRustOptionType(rustType) {
+			skipIf = "Option::is_none"
+		}
 
-		jsonName := applySerdeRename(rustName, renameOverride, structRenameAll)
+		jsonName, inputName := renameOverride.names(rustName, structRenameAll, serdeFieldName)
 		if skipped {
 			jsonName = "-"
 		}
 
-		goType, optional := mapRustTypeWithGenerics(rustType, genericParams)
-		if goType == "" || !IsValidGoType(goType) {
-			goType = "any"
-		}
 		goFieldName := uniqueGoIdent(sanitizeGoIdent(rustIdentToGoPascal(rustName), "Field"), seenFieldNames)
+		if positional {
+			goFieldName = fmt.Sprintf("Item%d", len(fields))
+		}
 		fields = append(fields, RustField{
-			RustName: rustName,
-			GoName:   goFieldName,
-			RustType: collapseSpaces(rustType),
-			GoType:   goType,
-			JSONName: jsonName,
-			Optional: optional,
-			Skipped:  skipped,
+			Cfg:               cfg,
+			RustName:          rustName,
+			GoName:            goFieldName,
+			RustType:          collapseSpaces(rustType),
+			JSONName:          jsonName,
+			InputName:         inputName,
+			Aliases:           append(aliases, renameOverride.aliases...),
+			Default:           hasDefault,
+			DefaultFunc:       defaultFunc,
+			Skipped:           skipped,
+			SkipSerializingIf: skipIf,
+			SkipSerializing:   skipOut,
+			SkipDeserializing: skipIn,
+			Flatten:           flatten,
+			customOutput:      customOutput,
 		})
 	}
 
 	return fields
 }
 
-func parseRustEnum(relFile string, enumLine int, src string, pos int) (RustEnum, int, int, bool) {
+func parseRustEnum(relFile string, enumLine int, src string, pos int, attrs []rustAttr) (moduleEnum, int, int, bool) {
 	addedLines := 0
 	p, nl := skipSpaceAndCountLines(src, pos)
 	addedLines += nl
 
 	name, p := readIdent(src, p)
 	if name == "" {
-		return RustEnum{}, p, addedLines, false
+		return moduleEnum{}, p, addedLines, false
 	}
 	rawName := strings.TrimPrefix(name, "r#")
 	endIdx, nl2 := skipRustBraceOrSemiItem(src, p)
 	addedLines += nl2
 
 	goName := sanitizeGoIdent(rustIdentToGoPascal(rawName), "MigratedEnum")
-	return RustEnum{
+	e := RustEnum{
 		Name:       goName,
 		RustName:   rawName,
 		SourceFile: relFile,
 		Line:       enumLine,
-	}, endIdx, addedLines, true
+	}
+	params, names, body, _ := genericParameters(src, skipSpacesAndNewlines(src, p))
+	if body > endIdx {
+		return moduleEnum{}, endIdx, addedLines, false
+	}
+	decl := strings.TrimSpace(src[body:endIdx])
+	if strings.HasPrefix(decl, "where ") || strings.HasPrefix(decl, "where\n") {
+		if start := strings.IndexByte(decl, '{'); start >= 0 {
+			decl = decl[start:]
+		}
+	}
+	e.Variants = parseSerdeVariants(&e, decl, attrs)
+	return moduleEnum{RustEnum: e, parameters: params, generics: names}, endIdx, addedLines, true
 }
 
-func parseRustTypeAlias(relFile string, typeLine int, src string, pos int) (alias RustTypeAlias, isInjected bool, endIdx int, addedLines int, ok bool) {
+func parseRustTypeAlias(relFile string, typeLine int, src string, pos int) (alias moduleAlias, endIdx int, addedLines int, ok bool) {
 	p, nl := skipSpaceAndCountLines(src, pos)
 	addedLines += nl
 
 	name, p := readIdent(src, p)
 	if name == "" {
 		end, nl2 := skipRustSemicolonItem(src, p)
-		return RustTypeAlias{}, false, end, addedLines + nl2, false
+		return moduleAlias{}, end, addedLines + nl2, false
 	}
 	rawName := strings.TrimPrefix(name, "r#")
 
 	p, nl = skipSpaceAndCountLines(src, p)
 	addedLines += nl
 
-	// Skip optional generic parameters <...>
-	if p < len(src) && src[p] == '<' {
-		endGen, nl2 := matchBalanced(src, p, '<', '>')
-		p = endGen
-		addedLines += nl2
-		p, nl = skipSpaceAndCountLines(src, p)
-		addedLines += nl
-	}
+	parameters, params, p, nl := genericParameters(src, p)
+	addedLines += nl
+	p, nl = skipSpaceAndCountLines(src, p)
+	addedLines += nl
 
 	if p >= len(src) || src[p] != '=' {
 		end, nl2 := skipRustSemicolonItem(src, p)
-		return RustTypeAlias{}, false, end, addedLines + nl2, false
+		return moduleAlias{}, end, addedLines + nl2, false
 	}
 	p++ // consume '='
 
@@ -751,22 +955,21 @@ func parseRustTypeAlias(relFile string, typeLine int, src string, pos int) (alia
 				target := collapseSpaces(src[targetStart:p])
 				p++
 				if target == "" {
-					return RustTypeAlias{}, false, p, addedLines, false
+					return moduleAlias{}, p, addedLines, false
 				}
 				goName := sanitizeGoIdent(rustIdentToGoPascal(rawName), "MigratedAlias")
-				injected := isInjectedTypeExpr(target, nil)
-				return RustTypeAlias{
+				return moduleAlias{parameters: parameters, generics: params, RustTypeAlias: RustTypeAlias{
 					Name:       goName,
 					RustName:   rawName,
 					RustTarget: target,
 					SourceFile: relFile,
 					Line:       typeLine,
-				}, injected, p, addedLines, true
+				}}, p, addedLines, true
 			}
 		}
 		p++
 	}
-	return RustTypeAlias{}, false, p, addedLines, false
+	return moduleAlias{}, p, addedLines, false
 }
 
 func parseImplAndSkipBody(src string, pos int) (commandArgTarget string, endIdx int, addedLines int) {
@@ -1033,19 +1236,16 @@ func parseRustCommand(relFile string, fnLine int, src string, pos int, isAsync b
 	}
 
 	rawParams := parseRawCommandParams(paramsBody, renameAll)
-	goRet, returnsResult := mapCommandReturnType(retType)
 	goMethod := sanitizeGoIdent(rustIdentToGoPascal(fnName), "Command")
 
 	return RustCommand{
-		Name:          fnName,
-		GoMethodName:  goMethod,
-		SourceFile:    relFile,
-		Line:          fnLine,
-		IsAsync:       isAsync,
-		RenameAll:     renameAll,
-		RustReturn:    retType,
-		GoReturn:      goRet,
-		ReturnsResult: returnsResult,
+		Name:         fnName,
+		GoMethodName: goMethod,
+		SourceFile:   relFile,
+		Line:         fnLine,
+		IsAsync:      isAsync,
+		RenameAll:    renameAll,
+		RustReturn:   retType,
 	}, rawParams, p, addedLines, true
 }
 
@@ -1094,6 +1294,10 @@ func parseRawCommandParams(body, renameAll string) []rawCommandParam {
 }
 
 func finalizeRustScan(raw rawRustScan) RustScanResult {
+	return finishRustScan(raw, false)
+}
+
+func finishRustScan(raw rawRustScan, forBackend bool) RustScanResult {
 	injected := make(map[string]bool, len(raw.injectedTypes))
 	for k, v := range raw.injectedTypes {
 		if v {
@@ -1101,55 +1305,47 @@ func finalizeRustScan(raw rawRustScan) RustScanResult {
 		}
 	}
 
-	// Propagate transitive injected type aliases (e.g. type Foo = Bar; where Bar is State<...>).
-	changed := true
-	for changed {
-		changed = false
-		for _, a := range raw.typeAliases {
-			if injected[a.RustName] || injected[a.Name] {
-				continue
-			}
-			if isInjectedTypeExpr(a.RustTarget, injected) {
-				injected[a.RustName] = true
-				injected[a.Name] = true
-				changed = true
-			}
+	resolveSerdeDefaults(&raw)
+	resolver := indexModuleTypes(&raw)
+	resolver.resolve(&raw)
+	// Keep the project-wide fallback for unqualified names from other files.
+	// A declaration resolved in the command's own scope takes precedence.
+	for _, a := range raw.typeAliases {
+		switch a.kind {
+		case "Request", "AppHandle", "State", "Window", "Webview", "WebviewWindow", "CommandArg", "CommandScope", "GlobalScope":
+			injected[a.RustName], injected[a.Name] = true, true
 		}
 	}
-
 	warnings := append([]string(nil), raw.warnings...)
-
-	// Deduplicate structs: keep richest (most fields), tie-break earliest (SourceFile, Line).
-	sortedStructs := append([]RustStruct(nil), raw.structs...)
-	sort.Slice(sortedStructs, func(i, j int) bool {
-		if sortedStructs[i].Name != sortedStructs[j].Name {
-			return sortedStructs[i].Name < sortedStructs[j].Name
-		}
-		if len(sortedStructs[i].Fields) != len(sortedStructs[j].Fields) {
-			return len(sortedStructs[i].Fields) > len(sortedStructs[j].Fields)
-		}
-		if sortedStructs[i].SourceFile != sortedStructs[j].SourceFile {
-			return sortedStructs[i].SourceFile < sortedStructs[j].SourceFile
-		}
-		return sortedStructs[i].Line < sortedStructs[j].Line
-	})
-
+	sortedStructs := raw.structs
 	declaredTypes := map[string]bool{
 		"MigratedBackend":       true,
 		"MigratedCommandTarget": true,
 	}
 	var structs []RustStruct
+	// Scans describe the source declarations. An app backend only needs
+	// their concrete bindings. Emitting the open forms too would invent
+	// external Go types for parameters such as T and E.
 	for _, s := range sortedStructs {
+		if forBackend && len(s.parameters) > 0 {
+			continue
+		}
 		if declaredTypes[s.Name] {
 			warnings = append(warnings, fmt.Sprintf("duplicate struct %q at %s:%d skipped", s.Name, s.SourceFile, s.Line))
 			continue
 		}
 		declaredTypes[s.Name] = true
-		structs = append(structs, s)
+		structs = append(structs, s.RustStruct)
 	}
 
 	// Deduplicate enums deterministically.
-	sortedEnums := append([]RustEnum(nil), raw.enums...)
+	sortedEnums := make([]RustEnum, 0, len(raw.enums))
+	for _, e := range raw.enums {
+		if forBackend && len(e.parameters) > 0 {
+			continue
+		}
+		sortedEnums = append(sortedEnums, e.RustEnum)
+	}
 	sort.Slice(sortedEnums, func(i, j int) bool {
 		if sortedEnums[i].Name != sortedEnums[j].Name {
 			return sortedEnums[i].Name < sortedEnums[j].Name
@@ -1160,7 +1356,13 @@ func finalizeRustScan(raw rawRustScan) RustScanResult {
 		return sortedEnums[i].Line < sortedEnums[j].Line
 	})
 	var enums []RustEnum
-	for _, e := range sortedEnums {
+	for i, e := range sortedEnums {
+		// Unreferenced or ambiguous declarations with the same Go name
+		// cannot safely share a strict decoder.
+		if i+1 < len(sortedEnums) && sortedEnums[i+1].Name == e.Name {
+			e.Variants = nil
+			e.Tagged = nil
+		}
 		if declaredTypes[e.Name] {
 			warnings = append(warnings, fmt.Sprintf("duplicate type %q (enum at %s:%d) skipped", e.Name, e.SourceFile, e.Line))
 			continue
@@ -1170,7 +1372,7 @@ func finalizeRustScan(raw rawRustScan) RustScanResult {
 	}
 
 	// Deduplicate and resolve type aliases deterministically.
-	sortedAliases := append([]RustTypeAlias(nil), raw.typeAliases...)
+	sortedAliases := raw.typeAliases
 	sort.Slice(sortedAliases, func(i, j int) bool {
 		if sortedAliases[i].Name != sortedAliases[j].Name {
 			return sortedAliases[i].Name < sortedAliases[j].Name
@@ -1183,14 +1385,17 @@ func finalizeRustScan(raw rawRustScan) RustScanResult {
 	var typeAliases []RustTypeAlias
 	aliasTargetMap := make(map[string]string)
 	for _, a := range sortedAliases {
-		if injected[a.RustName] || injected[a.Name] {
+		if forBackend && len(a.parameters) > 0 {
+			continue
+		}
+		if a.kind != "" || raw.injectedTypes[a.RustName] || raw.injectedTypes[a.Name] {
 			continue
 		}
 		if declaredTypes[a.Name] {
 			warnings = append(warnings, fmt.Sprintf("duplicate type %q (type alias at %s:%d) skipped", a.Name, a.SourceFile, a.Line))
 			continue
 		}
-		goTarget, _ := MapRustType(a.RustTarget)
+		goTarget := a.GoTarget
 		if goTarget == "" || !IsValidGoType(goTarget) {
 			goTarget = "any"
 		}
@@ -1201,7 +1406,7 @@ func finalizeRustScan(raw rawRustScan) RustScanResult {
 		a.GoTarget = goTarget
 		declaredTypes[a.Name] = true
 		aliasTargetMap[a.Name] = goTarget
-		typeAliases = append(typeAliases, a)
+		typeAliases = append(typeAliases, a.RustTypeAlias)
 	}
 
 	// Break any cyclic type alias definitions (e.g., type A = B; type B = A;).
@@ -1225,47 +1430,71 @@ func finalizeRustScan(raw rawRustScan) RustScanResult {
 	})
 
 	seenCmdNames := make(map[string]bool)
-	seenGoMethods := make(map[string]bool)
-	seenWireCamel := make(map[string]bool)
+	methods := make(commandMethods)
+	for _, rc := range sortedCmds {
+		methods.reserve(rc.cmd.GoMethodName)
+	}
 	var commands []RustCommand
 
 	for _, rc := range sortedCmds {
 		cmd := rc.cmd
-		camel := toLowerCamelCase(cmd.GoMethodName)
-		if seenCmdNames[cmd.Name] || seenGoMethods[cmd.GoMethodName] || seenWireCamel[camel] {
+		// Distinct guarded arms produced by selectRegisteredCommands
+		// are mutually exclusive on the build target.
+		if seenCmdNames[cmd.Name] && cmd.platform == "" {
 			warnings = append(warnings, fmt.Sprintf("duplicate command %q (%s:%d) skipped", cmd.Name, cmd.SourceFile, cmd.Line))
 			continue
 		}
 		seenCmdNames[cmd.Name] = true
-		seenGoMethods[cmd.GoMethodName] = true
-		seenWireCamel[camel] = true
+		cmd.GoMethodName = methods.take(cmd.GoMethodName)
 		cmd.Params = make([]RustParam, 0, len(rc.rawParams))
 
 		seenParamNames := make(map[string]int)
 		for _, rp := range rc.rawParams {
-			if isInjectedTypeExpr(rp.rustType, injected) {
+			known := injected
+			if rp.declared {
+				known = raw.injectedTypes
+			}
+			kind := rp.injectedKind
+			if kind == "" {
+				kind = injectedParamKind(rp.rustType, known, !rp.declared)
+			}
+			if kind != "" {
+				var typ string
+				if kind == "Request" {
+					typ = "tauricmd.Request"
+				}
+				key := rp.rustName
+				if kind == "State" {
+					key = rp.jsonName
+				}
 				cmd.InjectedParams = append(cmd.InjectedParams, RustParam{
-					RustName: rp.rustName,
-					GoName:   rp.goName,
-					JSONName: rp.rustName,
-					RustType: rp.rustType,
+					bindingExpr:  rp.stateType,
+					injectedKind: kind,
+					beforeArg:    len(cmd.Params),
+					GoType:       typ,
+					RustName:     rp.rustName,
+					GoName:       rp.goName,
+					JSONName:     key,
+					RustType:     rp.rustType,
 				})
 				continue
 			}
-			goType, optional := MapRustType(rp.rustType)
-			if isCommandChannel(rp.rustType) && !(declaredTypes["Channel"] && rp.rustType == "Channel") {
+			goType, optional := MapRustType(rp.resolved)
+			if rp.channel || !rp.declared && isCommandChannel(rp.rustType) {
 				goType, optional = "string", false
 			}
 			if goType == "" || !IsValidGoType(goType) {
 				goType = "any"
 			}
 			cmd.Params = append(cmd.Params, RustParam{
-				RustName: rp.rustName,
-				GoName:   uniqueGoIdent(rp.goName, seenParamNames),
-				JSONName: rp.jsonName,
-				RustType: rp.rustType,
-				GoType:   goType,
-				Optional: optional,
+				RustName:    rp.rustName,
+				GoName:      uniqueGoIdent(rp.goName, seenParamNames),
+				JSONName:    rp.jsonName,
+				RustType:    rp.rustType,
+				bindingExpr: resolvedBindingExpr(rp.resolved),
+				Channel:     rp.channel,
+				GoType:      goType,
+				Optional:    optional,
 			})
 		}
 		commands = append(commands, cmd)
@@ -1316,10 +1545,10 @@ func isCommandChannel(t string) bool {
 }
 
 func isInjectedTauriParam(rustType string) bool {
-	return isInjectedTypeExpr(rustType, nil)
+	return injectedParamKind(rustType, nil, true) != ""
 }
 
-func isInjectedTypeExpr(rustType string, injectedTypes map[string]bool) bool {
+func injectedParamKind(rustType string, injectedTypes map[string]bool, allowBuiltin bool) string {
 	base := stripRustRefAndLifetime(collapseSpaces(rustType))
 	hadAngle := strings.ContainsRune(base, '<')
 	if idx := strings.IndexByte(base, '<'); idx >= 0 {
@@ -1333,15 +1562,33 @@ func isInjectedTypeExpr(rustType string, injectedTypes map[string]bool) bool {
 
 	if injectedTypes != nil {
 		if injectedTypes[base] || injectedTypes[shortBase] || injectedTypes[rustIdentToGoPascal(shortBase)] {
-			return true
+			return "CommandArg"
 		}
 	}
 
+	// A type defined by the application can have the same final name
+	// as a framework handle. Honor an explicit CommandArg impl above.
+	if !allowBuiltin {
+		return ""
+	}
 	switch shortBase {
 	case "State", "Window", "AppHandle", "WebviewWindow", "Webview":
-		return true
+		return shortBase
 	}
-	switch base {
+	if hadAngle && isScopeKind(shortBase) {
+		path := strings.TrimPrefix(base, "::")
+		if path == shortBase || path == "tauri::ipc::"+shortBase || path == "ipc::"+shortBase {
+			return shortBase
+		}
+	}
+	if isRequestParam(base, hadAngle) {
+		return "Request"
+	}
+	return ""
+}
+
+func isRequestParam(base string, hadAngle bool) bool {
+	switch strings.TrimPrefix(base, "::") {
 	case "tauri::ipc::Request", "ipc::Request":
 		return true
 	case "Request":
@@ -1352,33 +1599,30 @@ func isInjectedTypeExpr(rustType string, injectedTypes map[string]bool) bool {
 	}
 }
 
-func mapCommandReturnType(rustRet string) (goType string, returnsResult bool) {
+func commandSuccessType(rustRet string) (string, bool) {
 	t := strings.TrimSpace(rustRet)
-	if t == "" || t == "()" {
-		return "", false
-	}
-
 	if inner, ok := unwrapGenericType(t, "Result", "tauri::Result", "anyhow::Result", "std::result::Result"); ok {
 		args := splitTopLevel(inner, ',')
-		okType := "()"
-		if len(args) > 0 && strings.TrimSpace(args[0]) != "" {
-			okType = strings.TrimSpace(args[0])
+		if len(args) == 0 || strings.TrimSpace(args[0]) == "" {
+			return "()", true
 		}
-		if okType == "()" {
-			return "", true
-		}
-		mapped, _ := MapRustType(okType)
-		if mapped == "" || !IsValidGoType(mapped) {
-			mapped = "any"
-		}
-		return mapped, true
+		return strings.TrimSpace(args[0]), true
 	}
+	return t, false
+}
 
-	mapped, _ := MapRustType(t)
-	if mapped == "" || !IsValidGoType(mapped) {
-		return "", false
+func mapCommandReturnType(okType string, returnsResult bool) string {
+	if okType == "" || okType == "()" {
+		return ""
 	}
-	return mapped, false
+	mapped, _ := MapRustType(okType)
+	if mapped == "" || !IsValidGoType(mapped) {
+		if returnsResult {
+			return "any"
+		}
+		return ""
+	}
+	return mapped
 }
 
 // MapRustType maps a Rust type expression to an idiomatic Go type and reports
@@ -1388,12 +1632,28 @@ func MapRustType(rustType string) (goType string, isOptional bool) {
 }
 
 func mapRustTypeWithGenerics(rustType string, genericParams map[string]bool) (goType string, isOptional bool) {
+	return rustTypeMapper{generics: genericParams}.mapType(rustType)
+}
+
+type rustTypeMapper struct {
+	generics map[string]bool
+	tuple    func([]string) string
+}
+
+func (m rustTypeMapper) mapType(rustType string) (goType string, isOptional bool) {
 	t := stripRustRefAndLifetime(collapseSpaces(rustType))
 	if t == "" || t == "()" {
 		return "", false
 	}
 
-	if genericParams != nil && genericParams[t] {
+	if m.generics[t] {
+		return "any", false
+	}
+	if binding := windowBinding(t, nil); binding != "" {
+		if binding == "string" {
+			return "string", false
+		}
+		// Application command types are qualified after name resolution.
 		return "any", false
 	}
 
@@ -1414,8 +1674,11 @@ func mapRustTypeWithGenerics(rustType string, genericParams map[string]bool) (go
 			return "", false
 		}
 		parts := splitTopLevel(inner, ',')
-		if len(parts) == 1 {
-			return mapRustTypeWithGenerics(parts[0], genericParams)
+		if len(parts) == 1 && !strings.HasSuffix(inner, ",") {
+			return m.mapType(parts[0])
+		}
+		if m.tuple != nil && len(parts) > 0 {
+			return m.tuple(parts), false
 		}
 		return "[]any", false
 	}
@@ -1431,7 +1694,7 @@ func mapRustTypeWithGenerics(rustType string, genericParams map[string]bool) (go
 		if stripRustRefAndLifetime(elemRust) == "u8" {
 			return "[]byte", false
 		}
-		elem, _ := mapRustTypeWithGenerics(elemRust, genericParams)
+		elem, _ := m.mapType(elemRust)
 		if elem == "" || elem == "byte" {
 			if elem == "byte" {
 				return "[]byte", false
@@ -1445,7 +1708,7 @@ func mapRustTypeWithGenerics(rustType string, genericParams map[string]bool) (go
 	}
 
 	if inner, ok := unwrapGenericType(t, "Option", "std::option::Option"); ok {
-		mapped, _ := mapRustTypeWithGenerics(inner, genericParams)
+		mapped, _ := m.mapType(inner)
 		if mapped == "" || !IsValidGoType("*"+mapped) {
 			return "*any", true
 		}
@@ -1456,7 +1719,7 @@ func mapRustTypeWithGenerics(rustType string, genericParams map[string]bool) (go
 		if stripRustRefAndLifetime(inner) == "u8" {
 			return "[]byte", false
 		}
-		mapped, _ := mapRustTypeWithGenerics(inner, genericParams)
+		mapped, _ := m.mapType(inner)
 		if mapped == "" || !IsValidGoType("[]"+mapped) {
 			return "[]any", false
 		}
@@ -1466,9 +1729,9 @@ func mapRustTypeWithGenerics(rustType string, genericParams map[string]bool) (go
 	if inner, ok := unwrapGenericType(t, "SmallVec", "ThinVec"); ok {
 		trimmed := strings.TrimSpace(inner)
 		if strings.HasPrefix(trimmed, "[") && strings.HasSuffix(trimmed, "]") {
-			return mapRustTypeWithGenerics(trimmed, genericParams)
+			return m.mapType(trimmed)
 		}
-		mapped, _ := mapRustTypeWithGenerics(trimmed, genericParams)
+		mapped, _ := m.mapType(trimmed)
 		if mapped == "" {
 			return "[]any", false
 		}
@@ -1478,8 +1741,8 @@ func mapRustTypeWithGenerics(rustType string, genericParams map[string]bool) (go
 	if inner, ok := unwrapGenericType(t, "HashMap", "BTreeMap", "IndexMap", "FxHashMap", "AHashMap", "std::collections::HashMap", "std::collections::BTreeMap"); ok {
 		args := splitTopLevel(inner, ',')
 		if len(args) >= 2 {
-			k, _ := mapRustTypeWithGenerics(args[0], genericParams)
-			v, _ := mapRustTypeWithGenerics(args[1], genericParams)
+			k, _ := m.mapType(args[0])
+			v, _ := m.mapType(args[1])
 			if k == "" || k == "any" || strings.HasPrefix(k, "[]") || strings.HasPrefix(k, "map[") || strings.HasPrefix(k, "*") || !IsValidGoType(k) {
 				k = "string"
 			}
@@ -1521,7 +1784,7 @@ func mapRustTypeWithGenerics(rustType string, genericParams map[string]bool) (go
 		for idx := len(args) - 1; idx >= 0; idx-- {
 			cand := strings.TrimSpace(args[idx])
 			if cand != "" && !strings.HasPrefix(cand, "'") {
-				return mapRustTypeWithGenerics(cand, genericParams)
+				return m.mapType(cand)
 			}
 		}
 		return "any", false
@@ -1534,26 +1797,29 @@ func mapRustTypeWithGenerics(rustType string, genericParams map[string]bool) (go
 	}
 
 	switch t {
-	case "serde_json::Value", "Value":
+	case "serde_json::Value", "Value", "serde_json::Number":
 		return "any", false
 	case "serde_json::Map":
 		return "map[string]any", false
 	}
 
+	if name := nonZeroHint(t); name != "" {
+		shortName = name
+	}
 	switch shortName {
 	case "String", "str", "PathBuf", "Path", "OsString", "OsStr", "CString", "CStr", "char",
 		"Uuid", "NaiveDateTime", "NaiveDate", "NaiveTime", "SystemTime", "DateTime",
-		"Url", "Decimal", "IpAddr", "Ipv4Addr", "Ipv6Addr", "SocketAddr":
+		"Url", "Decimal", "IpAddr", "Ipv4Addr", "Ipv6Addr", "SocketAddr", "SocketAddrV4", "SocketAddrV6":
 		return "string", false
 	case "bool", "AtomicBool":
 		return "bool", false
 	case "i8", "i16", "i32", "isize", "NonZeroI8", "NonZeroI16", "NonZeroI32", "NonZeroIsize", "AtomicI32", "AtomicIsize":
 		return "int", false
-	case "i64", "i128", "Duration", "NonZeroI64", "AtomicI64":
+	case "i64", "i128", "Duration", "NonZeroI64", "NonZeroI128", "AtomicI64":
 		return "int64", false
 	case "u8", "u16", "u32", "usize", "NonZeroU8", "NonZeroU16", "NonZeroU32", "NonZeroUsize", "AtomicU32", "AtomicUsize":
 		return "uint", false
-	case "u64", "u128", "NonZeroU64", "AtomicU64":
+	case "u64", "u128", "NonZeroU64", "NonZeroU128", "AtomicU64":
 		return "uint64", false
 	case "f32":
 		return "float32", false
@@ -1644,6 +1910,28 @@ func stripRustRefAndLifetime(t string) string {
 			return s
 		}
 	}
+}
+
+// NonZero<T> and the standard aliases use the same Serde visitor.
+func nonZeroHint(t string) string {
+	t = strings.TrimPrefix(strings.TrimSpace(t), "::")
+	t = strings.TrimPrefix(strings.TrimPrefix(t, "std::num::"), "core::num::")
+	if !strings.HasPrefix(t, "NonZero") {
+		return ""
+	}
+	if arg, ok := unwrapGenericType(t, "NonZero"); ok {
+		arg = strings.TrimPrefix(strings.TrimPrefix(arg, "std::primitive::"), "core::primitive::")
+		if arg == "" {
+			return ""
+		}
+		t = "NonZero" + strings.ToUpper(arg[:1]) + arg[1:]
+	}
+	switch t {
+	case "NonZeroI8", "NonZeroI16", "NonZeroI32", "NonZeroI64", "NonZeroI128", "NonZeroIsize",
+		"NonZeroU8", "NonZeroU16", "NonZeroU32", "NonZeroU64", "NonZeroU128", "NonZeroUsize":
+		return t
+	}
+	return ""
 }
 
 func unwrapGenericType(t string, names ...string) (string, bool) {
@@ -1861,24 +2149,6 @@ func skipRustMacroItem(src string, pos int) (int, int) {
 		i++
 	}
 	return n, addedLines
-}
-
-func applySerdeRename(rustName, renameOverride, renameAll string) string {
-	if renameOverride != "" {
-		return renameOverride
-	}
-	switch renameAll {
-	case "camelCase":
-		return snakeToCamel(rustName)
-	case "PascalCase":
-		return rustIdentToGoPascal(rustName)
-	case "kebab-case":
-		return strings.ReplaceAll(rustName, "_", "-")
-	case "SCREAMING_SNAKE_CASE":
-		return strings.ToUpper(rustName)
-	default:
-		return rustName
-	}
 }
 
 func snakeToCamel(s string) string {
@@ -2180,7 +2450,7 @@ func splitTopLevel(s string, sep byte) []string {
 
 	for i := 0; i < len(s); i++ {
 		ch := s[i]
-		if ch == '"' {
+		if ch == '"' || (ch == 'r' && isRawStringStart(s, i)) {
 			nextI, _ := skipRustString(s, i)
 			i = nextI - 1
 			continue

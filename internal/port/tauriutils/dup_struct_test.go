@@ -5,7 +5,8 @@
 // Reflection test ensuring every typed struct reachable from Config is probed
 // for duplicate fields (canonical, alias, tagged enums, untagged enums) and
 // free-form maps (last-key-wins), compared against recorded output from the
-// unmodified tauri-utils 2.10.4 crate.
+// unmodified tauri-utils 2.10.4 crate. Rows 175–189 use 2.11.1 for the
+// new window fields, using parse_json, parse_json5 and parse_json_value.
 
 package tauriutils
 

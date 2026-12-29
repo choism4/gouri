@@ -366,6 +366,87 @@ func TestAdapterRecordedAuthority(t *testing.T) {
 	t.Logf("%d grants and %d denials", yes, no)
 }
 
+func TestTauriGlobalBindings(t *testing.T) {
+	plugin := func(id string) string { return `if("__TAURI__"in window){var __TAURI_PLUGIN_` + id + `__={}}` }
+	cli, clipboard := plugin("CLI"), plugin("CLIPBOARD_MANAGER")
+	app := Application{GOOS: "linux", UseTauriOrigin: true, TauriCrateVersion: "2.13.1"}
+	get := func(enabled bool, plugins ...string) []rt.InitializationScript {
+		t.Helper()
+		app.Config.App.WithGlobalTauri = enabled
+		c := &tauri.Context{Authority: &port.RuntimeAuthority{}}
+		if _, err := ConnectIPC(IPCOptions{Policy: allowPolicy("read"), GlobalAPIs: plugins})(nil, c, app); err != nil {
+			t.Fatal(err)
+		}
+		return c.DocumentPolicy.Scripts("main", "main", nil, nil)
+	}
+	with := get(true, cli, clipboard)
+	if len(with) != 6 || !with[0].GlobalDeclarations || !strings.Contains(with[2].Script, tauri.GlobalTauriScriptForVersion("2.13.1")) || !strings.Contains(with[3].Script, clipboard) || !strings.Contains(with[4].Script, cli) {
+		t.Fatal("expected the source bundle and two plugin scripts in Cargo order")
+	}
+	for i, name := range []string{"__TAURI_IIFE__", "__TAURI_PLUGIN_CLIPBOARD_MANAGER__", "__TAURI_PLUGIN_CLI__"} {
+		for _, s := range []rt.InitializationScript{with[0], with[i+2]} {
+			guard := strings.Index(s.Script, "if (!__ok)")
+			if !s.ForMainFrameOnly || guard < 0 || strings.Index(s.Script, name) < guard || strings.Contains(s.Script, ipc.GlobalTauriScript()) {
+				t.Errorf("binding outside the checked main frame for %s", name)
+			}
+		}
+		if !strings.Contains(with[0].Script, "Object.defineProperty(window, '"+name+"'") || !strings.Contains(with[i+2].Script, "window."+name+" = "+name+";") {
+			t.Errorf("missing declaration or assignment for %s", name)
+		}
+	}
+	if scripts := get(true); len(scripts) != 4 || strings.Contains(scripts[2].Script, ipc.GlobalTauriScript()) {
+		t.Fatal("unexpected guest API in a project without plugins")
+	}
+	if scripts := get(false, cli); len(scripts) != 2 || strings.Contains(scripts[0].Script, "__TAURI_IIFE__") {
+		t.Fatal("global APIs installed while disabled")
+	}
+	app.GOOS = "windows"
+	win := get(true, cli)
+	for i, name := range []string{"__TAURI_IIFE__", "__TAURI_PLUGIN_CLI__"} {
+		s := win[i+1].Script
+		guard := strings.Index(s, "if (!__ok)")
+		binding := strings.Index(s, "Object.defineProperty(window, '"+name+"'")
+		if strings.Contains(win[0].Script, name) || guard < 0 || binding < guard || binding > strings.Index(s, "var "+name+"=") {
+			t.Errorf("expected %s in the corresponding WebView2 script", name)
+		}
+	}
+	app.TauriCrateVersion = ""
+	if scripts := get(true); len(scripts) != 4 || !strings.Contains(scripts[2].Script, ipc.GlobalTauriScript()) {
+		t.Fatal("opting into the Tauri origin must preserve a native Go app's plugins")
+	}
+	app.features.source = true
+	if scripts := get(true); len(scripts) != 3 {
+		t.Fatal("a Cargo project without a locked version still has a known plugin list")
+	}
+}
+
+func TestPluginGlobalAPIVersion(t *testing.T) {
+	const source = `if("__TAURI__"in window){var __TAURI_PLUGIN_CLIPBOARD_MANAGER__={writeSecret:1}}`
+	app := Application{GOOS: "linux", TauriPluginVersions: map[string]string{"clipboard-manager": "2.3.2", "fs": "2.4.5"}}
+	old := tauriGlobalScripts(app, []string{source})
+	if len(old.scripts) != 2 || strings.Contains(old.scripts[1], "writeSecret") || !strings.Contains(old.scripts[1], "writeText") || strings.Contains(old.declarations, "__TAURI_PLUGIN_FS__") {
+		t.Fatal("wrong plugin API or unrelated guest installed")
+	}
+	app.TauriPluginVersions = nil
+	now := tauriGlobalScripts(app, []string{source})
+	if !strings.Contains(now.scripts[1], source) {
+		t.Fatal("unlocked app lost its built-in plugin API")
+	}
+}
+
+func TestAdapterGlobalAPIVersion(t *testing.T) {
+	p, v, _ := policyFixture(t, IPCOptions{Policy: allowPolicy("read")})
+	d := p.Policy.(*policySlot).current.Load()
+	d.global = true
+	for _, version := range []string{"2.12.7", "2.13.1"} {
+		d.crateVersion = version
+		scripts := d.Scripts(v.window, v.label, nil, nil)
+		if len(scripts) < 2 || !strings.Contains(scripts[1].Script, tauri.GlobalTauriScriptForVersion(version)) || strings.Contains(scripts[1].Script, "resolveExternalBin") != (version == "2.13.1") {
+			t.Errorf("wrong global API for %s", version)
+		}
+	}
+}
+
 func TestAdapterBootstrap(t *testing.T) {
 	p, v, _ := policyFixture(t, IPCOptions{Policy: allowPolicy("read"), InitScripts: []string{"first", ipc.BridgeScript(), ipc.TauriInternalsScript(), ipc.GlobalTauriScript(), " ", ipc.BridgeScript() + "\nown()"}})
 	d := p.Policy.(*policySlot).current.Load()
@@ -651,5 +732,53 @@ func TestTauriOriginBootstrapIncludesLoadHTML(t *testing.T) {
 		if key == "" || strings.Contains(key, `"about:blank"`) != (override == nil) {
 			t.Fatalf("wrong LoadHTML bootstrap for LocalOrigins %v: %s", override, key)
 		}
+	}
+}
+
+// A window can be replaced with the same label and a different scheme.
+// Both the native check and the context given to the router must observe
+// the same scheme during one call, and the next call must read it anew.
+func TestDocumentSchemeSnapshot(t *testing.T) {
+	secure := false
+	policy := allowPolicy("read")
+	d := &documentPolicy{useTauriOrigin: true, goos: "windows", IPCOptions: IPCOptions{Policy: policy, WindowHTTPS: func(_ string) bool {
+		current := secure
+		secure = !secure
+		return current
+	}}}
+	for _, useHTTPS := range []bool{false, true, false} {
+		origin := TauriOrigin("windows", useHTTPS)
+		other := TauriOrigin("windows", !useHTTPS)
+		ctx, _, err := d.Authorize("main", "main", origin+"/index.html", "read")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !ipc.IsAppOrigin(ctx, origin) || ipc.IsAppOrigin(ctx, other) {
+			t.Fatalf("inconsistent scheme for %s", origin)
+		}
+		if len(policy.LocalOrigins) != 0 {
+			t.Fatal("changed the project's origins")
+		}
+	}
+}
+
+func BenchmarkDocumentAuthorization(b *testing.B) {
+	for _, n := range []int{1, 129, 513} {
+		b.Run(fmt.Sprint(n), func(b *testing.B) {
+			const cmd = "plugin:app|version"
+			policy := allowPolicy(cmd)
+			for k := 1; k < n; k++ {
+				policy.Rules = append(policy.Rules, ipc.CapabilityRule{Windows: []string{fmt.Sprintf("panel-%d", k)}, Local: true, AllowedCommands: []string{cmd}})
+			}
+			policy.ScopedACL = true
+			policy.DefaultDeny = true
+			d := &documentPolicy{IPCOptions: IPCOptions{Policy: policy}, useTauriOrigin: true, goos: "linux"}
+			b.ReportAllocs()
+			for b.Loop() {
+				if _, _, err := d.Authorize("main", "main", "tauri://localhost/index.html", cmd); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
 	}
 }

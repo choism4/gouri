@@ -10,6 +10,7 @@ import (
 	"os"
 	"path"
 	"reflect"
+	"runtime"
 	"sort"
 	"strings"
 
@@ -24,7 +25,7 @@ const capabilitySchemaFolder = "schemas"
 // parseTauriCapabilityFile parses any of the capability file shapes accepted by
 // Tauri: a single capability object, an array of capabilities, or an object
 // with a "capabilities" array.
-func parseTauriCapabilityFile(data []byte) ([]CapabilityRule, bool, error) {
+func (r permissionResolver) parseTauriCapabilityFile(data []byte) ([]CapabilityRule, bool, error) {
 	var list []tauriCapabilityJSON
 	if bytes.HasPrefix(bytes.TrimSpace(data), []byte("[")) {
 		if err := json.Unmarshal(data, &list); err != nil {
@@ -51,7 +52,7 @@ func parseTauriCapabilityFile(data []byte) ([]CapabilityRule, bool, error) {
 	var rules []CapabilityRule
 	appACL := false
 	for _, c := range list {
-		rule, acl, err := buildCapabilityRule(c)
+		rule, acl, err := r.buildCapabilityRule(c)
 		if err != nil {
 			return nil, false, err
 		}
@@ -64,15 +65,18 @@ func parseTauriCapabilityFile(data []byte) ([]CapabilityRule, bool, error) {
 // IsCapabilityFile reports whether Tauri reads name, a slash-separated path
 // below the capabilities folder, as a capability file.
 func IsCapabilityFile(name string) bool {
-	switch strings.ToLower(path.Ext(name)) {
+	// Rust Path::extension excludes the leading dot of a hidden file.
+	// tauri-utils compares the remaining extension case-sensitively.
+	ext := path.Ext(name)
+	switch ext {
 	case ".json", ".json5", ".toml":
-		return path.Base(path.Dir(name)) != capabilitySchemaFolder
+		return path.Base(name) != ext && path.Base(path.Dir(name)) != capabilitySchemaFolder
 	}
 	return false
 }
 
 func capabilityFileToJSON(name string, data []byte) ([]byte, error) {
-	switch strings.ToLower(path.Ext(name)) {
+	switch path.Ext(name) {
 	case ".toml":
 		return capabilityTOMLToJSON(data)
 	case ".json5":
@@ -100,19 +104,77 @@ func ParseTauriCapabilitiesFS(fsys fs.FS, dir string) (*IPCPolicy, error) {
 	return LoadCapabilities(fsys, dir, core.SecurityConfig{})
 }
 
+// LoadProjectCapabilities selects core permissions for a project's original
+// Tauri crate. The product version and the bundler version are independent.
+func LoadProjectCapabilities(fsys fs.FS, dir string, cfg core.Config) (*IPCPolicy, error) {
+	return LoadProjectCapabilitiesForArch(fsys, dir, cfg, runtime.GOARCH)
+}
+
+// LoadProjectCapabilitiesForArch uses the target architecture for command
+// selection when the build host and application have different CPUs.
+func LoadProjectCapabilitiesForArch(fsys fs.FS, dir string, cfg core.Config, goarch string) (*IPCPolicy, error) {
+	return LoadProjectCapabilitiesForTarget(fsys, dir, cfg, runtime.GOOS, goarch)
+}
+
+// LoadProjectCapabilitiesForTarget resolves a cross-build using the destination
+// platform and the original Cargo features for that architecture.
+func LoadProjectCapabilitiesForTarget(fsys fs.FS, dir string, cfg core.Config, goos, goarch string) (*IPCPolicy, error) {
+	features, _ := cfg.Build.TauriForArch(goarch)
+	opts := capabilityOptions{
+		coreMinor: projectCoreMinor(cfg),
+		versions:  cfg.Build.TauriPluginVersions,
+		trim:      cfg.Build.RemoveUnusedCommands,
+		withJSON5: features == nil || features.ConfigJSON5,
+	}
+	if cfg.App.TauriWindowDefaults && features != nil {
+		opts.target = tauriPlatform(goos)
+		opts.arch = goarch
+		opts.acl = cfg.Build.TauriACL
+	}
+	policy, err := loadCapabilities(fsys, dir, cfg.App.Security, opts)
+	if err == nil && policy != nil && cfg.App.TauriWindowDefaults && len(cfg.Build.TauriPluginVersions) > 0 {
+		if policy.sourcePlugins == nil {
+			policy.sourcePlugins = make(map[string]bool, len(cfg.Build.TauriPluginVersions))
+		}
+		for name, version := range cfg.Build.TauriPluginVersions {
+			if version != "" {
+				policy.sourcePlugins["plugin:"+name] = true
+			}
+		}
+	}
+	return policy, err
+}
+
 // LoadCapabilities builds the IPCPolicy of an application from its capability
 // files and app.security in gouri.conf.json, as Tauri does:
 //
 //   - *.json, *.json5 and *.toml files in dir and all its subfolders are read;
 //   - when security.Capabilities is set, only the capabilities it names are
 //     active, together with the ones written out in the list itself;
-//   - when security.DeclaredCommands is set, the application's own commands
+//   - with an app manifest (DeclaredCommands or AppPermissions), app commands
 //     need a permission as well.
 //
 // A file that cannot be read or parsed, and a name without a capability, is an
 // error. The result is nil when there is no capability at all: core and plugin
 // commands are refused then.
 func LoadCapabilities(fsys fs.FS, dir string, security core.SecurityConfig) (*IPCPolicy, error) {
+	return loadCapabilities(fsys, dir, security, capabilityOptions{coreMinor: bundledCore, withJSON5: true})
+}
+
+type loadedCapability struct {
+	rule   CapabilityRule
+	appACL bool
+}
+
+type capabilityOptions struct {
+	coreMinor       int
+	versions        map[string]string
+	trim, withJSON5 bool
+	target, arch    string
+	acl             *core.TauriACL
+}
+
+func loadCapabilities(fsys fs.FS, dir string, security core.SecurityConfig, opts capabilityOptions) (*IPCPolicy, error) {
 	var files []string
 	err := fs.WalkDir(fsys, dir, func(name string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -134,7 +196,7 @@ func LoadCapabilities(fsys fs.FS, dir string, security core.SecurityConfig) (*IP
 				return fmt.Errorf("%s is a link to a folder, which is not followed; put the folder itself here", name)
 			}
 		}
-		if !d.IsDir() && IsCapabilityFile(rel) {
+		if !d.IsDir() && IsCapabilityFile(rel) && (opts.withJSON5 || path.Ext(rel) != ".json5") {
 			files = append(files, rel)
 		}
 		return nil
@@ -144,15 +206,38 @@ func LoadCapabilities(fsys fs.FS, dir string, security core.SecurityConfig) (*IP
 	}
 	sort.Strings(files)
 
-	policy := &IPCPolicy{DefaultDeny: true, ScopedACL: true, security: &core.SecurityConfig{
-		Capabilities:     append([]json.RawMessage(nil), security.Capabilities...),
+	resolver, err := newPermissionResolver(security, opts.coreMinor)
+	if err != nil {
+		return nil, err
+	}
+	resolver.plugins = projectPlugins(opts.versions)
+	policy := &IPCPolicy{DefaultDeny: true, ScopedACL: true, dialogQuestions: resolver.plugins.dialogQuestions, security: &core.SecurityConfig{
+		AppPermissions:   cloneJSONList(security.AppPermissions),
+		Capabilities:     cloneJSONList(security.Capabilities),
 		DeclaredCommands: append([]string(nil), security.DeclaredCommands...),
 	}}
-	type loaded struct {
-		rule   CapabilityRule
-		appACL bool
+	if len(security.InlinedPlugins) > 0 {
+		policy.security.InlinedPlugins = make(map[string]json.RawMessage, len(security.InlinedPlugins))
+		policy.sourcePlugins = make(map[string]bool, len(security.InlinedPlugins))
+		for name, data := range security.InlinedPlugins {
+			policy.security.InlinedPlugins[name] = bytes.Clone(data)
+			policy.sourcePlugins["plugin:"+name] = true
+		}
 	}
-	var fromFiles []loaded
+	if opts.trim {
+		resolver.collectCommands = true
+		policy.selection = &commandSelection{appACL: resolver.app != nil, commands: make(map[string]struct{})}
+	}
+	var source sourceCapabilities
+	if opts.target != "" {
+		resolver.target = opts.target
+		policy.denyAcrossOrigins = opts.coreMinor < 12
+		if opts.acl != nil {
+			resolver.setSourceManifests(opts.acl, opts.arch)
+		}
+		source = make(sourceCapabilities)
+	}
+	var fromFiles []loadedCapability
 	for _, name := range files {
 		data, err := fs.ReadFile(fsys, path.Join(dir, name))
 		if err != nil {
@@ -162,7 +247,13 @@ func LoadCapabilities(fsys fs.FS, dir string, security core.SecurityConfig) (*IP
 		if err != nil {
 			return nil, fmt.Errorf("capability %s: %w", name, err)
 		}
-		rules, acl, err := parseTauriCapabilityFile(data)
+		if source != nil {
+			if err := source.add(data); err != nil {
+				return nil, fmt.Errorf("capability %s: %w", name, err)
+			}
+			continue
+		}
+		rules, acl, err := resolver.parseTauriCapabilityFile(data)
 		if err != nil {
 			return nil, fmt.Errorf("capability %s: %w", name, err)
 		}
@@ -171,12 +262,17 @@ func LoadCapabilities(fsys fs.FS, dir string, security core.SecurityConfig) (*IP
 				rule.ID = strings.TrimSuffix(name, path.Ext(name))
 			}
 			logNotes(name, &rule)
-			fromFiles = append(fromFiles, loaded{rule, acl})
+			fromFiles = append(fromFiles, loadedCapability{rule, acl})
 		}
 	}
 
 	active := fromFiles
-	if len(security.Capabilities) > 0 {
+	if source != nil {
+		active, err = source.selectRules(security.Capabilities, resolver)
+		if err != nil {
+			return nil, err
+		}
+	} else if len(security.Capabilities) > 0 {
 		active = nil
 		for i, entry := range security.Capabilities {
 			var id string
@@ -192,7 +288,7 @@ func LoadCapabilities(fsys fs.FS, dir string, security core.SecurityConfig) (*IP
 				}
 				continue
 			}
-			rule, acl, err := parseTauriCapability(entry)
+			rule, acl, err := resolver.parseTauriCapability(entry)
 			if err != nil {
 				return nil, fmt.Errorf("app.security.capabilities[%d]: %w", i, err)
 			}
@@ -200,22 +296,30 @@ func LoadCapabilities(fsys fs.FS, dir string, security core.SecurityConfig) (*IP
 				return nil, fmt.Errorf("app.security.capabilities[%d]: a capability needs an identifier", i)
 			}
 			logNotes(fmt.Sprintf("app.security.capabilities[%d]", i), &rule)
-			active = append(active, loaded{rule, acl})
+			active = append(active, loadedCapability{rule, acl})
 		}
 	}
 
-	declared := len(security.DeclaredCommands) > 0
+	declared := resolver.app != nil
 	appACL := declared
 	for _, l := range active {
-		if declared {
-			if err := checkDeclaredCommands(l.rule, security.DeclaredCommands); err != nil {
-				return nil, err
+		if opts.trim {
+			for _, cmd := range l.rule.buildCommands {
+				policy.selection.commands[cmd] = struct{}{}
 			}
+			l.rule.buildCommands = nil
+		}
+		if len(l.rule.references) != 0 {
+			if policy.sources == nil {
+				policy.sources = make(map[string][]permissionReference)
+			}
+			policy.sources[l.rule.ID] = l.rule.references
+			l.rule.references = nil
 		}
 		appACL = appACL || l.appACL
 		policy.Rules = append(policy.Rules, l.rule)
 	}
-	if len(policy.Rules) == 0 && !declared {
+	if len(policy.Rules) == 0 && !declared && len(security.InlinedPlugins) == 0 && !opts.trim {
 		return nil, nil
 	}
 	policy.AllowLocalAppCommands = !appACL
@@ -229,30 +333,11 @@ func logNotes(file string, rule *CapabilityRule) {
 	rule.notes = nil
 }
 
-// checkDeclaredCommands refuses a permission for an application command that
-// the project does not declare, as tauri-build does.
-func checkDeclaredCommands(rule CapabilityRule, declared []string) error {
-	for _, cmd := range append(append([]string(nil), rule.AllowedCommands...), rule.DeniedCommands...) {
-		if isCoreCommand(cmd) {
-			continue
-		}
-		known := false
-		for _, d := range declared {
-			// Permission names cannot tell "_" from "-".
-			known = known || strings.ReplaceAll(d, "-", "_") == cmd
-		}
-		if !known {
-			return fmt.Errorf("capability %q: the application command %q is not in app.security.declaredCommands", rule.ID, cmd)
-		}
-	}
-	return nil
-}
-
 // CheckSecurityConfig reports settings in app.security that policy was not
 // built with, so that a capability list in gouri.conf.json cannot be ignored
 // silently. A nil policy is reported too: the list has no effect on it.
 func CheckSecurityConfig(policy *IPCPolicy, security core.SecurityConfig) error {
-	if len(security.Capabilities) == 0 && len(security.DeclaredCommands) == 0 {
+	if len(security.Capabilities) == 0 && len(security.DeclaredCommands) == 0 && len(security.AppPermissions) == 0 && len(security.InlinedPlugins) == 0 {
 		return nil
 	}
 	if policy != nil && policy.AllowAllCommands {
@@ -260,10 +345,25 @@ func CheckSecurityConfig(policy *IPCPolicy, security core.SecurityConfig) error 
 	}
 	if policy != nil && policy.security != nil &&
 		sameJSONList(policy.security.Capabilities, security.Capabilities) &&
+		sameJSONList(policy.security.AppPermissions, security.AppPermissions) &&
+		sameJSONMap(policy.security.InlinedPlugins, security.InlinedPlugins) &&
 		reflect.DeepEqual(append([]string{}, policy.security.DeclaredCommands...), append([]string{}, security.DeclaredCommands...)) {
 		return nil
 	}
-	return errors.New("app.security.capabilities or declaredCommands is set in gouri.conf.json, but the IPC policy was not built from it; load it with ipc.LoadCapabilities(files, \"capabilities\", cfg.App.Security)")
+	return errors.New("app.security.capabilities, declaredCommands, appPermissions or inlinedPlugins is set in gouri.conf.json, but the IPC policy was not built from it; load it with ipc.LoadCapabilities(files, \"capabilities\", cfg.App.Security)")
+}
+
+func sameJSONMap(a, b map[string]json.RawMessage) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for name, data := range a {
+		other, ok := b[name]
+		if !ok || !sameJSONList([]json.RawMessage{data}, []json.RawMessage{other}) {
+			return false
+		}
+	}
+	return true
 }
 
 func sameJSONList(a, b []json.RawMessage) bool {

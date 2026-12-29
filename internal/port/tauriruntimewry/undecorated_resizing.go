@@ -777,6 +777,7 @@ func gtkTouch(w gtkToplevel, begin bool, rootX, rootY float64) (gdkWindowEdge, b
 // GTK 3. GObject holds a signal token until its closure notifier runs.
 // Never capture the widget here. The signal supplies it, even after reparent.
 type gtkRuntime struct {
+	layout                          gtkWebviewLayout
 	ref                             func(uintptr) uintptr
 	unref                           func(uintptr)
 	connect                         func(uintptr, string, func(uintptr, unsafe.Pointer) int32) uintptr
@@ -807,7 +808,7 @@ func (*gtkRuntime) DetachWindow(*tao.Window)           {}
 func (*gtkRuntime) UpdateDragRegion(*tao.Window, bool) {}
 
 func (g *gtkRuntime) AttachWebview(w *wry.WebView) {
-	view := gtkView(w).RawWebView().(ownedWebkit)
+	view := w.RawWebView().(ownedWebkit)
 	defer view.Release()
 	v := view.Get()
 	if v == 0 {

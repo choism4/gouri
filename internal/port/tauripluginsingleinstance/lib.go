@@ -8,6 +8,7 @@
 package tauripluginsingleinstance
 
 import (
+	"github.com/choism4/gouri/internal/port/semver"
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauri/resources"
 	"github.com/choism4/gouri/internal/port/tauriplugindeeplink"
@@ -46,6 +47,9 @@ type Builder struct {
 	dbusID   *string
 	// DeepLink is the feature deep-link of the crate: tauri-plugin-deep-link gets the arguments before the callback.
 	DeepLink bool
+	// Semver is the optional semver feature. Incompatible application
+	// versions can each have their own instance.
+	Semver bool
 }
 
 // NewBuilder mirrors Builder::new.
@@ -71,7 +75,24 @@ func (b *Builder) DBusID(id string) *Builder {
 
 // Build mirrors Builder::build.
 func (b *Builder) Build() *tauri.Plugin {
-	return platformInit(b.started(), b.dbusID)
+	return platformInit(b.started(), instanceOptions{dbusID: b.dbusID, semver: b.Semver})
+}
+
+type instanceOptions struct {
+	dbusID *string
+	semver bool
+}
+
+func (o instanceOptions) suffix(app *tauri.AppHandle) string {
+	if !o.semver {
+		return ""
+	}
+	return "_" + SemverCompatString(app.PackageInfo().Version)
+}
+
+func before(plugin string, minor, patch uint64) bool {
+	v, err := semver.ParseVersion(plugin)
+	return err == nil && v.Major == 2 && (v.Minor < minor || v.Minor == minor && v.Patch < patch)
 }
 
 // started is what a second instance calls.

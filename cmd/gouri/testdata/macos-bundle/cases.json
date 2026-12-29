@@ -1,0 +1,382 @@
+{
+  "defaults": {
+    "CFBundleDevelopmentRegion": "English",
+    "CFBundleDisplayName": "Notes Viewer",
+    "CFBundleExecutable": "notes",
+    "CFBundleIdentifier": "org.example.notes",
+    "CFBundleInfoDictionaryVersion": "6.0",
+    "CFBundleName": "Notes Viewer",
+    "CFBundlePackageType": "APPL",
+    "CFBundleShortVersionString": "2.8.9",
+    "CFBundleVersion": "2.8.9",
+    "CSResourcesFileMapped": true,
+    "LSMinimumSystemVersion": "10.13",
+    "LSRequiresCarbon": true,
+    "NSHighResolutionCapable": true
+  },
+  "cases": {
+    "basic": {
+      "bundle": {
+        "active": true,
+        "targets": [
+          "app"
+        ]
+      },
+      "modified": {}
+    },
+    "identity": {
+      "bundle": {
+        "active": true,
+        "targets": [
+          "app"
+        ],
+        "macOS": {
+          "bundleName": "Quick Notes",
+          "bundleVersion": "184",
+          "minimumSystemVersion": "14.2",
+          "exceptionDomain": "cdn.example.org"
+        },
+        "category": "Productivity",
+        "copyright": "Copyright © 2026 Demo"
+      },
+      "modified": {
+        "CFBundleName": "Quick Notes",
+        "CFBundleVersion": "184",
+        "LSApplicationCategoryType": "public.app-category.productivity",
+        "LSMinimumSystemVersion": "14.2",
+        "NSAppTransportSecurity": {
+          "NSExceptionDomains": {
+            "cdn.example.org": {
+              "NSExceptionAllowsInsecureHTTPLoads": true,
+              "NSIncludesSubdomains": true
+            }
+          }
+        },
+        "NSHumanReadableCopyright": "Copyright © 2026 Demo"
+      }
+    },
+    "nomin": {
+      "bundle": {
+        "active": true,
+        "targets": [
+          "app"
+        ],
+        "macOS": {
+          "minimumSystemVersion": null
+        }
+      },
+      "modified": {
+        "LSMinimumSystemVersion": null
+      }
+    },
+    "emptymin": {
+      "bundle": {
+        "active": true,
+        "targets": [
+          "app"
+        ],
+        "macOS": {
+          "minimumSystemVersion": ""
+        }
+      },
+      "modified": {}
+    },
+    "custom": {
+      "bundle": {
+        "active": true,
+        "targets": [
+          "app"
+        ],
+        "macOS": {
+          "bundleName": "Notes Internal",
+          "bundleVersion": "78",
+          "minimumSystemVersion": "13.2",
+          "infoPlist": "Custom.plist",
+          "exceptionDomain": "cdn.example.org"
+        }
+      },
+      "plists": {
+        "Custom.plist": {
+          "CFBundleName": "Configured",
+          "NSAppTransportSecurity": {
+            "NSAllowsLocalNetworking": true
+          },
+          "Nested": {
+            "extra": "ok"
+          }
+        },
+        "Info.plist": {
+          "CFBundleName": "Base",
+          "FromBase": true,
+          "Nested": {
+            "base": true
+          }
+        }
+      },
+      "modified": {
+        "CFBundleName": "Configured",
+        "CFBundleVersion": "78",
+        "FromBase": true,
+        "LSMinimumSystemVersion": "13.2",
+        "NSAppTransportSecurity": {
+          "NSAllowsLocalNetworking": true
+        },
+        "Nested": {
+          "extra": "ok"
+        }
+      }
+    },
+    "icon": {
+      "bundle": {
+        "active": true,
+        "targets": [
+          "app"
+        ],
+        "icon": [
+          "icons/special.icns"
+        ]
+      },
+      "modified": {
+        "CFBundleIconFile": "special.icns"
+      },
+      "assets": [
+        "Resources/special.icns"
+      ]
+    },
+    "links": {
+      "bundle": {
+        "active": true,
+        "targets": [
+          "app"
+        ]
+      },
+      "plugins": {
+        "deep-link": {
+          "desktop": [
+            {
+              "schemes": [
+                "notes",
+                "notepad"
+              ],
+              "role": "Viewer",
+              "name": "Note link"
+            },
+            {
+              "schemes": [
+                "editor"
+              ]
+            }
+          ]
+        }
+      },
+      "modified": {
+        "CFBundleURLTypes": [
+          {
+            "CFBundleTypeRole": "Viewer",
+            "CFBundleURLName": "Note link",
+            "CFBundleURLSchemes": [
+              "notes",
+              "notepad"
+            ]
+          },
+          {
+            "CFBundleTypeRole": "Editor",
+            "CFBundleURLName": "org.example.notes editor",
+            "CFBundleURLSchemes": [
+              "editor"
+            ]
+          }
+        ]
+      }
+    },
+    "one": {
+      "bundle": {
+        "active": true,
+        "targets": [
+          "app"
+        ]
+      },
+      "plugins": {
+        "deep-link": {
+          "desktop": {
+            "schemes": [
+              "a",
+              "b"
+            ]
+          }
+        }
+      },
+      "modified": {
+        "CFBundleURLTypes": [
+          {
+            "CFBundleTypeRole": "Editor",
+            "CFBundleURLName": "org.example.notes a",
+            "CFBundleURLSchemes": [
+              "a",
+              "b"
+            ]
+          }
+        ]
+      }
+    },
+    "domains": {
+      "bundle": {
+        "active": true,
+        "targets": [
+          "app"
+        ]
+      },
+      "plugins": {
+        "deep-link": {
+          "desktop": {
+            "domains": [
+              "host.example.org"
+            ]
+          }
+        }
+      },
+      "modified": {
+        "CFBundleURLTypes": []
+      }
+    },
+    "overridelinks": {
+      "bundle": {
+        "active": true,
+        "targets": [
+          "app"
+        ],
+        "macOS": {
+          "infoPlist": "Custom.plist"
+        }
+      },
+      "plugins": {
+        "deep-link": {
+          "desktop": {
+            "schemes": [
+              "a"
+            ]
+          }
+        }
+      },
+      "plists": {
+        "Custom.plist": {
+          "CFBundleURLTypes": [
+            {
+              "CFBundleURLName": "From file",
+              "CFBundleURLSchemes": [
+                "other"
+              ]
+            }
+          ]
+        }
+      },
+      "modified": {
+        "CFBundleURLTypes": [
+          {
+            "CFBundleURLName": "From file",
+            "CFBundleURLSchemes": [
+              "other"
+            ]
+          }
+        ]
+      }
+    },
+    "files": {
+      "bundle": {
+        "active": true,
+        "targets": [
+          "app"
+        ],
+        "fileAssociations": [
+          {
+            "ext": [
+              ".note",
+              "nb"
+            ],
+            "name": "Note document",
+            "description": "Note file",
+            "mimeType": "text/x-note",
+            "role": "Editor",
+            "rank": "Owner",
+            "exportedType": {
+              "identifier": "org.example.note",
+              "conformsTo": [
+                "public.plain-text"
+              ]
+            }
+          },
+          {
+            "ext": [
+              "tif",
+              "tiff"
+            ],
+            "contentTypes": [
+              "public.tiff"
+            ],
+            "role": "Viewer"
+          },
+          {
+            "ext": [
+              "txt"
+            ]
+          }
+        ]
+      },
+      "modified": {
+        "CFBundleDocumentTypes": [
+          {
+            "CFBundleTypeExtensions": [
+              "note",
+              "nb"
+            ],
+            "CFBundleTypeName": "Note document",
+            "CFBundleTypeRole": "Editor",
+            "LSHandlerRank": "Owner",
+            "LSItemContentTypes": [
+              "org.example.note"
+            ]
+          },
+          {
+            "CFBundleTypeExtensions": [
+              "tif",
+              "tiff"
+            ],
+            "CFBundleTypeName": "tif",
+            "CFBundleTypeRole": "Viewer",
+            "LSHandlerRank": "Default",
+            "LSItemContentTypes": [
+              "public.tiff"
+            ]
+          },
+          {
+            "CFBundleTypeExtensions": [
+              "txt"
+            ],
+            "CFBundleTypeName": "txt",
+            "CFBundleTypeRole": "Editor",
+            "LSHandlerRank": "Default",
+            "LSItemContentTypes": [
+              "public.plain-text"
+            ]
+          }
+        ],
+        "UTExportedTypeDeclarations": [
+          {
+            "UTTypeConformsTo": [
+              "public.plain-text"
+            ],
+            "UTTypeDescription": "Note file",
+            "UTTypeIdentifier": "org.example.note",
+            "UTTypeTagSpecification": {
+              "public.filename-extension": [
+                "note",
+                "nb"
+              ],
+              "public.mime-type": "text/x-note"
+            }
+          }
+        ]
+      }
+    }
+  }
+}

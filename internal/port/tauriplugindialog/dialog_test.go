@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"testing/synctest"
 
 	"github.com/choism4/gouri/internal/port/rfd"
 	"github.com/choism4/gouri/internal/port/tauri"
@@ -45,7 +46,7 @@ func newFake(t *testing.T) *fake {
 	}
 	t.Cleanup(app.Close)
 	f.Dialog = newDialog(app.Handle())
-	f.onMain = func(show func()) error { show(); return nil }
+	f.onMain = func(show, _ func()) error { show(); return nil }
 	f.Dialog.message = func(d rfd.AsyncMessageDialog) rfd.DialogFutureType[rfd.MessageDialogResult] {
 		f.message = d
 		return func() rfd.MessageDialogResult { return f.result }
@@ -90,6 +91,59 @@ func TestCommands(t *testing.T) {
 	}
 	if p := Init(); p.Name != "dialog" || !strings.Contains(p.InitializationScript.Script, `window.alert=function(e)`) || !p.InitializationScript.ForMainFrameOnly {
 		t.Errorf("plugin %+v", p)
+	}
+}
+
+func TestSourceDialogCommands(t *testing.T) {
+	base := rfd.NewAsyncMessageDialog().SetTitle("the app").SetDescription("m")
+	for _, tc := range []struct {
+		version, cmd, args string
+		buttons            rfd.MessageButtons
+		click              rfd.ResultKind
+		want               string
+	}{
+		{"2.0.0", "ask", `{"message":"m","yesButtonLabel":"a"}`, rfd.MessageButtons{Kind: rfd.OkCancel}, rfd.ResultOk, "true"},
+		{"2.0.1", "ask", `{"message":"m","cancelButtonLabel":"b"}`, rfd.ButtonOkCancelCustom("Ok", "b"), rfd.ResultCancel, "false"},
+		{"2.0.2", "ask", `{"message":"m","okButtonLabel":"a"}`, rfd.MessageButtons{Kind: rfd.YesNo}, rfd.ResultYes, "true"},
+		{"2.3.3", "message", `{"message":"m","okButtonLabel":"a","buttons":1}`, rfd.ButtonOkCustom("a"), rfd.ResultOk, "true"},
+		{"2.4.0", "message", `{"message":"m","okButtonLabel":"a","buttons":"OkCancel"}`, rfd.MessageButtons{Kind: rfd.OkCancel}, rfd.ResultCancel, `"Cancel"`},
+		{"2.6.0", "message", `{"message":"m","okButtonLabel":"a"}`, rfd.ButtonOkCustom("a"), rfd.ResultOk, `"a"`},
+		{"2.6.0", "ask", `{"message":"m","yesButtonLabel":""}`, rfd.ButtonOkCancelCustom("", "No"), rfd.ResultOk, "true"},
+		{"2.6.0", "ask", `{"message":"m","noButtonLabel":"b"}`, rfd.ButtonOkCancelCustom("Yes", "b"), rfd.ResultCancel, "false"},
+		{"2.6.0", "confirm", `{"message":"m","okButtonLabel":"a"}`, rfd.ButtonOkCancelCustom("a", "Cancel"), rfd.ResultOk, "true"},
+		{"2.6.0", "confirm", `{"message":"m","cancelButtonLabel":"b"}`, rfd.ButtonOkCancelCustom("Ok", "b"), rfd.ResultCancel, "false"},
+		{"2.7.0", "message", `{"message":"m","okButtonLabel":1}`, rfd.MessageButtons{Kind: rfd.Ok}, rfd.ResultOk, `"Ok"`},
+	} {
+		f := newFake(t)
+		f.api = apiForVersion(tc.version)
+		f.result = rfd.MessageDialogResult{Kind: tc.click}
+		if got, handled := f.invoke(t, tc.cmd, tc.args); !handled || got != tc.want || !reflect.DeepEqual(f.message, base.SetButtons(tc.buttons)) {
+			t.Errorf("%s %s %s returned %q with %+v, want %s with %+v", tc.version, tc.cmd, tc.args, got, f.message, tc.want, tc.buttons)
+		}
+	}
+}
+
+func TestSourceDialogArguments(t *testing.T) {
+	f := newFake(t)
+	f.api = apiForVersion("2.6.0")
+	for cmd, key := range map[string]string{"ask": "yesButtonLabel", "confirm": "cancelButtonLabel", "message": "okButtonLabel"} {
+		got, ok := f.invoke(t, cmd, `{"message":"m","`+key+`":1}`)
+		if !ok || !strings.HasPrefix(got, "error ") || !strings.Contains(got, key) || !reflect.DeepEqual(f.message, rfd.AsyncMessageDialog{}) {
+			t.Errorf("invalid %s argument %s returned %q, opened %+v", cmd, key, got, f.message)
+		}
+	}
+	// 2.7 removed the commands before the window.confirm shim changed.
+	f.api = apiForVersion("2.7.0")
+	for _, cmd := range []string{"ask", "confirm"} {
+		if _, ok := f.invoke(t, cmd, `{"message":"m"}`); ok {
+			t.Errorf("2.7.0 still handled %s", cmd)
+		}
+	}
+	p := Init()
+	for version, want := range map[string]string{"2.0.0": confirmIIFE, "2.7.0": confirmIIFE, "2.8.1": confirmIIFE, "2.8.2": initIIFE, "": initIIFE} {
+		if got := p.InitializationScriptForVersion(version); got != want {
+			t.Errorf("unexpected window.confirm script for %q", version)
+		}
 	}
 }
 
@@ -248,10 +302,63 @@ func TestScopeOfFS(t *testing.T) {
 // A command that comes after the event loop has ended answers with the error of it.
 func TestAfterTheLoop(t *testing.T) {
 	f := newFake(t)
-	f.onMain = func(func()) error { return errors.New("the loop ended") }
+	f.onMain = func(func(), func()) error { return errors.New("the loop ended") }
 	for cmd, args := range map[string]string{"open": `{"options":{}}`, "save": `{"options":{}}`, "message": `{"message":""}`} {
 		if got, _ := f.invoke(t, cmd, args); got != `error "the loop ended"` {
 			t.Errorf("%s = %s", cmd, got)
 		}
 	}
+}
+
+// The dialog starts on the event loop. Its worker can already be waiting
+// for an answer while the command is still handing off to that loop.
+func TestBlockingWorker(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		waiting, answer := make(chan struct{}), make(chan int, 1)
+		d := &Dialog{onMain: func(show, _ func()) error {
+			show()
+			synctest.Wait()
+			select {
+			case <-waiting:
+			default:
+				t.Error("worker did not start from the main-thread callback")
+			}
+			answer <- 17
+			return nil
+		}}
+		got, err := blocking(d, func() rfd.DialogFutureType[int] {
+			return func() int { close(waiting); return <-answer }
+		})
+		if got != 17 || err != nil {
+			t.Fatalf("got %d, %v", got, err)
+		}
+	})
+}
+
+// A panic is owned by the command's async resolver, including when the
+// dialog is polled by a separate worker.
+func TestBlockingPanic(t *testing.T) {
+	d := &Dialog{onMain: func(show, _ func()) error { show(); return nil }}
+	const failure = "dialog failed"
+	defer func() {
+		if got := recover(); got != failure {
+			t.Fatalf("panic = %v", got)
+		}
+	}()
+	_, _ = blocking(d, func() rfd.DialogFutureType[int] {
+		return func() int { panic(failure) }
+	})
+}
+
+func TestBlockingDispatchError(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		failed := errors.New("event loop ended")
+		d := &Dialog{onMain: func(show, _ func()) error { show(); return failed }}
+		got, err := blocking(d, func() rfd.DialogFutureType[int] {
+			return func() int { return 10 }
+		})
+		if got != 0 || !errors.Is(err, failed) {
+			t.Fatalf("got %d, %v", got, err)
+		}
+	})
 }

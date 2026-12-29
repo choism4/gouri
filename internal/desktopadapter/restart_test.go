@@ -28,7 +28,7 @@ func TestRestartStartsTheProgram(t *testing.T) {
 		name := "second"
 		if first {
 			name = "error"
-			if err := Restart(tauriutils.Env{ArgsOS: os.Args}); err == nil {
+			if err := Restart(tauriutils.Env{ArgsOS: os.Args}, ""); err == nil {
 				name = "returned"
 			}
 		}
@@ -126,10 +126,10 @@ func TestRestartTellsTheResult(t *testing.T) {
 func TestCommandOfARestart(t *testing.T) {
 	// Not the ones of the process, which it can change.
 	t.Setenv("APPIMAGE", "/home/other.AppImage")
-	if env := processEnv(tauriutils.Env{ArgsOS: []string{"demo", "open"}, AppImage: "/home/demo.AppImage"}); env.AppImage == nil || *env.AppImage != "/home/demo.AppImage" || !reflect.DeepEqual(env.ArgsOS, []string{"demo", "open"}) {
+	if env := processEnv(tauriutils.Env{ArgsOS: []string{"demo", "open"}, AppImage: "/home/demo.AppImage"}, "2.12.2"); env.TauriCrateVersion != "2.12.2" || env.AppImage == nil || *env.AppImage != "/home/demo.AppImage" || !reflect.DeepEqual(env.ArgsOS, []string{"demo", "open"}) {
 		t.Error(env)
 	}
-	if env := processEnv(tauriutils.Env{}); env.AppImage != nil {
+	if env := processEnv(tauriutils.Env{}, ""); env.AppImage != nil {
 		t.Error("an empty APPIMAGE counts")
 	}
 	c := command(tauri.SpawnSpec{Path: "demo"})

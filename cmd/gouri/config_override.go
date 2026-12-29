@@ -10,10 +10,12 @@ import (
 	"strings"
 
 	"github.com/choism4/gouri/pkg/core"
+	"github.com/choism4/gouri/pkg/migrate"
 )
 
-// configFlag collects repeated --config values (inline JSON objects or JSON file paths),
-// applied as RFC 7396 merge patches on top of gouri.conf.json like `tauri build --config`.
+const configHelp = "Merge an inline JSON object or a JSON, JSON5 or TOML file after the platform settings. Repeatable. GOURI_CONFIG is applied first."
+
+// configFlag collects repeatable Tauri CLI merge patches.
 type configFlag []string
 
 func (c *configFlag) String() string { return strings.Join(*c, " ") }
@@ -38,10 +40,7 @@ func resolveConfigOverrides(values []string) ([][]byte, error) {
 			out = append(out, []byte(v))
 			continue
 		}
-		if ext := strings.ToLower(filepath.Ext(v)); ext != ".json" {
-			return nil, fmt.Errorf("--config %q: expected an inline JSON object or a .json file path", v)
-		}
-		data, err := os.ReadFile(v)
+		data, err := migrate.ReadConfigOverride(v)
 		if err != nil {
 			return nil, fmt.Errorf("--config: %w", err)
 		}
@@ -50,16 +49,16 @@ func resolveConfigOverrides(values []string) ([][]byte, error) {
 	return out, nil
 }
 
-// loadProjectConfig loads <appDir>/gouri.conf.json with the platform overlay for goos and the
+// loadProjectConfig loads <inputs>/gouri.conf.json with the platform overlay for goos and the
 // CLI overrides, and verifies the app will see the same layers at runtime.
-func loadProjectConfig(appDir, goos string, overrides [][]byte) (core.Config, []byte, error) {
-	cfg, cliPatch, err := core.LoadConfigWithOverrides(filepath.Join(appDir, core.ConfigFileName), goos, overrides)
+func loadProjectConfig(appDir, inputs, goos string, overrides [][]byte) (core.Config, []byte, error) {
+	cfg, cliPatch, err := core.LoadConfigWithOverrides(filepath.Join(inputs, core.ConfigFileName), goos, overrides)
 	if err != nil {
 		return core.Config{}, nil, err
 	}
 	var layered []string
 	if name := core.PlatformConfigFileName(goos); name != "" {
-		if _, statErr := os.Stat(filepath.Join(appDir, name)); statErr == nil {
+		if _, statErr := os.Stat(filepath.Join(inputs, name)); statErr == nil {
 			layered = append(layered, name)
 		}
 	}

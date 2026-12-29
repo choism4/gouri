@@ -14,10 +14,12 @@ import (
 // Restart starts the program again with the arguments in env, as tauri::process::restart does, for
 // Options.Restart. It does not end this process: Run returns after it, and main ends the process.
 // Tauri writes a failure to the log and exits all the same; here it is an error.
-func Restart(env tauriutils.Env) error { return restart(hostProcess{}, processEnv(env)) }
+func Restart(env tauriutils.Env, version string) error {
+	return restart(hostProcess{}, processEnv(env, version))
+}
 
-func processEnv(env tauriutils.Env) tauri.Env {
-	out := tauri.Env{ArgsOS: env.ArgsOS}
+func processEnv(env tauriutils.Env, version string) tauri.Env {
+	out := tauri.Env{ArgsOS: env.ArgsOS, TauriCrateVersion: version}
 	if env.AppImage != "" {
 		out.AppImage = &env.AppImage
 	}

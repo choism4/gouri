@@ -12,6 +12,7 @@ import (
 	"github.com/choism4/gouri/internal/buildmode"
 	"github.com/choism4/gouri/internal/desktopowner"
 	"github.com/choism4/gouri/internal/htmldoc"
+	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauri/image"
 	port "github.com/choism4/gouri/internal/port/tauri/ipc"
@@ -42,6 +43,9 @@ func (e ExitError) Error() string { return fmt.Sprintf("runtime: exit code %d", 
 
 // Options is what an application is made of.
 type Options struct {
+	// Setup is the application callback after the configured windows and assets
+	// are ready. It runs once, before the Ready event.
+	Setup        func() error
 	WindowEvents *WindowEvents // optional public plugin bindings
 	Settings     Settings
 	Logger       *slog.Logger // nil for slog.Default
@@ -80,8 +84,8 @@ type Options struct {
 	Menus *Menus
 	// Trays is the backend of the tray plugin. It needs Menus.
 	Trays *Trays
-	// MenuKeysFromPage reports a menu item whose key is pressed while the page has the focus, on
-	// Windows, and keeps the key from the page. Tauri leaves the key to the page. It needs Menus.
+	// MenuKeysFromPage reports a public Go menu shortcut pressed while the page has the focus on
+	// Windows. A Tauri menu leaves the key to the page. It needs Menus.
 	MenuKeysFromPage bool
 	// Built runs on the owner thread when the application is built, before its first window.
 	Built func()
@@ -91,6 +95,8 @@ type Options struct {
 	// desktopadapter translates or synthesizes lifecycle callbacks (for example,
 	// before forgetAll runs on RunEventExit).
 	OnRunEvent func(tauri.RunEvent)
+	// RunEvent is the application callback after plugin dispatch.
+	RunEvent tauri.RunCallback
 	// Builder is tauri.NewBuilder if it is nil.
 	Builder func(tauriruntime.RuntimeType) *tauri.Builder
 }
@@ -306,6 +312,7 @@ func (a *App) buildLocked(id uint64) error {
 	}
 	a.phase, a.owner = building, id
 	converted, configured := a.converted, a.configured
+	tauriDefaults := a.config.App.TauriWindowDefaults
 	if a.built = converted; !configured {
 		a.built, _ = ConvertConfig(core.Config{}, a.opts.Settings) // what a setting that is not given means
 	}
@@ -314,8 +321,10 @@ func (a *App) buildLocked(id uint64) error {
 	if ignored := buildmode.Ignored(a.opts.Settings.DevMode); len(ignored) > 0 {
 		a.opts.Logger.Warn("production_build_ignores_dev_settings", "ignored", ignored)
 	}
+	dev := a.opts.Settings.development()
 	context := &tauri.Context{
-		Dev:         buildmode.DevMode(a.opts.Settings.DevMode),
+		Dev:         dev,
+		Devtools:    dev || buildmode.Development(),
 		DefaultMenu: tauri.DefaultMenu,
 		// Upstream crates/tauri/src/scope/mod.rs:53-72: when protocol-asset is
 		// disabled, Scopes::allow_file and Scopes::allow_directory are Ok(())
@@ -330,6 +339,25 @@ func (a *App) buildLocked(id uint64) error {
 	}
 	if configured {
 		context.Config, context.PackageInfo = converted.Config, converted.Package
+		context.TauriCrateVersion = converted.TauriCrateVersion
+		context.TauriPluginVersions = converted.TauriPluginVersions
+		context.TauriDependencies = converted.TauriDependencies
+		context.TauriConfigSource = converted.TauriConfigSource
+		context.JSONConfigOrder = converted.features.JSONConfigOrder
+		serdeVersion := converted.TauriDependencies["tauri/serde_json"]
+		context.JSONFeatures = serdejson.Features{
+			PreserveOrder:  converted.features.JSONPreserveOrder,
+			FloatRoundtrip: converted.features.JSONFloatRoundtrip,
+			Ryu:            serdejson.UsesRyu(serdeVersion),
+		}.WithPrecision(converted.features.JSONArbitraryPrecision, serdeVersion)
+		context.Unstable = converted.features.Unstable
+		context.WebviewDataURL = converted.features.WebviewDataURL
+		context.URLPattern = converted.features.URLPattern
+		context.DisableTray = converted.features.disableTray
+		context.Devtools = context.Devtools || converted.features.Devtools
+		if converted.features.source {
+			context.ImageDecoder = image.DecoderFor(converted.features.ImagePNG, converted.features.ImageICO)
+		}
 		if converted.Config.App.TrayIcon != nil {
 			context.BuildTray = func(h *tauri.AppHandle, cfg *tauriutils.TrayIconConfig) error {
 				img, err := a.decodeIcon(converted.TrayIconData)
@@ -343,7 +371,12 @@ func (a *App) buildLocked(id uint64) error {
 				if cfg.ID != nil {
 					id = *cfg.ID
 				}
-				b := tauri.NewTrayIconBuilderWithID(id).Icon(*img).IconAsTemplate(cfg.IconAsTemplate).ShowMenuOnLeftClick(cfg.ShowMenuOnLeftClick)
+				b := tauri.NewTrayIconBuilderWithID(id).
+					Icon(*img).IconAsTemplate(cfg.IconIsTemplate || cfg.IconAsTemplate).
+					ShowMenuOnLeftClick(cfg.ShowMenuOnLeftClick).ShowMenuOnRightClick(cfg.ShowMenuOnRightClick)
+				if name := cfg.AutosaveName; name != nil {
+					b.AutosaveName(*name)
+				}
 				if cfg.Title != nil {
 					b.Title(*cfg.Title)
 				}
@@ -358,12 +391,9 @@ func (a *App) buildLocked(id uint64) error {
 				return nil
 			}
 		}
-		// tauri.App would make these windows when the loop is ready, also beside windows that
-		// already exist, and panic if one fails. Run makes them.
-		context.Config.App.Windows = slices.Clone(context.Config.App.Windows)
-		for i := range context.Config.App.Windows {
-			context.Config.App.Windows[i].Create = false
-		}
+		// Run creates the declared windows only when none were supplied.
+		// Existing windows must not change the application's config.
+		context.HostCreatesWindows = true
 	}
 
 	done := false
@@ -373,16 +403,42 @@ func (a *App) buildLocked(id uint64) error {
 			a.end(err)
 		}
 	}()
+	if context.Config.App.Security.Pattern.Use == "isolation" {
+		page := converted.Isolation
+		if page == nil || len(page.HTML) == 0 {
+			err = errors.New("app.security.pattern: missing isolation page, build with gouri build or gouri dev")
+			return err
+		}
+		context.Pattern, err = tauri.NewEmbeddedIsolationPattern(page.HTML, page.Scripts, page.Styles)
+		if err != nil {
+			return err
+		}
+	}
 	if context.Authority == nil {
-		if context.Authority, err = BuildRuntimeAuthority(a.policy(), a.effectiveGOOS()); err != nil {
+		var source *Application
+		if context.Dev && converted.features.source {
+			source = &converted
+		}
+		if context.Authority, err = buildRuntimeAuthority(a.policy(), a.effectiveGOOS(), source); err != nil {
 			err = fmt.Errorf("runtime: build runtime authority: %w", err)
 			return err
 		}
 	}
 	if set := a.opts.Native.identity; configured && set != nil {
-		set(converted.Config.Identifier, converted.Package.Name)
+		set(converted.Config.Identifier, converted.Package.Name, tauriDefaults)
 	}
-	if context.DefaultIcon == nil {
+	if tauriDefaults && context.Dev {
+		context.AppIcon = converted.dockIcon()
+		context.SetAppIcon = a.opts.Native.SetDockIcon
+	}
+	if len(converted.WindowIconData) > 0 {
+		var icon *image.Image
+		if icon, err = a.decodeIcon(converted.WindowIconData); err != nil {
+			err = fmt.Errorf("app.windowIconData: %w", err)
+			return err
+		}
+		context.DefaultIcon = &tauriruntime.Icon{RGBA: icon.RGBA(), Width: icon.Width(), Height: icon.Height()}
+	} else if context.DefaultIcon == nil {
 		context.DefaultIcon = loadDefaultWindowIcon(a.effectiveGOOS())
 	}
 	native, err := a.connect(context, converted)
@@ -463,10 +519,10 @@ func (a *App) connect(context *tauri.Context, converted Application) (*tauri.App
 		}
 		a.mu.Unlock()
 		for _, o := range configured {
-			if o.Create != nil && !*o.Create {
+			if !o.CreatesOnStartup() {
 				continue
 			}
-			if _, err := a.createWindow(o); err != nil {
+			if _, err := a.createWindow(o, nil); err != nil {
 				err = fmt.Errorf("create configured window %q: %w", o.Label, err)
 				a.mu.Lock()
 				a.configuredErr = err
@@ -487,6 +543,12 @@ func (a *App) connect(context *tauri.Context, converted Application) (*tauri.App
 			_ = handle.RequestExit(0)
 		}
 		return nil
+	}
+	if setup := a.opts.Setup; setup != nil {
+		b, err = b.Setup(func(*tauri.App) error { return setup() })
+		if err != nil {
+			return nil, err
+		}
 	}
 	return b.Build(context)
 }
@@ -759,12 +821,15 @@ func (a *App) RegisterPortPlugin(p *tauri.Plugin) error {
 }
 
 // event gets the events of the loop, after the plugins did.
-func (a *App) event(_ *tauri.AppHandle, e tauri.RunEvent) {
+func (a *App) event(app *tauri.AppHandle, e tauri.RunEvent) {
 	a.mu.Lock()
 	observe := a.opts.OnRunEvent
 	a.mu.Unlock()
 	if observe != nil {
 		observe(e)
+	}
+	if fn := a.opts.RunEvent; fn != nil {
+		fn(app, e)
 	}
 	switch v := e.Runtime.(type) {
 	case tauriruntime.RunEventUserEvent:

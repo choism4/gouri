@@ -334,6 +334,87 @@ func TestHandle(t *testing.T) {
 	}
 }
 
+func TestFileAPIVersions(t *testing.T) {
+	c := newClient(t, []string{all}, nil)
+	c.p.api = apiForVersion("2.0.1")
+	c.expect("null", "write_text_file", `{"path":"IN/f","data":"a"}`)
+	c.expect("null", "write_text_file", `{"path":"IN/f","data":"b","options":{"append":true}}`)
+	c.expect(`"ab"`, "read_text_file", `{"path":"IN/f"}`)
+	c.expect("ab", "read_file", `{"path":"IN/f"}`)
+	if got := c.call("write_text_file", `{"path":"OUT/f","data":"no"}`); !strings.HasPrefix(got, "error forbidden path") {
+		t.Fatalf("legacy text write outside the scope returned %q", got)
+	}
+	for _, tc := range []struct {
+		version, first, eof string
+	}{
+		{"2.0.0", "[[97,98,0],2]", "[[0,0,0],0]"},
+		{"2.0.1", "[[97,98,0],2]", "[[0,0,0],0]"},
+		{"2.0.2", "ab\x00" + string(binary.BigEndian.AppendUint64(nil, 2)), strings.Repeat("\x00", 11)},
+		{"2.6.0", "ab\x00" + string(binary.BigEndian.AppendUint64(nil, 2)), strings.Repeat("\x00", 11)},
+		{"2.7.0", "ab" + string(binary.BigEndian.AppendUint64(nil, 2)), strings.Repeat("\x00", 8)},
+	} {
+		t.Run(tc.version, func(t *testing.T) {
+			c.p.api = apiForVersion(tc.version)
+			rid := c.call("open", `{"path":"IN/f"}`)
+			args := `{"rid":` + rid + `,"len":3}`
+			c.expect(tc.first, "read", args)
+			c.expect(tc.eof, "read", args)
+		})
+	}
+}
+
+func TestLineAPIVersions(t *testing.T) {
+	c := newClient(t, []string{all}, nil)
+	if err := os.WriteFile(filepath.Join(c.dir, "text"), []byte("a\r\n\n\xff\n끝"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		version string
+		lines   []string
+	}{
+		{"2.0.3", []string{`["a",false]`, `["",false]`, `[null,false]`, `["끝",false]`, `[null,true]`}},
+		{"2.1.0", []string{"a\x00", "\x00", "\xff\x00", "끝\x00", "\x01"}},
+		{"2.4.5", []string{"a\x00", "\x00", "\xff\x00", "끝\x00", "\x01"}},
+	} {
+		c.p.api = apiForVersion(tc.version)
+		rid := c.call("read_text_file_lines", `{"path":"IN/text","options":{"encoding":"utf-16le"}}`)
+		for _, want := range tc.lines {
+			c.expect(want, "read_text_file_lines_next", `{"rid":`+rid+`}`)
+		}
+	}
+	c.p.api = apiForVersion("2.0.3")
+	if got := c.call("read_text_file", `{"path":"IN/text"}`); !strings.HasSuffix(got, "stream did not contain valid UTF-8") {
+		t.Fatal(got)
+	}
+	c.p.api = apiForVersion("2.1.0")
+	c.expect("a\r\n\n\xff\n끝", "read_text_file", `{"path":"IN/text"}`)
+}
+
+func TestWriteAPIVersions(t *testing.T) {
+	c := newClient(t, []string{all}, nil)
+	for _, version := range []string{"2.4.2", "2.4.3"} {
+		c.p.api = apiForVersion(version)
+		if got := c.write("write_file", "IN/file", "", ipc.NewInvokeBodyJSON(json.RawMessage(`{}`))); got != "error unexpected invoke body" {
+			t.Fatalf("%s: %s", version, got)
+		}
+		want := "false"
+		if version == "2.4.3" {
+			want = "true"
+		}
+		c.expect(want, "exists", `{"path":"IN/file"}`)
+	}
+	bytes := ipc.NewInvokeBodyJSON(json.RawMessage(`[65,322,-1,"C",null]`))
+	c.p.api = apiForVersion("2.5.2")
+	if got := c.write("write_text_file", "IN/file", `{"append":"yes"}`, bytes); got != "" {
+		t.Fatal(got)
+	}
+	c.expect("AB", "read_file", `{"path":"IN/file"}`)
+	c.p.api = apiForVersion("2.6.0")
+	if got := c.write("write_text_file", "IN/file", "", bytes); got != "error invalid byte in the data to write: 322" {
+		t.Fatal(got)
+	}
+}
+
 func TestLines(t *testing.T) {
 	encode := func(s string, order binary.ByteOrder) (b []byte) {
 		if order == nil {
@@ -468,12 +549,20 @@ func TestConfig(t *testing.T) {
 	}
 }
 
+func TestWithoutWatchFeature(t *testing.T) {
+	p := InitWithOptions(false, false)
+	invoke := ipc.Invoke{Message: ipc.NewInvokeMessage(page{}, "watch", ipc.InvokeBody{}, nil)}
+	if p.ExtendAPI(invoke) {
+		t.Fatal("watch registered without the Cargo feature")
+	}
+}
+
 func TestWatch(t *testing.T) {
 	c := newClient(t, []string{all}, nil)
 	events := make(chan string, 100)
 	delay := uint64(20)
-	for name, delay := range map[string]*uint64{"plain": nil, "debounced": &delay} {
-		w := &watcher{onEvent: ipc.NewChannel(func(b ipc.InvokeResponseBody) error { events <- string(b.JSON); return nil })}
+	for name, delay := range map[string]*uint64{"plain": nil, "debounced": &delay, "batched": &delay} {
+		w := &watcher{debounce08: name == "batched", onEvent: ipc.NewChannel(func(b ipc.InvokeResponseBody) error { events <- string(b.JSON); return nil })}
 		if err := w.start([]string{c.dir}, watchOptions{recursive: true, delayMs: delay}); err != nil {
 			t.Fatal(err)
 		}

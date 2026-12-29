@@ -9,6 +9,7 @@ import (
 	"os"
 	"reflect"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -199,7 +200,6 @@ var refusals = map[string]struct{ gouri, tauri string }{
 	"wrong color":                          {`backgroundColor "red"`, "Invalid hex color"},
 	"unknown throttling":                   {`backgroundThrottling "never"`, "unknown variant `never`"},
 	"negative width":                       {"width must be non-negative", ""},
-	"broken pixel":                         {"cannot unmarshal number 800.5", ""},
 	"width is text":                        {"cannot unmarshal string", "invalid type: string"},
 	"wrong address":                        {`window "main": invalid URL "http://"`, ""},
 	"wrong development address":            {"", "relative URL without a base"},
@@ -208,7 +208,6 @@ var refusals = map[string]struct{ gouri, tauri string }{
 	"no identifier":                        {"identifier is required", "missing field `identifier`"},
 	"wrong identifier":                     {`identifier "org.example/demo"`, ""},
 	"unknown key":                          {"unsupported key(s) app.windows[0].colour", "unknown field `colour`"},
-	"key only Tauri has":                   {"unsupported key(s) app.windows[0].closable", ""},
 	"key only Gouri has":                   {"", "unknown field `disableIpc`"},
 }
 
@@ -330,26 +329,44 @@ func TestTauriReadsConvertedConfigs(t *testing.T) {
 
 // Fields of core.Config that ConvertConfig leaves out, as only the gouri command reads them.
 var notConverted = []string{
-	"Bundle.Frameworks", "Bundle.CreateUpdaterArtifacts", "Bundle.Targets",
+	"Build.RunnerDevFeatures", "Build.RunnerBaseDir", // CLI-only source path
+	"Build.Features",             // selected during migration and compilation
+	"Build.RemoveUnusedCommands", // tauri-utils emits false after the build has selected the commands
+	"Build.TauriCLIVersion",      // selects the original installer format during packaging only
+	"Build.CargoTrayIcon",        // Linux installer dependencies, not a request to create a tray
+	"Build.CargoBinaryName",      // only the CLI chooses the executable, independently of the package
+	"Bundle.Frameworks", "Bundle.CreateUpdaterArtifacts", "Bundle.ToolsBaseDir", "Bundle.ToolsTargetDir",
+	"Bundle.IOS", "Bundle.Android", "Bundle.IOSPlistDir",
+	"Bundle.MacOS.BaseInfoPlist",
 	"Bundle.MacOS.InfoPlist.Path", "Bundle.MacOS.InfoPlist.Values", "Bundle.MacOS.Frameworks",
-	"Bundle.MacOS.SigningIdentity", "Bundle.MacOS.Entitlements", "Bundle.MacOS.HardenedRuntime",
+	"Bundle.MacOS.SigningIdentity", "Bundle.MacOS.Entitlements",
+	"Bundle.PreserveResourceGlobPaths", // CLI restores Tauri list paths when copying rebased globs
 	"Bundle.Linux.Deb.Depends", "Bundle.Linux.Deb.Recommends", "Bundle.Linux.Deb.Section", "Bundle.Linux.Deb.Priority",
-	"Bundle.Linux.Deb.DesktopTemplate", "Bundle.Linux.AppImage.BundleMediaFramework", "Bundle.Linux.AppImage.Files",
+	"Bundle.Linux.Deb.Provides", "Bundle.Linux.Deb.Conflicts", "Bundle.Linux.Deb.Replaces", "Bundle.Linux.Deb.Files",
+	"Bundle.Linux.Deb.PreInstallScript", "Bundle.Linux.Deb.PostInstallScript", "Bundle.Linux.Deb.PreRemoveScript",
+	"Bundle.Linux.Deb.PostRemoveScript", "Bundle.Linux.Deb.Changelog", "Bundle.Linux.Deb.DesktopTemplate",
+	"Bundle.Linux.Deb.Compression.Type", "Bundle.Linux.Deb.Compression.Level",
+	"Bundle.Linux.AppImage.BundleMediaFramework", "Bundle.Linux.AppImage.Files",
+	"Bundle.Linux.Pacman.Pkgname", "Bundle.Linux.Pacman.Pkgrel", "Bundle.Linux.Pacman.Epoch", "Bundle.Linux.Pacman.Maintainer",
+	"Bundle.Linux.Pacman.Depends", "Bundle.Linux.Pacman.Optdepends", "Bundle.Linux.Pacman.Provides", "Bundle.Linux.Pacman.Conflicts",
+	"Bundle.Linux.Pacman.Replaces", "Bundle.Linux.Pacman.Files", "Bundle.Linux.Pacman.DesktopTemplate", "Bundle.Linux.Pacman.Install",
+	"Bundle.Linux.Pacman.Changelog", "Bundle.Linux.Pacman.Source",
 	"Bundle.Linux.Rpm.Depends", "Bundle.Linux.Rpm.Recommends", "Bundle.Linux.Rpm.Provides", "Bundle.Linux.Rpm.Conflicts",
 	"Bundle.Linux.Rpm.Obsoletes", "Bundle.Linux.Rpm.Release", "Bundle.Linux.Rpm.Epoch", "Bundle.Linux.Rpm.Files",
 	"Bundle.Linux.Rpm.DesktopTemplate", "Bundle.Linux.Rpm.PreInstallScript", "Bundle.Linux.Rpm.PostInstallScript", "Bundle.Linux.Rpm.PreRemoveScript",
 	"Bundle.Linux.Rpm.PostRemoveScript", "Bundle.Linux.Rpm.Compression.Type", "Bundle.Linux.Rpm.Compression.Level",
+	"Bundle.Windows.DigestAlgorithm", "Bundle.Windows.CertificateThumbprint", "Bundle.Windows.TimestampURL",
+	"Bundle.Windows.TSP", "Bundle.Windows.SignCommand", "Bundle.Windows.SignCommandDir",
 	"Bundle.Windows.Wix.Version", "Bundle.Windows.Wix.Language", "Bundle.Windows.Wix.Template", "Bundle.Windows.Wix.FragmentPaths", "Bundle.Windows.Wix.ComponentGroupRefs",
 	"Bundle.Windows.Wix.ComponentRefs", "Bundle.Windows.Wix.FeatureGroupRefs", "Bundle.Windows.Wix.FeatureRefs", "Bundle.Windows.Wix.MergeRefs", "Bundle.Windows.Wix.EnableElevatedUpdateTask",
 	"Bundle.Windows.Wix.BannerPath", "Bundle.Windows.Wix.DialogImagePath", "Bundle.Windows.Wix.FipsCompliant",
-	"Bundle.Windows.Wix.UpgradeCode", "Bundle.Windows.AllowDowngrades", "Bundle.Windows.MinimumWebview2Version",
-	"Bundle.Windows.WebviewInstallMode.Type", "Bundle.Windows.WebviewInstallMode.Silent", "Bundle.Windows.WebviewInstallMode.Path",
+	"Bundle.Windows.Wix.UpgradeCode",
 	"Bundle.Windows.NSIS.Template", "Bundle.Windows.NSIS.InstallerTarget", "Bundle.Windows.NSIS.HeaderImage",
 	"Bundle.Windows.NSIS.SidebarImage", "Bundle.Windows.NSIS.InstallerIcon", "Bundle.Windows.NSIS.UninstallerIcon",
 	"Bundle.Windows.NSIS.UninstallerHeaderImage", "Bundle.Windows.NSIS.InstallMode", "Bundle.Windows.NSIS.Languages",
 	"Bundle.Windows.NSIS.CustomLanguageFiles", "Bundle.Windows.NSIS.DisplayLanguageSelector", "Bundle.Windows.NSIS.Compression",
 	"Bundle.Windows.NSIS.StartMenuFolder", "Bundle.Windows.NSIS.InstallerHooks", "Bundle.Windows.NSIS.MinimumWebview2Version",
-	"Build.BeforeBuildCommand.Wait", // core.ParseConfig refuses it
+	"Build.BeforeBundleCommand.Wait", "Build.BeforeBuildCommand.Wait", // core.ParseConfig refuses it
 }
 
 // TestEveryFieldIsConverted changes one field of core.Config after the other. A new field fails
@@ -359,7 +376,7 @@ func TestEveryFieldIsConverted(t *testing.T) {
 		no := false
 		return core.Config{
 			ProductName: "p", Identifier: "i",
-			Build: core.BuildConfig{FrontendDist: "d", BeforeDevCommand: &core.HookCommand{Script: "s"}, BeforeBuildCommand: &core.HookCommand{Script: "s"}},
+			Build: core.BuildConfig{TauriACL: &core.TauriACL{}, TauriFeatures: &core.TauriFeatures{}, FrontendDist: "d", BeforeDevCommand: &core.HookCommand{Script: "s"}, BeforeBuildCommand: &core.HookCommand{Script: "s"}, BeforeBundleCommand: &core.HookCommand{Script: "s"}},
 			App: core.AppConfig{
 				TrayIcon: &core.TrayIconConfig{},
 				Windows:  []core.WindowOptions{{Label: "w", TrafficLightPosition: &core.Position{X: 1, Y: 1}}},
@@ -371,7 +388,7 @@ func TestEveryFieldIsConverted(t *testing.T) {
 			Bundle: core.BundleConfig{
 				Resources: core.BundleResources{{Source: "a"}},
 				MacOS:     &core.MacOSBundleConfig{InfoPlist: &core.InfoPlistConfig{}},
-				Linux:     &core.LinuxBundleConfig{Deb: &core.DebConfig{}, Rpm: &core.RpmConfig{Compression: &core.RpmCompression{}}, AppImage: &core.AppImageConfig{}},
+				Linux:     &core.LinuxBundleConfig{Deb: &core.DebConfig{Compression: &core.DebCompression{}}, Rpm: &core.RpmConfig{Compression: &core.RpmCompression{}}, AppImage: &core.AppImageConfig{}, Pacman: &core.PacmanConfig{}},
 				Windows:   &core.WindowsBundleConfig{Wix: &core.WixConfig{}, NSIS: &core.NSISConfig{}, WebviewInstallMode: &core.WebviewInstallMode{}},
 			},
 			Plugins: &core.PluginsConfig{Updater: &core.UpdaterPluginConfig{Windows: &core.UpdaterWindowsConfig{}}},
@@ -379,11 +396,36 @@ func TestEveryFieldIsConverted(t *testing.T) {
 	}
 	// Values that mean something, where any text or number would be ignored.
 	special := map[string]any{
-		"App.Windows[].WindowEffects": func() *json.RawMessage { v := json.RawMessage(`{"effects":["mica"]}`); return &v }(),
-		"App.TrayIcon.IconData":       []byte{1},
-		"Build.DevURL":                "http://localhost:1", "App.Windows[].URL": "x.html", "App.Windows[].Theme": "dark",
+		"Build.TauriConfigSource":                          json.RawMessage(`{"icon":["source.png"]}`),
+		"Build.Runner":                                     json.RawMessage(`{"cmd":"custom","args":["abc"]}`),
+		"App.Security.Pattern":                             json.RawMessage(`{"use":"isolation","options":{"dir":"guard"}}`),
+		"App.Security.Isolation":                           &core.IsolationPage{HTML: []byte("guard")},
+		"App.Security.Headers":                             json.RawMessage(`{"Tauri-Custom-Header":"example"}`),
+		"App.AppDirectoriesOverride":                       json.RawMessage(`{"data":"$HOME/example"}`),
+		"App.AndroidTauriProtocolHostname":                 pointer("app.example.com"),
+		"Bundle.Active":                                    pointer(true),
+		"Bundle.Targets":                                   core.BundleTargets{"deb"},
+		"App.Windows[].WindowEffects":                      func() *json.RawMessage { v := json.RawMessage(`{"effects":["mica"]}`); return &v }(),
+		"App.Windows[].WindowBehavior.PreventOverflow":     pointer(json.RawMessage(`true`)),
+		"App.Windows[].WindowBehavior.DataStoreIdentifier": pointer(json.RawMessage(`[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]`)),
+		"App.Windows[].WindowBehavior.OnNewWindow":         pointer(json.RawMessage(`{"action":"allowDefault","urls":["https://example.org"]}`)),
+		"App.Windows[].WindowBehavior.ProfileIdentifier":   pointer(json.RawMessage(`[255,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]`)),
+		"App.Windows[].WindowBehavior.ProxyURL":            pointer("http://localhost:8080"),
+		"App.Windows[].WindowBehavior.ScrollBarStyle":      "fluentOverlay",
+		"Build.TauriACL.TargetPlugins":                     map[string][]string{runtime.GOARCH: {"fs"}},
+		"Build.TauriTargets":                               map[string]core.TauriTarget{runtime.GOARCH: {Features: core.TauriFeatures{ImagePNG: true}}},
+		"App.DevDockIconData":                              []byte{3},
+		"App.WindowIconData":                               []byte{2},
+		"App.TrayIcon.IconData":                            []byte{1},
+		"Build.DevURL":                                     "http://localhost:1", "App.Windows[].URL": "x.html", "App.Windows[].Theme": "dark",
 		"App.Windows[].TitleBarStyle": "overlay", "App.Windows[].BackgroundColor": "#123456",
 		"App.Windows[].BackgroundThrottling": "disabled",
+		"Bundle.Windows.SignCommand":         json.RawMessage(`"example %1"`),
+		"Bundle.IOS":                         json.RawMessage(`{"minimumSystemVersion":"16.0"}`),
+		"Bundle.Android":                     json.RawMessage(`{"minSdkVersion":26}`),
+		"Bundle.MacOS.DMG":                   json.RawMessage(`{"windowSize":{"width":800,"height":550}}`),
+		"Bundle.FileAssociations":            json.RawMessage(`[{"ext":["txt"]}]`),
+		"Bundle.Windows.WebviewInstallMode":  &core.WebviewInstallMode{Type: core.WebviewInstallFixedRuntime, Path: "runtime"},
 		"Bundle.Windows.Wix.Language":        core.NewWixLanguage(core.WixLanguageEntry{Language: "ko-KR"}),
 	}
 	result := func(cfg core.Config) string {
@@ -391,7 +433,7 @@ func TestEveryFieldIsConverted(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return fmt.Sprintf("%s %+v %v %v %q", tauriutils.MarshalConfigJSON(app.Config), app.Package, app.DisableIPC, app.Assets != nil, app.DeclaredCommands) + string(app.TrayIconData)
+		return fmt.Sprintf("%s %+v %q %v %+v %v %v %q", tauriutils.MarshalConfigJSON(app.Config), app.Package, app.TauriCrateVersion, app.TauriPluginVersions, app.features, app.DisableIPC, app.Assets != nil, app.DeclaredCommands) + fmt.Sprint(app.TauriACL, app.AppPermissions, app.InlinedPlugins, app.TauriDependencies, app.TauriConfigSource) + string(app.TrayIconData) + string(app.WindowIconData) + string(app.DevDockIconData) + fmt.Sprintf("%+v", app.Isolation)
 	}
 	before := result(base())
 
@@ -452,8 +494,8 @@ func change(t *testing.T, path string, v reflect.Value) {
 		v.SetUint(v.Uint() + 1)
 	case reflect.Float64:
 		v.SetFloat(v.Float() + 0.5)
-	case reflect.Pointer: // *bool, where nil is another word for one of the two
-		if v.Type().Elem().Kind() == reflect.String || v.Type().Elem().Kind() == reflect.Int {
+	case reflect.Pointer:
+		if v.Type().Elem().Kind() != reflect.Bool {
 			v.Set(reflect.New(v.Type().Elem()))
 			return
 		}
@@ -591,9 +633,36 @@ func TestConvertedConfigIsACopy(t *testing.T) {
 		Bundle:  core.BundleConfig{Icon: []string{"a"}, ExternalBin: []string{"a"}, Resources: core.BundleResources{{Source: "a"}}},
 		Plugins: &core.PluginsConfig{Other: map[string]json.RawMessage{"own": json.RawMessage(`"a"`)}},
 	}
+	cfg.Build.TauriACL = &core.TauriACL{Plugins: []string{"fs"}, TargetPlugins: map[string][]string{"arm64": {"fs", "dialog"}}}
+	cfg.App.Security.InlinedPlugins = map[string]json.RawMessage{"reader": json.RawMessage(`{}`)}
+	cfg.Build.TauriPluginVersions = map[string]string{"fs": "2.4.5"}
+	cfg.Build.TauriDependencies = map[string]string{"tauri-plugin-autostart/auto-launch": "0.6.0"}
+	cfg.Build.TauriConfigSource = json.RawMessage(`{"icon":["original.png"]}`)
 	app, err := ConvertConfig(cfg, Settings{})
 	if err != nil {
 		t.Fatal(err)
+	}
+	cfg.App.Security.InlinedPlugins["reader"][0] = 'x'
+	if app.InlinedPlugins["reader"] != "{}" {
+		t.Fatal("inlined permissions share input bytes")
+	}
+	cfg.Build.TauriACL.Plugins[0] = "os"
+	cfg.Build.TauriACL.TargetPlugins["arm64"][0] = "os"
+	delete(cfg.Build.TauriACL.TargetPlugins, "arm64")
+	if app.TauriACL == nil || app.TauriACL.Plugins[0] != "fs" || len(app.TauriACL.TargetPlugins["arm64"]) != 2 || app.TauriACL.TargetPlugins["arm64"][0] != "fs" {
+		t.Fatal("converted permission manifests share storage with the input")
+	}
+	cfg.Build.TauriConfigSource[0] = 'x'
+	if string(app.TauriConfigSource) != `{"icon":["original.png"]}` {
+		t.Error("source config shares input bytes")
+	}
+	delete(cfg.Build.TauriDependencies, "tauri-plugin-autostart/auto-launch")
+	if app.TauriDependencies["tauri-plugin-autostart/auto-launch"] != "0.6.0" {
+		t.Fatal("plugin dependency changed with source")
+	}
+	cfg.Build.TauriPluginVersions["fs"] = "2.7.1"
+	if app.TauriPluginVersions["fs"] != "2.4.5" {
+		t.Error("plugin version changed with source")
 	}
 	before := tauriutils.MarshalConfigJSON(app.Config)
 	scope := cfg.App.Security.AssetProtocol.Scope
@@ -602,5 +671,132 @@ func TestConvertedConfigIsACopy(t *testing.T) {
 	cfg.Plugins.Other["own"][1] = 'b'
 	if after := tauriutils.MarshalConfigJSON(app.Config); after != before {
 		t.Errorf("changed with its source:\n%s\n%s", before, after)
+	}
+}
+
+func TestCargoPackageNameIsIndependentOfTheBinary(t *testing.T) {
+	cfg, err := core.ParseConfig([]byte(`{"productName":"Desktop","identifier":"org.example.reader","mainBinaryName":"viewer","build":{"cargoPackageName":"reader","cargoBinaryName":"reader-cli"}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	app, err := ConvertConfig(cfg, Settings{GOOS: "linux"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if app.Package.Name != "Desktop" || app.Package.CrateName != "reader" || app.Config.MainBinaryName == nil || *app.Config.MainBinaryName != "viewer" {
+		t.Fatalf("package %+v, binary %v", app.Package, app.Config.MainBinaryName)
+	}
+}
+
+func TestPackageUsesCargoMetadata(t *testing.T) {
+	for _, tt := range []struct {
+		build                core.BuildConfig
+		authors, description string
+	}{
+		{core.BuildConfig{CargoPackageName: "reader", CargoAuthors: []string{"A", "B"}, CargoDescription: "Original"}, "A:B", "Original"},
+		{core.BuildConfig{CargoPackageName: "reader"}, "", ""},
+		{core.BuildConfig{}, "Publisher", "Bundle"},
+	} {
+		app, err := ConvertConfig(core.Config{Build: tt.build, Bundle: core.BundleConfig{Publisher: "Publisher", ShortDescription: "Bundle"}}, Settings{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if app.Package.Authors != tt.authors || app.Package.Description != tt.description {
+			t.Errorf("metadata %+v", app.Package)
+		}
+	}
+}
+
+func TestBundleActivationAndTargetList(t *testing.T) {
+	cfg := core.Config{Bundle: core.BundleConfig{Active: pointer(true), Targets: core.BundleTargets{"deb", "dmg"}}}
+	app, err := ConvertConfig(cfg, Settings{GOOS: "linux"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := app.Config.Bundle
+	if !b.Active || !slices.Equal(b.Targets.ToVec(), []tauriutils.BundleType{tauriutils.BundleTypeDeb, tauriutils.BundleTypeDmg}) {
+		t.Fatalf("activation %v, targets %v", b.Active, b.Targets)
+	}
+}
+
+func TestProductionFrontendURL(t *testing.T) {
+	const prod = "http://127.0.0.1:18763/root/"
+	const dev = "http://127.0.0.1:18764/dev/"
+	cfg := core.Config{Build: core.BuildConfig{FrontendDist: prod, DevURL: dev}}
+	cfg.App.UseTauriOrigin, cfg.App.TauriWindowDefaults = true, true
+	cfg.App.Windows = []core.WindowOptions{{Label: "main", URL: "subdir/index.html?s=123#here"}}
+	release, err := ConvertConfig(cfg, Settings{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := release.Config.Build.FrontendDist
+	if d == nil || d.Kind != tauriutils.FrontendDistURL || d.URL != prod || release.FrontendURL != prod || release.DevURL != "" {
+		t.Fatalf("production URL = %+v (frontend %q, dev %q)", d, release.FrontendURL, release.DevURL)
+	}
+	// Tauri 2.12.7 resolves this path at window creation using the configured base.
+	u := release.Config.App.Windows[0].URL
+	if u.Kind != tauriutils.WebviewUrlApp || u.Value != cfg.App.Windows[0].URL {
+		t.Fatalf("lost relative URL: %+v", u)
+	}
+	for _, s := range []Settings{{DevMode: true}, {EnvDev: "1"}, {EnvDevURL: dev}} {
+		app, err := ConvertConfig(cfg, s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := app.Config.App.Windows[0].URL.Value; got != dev+cfg.App.Windows[0].URL || app.FrontendURL != "" || app.DevURL != dev {
+			t.Errorf("dev window = %q, frontend %q, dev %q", got, app.FrontendURL, app.DevURL)
+		}
+	}
+}
+
+func TestWindowsWebviewInstallMode(t *testing.T) {
+	for _, tc := range []struct {
+		input core.WebviewInstallMode
+		want  tauriutils.WebviewInstallMode
+	}{
+		{core.WebviewInstallMode{Type: "fixedRuntime", Path: "./tools/Runtime 123", Source: "../src-tauri/tools/Runtime 123"}, tauriutils.WebviewInstallMode{Type: "fixedRuntime", Path: "./tools/Runtime 123"}},
+		{core.WebviewInstallMode{Type: "skip"}, tauriutils.WebviewInstallMode{Type: "skip"}},
+		{core.WebviewInstallMode{Type: "embedBootstrapper"}, tauriutils.WebviewInstallMode{Type: "embedBootstrapper", Silent: true}},
+		{core.WebviewInstallMode{Type: "downloadBootstrapper", Silent: pointer(false)}, tauriutils.WebviewInstallMode{Type: "downloadBootstrapper"}},
+		{core.WebviewInstallMode{Type: "offlineInstaller", Silent: pointer(true)}, tauriutils.WebviewInstallMode{Type: "offlineInstaller", Silent: true}},
+	} {
+		cfg := core.BundleConfig{Windows: &core.WindowsBundleConfig{WebviewInstallMode: &tc.input}}
+		if got := convertBundle(cfg).Windows.WebviewInstallMode; got != tc.want {
+			t.Errorf("got %+v, want %+v", got, tc.want)
+		}
+	}
+}
+
+func TestCargoPluginFeatures(t *testing.T) {
+	for _, tt := range []struct {
+		name                           string
+		imported, tray, icon, disabled bool
+	}{
+		{"native", false, false, false, false},
+		{"plain", true, false, false, true},
+		{"feature", true, true, false, false},
+		{"configured", true, false, true, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var cfg core.Config
+			if tt.imported {
+				cfg.Build.TauriFeatures = &core.TauriFeatures{ImagePNG: true, Devtools: true}
+			}
+			cfg.Build.CargoTrayIcon = tt.tray
+			if tt.icon {
+				cfg.App.TrayIcon = &core.TrayIconConfig{}
+			}
+			app, err := ConvertConfig(cfg, Settings{GOOS: "linux"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tt.imported {
+				*cfg.Build.TauriFeatures = core.TauriFeatures{}
+			}
+			f := app.features
+			if f.source != tt.imported || f.disableTray != tt.disabled || f.Devtools != tt.imported || f.ImagePNG != tt.imported || f.ImageICO {
+				t.Errorf("converted features %+v", f)
+			}
+		})
 	}
 }

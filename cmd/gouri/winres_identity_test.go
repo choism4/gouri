@@ -101,6 +101,16 @@ func TestResolveMainBinaryName(t *testing.T) {
 			want: "My-Cool-App",
 		},
 		{
+			name: "Cargo target independent of display name",
+			cfg:  core.Config{ProductName: "My Cool App", Build: core.BuildConfig{CargoBinaryName: "my_app"}},
+			want: "my_app",
+		},
+		{
+			name: "explicit name overrides Cargo",
+			cfg:  core.Config{MainBinaryName: "custom", Build: core.BuildConfig{CargoBinaryName: "my_app"}},
+			want: "custom",
+		},
+		{
 			name: "explicit mainBinaryName used",
 			cfg:  core.Config{ProductName: "My Cool App", MainBinaryName: "custom_bin"},
 			want: "custom_bin",

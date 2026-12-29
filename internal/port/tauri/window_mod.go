@@ -78,21 +78,30 @@ type physicalPositionF64JSON struct {
 	Y float64 `json:"y"`
 }
 
-// MarshalJSON serializes Monitor in camelCase using serdejson.
-func (m Monitor) MarshalJSON() ([]byte, error) {
-	s, err := serdejson.Marshal(struct {
-		Name        *string              `json:"name"`
-		Size        physicalSizeJSON     `json:"size"`
-		Position    physicalPositionJSON `json:"position"`
-		WorkArea    rt.PhysicalRect      `json:"workArea"`
-		ScaleFactor float64              `json:"scaleFactor"`
-	}{
+type monitorJSON struct {
+	Name        *string              `json:"name"`
+	Size        physicalSizeJSON     `json:"size"`
+	Position    physicalPositionJSON `json:"position"`
+	WorkArea    *rt.PhysicalRect     `json:"workArea,omitempty"`
+	ScaleFactor float64              `json:"scaleFactor"`
+}
+
+func (m Monitor) wire(withWorkArea bool) monitorJSON {
+	v := monitorJSON{
 		Name:        m.Name,
 		Size:        physicalSizeJSON{Width: m.Size.Width, Height: m.Size.Height},
 		Position:    physicalPositionJSON{X: m.Position.X, Y: m.Position.Y},
-		WorkArea:    m.WorkArea,
 		ScaleFactor: m.ScaleFactor,
-	})
+	}
+	if withWorkArea {
+		v.WorkArea = &m.WorkArea
+	}
+	return v
+}
+
+// MarshalJSON serializes Monitor in camelCase using serdejson.
+func (m Monitor) MarshalJSON() ([]byte, error) {
+	s, err := serdejson.Marshal(m.wire(true))
 	return []byte(s), err
 }
 
@@ -624,6 +633,10 @@ func (w *Window) AvailableMonitors() ([]Monitor, error) {
 	}
 	return out, nil
 }
+
+// DisplayHandle is raw_window_handle::HasDisplayHandle for a Window.
+func (w *Window) DisplayHandle() (any, error) { return w.AppHandle().DisplayHandle() }
+
 func (w *Window) WindowHandle() (any, error) {
 	h, err := w.detached.Dispatcher.WindowHandle()
 	return h, wrapRuntimeErr(err)

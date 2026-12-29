@@ -74,7 +74,7 @@ type webkit interface {
 	SchemeRequestURI(request ID) (string, bool)
 	SchemeRequestMethod(request ID) (string, bool)
 	SchemeRequestWebView(request ID) ID
-	SchemeRequestHeaders(request ID) [][2]string
+	SchemeRequestHeaders(request ID, visit func(name, value string))
 	SchemeRequestBody(request ID) []byte
 	SchemeRequestFinishURIError(request ID, message string)
 	SchemeRequestFinishFileError(request ID, message string)
@@ -162,6 +162,8 @@ type webkit interface {
 	OnDestroy(w ID, fn func())
 	BoxPackStart(box, child ID)
 	FixedPut(fixed, child ID, x, y int32)
+	FixedMove(fixed, child ID, x, y int32)
+	FixedBounds(fixed, child ID) (x, y, width, height int32)
 	ContainerAdd(container, child ID)
 	ContainerRemove(container, child ID)
 	NewVerticalBox() ID
@@ -270,11 +272,16 @@ func (o Owned) Release() {
 	}
 }
 
-// widget reads a widget that the caller lends: an Owned, or the address of the object.
+// FixedContainer is a borrowed GtkFixed using wry 0.58 child geometry.
+// The older wry API accepts a bare GTK pointer and reports the last allocation.
+type FixedContainer uintptr
+
 func widget(w any) ID {
 	switch w := w.(type) {
 	case Owned:
 		return w.Get()
+	case FixedContainer:
+		return uintptr(w)
 	case uintptr:
 		return w
 	}

@@ -2,6 +2,7 @@ package desktopadapter
 
 import (
 	"fmt"
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -39,14 +40,18 @@ var lateSettings = []struct {
 	{"mainBinaryName", lateRefused, func(a Application) any { return a.Config.MainBinaryName }},
 	{"version", lateRefused, func(a Application) any { return a.Config.Version }},
 	{"identifier", lateRefused, func(a Application) any { return a.Config.Identifier }},
-	{"build", lateUnread, nil}, // see devURL
+	{"build", lateUnread, nil}, // see frontendDist, devUrl and tauriCrateVersion
 	{"app.windows", lateTaken, nil},
+	{"app.androidTauriProtocolHostname", lateUnread, nil}, // Android only
+	{"app.appDirectoriesOverride", lateRefused, func(a Application) any { return a.Config.App.AppDirectoriesOverride }},
 	{"app.enableGTKAppId", lateRefused, func(a Application) any { return a.Config.App.EnableGTKAppID }},
+	{"app.devDockIconData", lateRefused, func(a Application) any { return a.DevDockIconData }},
+	{"app.windowIconData", lateRefused, func(a Application) any { return a.WindowIconData }},
 	{"app.trayIcon", lateRefused, func(a Application) any { return []any{a.Config.App.TrayIcon, a.TrayIconData} }},
 	{"app.tauriWindowDefaults", lateTaken, nil},
 	{"app.withGlobalTauri", lateTaken, nil},
 	{"app.macOSPrivateApi", lateTaken, nil},
-	{"app.security", lateRefused, func(a Application) any { return a.Config.App.Security }},
+	{"app.security", lateRefused, func(a Application) any { return []any{a.Config.App.Security, a.Isolation, a.PolicyOfTauri} }},
 	{"app.useTauriOrigin", lateRefused, func(a Application) any { return a.UseTauriOrigin }},
 	{"bundle", lateUnread, nil},
 	{"plugins", lateRefused, func(a Application) any { return a.Config.Plugins }},
@@ -60,13 +65,31 @@ func lateRefusals(built, next Application, s Settings) (fields []string) {
 			continue
 		}
 		if !reflect.DeepEqual(l.value(built), l.value(next)) ||
-			(l.field == "app.security" && (built.PolicyOfTauri != next.PolicyOfTauri || !slices.Equal(built.DeclaredCommands, next.DeclaredCommands))) {
+			(l.field == "app.security" && (!slices.Equal(built.DeclaredCommands, next.DeclaredCommands) || !slices.Equal(built.AppPermissions, next.AppPermissions) || !maps.Equal(built.InlinedPlugins, next.InlinedPlugins))) {
 			fields = append(fields, l.field)
 		}
 	}
 	// The port decides with this address which pages are its own.
 	if s.readsDevURL() && !reflect.DeepEqual(built.Config.Build.DevURL, next.Config.Build.DevURL) {
 		fields = append(fields, "build.devUrl")
+	}
+	if built.FrontendURL != next.FrontendURL {
+		fields = append(fields, "build.frontendDist")
+	}
+	if built.features != next.features {
+		fields = append(fields, "build.tauriFeatures")
+	}
+	if built.TauriCrateVersion != next.TauriCrateVersion {
+		fields = append(fields, "build.tauriCrateVersion")
+	}
+	if !maps.Equal(built.TauriPluginVersions, next.TauriPluginVersions) {
+		fields = append(fields, "build.tauriPluginVersions")
+	}
+	if !maps.Equal(built.TauriDependencies, next.TauriDependencies) {
+		fields = append(fields, "build.tauriDependencies")
+	}
+	if !reflect.DeepEqual(built.TauriACL, next.TauriACL) {
+		fields = append(fields, "build.tauriAcl")
 	}
 	if next.Assets != nil && built.Assets == nil && !s.AppScheme {
 		fields = append(fields, "assets")

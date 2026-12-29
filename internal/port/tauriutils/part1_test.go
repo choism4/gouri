@@ -196,6 +196,27 @@ func TestComparePart1WithRustOracle(t *testing.T) {
 	})
 }
 
+func TestMimeParserForVersion(t *testing.T) {
+	for _, tc := range []struct{ version, uri, data, want string }{
+		{"2.1.1", "bin.dat", "BZ3v1", "text/html"},
+		{"2.2.0", "bin.dat", "BZ3v1", "application/vnd.bzip3"},
+		{"2.9.3", "song.txt", "\xff\xf3\x10", "text/plain"},
+		{"2.10.0", "song.txt", "\xff\xf3\x10", "audio/mpeg"},
+		{"2.10.2", "x.svg", "%PDF", "image/svg+xml"},
+		{"2.10.2", "x.SVG", "%PDF", "application/pdf"},
+		{"2.10.3", "x.SVG", "%PDF", "image/svg+xml"},
+		{"2.10.3", "svg", "%PDF", "application/pdf"},
+		{"2.10.3", "app.MjS", "%PDF", "application/pdf"},
+		{"2.10.4", "app.MjS", "%PDF", "text/javascript"},
+		{"2.11.1", "film.mp4", "%PDF", "application/pdf"},
+		{"unknown", "x.TXT", "%PDF", "text/plain"},
+	} {
+		if got := MimeParserForVersion(tc.version).Parse([]byte(tc.data), tc.uri); got != tc.want {
+			t.Errorf("%s %s: got %q, want %q", tc.version, tc.uri, got, tc.want)
+		}
+	}
+}
+
 func TestPart1UnitAndEdgeCases(t *testing.T) {
 	// Text extension preference over sniffed bytes (upstream mime_type.rs test).
 	if got := ParseMimeType([]byte("/* %PDF-1.7 */ a{}"), "/assets/x.css"); got != "text/css" {

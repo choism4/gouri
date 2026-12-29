@@ -30,36 +30,125 @@ func GenerateMainGoWithMenus(menus []MigratedMenu) ([]byte, error) {
 // entrypoint incorporating discovered Rust menus and migrated plugin configs
 // (such as plugins.updater with Minisign verification and atomic bundle swap).
 func GenerateMainGoWithConfig(cfg core.Config, menus []MigratedMenu) ([]byte, error) {
-	return generateMainGo(cfg, menus, nil, nil, nil, false)
+	return generateMainGo(cfg, menus, pluginCode{}, nil)
 }
 
-func generateMainGo(cfg core.Config, menus []MigratedMenu, plugins, others []string, crates map[string]crate, channels bool) ([]byte, error) {
-	channelSetup, channelHelper := "", ""
-	if channels {
-		channelSetup = "\n\tbackend.windowEval = gourirt.WindowEval(app)"
+// A wire name can select different argument and thread policies depending
+// on the target. Group names that share a guard, as generated apps with
+// separate desktop and mobile entry points often have many such commands.
+func commandDispatchOptions(commands []RustCommand) (plain, conditional string) {
+	type options struct {
+		synchronous, requests []string
+	}
+	groups := make(map[string]*options)
+	var guards []string
+	for _, cmd := range commands {
+		if cmd.plugin != nil {
+			continue
+		}
+		group := groups[cmd.platform]
+		if group == nil {
+			group = &options{}
+			guards = append(guards, cmd.platform)
+			groups[cmd.platform] = group
+		}
+		name := fmt.Sprintf("%q", cmd.Name)
+		if !cmd.IsAsync {
+			group.synchronous = append(group.synchronous, name)
+		}
+		if len(cmd.Params) > 0 || cmd.takesRequest() {
+			group.requests = append(group.requests, name)
+		}
+	}
+	var target strings.Builder
+	for _, guard := range guards {
+		group := groups[guard]
+		var opts []string
+		if len(group.synchronous) > 0 {
+			opts = append(opts, "gourirt.WithMainThreadCommands("+strings.Join(uniqueSorted(group.synchronous), ", ")+")")
+		}
+		if len(group.requests) > 0 {
+			opts = append(opts, "gourirt.WithTauriRequestCommands("+strings.Join(uniqueSorted(group.requests), ", ")+")")
+		}
+		if len(opts) == 0 {
+			continue
+		}
+		if guard == "" {
+			plain = "\n\t\t" + strings.Join(opts, ",\n\t\t") + ","
+		} else {
+			fmt.Fprintf(&target, "\nif %s { opts = append(opts, %s) }\n", guard, strings.Join(opts, ", "))
+		}
+	}
+	return plain, target.String()
+}
+
+func generateMainGo(cfg core.Config, menus []MigratedMenu, pluginBlock pluginCode, commands []RustCommand) ([]byte, error) {
+	commandOptions, targetOptions := commandDispatchOptions(commands)
+
+	backendSetup, channelHelper, channelImport := "", "", ""
+	if len(commands) != 0 {
+		backendSetup = "\n\tbackend.app = app"
+	}
+	if hasCommandChannels(commands) {
+		backendSetup += "\n\tbackend.windowEval = gourirt.WindowEval(app)\n\tbackend.trackChannels = true"
+		channelImport = "\n\t\"github.com/choism4/gouri/pkg/ipc/tauricmd\""
 		channelHelper = `
 // openChannel returns a stream to the native caller. Never route callback
 // tokens using a window label supplied in the page's JSON.
 func (b *MigratedBackend) openChannel(ctx context.Context, token string) (*ipc.Channel[any], error) {
 	label := ipc.NativeWindowLabelFromContext(ctx)
-	if label == "" || b.windowEval == nil {
+	if label == "" {
 		return nil, fmt.Errorf("missing channel caller")
 	}
-	return ipc.ParseChannel[any](token, ipc.ChannelSenderFunc(func(js string) error { return b.windowEval(label, js) }))
+	id, err := tauricmd.TakeChannelID(ctx,token)
+	if err != nil {
+		return nil, err
+	}
+	if sender := ipc.ChannelSenderFromContext(ctx); sender != nil {
+		return ipc.NewTauriChannel[any](id, sender), nil
+	}
+	if b.windowEval == nil || ipc.NativeWebviewLabelFromContext(ctx) != label {
+		return nil, fmt.Errorf("missing channel caller")
+	}
+	return ipc.NewTauriChannel[any](id, ipc.ChannelSenderFunc(func(js string) error { return b.windowEval(label, js) })), nil
 }
 `
 	}
-	pluginBlock := tauriPluginBlock(plugins, crates)
+	desktopOptions := pluginBlock.desktop.option()
 	pluginImport := ""
-	if pluginBlock != "" {
+	if pluginBlock.calls != "" || strings.Contains(maskRustLiterals(desktopOptions), "tauriplugin.") {
 		pluginImport = "\n\t\"github.com/choism4/gouri/pkg/tauriplugin\""
 	}
-	otherBlock, otherImports := appPluginBlock(others)
-	errorsImport := ""
-	if otherBlock != "" {
-		errorsImport = "\n\t\"errors\""
+	for _, driver := range pluginBlock.drivers {
+		pluginImport += "\n\t\"github.com/choism4/gouri/pkg/tauriplugin/" + driver + "\""
 	}
-	menuComment := formatMenuGuidanceComments(menus)
+	if len(pluginBlock.desktop.setupCrates()) != 0 {
+		pluginBlock.calls = "\nsetupPlugins:=map[string]gourirt.TauriPlugin{}\n" + pluginBlock.calls
+	}
+	if pluginBlock.sourcePlugins || len(commandPlugins(commands)) != 0 {
+		desktopOptions = "\nopts=append(opts,gourirt.WithTauriPlugins(MigratedPlugins(backend)...))\n" + desktopOptions
+	}
+	run := "err := app.Run()"
+	if pluginBlock.desktop.runReturn {
+		run = "_,err := gourirt.RunReturn(app)"
+	}
+	for _, v := range pluginBlock.desktop.managedValues() {
+		if strings.Contains(maskRustLiterals(v), "tauricmd.") {
+			channelImport = "\n\t\"github.com/choism4/gouri/pkg/ipc/tauricmd\""
+			break
+		}
+	}
+	menuHelper := ""
+	if strings.Contains(desktopOptions, "menuBool(") {
+		menuHelper = "func menuBool(value bool) *bool {return &value}\n\n"
+	}
+	if strings.Contains(desktopOptions, "trayString(") {
+		menuHelper += "func trayString(value string) *string {return &value}\n\n"
+	}
+	menuComment := ""
+	if pluginBlock.desktop.menu == "" && (!pluginBlock.desktop.setMenu && !pluginBlock.desktop.tray || len(pluginBlock.desktop.steps) == 0) {
+		menuComment = formatMenuGuidanceComments(menus)
+	}
 	windowControllerComment := ""
 	if len(menus) > 0 {
 		windowControllerComment = "\n\t// Multi-window lifecycle and event routing use the native window controller."
@@ -103,7 +192,7 @@ func (b *MigratedBackend) openChannel(ctx context.Context, token string) (*ipc.C
 import (
 	"context"
 	"embed"
-	"encoding/json"` + errorsImport + `
+	"encoding/json"
 	"fmt"
 	"io/fs"
 	"log/slog"
@@ -114,8 +203,8 @@ import (
 	"time"
 
 	"github.com/choism4/gouri/pkg/core"
-	"github.com/choism4/gouri/pkg/ipc"
-	"github.com/choism4/gouri/pkg/plugin"` + otherImports + updaterImport + `
+	"github.com/choism4/gouri/pkg/ipc"` + channelImport + `
+	"github.com/choism4/gouri/pkg/plugin"` + updaterImport + `
 	"github.com/choism4/gouri/pkg/protocol"
 	gourirt "github.com/choism4/gouri/pkg/runtime"` + pluginImport + `
 )
@@ -127,7 +216,7 @@ var embeddedDist embed.FS
 //go:embed gouri*.conf.json
 var embeddedConfig embed.FS
 
-// Tauri capability files copied from src-tauri/capabilities by gouri migrate.
+// Tauri capabilities from this build (or the generated copies for plain go build).
 //
 //go:embed all:capabilities
 var embeddedCapabilities embed.FS
@@ -179,7 +268,7 @@ const smokeProbeScript = ` + "`" + `(function () {
   }
 })();` + "`" + `
 
-func main() {
+` + menuHelper + `func main() {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 
@@ -223,7 +312,7 @@ func main() {
 	// Enforce the Tauri capabilities (ACL + scopes) exactly like the Tauri
 	// runtime would. Invalid capability files abort startup instead of
 	// silently granting or dropping permissions.
-	ipcPolicy, err := ipc.LoadCapabilities(embeddedCapabilities, "capabilities", cfg.App.Security)
+	ipcPolicy, err := ipc.LoadProjectCapabilities(embeddedCapabilities, "capabilities", cfg)
 	if err != nil {
 		logger.Error("capabilities_invalid", "error", err.Error())
 		os.Exit(1)
@@ -246,9 +335,9 @@ func main() {
 		os.Exit(1)
 	}
 
-	// Local files are only reachable through the asset protocol
-	// (convertFileSrc), and only when app.security.assetProtocol enables it,
-	// restricted to its scope, exactly like Tauri.
+	// The desktop runtime registers asset:// from app.security.assetProtocol.
+	// Its scope also tracks file selections, drops and restored permissions.
+	// Registering a separate asset handler would shadow that live scope.
 	protoRouter, err := protocol.NewFromConfig(cfg, false, binaries)
 	if err != nil {
 		logger.Error("protocol_router_failed", "error", err.Error())
@@ -257,30 +346,40 @@ func main() {
 
 	opts := []gourirt.AppOption{
 		gourirt.WithLogger(logger),
-		gourirt.WithIPCPolicy(ipcPolicy),
+		gourirt.WithIPCPolicy(ipcPolicy),` + commandOptions + `
+		// Tauri 2.12.7 core commands dispatched on the event loop.
+		gourirt.WithMainThreadCommands(
+			"plugin:app|app_hide", "plugin:app|app_show", "plugin:app|bundle_type",
+			"plugin:app|default_window_icon", "plugin:app|exit", "plugin:app|identifier",
+			"plugin:app|name", "plugin:app|supports_multiple_windows", "plugin:app|tauri_version",
+			"plugin:app|version",
+			"plugin:path|basename", "plugin:path|dirname", "plugin:path|extname",
+			"plugin:path|is_absolute", "plugin:path|join", "plugin:path|normalize",
+			"plugin:path|resolve", "plugin:path|resolve_directory", "plugin:path|resolve_external_bin",
+			"plugin:image|from_bytes", "plugin:image|from_path", "plugin:image|new", "plugin:image|rgba",
+			"plugin:image|size",
+			"plugin:resources|close",
+			"plugin:menu|append", "plugin:menu|create_default", "plugin:menu|get", "plugin:menu|insert",
+			"plugin:menu|is_checked", "plugin:menu|is_enabled", "plugin:menu|items", "plugin:menu|new",
+			"plugin:menu|prepend", "plugin:menu|remove", "plugin:menu|remove_at",
+			"plugin:menu|set_accelerator", "plugin:menu|set_as_help_menu_for_nsapp",
+			"plugin:menu|set_as_windows_menu_for_nsapp", "plugin:menu|set_checked",
+			"plugin:menu|set_enabled", "plugin:menu|set_icon", "plugin:menu|set_text",
+			"plugin:menu|text",
+			"plugin:tray|get_by_id", "plugin:tray|new", "plugin:tray|remove_by_id",
+			"plugin:tray|set_icon", "plugin:tray|set_icon_as_template", "plugin:tray|set_icon_templated",
+			"plugin:tray|set_native_icon", "plugin:tray|show_menu", "plugin:tray|set_show_menu_on_right_click",
+			"plugin:tray|set_icon_with_as_template", "plugin:tray|set_menu",
+			"plugin:tray|set_show_menu_on_left_click", "plugin:tray|set_temp_dir_path",
+			"plugin:tray|set_title", "plugin:tray|set_tooltip", "plugin:tray|set_visible",
+		),
 		gourirt.WithInitScript(ipc.BridgeScript()),
-		gourirt.WithRouter(func(ctx context.Context, raw []byte) (string, error) {
-			resp := router.HandleRaw(ctx, raw)
-			return ipc.FormatResolveJSContext(ctx, resp)
-		}),
+		gourirt.WithDirectIPCHandler(router.DirectIPCHandler()),
 		gourirt.WithProtocolHandler("gouri", func(ctx context.Context, method, rawURL string, headers map[string]string, body []byte) (int, map[string]string, []byte) {
 			resp := protoRouter.Handle(ctx, method, rawURL, headers, body)
 			return resp.StatusCode, resp.Headers, resp.Data
 		}),
-	}
-	if ap := cfg.App.Security.AssetProtocol; ap != nil && ap.Enable {
-		assetScope := plugin.NewFSScope(ap.Scope, plugin.NewTauriBaseDirResolver(cfg.Identifier, "", plugin.WithBaseDirProductName(cfg.ProductName)))
-		assetHandler := protocol.NewAssetHandler(assetScope)
-		opts = append(opts, gourirt.WithProtocolHandler("asset", func(ctx context.Context, method, rawURL string, headers map[string]string, body []byte) (int, map[string]string, []byte) {
-			resp := assetHandler.Handle(ctx, method, rawURL, headers, body)
-			return resp.StatusCode, resp.Headers, resp.Data
-		}))
-	}` + pluginBlock + menuComment + `
-	// Tauri adds its default menu only on macOS (the app menu every Mac app
-	// has); Linux and Windows windows get a menu bar only when the app sets one.
-	if runtime.GOOS == "darwin" {
-		opts = append(opts, gourirt.WithMenu(core.DefaultMenu(cfg.ProductName)))
-	}
+	}` + targetOptions + pluginBlock.calls + desktopOptions + menuComment + `
 	if smokeMode {
 		opts = append(opts, gourirt.WithSmokeTest(timeout))
 		opts = append(opts, gourirt.WithInitScript(smokeProbeScript))
@@ -294,13 +393,13 @@ func main() {
 	if err := app.Configure(cfg); err != nil {
 		logger.Error("configure_failed", "error", err.Error())
 		os.Exit(1)
-	}` + channelSetup + windowControllerComment + `
+	}` + backendSetup + windowControllerComment + `
 
 	windowController, _ := app.(plugin.WindowController)
 	if err := plugin.RegisterAllOnRouter(router, plugin.WithAppConfig(cfg), plugin.WithWindowController(windowController)); err != nil {
 		logger.Error("register_plugins_failed", "error", err.Error())
 		os.Exit(1)
-	}` + otherBlock + updaterBlock + `
+	}` + updaterBlock + `
 
 	var smokePassed atomic.Bool
 	if smokeMode {
@@ -342,7 +441,7 @@ func main() {
 		})
 	}
 
-	if err := app.Run(); err != nil {
+	if ` + run + `; err != nil {
 		logger.Error("app_run_failed", "error", err.Error())
 		os.Exit(1)
 	}
@@ -434,6 +533,23 @@ func sanitizeCommentText(s string) string {
 	return strings.TrimSpace(s)
 }
 
+// Older generated entrypoints installed a second, static asset handler. A
+// preserved main.go can also contain user code, so warn without rewriting it.
+func hasStaticAssetHandler(path string) bool {
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() {
+		return false
+	}
+	contents, err := os.ReadFile(path)
+	if err != nil {
+		return false
+	}
+	s := string(contents)
+	return strings.Contains(s, "assetScope := plugin.NewFSScope(ap.Scope,") &&
+		strings.Contains(s, "assetHandler := protocol.NewAssetHandler(assetScope)") &&
+		strings.Contains(s, `gourirt.WithProtocolHandler("asset",`)
+}
+
 // EnsureMainGo writes <outDir>/main.go if it does not already exist.
 func EnsureMainGo(outDir string) (mainGoPath string, written []string, err error) {
 	return EnsureMainGoWithMenus(outDir, nil)
@@ -448,10 +564,10 @@ func EnsureMainGoWithMenus(outDir string, menus []MigratedMenu) (mainGoPath stri
 // EnsureMainGoWithConfig writes <outDir>/main.go if it does not already exist,
 // embedding menu guidance comments and migrated plugin wiring (such as updater).
 func EnsureMainGoWithConfig(outDir string, cfg core.Config, menus []MigratedMenu) (mainGoPath string, written []string, err error) {
-	return ensureMainGo(outDir, cfg, menus, nil, nil, nil, false)
+	return ensureMainGo(outDir, cfg, menus, pluginCode{}, nil)
 }
 
-func ensureMainGo(outDir string, cfg core.Config, menus []MigratedMenu, plugins, others []string, crates map[string]crate, channels bool) (mainGoPath string, written []string, err error) {
+func ensureMainGo(outDir string, cfg core.Config, menus []MigratedMenu, pluginBlock pluginCode, commands []RustCommand) (mainGoPath string, written []string, err error) {
 	mainGoPath = filepath.Join(outDir, "main.go")
 	if _, statErr := os.Stat(mainGoPath); statErr == nil {
 		return mainGoPath, nil, nil
@@ -459,7 +575,7 @@ func ensureMainGo(outDir string, cfg core.Config, menus []MigratedMenu, plugins,
 		return "", nil, fmt.Errorf("stat %s: %w", mainGoPath, statErr)
 	}
 
-	src, err := generateMainGo(cfg, menus, plugins, others, crates, channels)
+	src, err := generateMainGo(cfg, menus, pluginBlock, commands)
 	if err != nil {
 		return "", nil, err
 	}

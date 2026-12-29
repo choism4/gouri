@@ -10,6 +10,21 @@ import (
 	pureobjc "github.com/ebitengine/purego/objc"
 )
 
+// Losing the main window's key status can precede the arrival of the
+// out-of-process file picker. Inspect the actual panel that receives keys.
+func fileChooserReady() (bool, error) {
+	var ready bool
+	objc.DispatchMainSync(func() {
+		app := pureobjc.ID(objc.Class("NSApplication")).Send(objc.Sel("sharedApplication"))
+		win := app.Send(objc.Sel("keyWindow"))
+		ready = win != 0 && objc.SendBool(app, objc.Sel("isActive")) &&
+			pureobjc.Send[bool](win, objc.Sel("isKindOfClass:"), pureobjc.ID(objc.Class("NSOpenPanel"))) &&
+			objc.SendBool(win, objc.Sel("isVisible")) && objc.SendBool(win, objc.Sel("isKeyWindow")) &&
+			win.Send(objc.Sel("firstResponder")) != 0
+	})
+	return ready, nil
+}
+
 // contentRect returns the part of window label that the page fills, in Quartz global display
 // coordinates (points, top-left origin of the primary display), the space
 // CGEventPost consumes. It is measured straight from AppKit so the harness does

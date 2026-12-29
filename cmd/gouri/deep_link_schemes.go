@@ -5,12 +5,14 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/choism4/gouri/internal/port/serdejson"
+	"github.com/choism4/gouri/internal/port/tauriutils"
 	"github.com/choism4/gouri/pkg/core"
 )
 
-// deepLinkDesktopSchemes reads plugins["deep-link"].desktop, which tauri-plugin-deep-link
+// deepLinkDesktopProtocols reads plugins["deep-link"].desktop, which tauri-plugin-deep-link
 // accepts as one {"schemes": [...]} object or a list of them.
-func deepLinkDesktopSchemes(cfg core.Config) ([]string, error) {
+func deepLinkDesktopProtocols(cfg core.Config) ([]tauriutils.DeepLinkProtocol, error) {
 	raw := cfg.PluginConfig("deep-link")
 	if len(raw) == 0 {
 		return nil, nil
@@ -21,23 +23,24 @@ func deepLinkDesktopSchemes(cfg core.Config) ([]string, error) {
 	if err := json.Unmarshal(raw, &top); err != nil {
 		return nil, fmt.Errorf("plugins.deep-link: %w", err)
 	}
-	if len(top.Desktop) == 0 || string(top.Desktop) == "null" {
+	if len(top.Desktop) == 0 {
 		return nil, nil
 	}
-	type protocol struct {
-		Schemes []string `json:"schemes"`
+	value, err := serdejson.Parse(top.Desktop)
+	if err != nil {
+		return nil, fmt.Errorf("plugins.deep-link.desktop: %w", err)
 	}
-	var list []protocol
-	if strings.HasPrefix(strings.TrimSpace(string(top.Desktop)), "[") {
-		if err := json.Unmarshal(top.Desktop, &list); err != nil {
-			return nil, fmt.Errorf("plugins.deep-link.desktop: %w", err)
-		}
-	} else {
-		var one protocol
-		if err := json.Unmarshal(top.Desktop, &one); err != nil {
-			return nil, fmt.Errorf("plugins.deep-link.desktop: %w", err)
-		}
-		list = []protocol{one}
+	list, err := tauriutils.DecodeDeepLinkProtocols(value)
+	if err != nil {
+		return nil, fmt.Errorf("plugins.deep-link.desktop: %w", err)
+	}
+	return list, nil
+}
+
+func deepLinkDesktopSchemes(cfg core.Config) ([]string, error) {
+	list, err := deepLinkDesktopProtocols(cfg)
+	if err != nil {
+		return nil, err
 	}
 	var out []string
 	for _, p := range list {

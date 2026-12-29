@@ -22,6 +22,7 @@ import (
 	"github.com/choism4/gouri/internal/port/url"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
+	"github.com/choism4/gouri/pkg/ipc/tauricmd"
 )
 
 // The port carries out plugin:window|destroy itself, without the router. What the router would say still counts, over
@@ -195,6 +196,66 @@ func TestAFunctionBeforeTheRouterMayChangeTheArguments(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestCommandRejection(t *testing.T) {
+	router := ipc.NewRouter()
+	router.Bind("reject", func(context.Context, json.RawMessage) (any, error) {
+		return nil, tauricmd.Reject(map[string]int{"code": 7})
+	})
+	router.Bind("text", func(context.Context, json.RawMessage) (any, error) {
+		return nil, errors.New(`{"code":7}`)
+	})
+	for name, options := range map[string]d.BindingOptions{
+		"direct": {Direct: router.DirectIPCHandler()},
+		"captured": {Router: func(ctx context.Context, payload []byte) (string, error) {
+			return ipc.FormatResolveJSContext(ctx, router.HandleRaw(ctx, payload))
+		}},
+	} {
+		page := nativePage{policy: ipc.AllowAll(), options: options, body: "{}"}
+		for cmd, want := range map[string]string{"reject": `{"code":7}`, "text": `"{\"code\":7}"`} {
+			data, _ := json.Marshal(want)
+			if got := page.call(t, cmd); got != string(data) {
+				t.Errorf("%s %s got %s, want %s", name, cmd, got, data)
+			}
+		}
+	}
+}
+
+func TestTauriRequestBinding(t *testing.T) {
+	for _, tc := range []struct {
+		name, body, json              string
+		raw, own, registered, wantRaw bool
+	}{
+		{"direct", "\x00\xff", "", true, false, true, true},
+		{"empty", "", "", true, false, true, true},
+		{"array", "[0,255]", "[0,255]", false, false, true, false},
+		{"ordinary", "\x00\xff", "[0,255]", true, false, false, true},
+		{"gouri", "\x00\xff", "[0,255]", true, true, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			router := ipc.NewRouter()
+			router.Bind("read", func(ctx context.Context, payload json.RawMessage) (any, error) {
+				r := tauricmd.NewRequest(ctx, "read", payload)
+				body := tc.body
+				if !tc.wantRaw {
+					body = tc.json
+				}
+				if r.Raw != tc.wantRaw || string(r.Body) != body || string(payload) != tc.json || (tc.json == "" && payload != nil) {
+					t.Errorf("request %#v, args %q", r, payload)
+				}
+				return true, nil
+			})
+			o := d.BindingOptions{Direct: router.DirectIPCHandler(), Requests: []string{"another"}}
+			if tc.registered {
+				o.Requests = append(o.Requests, "read")
+			}
+			page := nativePage{policy: ipc.AllowAll(), options: o, body: tc.body, raw: tc.raw, own: tc.own}
+			if got := page.call(t, "read"); got != `"true"` {
+				t.Fatalf("reply %s", got)
+			}
+		})
 	}
 }
 
@@ -451,6 +512,7 @@ func callNative(t *testing.T, policy *ipc.IPCPolicy, o d.BindingOptions, cmd str
 
 // nativePage calls a command of the port's plugin "window", which is port here.
 type nativePage struct {
+	installed bool // as when a program adds a translated plugin through WithTauriPlugins
 	policy    *ipc.IPCPolicy
 	options   d.BindingOptions
 	own       bool // over window.__GOURI__
@@ -485,9 +547,12 @@ func (p nativePage) call(t *testing.T, cmd string) string {
 	check(err)
 	headers := http.NewHeaderMap()
 	if p.options.Async == nil {
-		p.options.Async = func(string) bool { return true } // as an application without WithMainThreadCommands
+		p.options.Async = func(string, bool) bool { return true } // as an application without WithMainThreadCommands
 	}
 	bindings := d.NewBindings(p.options)
+	if p.installed {
+		bindings.DecidesItself(p.name)
+	}
 	b, err = bindings.Connect(b, c, app)
 	check(err)
 	if p.first != nil {

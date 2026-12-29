@@ -79,13 +79,21 @@ Save it as `capabilities/default.json` and load it in Go:
 //go:embed all:capabilities
 var capabilities embed.FS
 
-policy, err := ipc.LoadCapabilities(capabilities, "capabilities", cfg.App.Security)
+policy, err := ipc.LoadProjectCapabilities(capabilities, "capabilities", cfg)
 // handle err
 router.SetPolicy(policy)
 app, err := gourirt.NewApp(gourirt.WithIPCPolicy(policy) /* ... */)
 ```
 
-`gouri init` and `gouri migrate` write this code.
+`gouri init` and `gouri migrate` write this code. For a migrated Tauri 2 app,
+`gouri migrate` reads the Tauri dependency from `Cargo.lock`. The runtime
+uses this version to expand the core permission sets and check explicit
+permissions. It uses 2.12.7 when the dependency cannot be identified.
+For example, `core:tray:allow-show-menu` requires 2.13 or later.
+
+`ipc.LoadCapabilities` takes only the security settings. It keeps using
+the bundled permission definitions, as do native Gouri projects without
+a configured Tauri version.
 
 - **No capability means refused.** Core and plugin commands are then denied,
   and the error names the file to add. An application that wants no checks

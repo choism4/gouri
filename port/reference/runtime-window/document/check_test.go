@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
+	"testing/synctest"
 )
 
 // A run in which each step gives what the port must give, except for the changes.
@@ -32,7 +32,12 @@ func checked(port bool, change map[string]any) (lines []string) {
 }
 
 func TestCheck(t *testing.T) {
-	quiet, patience = time.Millisecond, 100*time.Millisecond
+	// Exercise the production quiet period and timeout without relying on a
+	// loaded runner waking up between two short wall-clock deadlines.
+	synctest.Test(t, checkWithClock)
+}
+
+func checkWithClock(t *testing.T) {
 	failed := func(lines []string) (out []string) {
 		if len(lines) != len(Steps())+2 {
 			t.Errorf("%d lines: %q", len(lines), lines)

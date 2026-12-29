@@ -19,6 +19,7 @@ import (
 
 	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/internal/port/tauri"
+	"github.com/choism4/gouri/internal/port/tauri/image"
 	port "github.com/choism4/gouri/internal/port/tauri/ipc"
 	"github.com/choism4/gouri/internal/portcommand"
 	"github.com/choism4/gouri/pkg/core"
@@ -27,20 +28,24 @@ import (
 
 // BindingOptions has the public WithRouter and WithDirectIPCHandler forms.
 // WithRawIPCHandler supplies ipc.NewDirectIPCHandlerFromRaw as Direct.
-// Async says for the canonical name of a command whether it runs on a goroutine of its own. The others run on the main
-// thread. nil says no. The page that calls cannot choose. OnMainThread says
-// where the caller is; without it no command may wait there.
+// Async says whether a command runs on a goroutine of its own. It receives
+// the literal name for imported plugins and the canonical name otherwise.
+// With a nil callback the command runs on the main thread. OnMainThread
+// says where the caller is. Without it no command may wait there.
 type BindingOptions struct {
 	Router       func(context.Context, []byte) (string, error)
 	Direct       ipc.DirectIPCHandler
-	Async        func(command string) bool
+	Async        func(command string, exact bool) bool
 	OnMainThread func() bool
 	Store        ipc.ResponseStoreConfig
+	// Requests names the direct bindings that consume tauri::ipc::Request.
+	Requests []string
 }
 
 type Bindings struct {
 	options        BindingOptions
 	commands       *ipc.Router
+	requests       map[string]bool
 	responses      *responseQueue
 	inflight       *ipc.DirectInflightTracker
 	handoffs       sync.Map // commandView to *handoff
@@ -48,7 +53,7 @@ type Bindings struct {
 	useTauriOrigin bool
 	goos           string
 	policy         *policySlot
-	itself         sync.Map // names of plugins, see DecidesItself
+	itself         sync.Map // true for a registered plugin, false for its guest API alone
 }
 
 func NewBindings(o BindingOptions) *Bindings {
@@ -61,8 +66,9 @@ func NewBindings(o BindingOptions) *Bindings {
 }
 
 // SetHandlers replaces Router and Direct of the options before the application is built.
-func (b *Bindings) SetHandlers(router func(context.Context, []byte) (string, error), direct ipc.DirectIPCHandler) {
+func (b *Bindings) SetHandlers(router func(context.Context, []byte) (string, error), direct ipc.DirectIPCHandler, requests ...string) {
 	b.options.Router, b.options.Direct = router, direct
+	b.options.Requests = slices.Clone(requests)
 }
 
 func (b *Bindings) Bind(name string, h core.InvokeHandler) { b.commands.Bind(name, h) }
@@ -82,8 +88,17 @@ func (b *Bindings) Connect(builder *tauri.Builder, c *tauri.Context, app Applica
 	b.goos = app.effectiveGOOS()
 	b.responses.useTauriOrigin = app.UseTauriOrigin
 	b.responses.goos = b.goos
-	b.commands.SetPolicy(copyPolicy(slot.current.Load().Policy))
+	b.commands.SetPolicy(slot.current.Load().Policy)
 	c.DesktopIPC, slot.bindings, b.policy = b, b, slot
+	if b.options.Direct != nil && len(b.options.Requests) > 0 {
+		b.requests = make(map[string]bool, len(b.options.Requests))
+		for _, name := range b.options.Requests {
+			if !strings.HasPrefix(name, "plugin:") {
+				b.requests[name] = true
+			}
+		}
+		c.JSONCommands = b.requests
+	}
 	return builder, nil
 }
 
@@ -122,7 +137,8 @@ func (b *Bindings) KeyScript(script string, https bool) (string, error) {
 func entryError(msg string) ipc.ResponseEntry {
 	return ipc.ResponseEntry{Data: []byte(msg), ContentType: "text/plain; charset=utf-8"}
 }
-func (b *Bindings) execute(ctx context.Context, r core.InvokeRequest, envelope bool) (out ipc.ResponseEntry) {
+func (b *Bindings) execute(d document, r core.InvokeRequest) (out ipc.ResponseEntry) {
+	ctx := d.ctx
 	defer func() {
 		if rec := recover(); rec != nil {
 			out = entryError(fmt.Sprintf("%s: command %q panicked: %v", ipc.ErrCodeHandlerPanic, r.Cmd, rec))
@@ -152,7 +168,14 @@ func (b *Bindings) execute(ctx context.Context, r core.InvokeRequest, envelope b
 	default:
 		response = b.commands.Handle(ctx, r)
 	}
-	return b.encode(response, envelope)
+	if d.tauriCommand {
+		entry, err := ipc.EncodeTauriResponseEntry(response)
+		if err != nil {
+			return entryError(err.Error())
+		}
+		return entry
+	}
+	return b.encode(response, d.envelope)
 }
 
 func (b *Bindings) encode(response core.InvokeResponse, envelope bool) ipc.ResponseEntry {
@@ -196,11 +219,99 @@ type document struct {
 	window, origin, command string
 	current                 func() bool
 	ctx                     context.Context
-	envelope                bool
+	envelope, tauriCommand  bool
 }
 
 func bindingDocument(v commandView, r port.InvokeRequest) document {
-	return document{v, ipc.NativeWindowLabelFromContext(r.Context), ipc.OriginFromContext(r.Context), r.Command, r.Sender.IsCurrent, r.Context, false}
+	d := document{v, ipc.NativeWindowLabelFromContext(r.Context), ipc.OriginFromContext(r.Context), r.Command, r.Sender.IsCurrent, r.Context, false, false}
+	var sender ipc.ChannelSender = d
+	if native, ok := v.(port.Webview); ok {
+		sender = channelDocument{native, d}
+	}
+	d.ctx = ipc.WithChannelSender(r.Context, sender)
+	return d
+}
+
+// Eval delivers channel messages to the document that owns the callback.
+// Reparenting keeps that document, navigation and window closure do not.
+func (d document) Eval(js string) error {
+	if !d.live() {
+		return ErrWindowClosed
+	}
+	return d.view.Eval(js)
+}
+
+// channelDocument binds queued data and inline callbacks to the same document.
+type channelDocument struct {
+	port.Webview
+	doc document
+}
+
+// CheckWebviewWindow resolves the injected handle against the live registry.
+// Even a call from the primary view fails while a sibling shares its window.
+func (v channelDocument) CheckWebviewWindow() error {
+	_, err := v.CommandWebviewWindow()
+	return err
+}
+
+// CommandWebviewWindow uses the same pair and eligibility check for both
+// argument validation and access from a Go command body.
+func (v channelDocument) CommandWebviewWindow() (*tauri.WebviewWindow, error) {
+	if !v.doc.live() {
+		return nil, ErrWindowClosed
+	}
+	message := port.NewInvokeMessage(v.Webview, v.doc.command, port.InvokeBody{}, nil)
+	return tauri.WebviewWindowFromCommand(port.CommandItem{Message: &message})
+}
+
+// ResolveCommandImage uses the resource table of the invoking document.
+// A label could already belong to a replacement view.
+func (v channelDocument) ResolveCommandImage(input image.JsImage) (*image.Image, error) {
+	w, err := v.CommandWebview()
+	if err != nil {
+		return nil, err
+	}
+	return w.ResolveImage(input)
+}
+
+// CommandWebview returns the invoking view only while its document is live.
+func (v channelDocument) CommandWebview() (*tauri.Webview, error) {
+	if !v.doc.live() {
+		return nil, ErrWindowClosed
+	}
+	message := port.NewInvokeMessage(v.Webview, v.doc.command, port.InvokeBody{}, nil)
+	return tauri.WebviewFromCommand(port.CommandItem{Message: &message})
+}
+
+// CommandWindow resolves the invoking webview's current parent. A
+// reparented child may no longer belong to its original window.
+func (v channelDocument) CommandWindow() (*tauri.Window, error) {
+	w, err := v.CommandWebview()
+	if err != nil {
+		return nil, err
+	}
+	if win := w.Window(); win != nil {
+		return win, nil
+	}
+	return nil, ErrWindowClosed
+}
+
+func (v channelDocument) Eval(js string) error { return v.doc.Eval(js) }
+func (v channelDocument) IsRegistered() bool   { return v.doc.live() }
+
+func (v channelDocument) ChannelFormat() port.ChannelFormat { return port.ChannelFormatOf(v.Webview) }
+
+func (v channelDocument) OmitsChannelEnd() bool { return v.ChannelFormat() == port.ChannelIDs }
+
+func (v channelDocument) SendChannelMessage(callback, index uint32, data []byte, raw bool) error {
+	if !v.IsRegistered() {
+		return ErrWindowClosed
+	}
+	id := port.JavaScriptChannelID{Callback: port.CallbackFn(callback)}
+	if raw {
+		return id.SendMessage(v, uint64(index), port.NewInvokeResponseBodyRaw(data))
+	}
+	return id.SendMessage(v, uint64(index), port.NewInvokeResponseBodyJSON(string(data)))
 }
 
 // live says that the page is still there. Its view can be in another window by now.
@@ -211,22 +322,29 @@ func (d document) live() bool {
 // mayRun is for the time before a command: the permission is for this window.
 func (d document) mayRun() bool { return d.live() && d.view.WindowLabel() == d.window }
 
-func (b *Bindings) dispatch(d document, req core.InvokeRequest, done func(ipc.ResponseEntry), cancelled func()) {
-	req.Args = slices.Clone(req.Args)
-	b.start(d, b.beside(req.Cmd), func() ipc.ResponseEntry { return b.execute(d.ctx, req, d.envelope) }, done, cancelled)
+// dispatchOwned takes ownership of req.Args. A handler may change them
+// or keep them beyond the return of the native callback.
+func (b *Bindings) dispatchOwned(d document, req core.InvokeRequest, done func(ipc.ResponseEntry), cancelled func()) {
+	b.start(d, b.beside(req.Cmd), func() ipc.ResponseEntry { return b.execute(d, req) }, done, cancelled)
 }
 
 // needLoop has the commands of the port that wait for something which the event loop brings, or make, move or close a
 // webview, which must not happen inside a callback of its own. Tauri has them async.
 var needLoop = []string{
 	"plugin:app|fetch_data_store_identifiers", "plugin:app|remove_data_store",
+	"plugin:app|fetch_profile_identifiers", "plugin:app|remove_profile",
 	"plugin:webview|create_webview", "plugin:webview|create_webview_window", "plugin:window|create",
 	"plugin:webview|reparent", "plugin:webview|webview_close",
 }
 
 // DecidesItself is for a plugin of Tauri that the application has added. Its commands wait for the user, a process or a
 // server beside the main thread, whatever Async says, and those that are not async in Tauri go there by themselves.
+// The Tauri bridge also follows that plugin's command names instead of falling back to Gouri aliases.
 func (b *Bindings) DecidesItself(plugin string) { b.itself.Store(plugin, true) }
+
+// GuestOnly keeps a compiled plugin's JS API separate from registration.
+// An explicit registration always takes precedence.
+func (b *Bindings) GuestOnly(plugin string) { b.itself.LoadOrStore(plugin, false) }
 
 func (b *Bindings) beside(command string) bool {
 	if name, ok := strings.CutPrefix(command, "plugin:"); ok {
@@ -235,7 +353,16 @@ func (b *Bindings) beside(command string) bool {
 			return true
 		}
 	}
-	return slices.Contains(needLoop, command) || b.options.Async != nil && b.options.Async(ipc.CanonicalCommand(command))
+	if slices.Contains(needLoop, command) {
+		return true
+	}
+	if b.options.Async == nil {
+		return false
+	}
+	if b.policy != nil && b.policy.current.Load().Policy.UsesExactCommandNames(command) {
+		return b.options.Async(command, true)
+	}
+	return b.options.Async(ipc.CanonicalCommand(command), false)
 }
 
 // answered keeps a panic from ending the application: a page could have caused it.
@@ -302,10 +429,21 @@ func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.
 		return false
 	}
 	pluginName, isPlugin := "", false
+	var alias, unbound, guestOnly bool
 	if raw, ok := strings.CutPrefix(r.Command, "plugin:"); ok {
 		isPlugin = true
 		pluginName, _, _ = strings.Cut(raw, "|")
-		if b.options.Direct == nil && b.options.Router == nil && !b.commands.Has(r.Command) {
+		registered, tracked := b.itself.Load(pluginName)
+		if tracked {
+			var policy *ipc.IPCPolicy
+			if b.policy != nil {
+				policy = b.policy.current.Load().Policy
+			}
+			alias = policy.IsGatedCommand(r.Command)
+		}
+		guestOnly = registered == false && next == nil
+		unbound = b.options.Direct == nil && b.options.Router == nil && !b.commands.Has(r.Command)
+		if unbound && !alias && !guestOnly {
 			return false
 		}
 	}
@@ -319,6 +457,27 @@ func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.
 		return true
 	}
 	own := headers[ownContract] != ""
+	// Both bridges have already passed the same permission checks.
+	// A translated plugin exposes its upstream command names to Tauri.
+	// Do not fall through to a Gouri-only alias in the public router.
+	if alias && !own {
+		_ = resolver.Reject("Command " + r.Command + " not allowed by ACL")
+		return true
+	}
+	if guestOnly && !own {
+		// Preserve application bindings and policy checks. At the point
+		// a standard Gouri plugin would run, report the missing backend.
+		next = func(_ []byte, r port.InvokeResolver) bool {
+			_ = r.Reject("plugin " + pluginName + " not found")
+			return true
+		}
+		if unbound {
+			return next(nil, resolver)
+		}
+	}
+	if unbound {
+		return false
+	}
 	id := headers[ipc.HeaderIPCReqID]
 	envelope := id != ""
 	if !envelope {
@@ -326,6 +485,7 @@ func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.
 	}
 	d := bindingDocument(w, r)
 	d.envelope = envelope
+	d.tauriCommand = !envelope && !own && !isPlugin
 	inline := r.Inline
 	kind := headers["X-Gouri-Args"]
 	wrapped := envelope && kind == "json"
@@ -346,16 +506,30 @@ func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.
 			args = []byte(*payload.JSON)
 		}
 	} else if r.Body.Raw {
-		args = json.RawMessage(port.InvokeBody{Kind: port.InvokeBodyRaw, Raw: args}.IntoJSON())
+		if !isPlugin && !own && b.requests[r.Command] {
+			// A generated request binding reads the raw bytes from context.
+			// There is no JSON argument to parse or expand into decimal digits.
+			args = nil
+		} else {
+			args = port.InvokeBody{Kind: port.InvokeBodyRaw, Raw: args}.IntoJSON()
+		}
+		if !isPlugin && !own {
+			d.ctx = portcommand.WithRawRequest(d.ctx, r.Command, args, r.Body.Data)
+		}
+	}
+	if !wrapped && !own && !isPlugin && r.Arguments != nil {
+		d.ctx = portcommand.WithArguments(d.ctx, r.Command, args, r.Arguments, r.ArgumentFeatures)
 	}
 	reply := func(entry ipc.ResponseEntry) {
 		if !envelope {
-			if !entry.OK {
+			if !entry.OK && entry.ContentType == "application/json" {
+				_ = resolver.InvokeError(port.InvokeError{Value: entry.Data})
+			} else if !entry.OK {
 				_ = resolver.Reject(string(entry.Data))
 			} else if entry.IsBinary {
-				_ = resolver.Resolve(port.NewInvokeResponseBodyRaw(slices.Clone(entry.Data)))
+				_ = resolver.Resolve(port.InvokeResponseBody{Kind: port.InvokeResponseBodyRaw, Raw: entry.Data})
 			} else {
-				_ = resolver.Resolve(port.NewInvokeResponseBodyJSON(string(entry.Data)))
+				_ = resolver.ResolveJSON(entry.Data)
 			}
 			return
 		}
@@ -370,7 +544,7 @@ func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.
 			_ = resolver.Reject(err.Error())
 			return
 		}
-		_ = resolver.Resolve(port.NewInvokeResponseBodyJSON(string(data)))
+		_ = resolver.ResolveJSON(data)
 	}
 	// The page could reach the IPC scheme but not the response scheme.
 	// The port has authorized the original command again. Never run it here.
@@ -389,9 +563,15 @@ func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.
 			entry = openEnvelope(entry)
 		}
 		// The words of tauri. The bridge of Gouri gets ERR_UNKNOWN_COMMAND, as pkg/ipc documents.
-		if !own && isPlugin && next == nil && unknown(entry) {
-			_ = resolver.Reject("plugin " + pluginName + " not found")
-			return
+		if !own && next == nil && unknown(entry) {
+			if isPlugin {
+				_ = resolver.Reject("plugin " + pluginName + " not found")
+				return
+			}
+			if string(entry.Data) == fmt.Sprintf("%s: unknown command %q", ipc.ErrCodeUnknownCommand, r.Command) {
+				_ = resolver.Reject("Command " + r.Command + " not found")
+				return
+			}
 		}
 		reply(entry)
 	}
@@ -402,7 +582,7 @@ func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.
 	req := core.InvokeRequest{ID: id, Cmd: r.Command, Args: slices.Clone(args)}
 	run := func() {
 		if next == nil {
-			b.dispatch(d, req, finish, gone)
+			b.dispatchOwned(d, req, finish, gone)
 			return
 		}
 		if name := twice(r.Command, req.Args); name != "" {
@@ -424,7 +604,23 @@ func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.
 				}
 			}
 			data, known, err := b.native(ctx, d, w, r.Command, args, next)
+			// Keep non-string rejections on the Tauri bridge. An empty
+			// string also needs its JSON representation: the text path
+			// treats an empty message as an unknown IPC failure.
+			if e, ok := err.(port.InvokeError); ok && !own && !envelope {
+				raw := bytes.TrimSpace(e.Value)
+				if len(raw) > 0 && (raw[0] != '"' || len(raw) == 2) && json.Valid(raw) {
+					err = portcommand.Rejection{RawMessage: raw, Message: e.Error()}
+				}
+			}
 			if !known {
+				// A translated plugin owns its Tauri command set. For example,
+				// fs without the watch feature must not fall back to pkg/plugin
+				// and start a watcher. An explicit app binding still runs first.
+				if _, installed := b.itself.Load(pluginName); installed && !own {
+					_, name, _ := strings.Cut(r.Command, "|")
+					return nil, true, errors.New("Command " + name + " not found")
+				}
 				missing.Store(true)
 			}
 			return data, known, err
@@ -432,7 +628,7 @@ func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.
 		asked, command := d, (*portcommand.Command)(nil)
 		asked.ctx, command = portcommand.With(d.ctx, r.Command, !own, native)
 		b.start(d, b.beside(r.Command), func() ipc.ResponseEntry {
-			entry := b.execute(asked.ctx, req, envelope)
+			entry := b.execute(asked, req)
 			e := openEnvelope(entry)
 			if e.OK {
 				return entry
@@ -448,7 +644,7 @@ func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.
 			case !known:
 				return entry
 			case err != nil:
-				return b.encode(core.NewInvokeErrorResponse(id, err), envelope)
+				return b.encode(portcommand.ErrorResponse(id, err), envelope)
 			}
 			return b.encode(core.NewInvokeResponse(id, data), envelope)
 		}, finish, gone)
@@ -471,7 +667,7 @@ func (b *Bindings) Invoke(w *tauri.Webview, r port.InvokeRequest, resolver port.
 			if !d.mayRun() {
 				gone()
 			} else if !next(nil, resolver) {
-				b.dispatch(d, req, finish, gone)
+				b.dispatchOwned(d, req, finish, gone)
 			}
 		}) != nil {
 			gone()

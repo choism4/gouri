@@ -5,12 +5,15 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 
+	"github.com/choism4/gouri/internal/port/tauri/taurierr"
+	"github.com/choism4/gouri/internal/portcommand"
 	"github.com/choism4/gouri/pkg/core"
 )
 
@@ -290,7 +293,21 @@ func lookupHeaderCI(headers map[string]string, name string) string {
 // ResponseEntry for single-hop HTTP delivery with zero JS string escaping and
 // zero redundant JSON marshaling for json.RawMessage and RawBinary payloads.
 func EncodeDirectResponseEntry(resp core.InvokeResponse) (ResponseEntry, error) {
+	return encodeDirectResponseEntry(resp, false)
+}
+
+// EncodeTauriResponseEntry preserves Tauri application command results on
+// the direct transport, including serde's JSON representation of maps and
+// floating point values. Explicit raw byte and JSON bodies pass through.
+func EncodeTauriResponseEntry(resp core.InvokeResponse) (ResponseEntry, error) {
+	return encodeDirectResponseEntry(resp, true)
+}
+
+func encodeDirectResponseEntry(resp core.InvokeResponse, tauri bool) (ResponseEntry, error) {
 	if !resp.OK {
+		if rejection, ok := resp.Data.(portcommand.Rejection); ok {
+			return ResponseEntry{ContentType: "application/json", Data: rejection.RawMessage}, nil
+		}
 		msg := resp.Error
 		if msg == "" {
 			msg = "ERR_UNKNOWN: IPC call failed"
@@ -329,16 +346,19 @@ func EncodeDirectResponseEntry(resp core.InvokeResponse) (ResponseEntry, error) 
 		}, nil
 	}
 
-	// Fast-path 3: Legacy BinaryResponse({"__gouri_binary_b64__": ...}) ->
-	// decode once in Go and deliver raw bytes directly as ArrayBuffer.
-	if b64, ok := unwrapBinaryResponseMap(resp.Data); ok {
-		if decoded, err := base64.StdEncoding.DecodeString(b64); err == nil {
-			return ResponseEntry{
-				Data:        decoded,
-				ContentType: "application/octet-stream",
-				OK:          true,
-				IsBinary:    true,
-			}, nil
+	// Only the Gouri bridge reserves BinaryResponseKey. The same key in
+	// a Tauri command's JSON result is ordinary app data, even when the
+	// string happens to be valid base64. RawBinary was handled above.
+	if !tauri {
+		if b64, ok := unwrapBinaryResponseMap(resp.Data); ok {
+			if decoded, err := base64.StdEncoding.DecodeString(b64); err == nil {
+				return ResponseEntry{
+					Data:        decoded,
+					ContentType: "application/octet-stream",
+					OK:          true,
+					IsBinary:    true,
+				}, nil
+			}
 		}
 	}
 
@@ -350,9 +370,18 @@ func EncodeDirectResponseEntry(resp core.InvokeResponse) (ResponseEntry, error) 
 		}, nil
 	}
 
-	normalized := NormalizeNilSlices(resp.Data)
-	dataBytes, err := json.Marshal(normalized)
+	var dataBytes []byte
+	var err error
+	if tauri {
+		dataBytes, err = MarshalTauriJSON(resp.Data)
+	} else {
+		dataBytes, err = json.Marshal(NormalizeNilSlices(resp.Data))
+	}
 	if err != nil {
+		var rust *taurierr.Error
+		if tauri && errors.As(err, &rust) && rust.Kind == taurierr.ErrKindJson {
+			return ResponseEntry{}, rust
+		}
 		return ResponseEntry{}, errWrapMarshal(err)
 	}
 	return ResponseEntry{
@@ -519,7 +548,7 @@ func ServeDirectIPCHTTP(ctx context.Context, handler DirectIPCHandler, method, r
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	if NativeWindowLabelFromContext(ctx) == "" && !hasWindowLabel(ctx) && req.WindowLabel != "" {
+	if !HasNativeWindowLabel(ctx) && !hasWindowLabel(ctx) && req.WindowLabel != "" {
 		ctx = WithWindowLabel(ctx, req.WindowLabel)
 	}
 	ctx = WithPageURL(WithOrigin(ctx, from.Origin), from.PageURL)

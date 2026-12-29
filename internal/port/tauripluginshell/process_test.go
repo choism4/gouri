@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -15,6 +16,7 @@ import (
 	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/internal/port/tauri"
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
+	"github.com/choism4/gouri/internal/port/tauriutils"
 )
 
 func TestSpawnLineEndings(t *testing.T) {
@@ -409,5 +411,111 @@ func TestRawOutputIsAnArrayOfNumbers(t *testing.T) {
 	data, err = Buffer{IsRaw: true}.MarshalJSON()
 	if err != nil || !bytes.Equal(data, []byte("[]")) {
 		t.Fatalf("got %s, %v", data, err)
+	}
+}
+
+func TestBackendSidecarPath(t *testing.T) {
+	guitest.Headless(t, "only resolves a path relative to the test executable")
+	s := &Shell{}
+	exe, pathErr := tauriutils.CurrentExe()
+	if runtime.GOOS == "darwin" && errors.Is(pathErr, os.ErrInvalid) {
+		// The runner may invoke a test via /var, a symlink to /private/var.
+		// Propagate that startup error without falling back to the working directory.
+		cmd, err := s.Sidecar("helper")
+		if cmd != nil || !errors.Is(err, os.ErrInvalid) || err.Error() != pathErr.Error() {
+			t.Fatalf("Sidecar returned %v, %v, want nil, %v", cmd, err, pathErr)
+		}
+		return
+	}
+	if pathErr != nil {
+		t.Fatal(pathErr)
+	}
+	dir := filepath.Dir(exe)
+	if filepath.Base(dir) == "deps" {
+		dir = filepath.Dir(dir)
+	}
+	want := filepath.Join(dir, "helper")
+	if runtime.GOOS == "windows" {
+		want += ".exe"
+	}
+	for _, name := range []string{"helper", "helper.exe"} {
+		cmd, err := s.Sidecar(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cmd == nil || cmd.program != want {
+			t.Fatalf("Sidecar(%q) returned %#v, want program %q", name, cmd, want)
+		}
+	}
+}
+
+func TestBackendOutputAndStatus(t *testing.T) {
+	guitest.Headless(t, "only the test executable writes to private pipes")
+	s := &Shell{}
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Invoke the test helper directly. The test binary can live under
+	// /var on macOS, where Tauri correctly refuses to resolve sidecars.
+	cmd := s.Command(exe)
+	// Keep coverage diagnostics out of the helper's stderr even after EnvClear.
+	dir := t.TempDir()
+	cmd.Arg("first").Args("another", "two words").CurrentDir(dir)
+	out, err := cmd.Env(childEnv, "exit:0").EnvClear().Env("GOCOVERDIR", dir).Env(childEnv, "both").Output()
+	if err != nil || string(out.Stdout) != "out\n\n" || string(out.Stderr) != "err\n\n" || out.Status.Code() == nil || *out.Status.Code() != 7 || out.Status.Success() {
+		t.Fatal(out, err)
+	}
+	// The frontend uses std::process::Command::output instead.
+	stdout, stderr, code, signal, err := s.Command(exe).Env("GOCOVERDIR", dir).Env(childEnv, "both").execute()
+	if err != nil || string(stdout) != "out\n" || string(stderr) != "err\n" || code == nil || *code != 7 || signal != nil {
+		t.Fatal(stdout, stderr, code, signal, err)
+	}
+	for _, tc := range []struct {
+		mode string
+		raw  bool
+		want string
+	}{
+		{"write:a\\r\\nb\\nlast", false, "a\r\n\nb\n\nlast\n"},
+		{"write:\\x00\\xff", true, "\x00\xff\n"},
+		{"write:", false, ""},
+	} {
+		out, err := helper(t, tc.mode).Env("GOCOVERDIR", dir).SetRawOut(tc.raw).Output()
+		if err != nil || !out.Status.Success() || string(out.Stdout) != tc.want || len(out.Stderr) != 0 {
+			t.Fatal(tc, out, err)
+		}
+	}
+	status, err := helper(t, "lines:4096").Status()
+	if err != nil || !status.Success() || status.Code() == nil || *status.Code() != 0 {
+		t.Fatal(status, err)
+	}
+	check := status.Code()
+	*check = 1
+	if !status.Success() {
+		t.Fatal("Code exposed internal state")
+	}
+	if _, err := s.Command(filepath.Join(t.TempDir(), "absent")).Status(); err == nil {
+		t.Fatal("missing program")
+	}
+	if code := (ExitStatus{}).Code(); code != nil {
+		t.Fatal(code)
+	}
+}
+
+func TestConcurrentKillAndDrop(t *testing.T) {
+	guitest.Headless(t, "only the sleeping test helper may be terminated")
+	rx, child, err := helper(t, "sleep").KillOnDrop(true).Spawn()
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- child.Kill() }()
+	child.Drop()
+	if err := <-done; err != nil && !errors.Is(err, os.ErrClosed) {
+		t.Fatal(err)
+	}
+	drain(t, rx)
+	if err := child.Kill(); !errors.Is(err, os.ErrClosed) {
+		t.Fatal(err)
 	}
 }

@@ -25,29 +25,33 @@ func decodeStruct(data []byte, name string, out any) error {
 }
 
 func decodeStructValue(v any, name string, out any) error {
+	return decodeStructFields(v, name, out, reflect.TypeOf(out).Elem().NumField())
+}
+
+func decodeStructFields(v any, name string, out any, count int) error {
 	dst := reflect.ValueOf(out).Elem()
 	typ := dst.Type()
-	fields := make(map[string]int, typ.NumField())
-	for i := range typ.NumField() {
+	fields := make(map[string]int, count)
+	for i := range count {
 		fields[typ.Field(i).Tag.Get("json")] = i
 	}
 	hasDefault := func(i int) bool { return typ.Field(i).Tag.Get("serde") == "default" }
 	switch x := v.(type) {
 	case []any:
-		for i := range typ.NumField() {
+		for i := range count {
 			if i < len(x) {
 				if err := ipc.DecodeValue(x[i], dst.Field(i).Addr().Interface()); err != nil {
 					return err
 				}
 			} else if !hasDefault(i) {
 				plural := "s"
-				if typ.NumField() == 1 {
+				if count == 1 {
 					plural = ""
 				}
-				return fmt.Errorf("invalid length %d, expected struct %s with %d element%s", i, name, typ.NumField(), plural)
+				return fmt.Errorf("invalid length %d, expected struct %s with %d element%s", i, name, count, plural)
 			}
 		}
-		if len(x) > typ.NumField() {
+		if len(x) > count {
 			return fmt.Errorf("invalid length %d, expected fewer elements in array", len(x))
 		}
 	case *serdejson.Object:
@@ -65,7 +69,7 @@ func decodeStructValue(v any, name string, out any) error {
 				return err
 			}
 		}
-		for i := range typ.NumField() {
+		for i := range count {
 			if !seen[i] && !hasDefault(i) && typ.Field(i).Type.Kind() != reflect.Pointer {
 				return fmt.Errorf("missing field `%s`", typ.Field(i).Tag.Get("json"))
 			}

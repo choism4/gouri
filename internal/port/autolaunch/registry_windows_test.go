@@ -5,7 +5,10 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"syscall"
 	"testing"
+
+	"github.com/choism4/gouri/internal/port/windowsregistry"
 )
 
 // The registry of the machine, with a name that no program has. Without the rights of an administrator only the part of
@@ -15,7 +18,7 @@ func TestRegistry(t *testing.T) {
 	t.Cleanup(func() {
 		_ = a.Disable()
 		for _, r := range []root{localMachine, currentUser} {
-			_ = nativeRegistry().remove(r, taskManagerKey, a.Name)
+			_ = nativeRegistry(V061).remove(r, taskManagerKey, a.Name)
 		}
 	})
 	if on, err := a.IsEnabled(); on || err != nil {
@@ -56,5 +59,40 @@ func TestRegistry(t *testing.T) {
 	}
 	if err := n.hasString(currentUser, runKey, a.Name); !errors.Is(err, errNotFound) || !strings.HasSuffix(err.Error(), "(os error -2147024894)") {
 		t.Error(err)
+	}
+}
+
+func TestPerUserRegistryAccess(t *testing.T) {
+	// This fixture is outside the login keys. winreg never created a Run
+	// key when it was missing, and returned the system error rather than
+	// a failure with the HRESULT prefix.
+	key := fmt.Sprintf(`Software\GouriRegistryTest%d`, os.Getpid())
+	reg := nativeRegistry(V05)
+	if err := reg.hasString(currentUser, key, "Reader"); !errors.Is(err, syscall.ERROR_FILE_NOT_FOUND) {
+		t.Fatalf("missing test key: %v", err)
+	}
+	t.Cleanup(func() { _ = windowsregistry.CurrentUser.RemoveTree(key) })
+	if err := reg.setString(currentUser, key, "Reader", "test"); !errors.Is(err, syscall.ERROR_FILE_NOT_FOUND) {
+		t.Fatalf("must not create: %v", err)
+	}
+	k, err := windowsregistry.CurrentUser.Create(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer k.Close()
+	if err := reg.hasString(currentUser, key, "Reader"); !errors.Is(err, syscall.ERROR_FILE_NOT_FOUND) {
+		t.Fatalf("empty test key: %v", err)
+	}
+	if err := reg.setString(currentUser, key, "Reader", "test"); err != nil {
+		t.Fatal(err)
+	}
+	if err := reg.hasString(currentUser, key, "Reader"); err != nil {
+		t.Fatal(err)
+	}
+	if err := reg.remove(currentUser, key, "Reader"); err != nil {
+		t.Fatal(err)
+	}
+	if err := reg.remove(currentUser, key, "Reader"); !errors.Is(err, syscall.ERROR_FILE_NOT_FOUND) {
+		t.Fatalf("already removed: %v", err)
 	}
 }

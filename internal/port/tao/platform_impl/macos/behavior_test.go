@@ -1230,3 +1230,55 @@ func TestSmallThings(t *testing.T) {
 	equal(t, "input method without a window", viewFirstRectForCharacterRange(view.self), NSRect{})
 	f.Release(view.self)
 }
+
+// On macOS 26 detaching a hosted parent can change the WebView's content
+// insets. Keep it attached while Destroyed is queued. AppKit should notify
+// native children that they are leaving just before the callback.
+func TestHostedContentSurvivesUntilDestroyed(t *testing.T) {
+	t.Run("delivered", func(t *testing.T) { testHostedContent(t, true) })
+	t.Run("discarded", func(t *testing.T) { testHostedContent(t, false) })
+}
+
+func testHostedContent(t *testing.T, deliver bool) {
+	f := newFake(t)
+	var queued []EventWrapper
+	w := f.window()
+	appState = keep{&queued}
+	id := f.Retain(ID(w.id)) // AppKit can keep the last closed window alive.
+	defer f.Release(id)
+	root := f.objects[id]
+	f.Release(root.content)
+	content := f.object("hosted content")
+	root.content = content
+	w.Close()
+	if root.content != content || f.objects[content].refs != 1 {
+		t.Error("the hosted view was detached before the runtime got Destroyed")
+	}
+	var loop loopState
+	sawDestroyed := false
+	loop.callback = func(e tao.Event, _ *tao.EventLoopWindowTarget, _ *tao.ControlFlow) {
+		if w, ok := e.(tao.EventWindow); ok {
+			if _, ok := w.Event.(tao.WindowEventDestroyed); ok {
+				sawDestroyed = true
+				if root.content != 0 || f.objects[content].refs != 0 {
+					t.Error("native children must leave their window before the Destroyed callback")
+				}
+				if f.objects[id].refs < 2 {
+					t.Error("the event must still own the window address during the callback")
+				}
+			}
+		}
+	}
+	for _, event := range queued {
+		if deliver {
+			loop.deliver(event)
+		} else {
+			event.Close()
+		}
+		event.Close()
+	}
+	equal(t, "Destroyed callback", sawDestroyed, deliver)
+	if root.content != 0 || f.objects[content].refs != 0 {
+		t.Error("the closed window still holds the hosted view")
+	}
+}

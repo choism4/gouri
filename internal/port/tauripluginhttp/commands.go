@@ -22,12 +22,14 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/choism4/gouri/internal/port/dataurl"
 	"github.com/choism4/gouri/internal/port/http"
 	"github.com/choism4/gouri/internal/port/plugincommand"
 	"github.com/choism4/gouri/internal/port/reqwest"
+	"github.com/choism4/gouri/internal/port/rustio"
 	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
 	"github.com/choism4/gouri/internal/port/tauri/resources"
@@ -39,9 +41,9 @@ const userAgent = "tauri-plugin-http/2.9.0"
 func (p *plugin) commands() map[string]plugincommand.Command {
 	return map[string]plugincommand.Command{
 		"fetch":             p.fetch,
-		"fetch_cancel":      fetchCancel,
-		"fetch_send":        fetchSend,
-		"fetch_read_body":   fetchReadBody,
+		"fetch_cancel":      p.fetchCancel,
+		"fetch_send":        p.fetchSend,
+		"fetch_read_body":   p.fetchReadBody,
 		"fetch_cancel_body": fetchCancelBody,
 	}
 }
@@ -49,13 +51,23 @@ func (p *plugin) commands() map[string]plugincommand.Command {
 // fetchRequest is FetchRequest: a request that nobody has sent yet.
 type fetchRequest struct {
 	send     func(context.Context) (*reqwest.Response, error)
+	stream   ipc.Channel
+	method   string
+	dataURL  bool
+	abort    context.CancelFunc // 2.10 keeps cancellation in this resource
+	sent     atomic.Bool
 	abortTx  resources.ResourceId
 	abortRx  resources.ResourceId
 	canceled context.Context //nolint:containedctx // It is the other end of abortTx.
 }
 
 func (*fetchRequest) ResourceName() string { return "" }
-func (*fetchRequest) Close()               {}
+func (r *fetchRequest) Close() {
+	if r.abort != nil {
+		r.abort()
+	}
+	r.stream.Close()
+}
 
 // abortSender is AbortSender. A sender that is gone aborts the request as well.
 type abortSender struct{ abort context.CancelFunc }
@@ -73,12 +85,19 @@ func (abortReceiver) Close()               {}
 type response struct {
 	*reqwest.Response
 	reading sync.Mutex
+	abort   context.CancelFunc
+	stopped atomic.Bool
 }
 
 func (*response) ResourceName() string { return "" }
 
-// Close lets a command that is reading the body come to its end, as in Rust.
+// In 2.10 cancellation interrupts pending reads. Earlier plugins let a
+// command already reading the body come to its end.
 func (r *response) Close() {
+	if r.abort != nil {
+		r.stopped.Store(true)
+		r.abort()
+	}
 	go func() {
 		r.reading.Lock()
 		defer r.reading.Unlock()
@@ -90,19 +109,20 @@ func (r *response) Close() {
 func (r *response) chunk() ([]byte, error) {
 	r.reading.Lock()
 	defer r.reading.Unlock()
-	const room = 64 << 10
-	data := make([]byte, room+1)
-	for {
-		n, err := r.Body.Read(data[:room])
-		switch {
-		case n > 0:
-			return data[:n], nil
-		case err == io.EOF:
-			return nil, nil
-		case err != nil:
-			return nil, &reqwest.Error{Kind: reqwest.Decode, URL: r.URL, Cause: err}
-		}
+	if r.stopped.Load() {
+		return nil, errRequestCanceled
 	}
+	data, err := r.ReadChunk(nil)
+	if r.stopped.Load() {
+		return nil, errRequestCanceled
+	}
+	if err == io.EOF {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, &reqwest.Error{Kind: reqwest.Decode, Cause: err}
+	}
+	return data, nil
 }
 
 // clientConfig is ClientConfig.
@@ -111,15 +131,36 @@ type clientConfig struct {
 	url             address
 	headers         [][2]string
 	connectTimeout  *uint64
-	maxRedirections *uint64
+	maxRedirections *uint
 	proxy           *proxy
 	danger          *dangerousSettings
 }
 
-func (c *clientConfig) UnmarshalJSON(data []byte) error {
-	return plugincommand.DecodeStruct(data, "ClientConfig", plugincommand.Required("method", &c.method), plugincommand.Required("url", &c.url),
-		plugincommand.Required("headers", &c.headers), plugincommand.Option("connectTimeout", &c.connectTimeout),
-		plugincommand.Option("maxRedirections", &c.maxRedirections), plugincommand.Option("proxy", &c.proxy), plugincommand.Option("danger", &c.danger))
+// Until 2.9 both text and binary requests arrive in clientConfig.
+type jsonConfig struct {
+	clientConfig
+	data *[]byte
+}
+
+func (c *jsonConfig) decode(data []byte, danger bool) error {
+	fields := []plugincommand.Field{plugincommand.Required("method", &c.method), plugincommand.Required("url", &c.url),
+		plugincommand.Required("headers", &c.headers), plugincommand.Option("data", &c.data),
+		plugincommand.Option("connectTimeout", &c.connectTimeout), plugincommand.Option("maxRedirections", &c.maxRedirections),
+		plugincommand.Option("proxy", &c.proxy)}
+	if danger {
+		fields = append(fields, plugincommand.Option("danger", &c.danger))
+	}
+	return plugincommand.DecodeStruct(data, "ClientConfig", fields...)
+}
+
+func (c *jsonConfig) UnmarshalJSON(data []byte) error {
+	return c.decode(data, true)
+}
+
+type originalConfig jsonConfig
+
+func (c *originalConfig) UnmarshalJSON(data []byte) error {
+	return (*jsonConfig)(c).decode(data, false)
 }
 
 // address is Url.
@@ -225,12 +266,8 @@ func readClientConfig(headers nethttp.Header) (c clientConfig, err error) {
 	if len(header) == 0 {
 		return c, errors.New("missing client-config header")
 	}
-	if err := c.UnmarshalJSON(url.PercentDecodeStr(header[0])); err != nil {
-		// serde_json says where in the whole text the error is, which is not known here.
-		text, _, _ := strings.Cut(err.Error(), " at line ")
-		return c, errors.New(text)
-	}
-	return c, nil
+	_, err = serdejson.ParseSelected(url.PercentDecodeStr(header[0]), c.headerSelection())
+	return c, err
 }
 
 // readBody is a raw body, or an array of numbers from a page that cannot send one.
@@ -246,11 +283,11 @@ func readBody(body *ipc.InvokeBody) (data []byte, err error) {
 }
 
 // byteStringToHeaderValue is byte_string_to_header_value: a ByteString of the page has one byte in each character.
-func byteStringToHeaderValue(value string) (http.HeaderValue, error) {
+func (p *plugin) byteStringToHeaderValue(value string) (http.HeaderValue, error) {
 	raw := make([]byte, 0, len(value))
 	for _, c := range value {
 		if c > math.MaxUint8 {
-			return http.HeaderValueFromStr(value)
+			return p.textHeaders.Parse(value)
 		}
 		raw = append(raw, byte(c))
 	}
@@ -291,7 +328,11 @@ func (p *plugin) headers(raw [][2]string) (nethttp.Header, error) {
 			}
 			continue
 		}
-		value, err := byteStringToHeaderValue(h[1])
+		parse := p.byteStringToHeaderValue
+		if p.api.utf8Headers {
+			parse = p.textHeaders.Parse
+		}
+		value, err := parse(h[1])
 		if err != nil {
 			return nil, err
 		}
@@ -302,7 +343,9 @@ func (p *plugin) headers(raw [][2]string) (nethttp.Header, error) {
 
 // client is what the ClientBuilder of fetch gets.
 func (p *plugin) client(config clientConfig, allowed scope) (*reqwest.Client, error) {
-	c := &reqwest.Client{HTTP2: true, Cookies: p.cookies}
+	c := &reqwest.Client{HTTP2: true, Cookies: p.cookies, Decoders: reqwest.Decoders{
+		Gzip: p.Gzip, Deflate: p.Deflate, Brotli: p.Brotli, Zstd: p.Zstd, Legacy: p.legacyDecoders,
+	}}
 	if config.danger != nil {
 		if !p.DangerousSettings {
 			return nil, errDangerousSettings
@@ -333,12 +376,39 @@ func (p *plugin) client(config clientConfig, allowed scope) (*reqwest.Client, er
 }
 
 func (p *plugin) fetch(c *plugincommand.Call) (any, error) {
-	request, err := ipc.RequestFromCommand(ipc.CommandItem{Name: c.Invoke.Message.Command(), Key: "request", Message: &c.Invoke.Message})
+	var cfg clientConfig
+	var data []byte
+	var err error
+	if p.api.jsonConfig {
+		var arg jsonConfig
+		if p.api.beforeDanger {
+			err = c.Args("clientConfig", (*originalConfig)(&arg))
+		} else {
+			err = c.Args("clientConfig", &arg)
+		}
+		cfg = arg.clientConfig
+		if arg.data != nil {
+			data = *arg.data
+		}
+	} else {
+		var request ipc.Request
+		request, err = ipc.RequestFromCommand(ipc.CommandItem{Name: c.Invoke.Message.Command(), Key: "request", Message: &c.Invoke.Message})
+		if err == nil {
+			cfg, data, err = requestParts(request)
+		}
+	}
 	if err != nil {
 		return nil, err
 	}
+	var stream ipc.Channel
+	if p.api.body == channelDuringSend {
+		if err := c.Args("streamChannel", &stream); err != nil {
+			return nil, err
+		}
+	}
 	allowed, err := p.scopeOf(c)
 	if err != nil {
+		stream.Close()
 		return nil, err
 	}
 	var page *url.URL
@@ -347,30 +417,42 @@ func (p *plugin) fetch(c *plugincommand.Call) (any, error) {
 			page = u
 		}
 	}
-	send, err := p.prepare(request, allowed, page)
+	send, err := p.prepare(cfg, data, allowed, page)
 	if err != nil {
+		stream.Close()
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	return c.Table.Add(&fetchRequest{send, c.Table.Add(abortSender{cancel}), c.Table.Add(abortReceiver{}), ctx}), nil
+	r := &fetchRequest{send: send, stream: stream, method: cfg.method, dataURL: cfg.url.Scheme() == "data", canceled: ctx}
+	if p.api.reuseRID {
+		r.abort = cancel
+	} else {
+		r.abortTx = c.Table.Add(abortSender{cancel})
+		r.abortRx = c.Table.Add(abortReceiver{})
+	}
+	return c.Table.Add(r), nil
+}
+
+func requestParts(request ipc.Request) (clientConfig, []byte, error) {
+	config, err := readClientConfig(request.Headers())
+	if err != nil {
+		return config, nil, err
+	}
+	data, err := readBody(request.Body())
+	return config, data, err
 }
 
 // prepare makes the request of fetch. page is the address of the page, or nil.
-func (p *plugin) prepare(request ipc.Request, allowed scope, page *url.URL) (func(context.Context) (*reqwest.Response, error), error) {
-	config, err := readClientConfig(request.Headers())
-	if err != nil {
-		return nil, err
-	}
-	data, err := readBody(request.Body())
-	if err != nil {
-		return nil, err
-	}
+func (p *plugin) prepare(config clientConfig, data []byte, allowed scope, page *url.URL) (func(context.Context) (*reqwest.Response, error), error) {
 	method, err := http.ParseMethod(config.method)
 	if err != nil {
 		return nil, err
 	}
 	headers, err := p.headers(config.headers)
 	if err != nil {
+		if p.api.originalHeaders && errors.Is(err, http.ErrInvalidHeaderValue) {
+			return func(context.Context) (*reqwest.Response, error) { return nil, errors.New("builder error") }, nil
+		}
 		return nil, err
 	}
 
@@ -396,16 +478,20 @@ func (p *plugin) prepare(request ipc.Request, allowed scope, page *url.URL) (fun
 		headers.Add("Accept-Encoding", "identity")
 	}
 	if _, ok := headers["User-Agent"]; !ok {
-		headers.Set("User-Agent", userAgent)
+		agent := p.api.userAgent
+		if agent == "" {
+			agent = userAgent
+		}
+		headers.Set("User-Agent", agent)
 	}
-	if _, ok := headers["Origin"]; !ok && page != nil {
+	if _, ok := headers["Origin"]; !ok && page != nil && (!p.api.originalHeaders || p.UnsafeHeaders) {
 		origin := page.Origin().ASCIISerialization()
-		if page.Scheme() == "tauri" { // whose origin is opaque
+		if !p.api.opaqueOrigin && page.Scheme() == "tauri" { // whose origin is opaque
 			origin = "tauri://localhost"
 		}
 		headers.Set("Origin", origin)
 	}
-	if origin := headers["Origin"]; p.UnsafeHeaders && len(origin) > 0 && origin[0] == "" {
+	if origin := headers["Origin"]; !p.api.originalHeaders && p.UnsafeHeaders && len(origin) > 0 && origin[0] == "" {
 		delete(headers, "Origin") // Some services do not like the header, so a page can take it away.
 	}
 	return func(ctx context.Context) (*reqwest.Response, error) {
@@ -438,10 +524,17 @@ func fetchData(u *url.URL) (*reqwest.Response, error) {
 	}, nil
 }
 
-func fetchCancel(c *plugincommand.Call) (any, error) {
+func (p *plugin) fetchCancel(c *plugincommand.Call) (any, error) {
 	var rid resources.ResourceId
 	if err := c.Args("rid", &rid); err != nil {
 		return nil, err
+	}
+	if p.api.reuseRID {
+		if request, err := resources.Take[*fetchRequest](c.Table, rid); err == nil {
+			request.Close()
+			return nil, nil
+		}
+		return nil, closeResponse(c.Table, rid)
 	}
 	request, err := resources.Get[*fetchRequest](c.Table, rid)
 	if err != nil {
@@ -463,7 +556,7 @@ type fetchResponse struct {
 	RID        resources.ResourceId `json:"rid"`
 }
 
-func fetchSend(c *plugincommand.Call) (any, error) {
+func (p *plugin) fetchSend(c *plugincommand.Call) (any, error) {
 	var rid resources.ResourceId
 	if err := c.Args("rid", &rid); err != nil {
 		return nil, err
@@ -472,12 +565,20 @@ func fetchSend(c *plugincommand.Call) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, err := resources.Take[abortReceiver](c.Table, request.abortRx); err != nil {
+	if p.api.reuseRID {
+		if !request.sent.CompareAndSwap(false, true) {
+			return nil, errRequestCanceled
+		}
+	} else if _, err := resources.Take[abortReceiver](c.Table, request.abortRx); err != nil {
 		return nil, err
 	}
+	stream := request.stream.Clone()
+	defer stream.Close()
 	answer, err := request.send(request.canceled)
-	_, _ = resources.Take[abortSender](c.Table, request.abortTx) // From here on nobody can abort it.
-	_ = c.Table.Close(rid)
+	if !p.api.reuseRID {
+		_, _ = resources.Take[abortSender](c.Table, request.abortTx)
+		_ = c.Table.Close(rid)
+	}
 	if request.canceled.Err() != nil {
 		if err == nil {
 			_ = answer.Body.Close()
@@ -485,6 +586,12 @@ func fetchSend(c *plugincommand.Call) (any, error) {
 		return nil, errRequestCanceled
 	}
 	if err != nil {
+		if p.api.reuseRID {
+			if !resources.SwapIf(c.Table, rid, request, nil) {
+				return nil, errRequestCanceled
+			}
+			request.Close()
+		}
 		return nil, err
 	}
 
@@ -497,28 +604,117 @@ func fetchSend(c *plugincommand.Call) (any, error) {
 	}
 	for _, name := range slices.Sorted(maps.Keys(answer.Header)) {
 		for _, value := range answer.Header[name] {
-			out.Headers = append(out.Headers, [2]string{strings.ToLower(name), headerValueToByteString(value)})
+			if p.api.utf8Headers {
+				if err := rustio.CheckUTF8([]byte(value)); err != nil {
+					_ = answer.Body.Close()
+					return nil, err
+				}
+			} else {
+				value = headerValueToByteString(value)
+			}
+			out.Headers = append(out.Headers, [2]string{strings.ToLower(name), value})
 		}
 	}
-	out.RID = c.Table.Add(&response{Response: answer})
+	res := &response{Response: answer}
+	if p.api.body == channelDuringSend {
+		defer answer.Body.Close()
+		out.RID = rid
+		if !request.dataURL {
+			if err := res.sendBody(stream, false); err != nil {
+				return nil, err
+			}
+		}
+		return out, nil
+	}
+	if p.api.reuseRID {
+		out.RID = rid
+		res.abort = request.abort
+		// A single id lets fetch_cancel interrupt either stage. Do not
+		// recreate the response if cancellation won the race with send.
+		var next resources.Resource = res
+		if request.method == "HEAD" || out.Status == 204 || out.Status == 205 || out.Status == 304 {
+			next = nil
+		}
+		if !resources.SwapIf(c.Table, rid, request, next) {
+			res.Close()
+			return nil, errRequestCanceled
+		}
+		if next == nil {
+			res.Close()
+		}
+	} else {
+		out.RID = c.Table.Add(res)
+	}
 	return out, nil
 }
 
-func fetchReadBody(c *plugincommand.Call) (any, error) {
+// sendBody writes the 2.4 stream. In 2.4.2 an end flag replaced the
+// empty-vector sentinel, so empty data chunks can be distinguished from EOF.
+func (r *response) sendBody(stream ipc.Channel, flagged bool) error {
+	for {
+		data, err := r.chunk()
+		if err != nil {
+			return err
+		}
+		done := data == nil
+		if flagged {
+			if done {
+				data = []byte{1}
+			} else {
+				data = append(data, 0)
+			}
+		} else if done {
+			data = []byte{}
+		}
+		if err := stream.Send(ipc.NewInvokeResponseBodyRaw(data)); err != nil || done {
+			return err
+		}
+	}
+}
+
+func (p *plugin) fetchReadBody(c *plugincommand.Call) (any, error) {
 	var rid resources.ResourceId
 	if err := c.Args("rid", &rid); err != nil {
 		return nil, err
+	}
+	if p.api.body != pullChunks {
+		var stream ipc.Channel
+		if p.api.body != wholeBody {
+			if err := c.Args("streamChannel", &stream); err != nil {
+				return nil, err
+			}
+			defer stream.Close()
+		}
+		res, err := resources.Take[*response](c.Table, rid)
+		if err != nil {
+			return nil, err
+		}
+		defer res.Body.Close()
+		if p.api.body != wholeBody {
+			return nil, res.sendBody(stream, p.api.body == channelWithEndFlag)
+		}
+		data, err := io.ReadAll(res.Body)
+		if err != nil {
+			return nil, &reqwest.Error{Kind: reqwest.Decode, Cause: err}
+		}
+		return raw(data), nil
 	}
 	answer, err := resources.Get[*response](c.Table, rid)
 	if err != nil {
 		return nil, err
 	}
 	data, err := answer.chunk()
+	if p.api.reuseRID && (err != nil || data == nil) && resources.SwapIf(c.Table, rid, answer, nil) {
+		answer.Close()
+	}
 	if err != nil {
 		return nil, err
 	}
 	// The last byte says whether this was the end.
 	if data == nil {
+		if p.api.reuseRID {
+			return raw([]byte{1}), nil
+		}
 		return raw([]byte{1}), c.Table.Close(rid)
 	}
 	return raw(append(data, 0)), nil
@@ -531,5 +727,13 @@ func fetchCancelBody(c *plugincommand.Call) (any, error) {
 	if err := c.Args("rid", &rid); err != nil {
 		return nil, err
 	}
-	return nil, c.Table.Close(rid)
+	return nil, closeResponse(c.Table, rid)
+}
+
+func closeResponse(table *resources.ResourceTable, rid resources.ResourceId) error {
+	r, err := resources.Take[*response](table, rid)
+	if err == nil {
+		r.Close()
+	}
+	return err
 }

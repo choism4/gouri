@@ -83,16 +83,34 @@ func newPlugin(t *testing.T, b *Builder, app fakeApp) *plugin {
 	return &plugin{d}
 }
 
+func TestLogTargetByVersion(t *testing.T) {
+	for _, tc := range []struct{ version, want string }{
+		{"2.0.0", "edit"}, {"2.0.2", "edit"}, {"2.0.3", "webview:edit"},
+		{"2.4.0", "webview:edit"}, {"2.9.1", "webview:edit"},
+		{"2.9.2", "webview::edit"}, {"2.10.0", "webview::edit"}, {"", "webview::edit"},
+	} {
+		location := plugincommand.BorrowedStr("edit")
+		if got := webviewTarget(tc.version, &location); got != tc.want {
+			t.Errorf("%q: got %q, want %q", tc.version, got, tc.want)
+		}
+		if got := webviewTarget(tc.version, nil); got != "webview" {
+			t.Errorf("%q: got %q without a location", tc.version, got)
+		}
+	}
+}
+
 func TestCommand(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "a", "logs")
 	app := fakeApp{dir, make(chan string, 10)}
 	p := newPlugin(t, NewBuilder().Targets(Target{Kind: LogDir}, Target{Kind: Webview, Filters: []fern.Filter{func(l slog.Level, _ string) bool { return l < slog.LevelError }}}), app)
 	for args, want := range map[string]string{
-		`{"level":3,"message":"an info"}`: "null",
-		`{"level":0,"message":""}`:        "error invalid args `level` for command `log`: invalid value: 0, expected one of: 1, 2, 3, 4, 5",
-		`{"level":"info","message":""}`:   "error invalid args `level` for command `log`: invalid type: string \"info\", expected u16",
-		`{"level":1.5,"message":""}`:      "error invalid args `level` for command `log`: invalid type: floating point `1.5`, expected u16",
-		`{"level":6,"message":""}`:        "error invalid args `level` for command `log`: invalid value: 6, expected one of: 1, 2, 3, 4, 5",
+		`{"level":3,"message":"an info"}`:        "null",
+		`{"level":3,"message":"","location":[]}`: "error invalid args `location` for command `log`: invalid type: sequence, expected a borrowed string",
+		`{"level":3,"message":"","file":42}`:     "error invalid args `file` for command `log`: invalid type: integer `42`, expected a borrowed string",
+		`{"level":0,"message":""}`:               "error invalid args `level` for command `log`: invalid value: 0, expected one of: 1, 2, 3, 4, 5",
+		`{"level":"info","message":""}`:          "error invalid args `level` for command `log`: invalid type: string \"info\", expected u16",
+		`{"level":1.5,"message":""}`:             "error invalid args `level` for command `log`: invalid type: floating point `1.5`, expected u16",
+		`{"level":6,"message":""}`:               "error invalid args `level` for command `log`: invalid value: 6, expected one of: 1, 2, 3, 4, 5",
 	} {
 		if got := p.call(t, args); got != want {
 			t.Errorf("%s: %s, want %s", args, got, want)

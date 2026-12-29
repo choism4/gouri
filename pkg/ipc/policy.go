@@ -6,16 +6,18 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/choism4/gouri/internal/port/glob"
 	"github.com/choism4/gouri/pkg/core"
 )
 
 // ErrCodePermissionDenied is returned when an IPC request violates per-window or per-origin policy.
 const ErrCodePermissionDenied = "ERR_PERMISSION_DENIED"
 
-// CapabilityRule defines scoped IPC permissions for matching windows and origins.
+// CapabilityRule defines scoped IPC permissions for matching windows, webviews and origins.
 type CapabilityRule struct {
 	ID                  string   `json:"id,omitempty"`
 	Windows             []string `json:"windows,omitempty"`
+	Webviews            []string `json:"webviews,omitempty"`
 	AllowedOrigins      []string `json:"allowedOrigins,omitempty"`
 	AllowedCommands     []string `json:"allowedCommands,omitempty"`
 	DeniedCommands      []string `json:"deniedCommands,omitempty"`
@@ -39,7 +41,14 @@ type CapabilityRule struct {
 	// command before it looks at the window.
 	DenyAllWindows bool `json:"denyAllWindows,omitempty"`
 	// notes are remarks about the permissions for the log at the start.
-	notes []string
+	notes         []string
+	buildCommands []string              // collected before filtering for the target platform
+	references    []permissionReference // immutable source identifiers for developer diagnostics
+}
+
+type permissionReference struct {
+	command, permission string
+	deny                bool
 }
 
 // IPCPolicy enforces per-window and per-origin IPC isolation across WebView bridge
@@ -73,7 +82,34 @@ type IPCPolicy struct {
 	AllowAllCommands bool `json:"-"`
 
 	// security is the configuration LoadCapabilities built the policy from.
-	security *core.SecurityConfig
+	security  *core.SecurityConfig
+	sources   map[string][]permissionReference
+	selection *commandSelection
+	// Older dialog plugins expose three independent message permissions.
+	dialogQuestions   bool
+	denyAcrossOrigins bool
+	// Command names in a source plugin manifest are literal. Native Gouri
+	// policies also support camelCase aliases. Immutable after loading.
+	sourcePlugins map[string]bool
+}
+
+// DeniesAcrossOrigins reports the pre-2.12 Tauri command rule. Earlier
+// releases tested for a deny entry even if no execution context matched.
+func (p *IPCPolicy) DeniesAcrossOrigins() bool { return p != nil && p.denyAcrossOrigins }
+
+// PermissionReferences returns the original leaf permission names for
+// developer errors. Command checks use the deduplicated rules instead.
+func (p *IPCPolicy) PermissionReferences(capability, command string, deny bool) []string {
+	if p == nil {
+		return nil
+	}
+	var names []string
+	for _, ref := range p.sources[capability] {
+		if ref.command == command && ref.deny == deny {
+			names = append(names, ref.permission)
+		}
+	}
+	return names
 }
 
 // AllowAll returns a policy without permission checks for the application's own
@@ -127,15 +163,43 @@ func (p *IPCPolicy) localOriginsOverride() []string {
 	return p.LocalOrigins
 }
 
+func (r *CapabilityRule) matchesTarget(window, webview string) bool {
+	return matchCapabilityLabel(r.Windows, window) || matchCapabilityLabel(r.Webviews, webview)
+}
+
+// Match Tauri's label grammar independently of command and URL wildcards.
+// Literal labels and the common all-labels pattern avoid parsing a glob.
+func matchCapabilityLabel(patterns []string, label string) bool {
+	for _, pat := range patterns {
+		if pat == "*" {
+			return true
+		}
+		if !strings.ContainsAny(pat, "*?[\\/") {
+			if pat == label {
+				return true
+			}
+			continue
+		}
+		if pattern, err := glob.New(pat); err == nil && pattern.Matches(label) {
+			return true
+		}
+	}
+	return false
+}
+
 // AllowsRemoteOrigin reports whether some rule matching windowLabel lists
 // (origin, pageURL) explicitly in its AllowedOrigins.
 func (p *IPCPolicy) AllowsRemoteOrigin(windowLabel, origin, pageURL string) bool {
+	label := normalizeWindowLabel(windowLabel)
+	return p.allowsRemoteOrigin(label, label, origin, pageURL)
+}
+
+func (p *IPCPolicy) allowsRemoteOrigin(label, view, origin, pageURL string) bool {
 	if p == nil {
 		return false
 	}
-	label := normalizeWindowLabel(windowLabel)
 	for _, r := range p.Rules {
-		if !matchGlobList(r.Windows, label) || len(r.AllowedOrigins) == 0 {
+		if !r.matchesTarget(label, view) || len(r.AllowedOrigins) == 0 {
 			continue
 		}
 		if MatchOriginList(r.AllowedOrigins, origin, pageURL) {
@@ -145,13 +209,13 @@ func (p *IPCPolicy) AllowsRemoteOrigin(windowLabel, origin, pageURL string) bool
 	return false
 }
 
-// ruleMatchesOrigin reports whether rule r applies to the caller. A non-Local
+// matchesOrigin reports whether rule r applies to the caller. A non-Local
 // rule without AllowedOrigins applies to every origin (hand-written policies);
 // a Local rule applies to the application's own content and to its
 // AllowedOrigins.
-func (p *IPCPolicy) ruleMatchesOrigin(r CapabilityRule, c caller) bool {
+func (r *CapabilityRule) matchesOrigin(c caller, local bool) bool {
 	if r.Local {
-		return p.isLocal(c) || MatchOriginList(r.AllowedOrigins, c.origin, c.pageURL)
+		return local || MatchOriginList(r.AllowedOrigins, c.origin, c.pageURL)
 	}
 	return len(r.AllowedOrigins) == 0 || MatchOriginList(r.AllowedOrigins, c.origin, c.pageURL)
 }
@@ -165,10 +229,11 @@ func (p *IPCPolicy) AuthorizeOrigin(windowLabel, origin, pageURL, cmd string) er
 }
 
 func (p *IPCPolicy) authorizeOrigin(c caller, cmd string) error {
-	if p.isLocal(c) || p.AllowsRemoteOrigin(c.window, c.origin, c.pageURL) {
+	label, view := c.labels()
+	if p.isLocal(c) || p.allowsRemoteOrigin(label, view, c.origin, c.pageURL) {
 		return nil
 	}
-	return fmt.Errorf("ipc permission denied: command %q not allowed from remote origin %q on window %q%s", cmd, c.effectiveOrigin(), normalizeWindowLabel(c.window), ownServerHint(c.effectiveOrigin()))
+	return fmt.Errorf("ipc permission denied: command %q not allowed from remote origin %q on window %q%s", cmd, c.effectiveOrigin(), label, ownServerHint(c.effectiveOrigin()))
 }
 
 // AuthorizeNative authorizes an IPC message received from a webview: it applies
@@ -200,7 +265,12 @@ func (p *IPCPolicy) Clone() *IPCPolicy {
 		AllowLocalAppCommands: p.AllowLocalAppCommands,
 		ScopedACL:             p.ScopedACL,
 		AllowAllCommands:      p.AllowAllCommands,
+		dialogQuestions:       p.dialogQuestions,
+		denyAcrossOrigins:     p.denyAcrossOrigins,
+		sourcePlugins:         p.sourcePlugins,
 		security:              p.security,
+		sources:               p.sources,
+		selection:             p.selection, // immutable once the policy is loaded
 	}
 	if len(p.Rules) > 0 {
 		cp.Rules = make([]CapabilityRule, len(p.Rules))
@@ -208,6 +278,7 @@ func (p *IPCPolicy) Clone() *IPCPolicy {
 			cp.Rules[i] = CapabilityRule{
 				ID:                  r.ID,
 				Windows:             append([]string(nil), r.Windows...),
+				Webviews:            append([]string(nil), r.Webviews...),
 				AllowedOrigins:      append([]string(nil), r.AllowedOrigins...),
 				AllowedCommands:     append([]string(nil), r.AllowedCommands...),
 				DeniedCommands:      append([]string(nil), r.DeniedCommands...),
@@ -243,21 +314,30 @@ func (p *IPCPolicy) IsActive() bool {
 
 // IsWindowDisabled reports whether windowLabel is in DisableIPCWindows.
 func (p *IPCPolicy) IsWindowDisabled(windowLabel string) bool {
+	return p.IsNativeWindowDisabled(normalizeWindowLabel(windowLabel))
+}
+
+// IsNativeWindowDisabled checks the exact label of a registered window or view.
+func (p *IPCPolicy) IsNativeWindowDisabled(label string) bool {
 	if p == nil || len(p.DisableIPCWindows) == 0 {
 		return false
 	}
-	label := normalizeWindowLabel(windowLabel)
 	return matchGlobList(p.DisableIPCWindows, label)
 }
 
 // ShouldInjectBridge reports whether the global IPC bridge (__GOURI__ / __TAURI_INTERNALS__)
 // should be injected for windowLabel during WebView creation.
 func (p *IPCPolicy) ShouldInjectBridge(windowLabel string) bool {
+	label := normalizeWindowLabel(windowLabel)
+	return p.ShouldInjectBridgeForWebview(label, label)
+}
+
+// ShouldInjectBridgeForWebview applies bridge settings to the native pair.
+func (p *IPCPolicy) ShouldInjectBridgeForWebview(label, view string) bool {
 	if p == nil || !p.IsActive() {
 		return true
 	}
-	label := normalizeWindowLabel(windowLabel)
-	if p.IsWindowDisabled(label) {
+	if p.IsNativeWindowDisabled(label) {
 		return false
 	}
 	if p.AllowLocalAppCommands || p.AllowAllCommands {
@@ -269,7 +349,7 @@ func (p *IPCPolicy) ShouldInjectBridge(windowLabel string) bool {
 		return !p.DefaultDeny
 	}
 	for _, r := range p.Rules {
-		if !matchGlobList(r.Windows, label) {
+		if !r.matchesTarget(label, view) {
 			continue
 		}
 		if r.DisableGlobalBridge {
@@ -286,15 +366,19 @@ func (p *IPCPolicy) ShouldInjectBridge(windowLabel string) bool {
 // rules for windowLabel. If any matching bridge-enabled rule has empty AllowedOrigins
 // (meaning no origin restriction for that rule), restricted is false.
 func (p *IPCPolicy) AllowedOriginsForWindow(windowLabel string) (origins []string, restricted bool) {
+	label := normalizeWindowLabel(windowLabel)
+	return p.allowedOriginsForWebview(label, label)
+}
+
+func (p *IPCPolicy) allowedOriginsForWebview(label, view string) (origins []string, restricted bool) {
 	if p == nil || len(p.Rules) == 0 {
 		return nil, false
 	}
-	label := normalizeWindowLabel(windowLabel)
 	seen := make(map[string]struct{})
 	var out []string
 	hasMatchingRule := false
 	for _, r := range p.Rules {
-		if !matchGlobList(r.Windows, label) {
+		if !r.matchesTarget(label, view) {
 			continue
 		}
 		if r.DisableGlobalBridge {
@@ -344,8 +428,8 @@ func (p *IPCPolicy) AuthorizeScoped(windowLabel, origin, pageURL, cmd string) (*
 }
 
 func (p *IPCPolicy) authorizeCommand(c caller, cmd string) (*CommandScope, error) {
-	label := normalizeWindowLabel(c.window)
-	if p.IsWindowDisabled(label) {
+	label, view := c.labels()
+	if p.IsNativeWindowDisabled(label) {
 		return nil, fmt.Errorf("ipc permission denied: ipc disabled for window %q", label)
 	}
 	local := p.isLocal(c)
@@ -368,9 +452,10 @@ func (p *IPCPolicy) authorizeCommand(c caller, cmd string) (*CommandScope, error
 	}
 
 	effOrigin := c.effectiveOrigin()
-	gate, hasGate := compatCommandGates[cmd]
+	gate, hasGate := p.compatGate(cmd)
+	literal := p.UsesExactCommandNames(cmd)
 	matches := func(list []string) bool {
-		return commandListMatches(list, cmd) || (hasGate && commandListMatches(list, gate))
+		return commandListMatches(list, cmd, literal) || (hasGate && commandListMatches(list, gate, literal))
 	}
 
 	matchedWindow := false
@@ -380,10 +465,19 @@ func (p *IPCPolicy) authorizeCommand(c caller, cmd string) (*CommandScope, error
 	scope := &CommandScope{}
 	plugin := pluginOfCommand(cmd)
 
-	for _, r := range p.Rules {
-		inWindow := matchGlobList(r.Windows, label)
-		originOK := p.ruleMatchesOrigin(r, c)
-		if (inWindow || r.DenyAllWindows) && originOK && matches(r.DeniedCommands) {
+	for i := range p.Rules {
+		r := &p.Rules[i]
+		inWindow := r.matchesTarget(label, view)
+		if !inWindow && !r.DenyAllWindows {
+			continue
+		}
+		// Locality belongs to the caller. Only the explicit remote origin
+		// patterns vary per rule. Global denials still apply across windows.
+		originOK := r.matchesOrigin(c, local)
+		// Before 2.12, Tauri denied the command on every origin once
+		// a source capability denied it anywhere. Host rules stay local.
+		denyHere := originOK || p.denyAcrossOrigins && r.DenyAllWindows
+		if denyHere && (commandListMatches(r.DeniedCommands, cmd, false) || (hasGate && commandListMatches(r.DeniedCommands, gate, false))) {
 			denied = true
 		}
 		globalScope := r.GlobalScopes[plugin]
@@ -391,7 +485,7 @@ func (p *IPCPolicy) authorizeCommand(c caller, cmd string) (*CommandScope, error
 			// Tauri keeps one global scope per plugin for all windows and
 			// origins. Its deny entries count everywhere; its allow entries
 			// stay with the windows and origins of their capability here.
-			scope.Deny = append(scope.Deny, globalScope.Deny...)
+			scope.Deny = appendScopeEntries(scope.Deny, globalScope.Deny)
 		}
 		if !inWindow {
 			continue
@@ -419,13 +513,13 @@ func (p *IPCPolicy) authorizeCommand(c caller, cmd string) (*CommandScope, error
 		return scope, nil
 	}
 	if !matchedWindow {
-		return nil, fmt.Errorf("ipc permission denied: window %q has no matching capability rule for command %q%s", label, cmd, permissionHint(cmd))
+		return nil, fmt.Errorf("ipc permission denied: window %q has no matching capability rule for command %q%s", label, cmd, p.permissionHint(cmd))
 	}
 	if !matchedOrigin {
 		return nil, fmt.Errorf("ipc permission denied: origin %q is not allowed on window %q for command %q", effOrigin, label, cmd)
 	}
 	if !allowed {
-		return nil, fmt.Errorf("ipc permission denied: command %q is not in allowlist for window %q (origin %q)%s", cmd, label, effOrigin, permissionHint(cmd))
+		return nil, fmt.Errorf("ipc permission denied: command %q is not in allowlist for window %q (origin %q)%s", cmd, label, effOrigin, p.permissionHint(cmd))
 	}
 	return scope, nil
 }
@@ -433,8 +527,14 @@ func (p *IPCPolicy) authorizeCommand(c caller, cmd string) (*CommandScope, error
 // CommandCovers reports whether an entry of AllowedCommands, DeniedCommands or ScopedCommands.Commands applies to
 // cmd: by name or glob, in either spelling of a command, or as the upstream command that governs cmd.
 func CommandCovers(entry, cmd string) bool {
-	gate, hasGate := compatCommandGates[cmd]
-	return commandMatches(entry, cmd) || (hasGate && commandMatches(entry, gate))
+	return (*IPCPolicy)(nil).CommandCovers(entry, cmd)
+}
+
+// CommandCovers applies only the aliases of the project's plugin versions.
+func (p *IPCPolicy) CommandCovers(entry, cmd string) bool {
+	gate, hasGate := p.compatGate(cmd)
+	literal := p.UsesExactCommandNames(cmd)
+	return commandMatches(entry, cmd, literal) || (hasGate && commandMatches(entry, gate, literal))
 }
 
 // compatCommandGates maps commands the @gouri-apps/tauri-compat shims (and
@@ -481,6 +581,26 @@ var compatCommandGates = map[string]string{
 	// Gouri's own names for the two window commands of the drag region.
 	"__gouri_internal_start_dragging":  "plugin:window|start_dragging",
 	"__gouri_internal_toggle_maximize": "plugin:window|internal_toggle_maximize",
+}
+
+// IsGatedCommand reports whether cmd is a Gouri alias governed by a
+// different command's Tauri permission. It does not grant that permission.
+func IsGatedCommand(cmd string) bool {
+	return (*IPCPolicy)(nil).IsGatedCommand(cmd)
+}
+
+// IsGatedCommand respects the exact command names of the imported project.
+func (p *IPCPolicy) IsGatedCommand(cmd string) bool {
+	_, ok := p.compatGate(cmd)
+	return ok
+}
+
+func (p *IPCPolicy) compatGate(cmd string) (string, bool) {
+	if p != nil && p.dialogQuestions && (cmd == "plugin:dialog|ask" || cmd == "plugin:dialog|confirm") {
+		return "", false
+	}
+	gate, ok := compatCommandGates[cmd]
+	return gate, ok
 }
 
 // GatedCommands returns the commands of the @gouri-apps/tauri-compat shims that need the permission of the
@@ -648,29 +768,32 @@ type tauriCapabilityJSON struct {
 // into a Gouri CapabilityRule.
 //
 // Semantics follow tauri-utils' Capability: the rule applies to the union of
-// "windows" and "webviews" (an empty union matches nothing), "local" defaults
+// "windows" or "webviews" (two empty lists match nothing), "local" defaults
 // to true, "remote.urls" adds explicitly trusted remote origins, permission
 // sets are expanded from the bundled upstream manifests, "deny-*" permissions
 // become deny entries that override any allow, and scope entries are kept for
 // plugins to enforce. A capability restricted to other "platforms" yields a
 // rule that matches nothing.
 func ParseTauriCapabilityJSON(data []byte) (CapabilityRule, error) {
-	rule, _, err := parseTauriCapability(data)
+	rule, _, err := (permissionResolver{coreMinor: bundledCore}).parseTauriCapability(data)
 	return rule, err
 }
 
-func parseTauriCapability(data []byte) (CapabilityRule, bool, error) {
+func (r permissionResolver) parseTauriCapability(data []byte) (CapabilityRule, bool, error) {
 	var raw tauriCapabilityJSON
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return CapabilityRule{}, false, fmt.Errorf("parse tauri capability JSON: %w", err)
 	}
-	return buildCapabilityRule(raw)
+	return r.buildCapabilityRule(raw)
 }
 
-func buildCapabilityRule(raw tauriCapabilityJSON) (CapabilityRule, bool, error) {
+func (r permissionResolver) buildCapabilityRule(raw tauriCapabilityJSON) (CapabilityRule, bool, error) {
 	rule := CapabilityRule{ID: strings.TrimSpace(raw.Identifier), DenyAllWindows: true}
 
-	targets := normalizeCleanStrings(append(append([]string(nil), raw.Windows...), raw.Webviews...))
+	// Patterns are literal inputs to the Tauri glob parser. In particular,
+	// "" matches a view explicitly named "", and " main " never matches main.
+	windows := dedupStrings(raw.Windows)
+	webviews := dedupStrings(raw.Webviews)
 
 	// Local origins are not copied into the rule: they are resolved from the
 	// policy at authorization time, so IPCPolicy.LocalOrigins can narrow them.
@@ -695,12 +818,14 @@ func buildCapabilityRule(raw tauriCapabilityJSON) (CapabilityRule, bool, error) 
 		if entry.Identifier == "" {
 			return CapabilityRule{}, false, fmt.Errorf("capability %q permission #%d: identifier must not be empty", rule.ID, i)
 		}
-		res, err := resolveTauriPermission(entry)
+		res, err := r.resolveTauriPermission(entry)
 		if err != nil {
 			return CapabilityRule{}, false, fmt.Errorf("capability %q: %w", rule.ID, err)
 		}
 		appACL = appACL || res.appACL
+		rule.references = append(rule.references, res.references...)
 		rule.notes = append(rule.notes, res.notes...)
+		rule.buildCommands = append(rule.buildCommands, res.buildCommands...)
 		rule.AllowedCommands = append(rule.AllowedCommands, res.allow...)
 		rule.DeniedCommands = append(rule.DeniedCommands, res.deny...)
 		rule.Scopes = append(rule.Scopes, res.scopes...)
@@ -719,19 +844,25 @@ func buildCapabilityRule(raw tauriCapabilityJSON) (CapabilityRule, bool, error) 
 	}
 	// A capability for another platform, or for no platform at all (an empty
 	// list), is inactive: it neither allows nor denies.
-	if (raw.Platforms != nil && len(raw.Platforms) == 0) || !platformListIncludesCurrent(raw.Platforms) {
-		return CapabilityRule{ID: rule.ID}, appACL, nil
+	if (raw.Platforms != nil && len(raw.Platforms) == 0) || !r.includesTarget(raw.Platforms) {
+		return CapabilityRule{ID: rule.ID, buildCommands: rule.buildCommands}, appACL, nil
+	}
+	if r.target != "" && (len(rule.AllowedCommands) > 0 || len(rule.DeniedCommands) > 0) {
+		if err := validateCapabilityPatterns(raw, local); err != nil {
+			return CapabilityRule{}, false, fmt.Errorf("capability %q: %w", rule.ID, err)
+		}
 	}
 	// A capability without any origin matches nothing.
 	if !local && len(allowedOrigins) == 0 {
-		return CapabilityRule{ID: rule.ID}, appACL, nil
+		return CapabilityRule{ID: rule.ID, buildCommands: rule.buildCommands}, appACL, nil
 	}
-	// A capability without any window allows nothing (an empty Windows list
-	// never matches), but its denies still count.
-	rule.Windows = targets
+	// Tauri matches the host window OR the invoking webview. Keeping
+	// the labels separate is essential when a window contains multiple views.
+	rule.Windows = windows
+	rule.Webviews = webviews
 	rule.Local = local
 	rule.AllowedOrigins = allowedOrigins
-	rule.AllowGlobalBridge = len(targets) > 0 && len(rule.AllowedCommands) > 0
+	rule.AllowGlobalBridge = (len(windows) > 0 || len(webviews) > 0) && len(rule.AllowedCommands) > 0
 	return rule, appACL, nil
 }
 
@@ -745,24 +876,11 @@ func MapTauriPermissionToCommands(perm string) []string {
 	if trimmed == "" {
 		return nil
 	}
-	res, err := resolveTauriPermission(capabilityPermission{Identifier: trimmed})
+	res, err := (permissionResolver{coreMinor: bundledCore}).resolveTauriPermission(capabilityPermission{Identifier: trimmed})
 	if err != nil {
 		return nil
 	}
 	return dedupStrings(res.allow)
-}
-
-func normalizeCleanStrings(in []string) []string {
-	if len(in) == 0 {
-		return nil
-	}
-	var out []string
-	for _, s := range in {
-		if t := strings.TrimSpace(s); t != "" {
-			out = append(out, t)
-		}
-	}
-	return dedupStrings(out)
 }
 
 func dedupStrings(in []string) []string {

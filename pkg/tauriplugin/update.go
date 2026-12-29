@@ -66,7 +66,7 @@ type updaterOptions struct {
 	endpoints, installerArgs       []string
 	headers                        [][2]string
 	timeout                        *time.Duration
-	noProxy, noRestart             bool
+	noProxy, noRestart, noZip      bool
 	wanted                         func(current string, offer UpdateOffer) bool
 	transport                      func(*http.Transport)
 	beforeExit                     func()
@@ -109,6 +109,10 @@ func UpdateIf(wanted func(current string, offer UpdateOffer) bool) UpdaterOption
 func UpdateInstallerArgs(args ...string) UpdaterOption {
 	return func(o *updaterOptions) { o.installerArgs = append(o.installerArgs, args...) }
 }
+
+// UpdateWithoutZip disables ZIP installers on Windows and compressed
+// AppImages on Linux. macOS application bundles still use tar.gz.
+func UpdateWithoutZip() UpdaterOption { return func(o *updaterOptions) { o.noZip = true } }
 
 // UpdateWithoutRestart leaves the application closed after an update on Windows.
 func UpdateWithoutRestart() UpdaterOption { return func(o *updaterOptions) { o.noRestart = true } }

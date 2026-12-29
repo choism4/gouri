@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -14,9 +13,11 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -66,22 +67,27 @@ func RunBuild(args []string, stdout, stderr io.Writer) error {
 	fs.StringVar(&upd.baseURL, "updater-base-url", "", "URL the updater artifacts will be served from; writes latest.json with their download URLs and signatures (needs bundle.createUpdaterArtifacts)")
 	fs.StringVar(&upd.manifestPath, "updater-manifest", "", "Path of the update manifest to write or merge into (defaults to <out>/latest.json)")
 	fs.StringVar(&upd.notes, "updater-notes", "", "Release notes for the update manifest")
-	bundles := fs.String("bundles", "", "Comma-separated installers to build, overriding bundle.targets: all, app, dmg (macOS), deb, rpm, appimage (Linux), nsis, msi (Windows)")
-	noBundle := fs.Bool("no-bundle", false, "Build only the app bundle or folder, skipping bundle.targets installers")
+	bundles := fs.String("bundles", "", "Comma-separated installers to build, overriding bundle.targets: all, app, dmg (macOS), deb, rpm, appimage, pacman (Linux), nsis, msi (Windows)")
+	noSign := fs.Bool("no-sign", false, "Produce local artifacts without code, RPM or updater signing")
+	noBundle := fs.Bool("no-bundle", false, "Build only the app bundle or folder, skipping installers and updater artifacts")
+	runner := runnerFlag(fs)
 	var configOverrides configFlag
-	fs.Var(&configOverrides, "config", "JSON merge patch (inline JSON object or .json file) applied on top of gouri.conf.json; repeatable (GOURI_CONFIG env is applied first)")
+	fs.Var(&configOverrides, "config", configHelp)
+	fs.Var(&configOverrides, "c", "Alias for --config")
 
 	fs.Usage = func() {
-		fmt.Fprintln(stderr, "Usage: gouri build [--dir <path>] [--out <dir>] [--config <json|file>] [--sign-identity <id>] [--entitlements <plist>] [--hardened-runtime] [--bundles <list>] [--no-bundle] [--dmg] [--notarize] [--notary-profile <name>] [--updater-base-url <url>] [--updater-manifest <path>] [--updater-notes <text>] [--json]")
+		fmt.Fprintln(stderr, "Usage: gouri build [--dir <path>] [--runner <command>] [--out <dir>] [--config <json|file>] [--sign-identity <id>] [--entitlements <plist>] [--hardened-runtime] [--bundles <list>] [--no-bundle] [--no-sign] [--dmg] [--notarize] [--notary-profile <name>] [--updater-base-url <url>] [--updater-manifest <path>] [--updater-notes <text>] [--json]")
 		fs.PrintDefaults()
 	}
 
 	reordered := reorderFlagsFirst(args, map[string]bool{
+		"runner": true, "r": true,
 		"dir":              true,
 		"out":              true,
 		"sign-identity":    true,
 		"entitlements":     true,
 		"notary-profile":   true,
+		"c":                true,
 		"config":           true,
 		"updater-base-url": true,
 		"updater-manifest": true,
@@ -107,8 +113,14 @@ func RunBuild(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	cfg, cliPatch, err := loadProjectConfig(absDir, resolveTargetOS(), overrides)
+	project, err := loadBuildProject(absDir, resolveTargetOS(), overrides)
 	if err != nil {
+		return err
+	}
+	defer project.close()
+	cfg, cliPatch := project.cfg, project.patch
+	overrideRunner(&cfg.Build, *runner)
+	if _, err := categoryFor(cfg); err != nil {
 		return err
 	}
 	if cfg.Identifier == "com.tauri.dev" {
@@ -117,8 +129,33 @@ func RunBuild(args []string, stdout, stderr io.Writer) error {
 	if strings.HasSuffix(cfg.Identifier, ".app") {
 		fmt.Fprintf(stderr, "gouri build: warning: identifier %q ends with \".app\", which conflicts with the macOS application bundle extension\n", cfg.Identifier)
 	}
-	if err := checkUpdaterConfig(cfg, upd); err != nil {
-		return err
+	if *noBundle && *dmgOut {
+		return errors.New("--dmg and --no-bundle cannot be used together")
+	}
+	if *noBundle && *bundles != "" {
+		return errors.New("--bundles and --no-bundle cannot be used together")
+	}
+	if *noSign {
+		if *signIdentity != "" || *entitlements != "" || *hardenedRuntime || *notarize || *notaryProfile != "" || upd != (updaterFlags{}) {
+			return errors.New("signing, notarization and updater manifest options cannot be used with --no-sign")
+		}
+		fmt.Fprintln(stderr, "gouri build: warning: --no-sign requested, skipping signing for this build")
+	}
+	if *noBundle || (*bundles == "" && !*dmgOut && bundleDisabled(cfg.Bundle)) {
+		if upd != (updaterFlags{}) {
+			if *noBundle {
+				return errors.New("updater options cannot be used with --no-bundle")
+			}
+			return errors.New("updater options require packaging; enable bundle.active or pass --bundles")
+		}
+		// Tauri skips the updater together with packaging. Only change the
+		// build's local copy, leaving the app's runtime updater settings intact.
+		cfg.Bundle.CreateUpdaterArtifacts = core.UpdaterArtifactsOff
+	}
+	if !*noSign {
+		if err := checkUpdaterConfig(cfg, upd); err != nil {
+			return err
+		}
 	}
 	if upd.manifestPath != "" {
 		if upd.manifestPath, err = filepath.Abs(upd.manifestPath); err != nil {
@@ -127,7 +164,7 @@ func RunBuild(args []string, stdout, stderr io.Writer) error {
 	}
 	// beforeBuildCommand output goes to stderr so --json keeps stdout machine-readable.
 	hookCtx, stopSignals := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	err = runBlockingHook(hookCtx, "beforeBuildCommand", absDir, cfg.Build.BeforeBuildCommand, false, stderr, stderr)
+	err = project.runBlockingHook(hookCtx, "beforeBuildCommand", absDir, cfg.Build.BeforeBuildCommand, false, stderr, stderr)
 	stopSignals()
 	if err != nil {
 		return err
@@ -143,16 +180,20 @@ func RunBuild(args []string, stdout, stderr io.Writer) error {
 		}
 	}
 
-	return withCLIOverrideFile(absDir, cliPatch, func() error {
+	cliPatch, err = embedIsolation(absDir, cfg.App.Security, cliPatch)
+	if err != nil {
+		return err
+	}
+	return project.override(absDir, cliPatch, func() error {
 		goos := resolveTargetOS()
 		installers, err := resolveInstallerTargets(cfg, *bundles, *noBundle, goos)
 		if err != nil {
 			return err
 		}
-		popts := platformBuildOpts{jsonOut: *jsonOut, installers: installers, updater: upd}
+		popts := platformBuildOpts{inputs: project.buildInputs, jsonOut: *jsonOut, noSign: *noSign, installers: installers, updater: upd}
 		switch goos {
 		case "windows", "linux":
-			if cfg.Bundle.CreateUpdaterArtifacts != core.UpdaterArtifactsOff && len(installers) == 0 {
+			if !*noSign && cfg.Bundle.CreateUpdaterArtifacts != core.UpdaterArtifactsOff && len(installers) == 0 {
 				return fmt.Errorf("bundle.createUpdaterArtifacts on %s signs the installers the updater runs; add %s to bundle.targets (or pass --bundles)", goos, strings.Join(core.BundleTargetsForOS(goos), " or "))
 			}
 		}
@@ -166,7 +207,10 @@ func RunBuild(args []string, stdout, stderr io.Writer) error {
 			*dmgOut = true
 		}
 		return runMacOSBuild(absDir, resolvedOut, cfg, macOSBuildFlags{
+			inputs:          project.buildInputs,
+			packaging:       len(installers) > 0 || *dmgOut,
 			jsonOut:         *jsonOut,
+			noSign:          *noSign,
 			signIdentity:    *signIdentity,
 			entitlements:    *entitlements,
 			hardenedRuntime: *hardenedRuntime,
@@ -178,7 +222,21 @@ func RunBuild(args []string, stdout, stderr io.Writer) error {
 	})
 }
 
+// Run once for the build, after the release executable exists and before
+// copying resources or signing any of the requested packages.
+func (in buildInputs) runBeforeBundle(appDir string, cfg core.Config, packaging bool, stderr io.Writer) error {
+	if !packaging || cfg.Build.BeforeBundleCommand.IsEmpty() {
+		return nil
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	return in.runBlockingHook(ctx, "beforeBundleCommand", appDir, cfg.Build.BeforeBundleCommand, false, stderr, stderr)
+}
+
 type macOSBuildFlags struct {
+	inputs          buildInputs
+	packaging       bool
+	noSign          bool
 	jsonOut         bool
 	signIdentity    string
 	entitlements    string
@@ -187,6 +245,13 @@ type macOSBuildFlags struct {
 	notarize        bool
 	notaryProfile   string
 	updater         updaterFlags
+}
+
+// tauri-bundler keeps the linker's signature when no identity was selected.
+// An extra ad hoc signing pass would bind the icon, plist and other resources
+// to a different code identity. Keep the legacy default for native projects.
+func (f macOSBuildFlags) shouldSignApp(cfg core.Config, sign macOSSignConfig) bool {
+	return !f.noSign && (!cfg.App.TauriWindowDefaults || sign.Explicit || f.entitlements != "" || f.hardenedRuntime)
 }
 
 func runMacOSBuild(absDir, resolvedOut string, cfg core.Config, flags macOSBuildFlags, stdout, stderr io.Writer) error {
@@ -208,13 +273,18 @@ func runMacOSBuild(absDir, resolvedOut string, cfg core.Config, flags macOSBuild
 	if err != nil {
 		return fmt.Errorf("sync frontendDist: %w", err)
 	}
-	if err := runGoBuild(absDir, binaryPath, true, stderr); err != nil {
+	if err := withMacOSSDK(absDir, resolveTargetArch(), cfg.App.TauriWindowDefaults, activeMacOSSDK, func() error {
+		return runConfiguredGoBuild(absDir, binaryPath, true, stderr, cfg, flags.inputs, nil)
+	}); err != nil {
 		return err
 	}
 	if err := os.Chmod(binaryPath, 0o755); err != nil {
 		return fmt.Errorf("chmod binary: %w", err)
 	}
 
+	if err := flags.inputs.runBeforeBundle(absDir, cfg, flags.packaging, stderr); err != nil {
+		return err
+	}
 	iconBundled, iconFile, err := bundleAppIcon(absDir, cfg, contentsPath)
 	if err != nil {
 		return fmt.Errorf("bundle app icon: %w", err)
@@ -252,12 +322,31 @@ func runMacOSBuild(absDir, resolvedOut string, cfg core.Config, flags macOSBuild
 		return fmt.Errorf("write Info.plist: %w", err)
 	}
 
-	signCfg, err := resolveMacOSSignConfig(absDir, cfg, flags.signIdentity, flags.entitlements, flags.hardenedRuntime)
-	if err != nil {
-		return err
+	if cfg.Bundle.MacOS != nil && len(cfg.Bundle.MacOS.Files) > 0 {
+		if err := claims.claim(plistPath, "Info.plist"); err != nil {
+			return err
+		}
+		for _, path := range frameworksBundled {
+			if err := claims.claimCopy(path, path, "the bundled frameworks"); err != nil {
+				return err
+			}
+		}
+		custom, err := bundleMacOSFiles(absDir, contentsPath, cfg, claims)
+		if err != nil {
+			return fmt.Errorf("bundle macOS files: %w", err)
+		}
+		resourcesBundled = append(resourcesBundled, custom...)
 	}
-	if flags.notarize && !signCfg.isAdHoc() {
-		signCfg.HardenedRuntime = true
+
+	var signCfg macOSSignConfig
+	if !flags.noSign {
+		signCfg, err = resolveMacOSSignConfig(absDir, cfg, flags.signIdentity, flags.entitlements, flags.hardenedRuntime)
+		if err != nil {
+			return err
+		}
+		if flags.notarize && !signCfg.isAdHoc() {
+			signCfg.HardenedRuntime = true
+		}
 	}
 
 	signed := false
@@ -272,7 +361,7 @@ func runMacOSBuild(absDir, resolvedOut string, cfg core.Config, flags macOSBuild
 				}
 			}
 		}
-		if _, lookErr := exec.LookPath("codesign"); lookErr == nil {
+		if _, lookErr := exec.LookPath("codesign"); flags.shouldSignApp(cfg, signCfg) && lookErr == nil {
 			if err := signMacOSBundle(bundlePath, signCfg, defaultReleaseCommandRunner); err != nil {
 				return err
 			}
@@ -282,7 +371,16 @@ func runMacOSBuild(absDir, resolvedOut string, cfg core.Config, flags macOSBuild
 		}
 		if flags.dmg {
 			dmgPath = filepath.Join(resolvedOut, bundleName+".dmg")
-			if err := createDMG(bundlePath, dmgPath, cfg.ProductName, defaultReleaseCommandRunner); err != nil {
+			if cfg.App.TauriWindowDefaults || cfg.Bundle.MacOS != nil && len(cfg.Bundle.MacOS.DMG) != 0 {
+				name, err := tauriDMGName(cfg.ProductName, cfg.Version, resolveTargetArch())
+				if err != nil {
+					return err
+				}
+				dmgPath = filepath.Join(resolvedOut, name)
+				if err := createTauriDMG(absDir, bundlePath, dmgPath, iconFile, cfg, defaultReleaseCommandRunner); err != nil {
+					return err
+				}
+			} else if err := createDMG(bundlePath, dmgPath, cfg.ProductName, defaultReleaseCommandRunner); err != nil {
 				return err
 			}
 		}
@@ -309,9 +407,11 @@ func runMacOSBuild(absDir, resolvedOut string, cfg core.Config, flags macOSBuild
 		if err := createTarGz(bundlePath, archive); err != nil {
 			return err
 		}
-		if updRep, err = produceUpdaterArtifacts(absDir, resolvedOut, cfg, flags.updater, "darwin", resolveTargetArch(),
-			[]updaterArtifact{{Path: archive, Installer: "app"}}, stderr); err != nil {
-			return err
+		if !flags.noSign {
+			if updRep, err = produceUpdaterArtifacts(absDir, resolvedOut, cfg, flags.updater, "darwin", resolveTargetArch(),
+				[]updaterArtifact{{Path: archive, Installer: "app"}}, stderr); err != nil {
+				return err
+			}
 		}
 	}
 
@@ -412,30 +512,78 @@ func goBuildArgs(projectDir, outputBin string, release bool) []string {
 }
 
 // runGoBuild compiles the application and warns on stderr when it contains an
-// old Gouri library. After a development build the caller calls
-// dropReplacedCopies, so that the application starts without waiting for it.
+// old Gouri library.
 func runGoBuild(projectDir, outputBin string, release bool, stderr io.Writer) error {
+	return runConfiguredGoBuild(projectDir, outputBin, release, stderr, core.Config{}, buildInputs{}, nil)
+}
+
+// projectBuildTags adds the Wry feature selected by Tauri for this binary.
+// Keep the user's feature names intact for build runners and dev hooks.
+func projectBuildTags(build core.BuildConfig, goos, goarch string) []string {
+	tags := build.Features
+	if goos == "darwin" {
+		if features, _ := build.TauriForArch(goarch); features != nil && features.MacOSProxy && !slices.Contains(tags, "macos_proxy") {
+			tags = append(slices.Clone(tags), "macos_proxy")
+		}
+	}
+	return tags
+}
+
+func runConfiguredGoBuild(projectDir, outputBin string, release bool, stderr io.Writer, cfg core.Config, in buildInputs, tidying *sync.WaitGroup) error {
 	env := goEnv()
 	ensureGoSumIfMissing(projectDir, env)
 
+	var inputs []string
+	if tags := projectBuildTags(cfg.Build, resolveTargetOS(), resolveTargetArch()); len(tags) > 0 {
+		inputs = append(inputs, "-tags="+strings.Join(tags, ","))
+	}
+	overlay, clean, err := projectBuildOverlay(projectDir, cfg, in.snapshot)
+	if err != nil {
+		return err
+	}
+	if clean != nil {
+		defer clean()
+	}
+	if overlay != "" {
+		inputs = append(inputs, "-overlay="+overlay)
+	}
 	args := goBuildArgs(projectDir, outputBin, release)
-
-	cmd := exec.Command("go", args...)
-	cmd.Dir = projectDir
-	cmd.Env = env
-	var outBuf bytes.Buffer
-	cmd.Stdout = &outBuf
-	cmd.Stderr = &outBuf
-	if err := cmd.Run(); err != nil {
-		msg := strings.TrimSpace(outBuf.String())
-		if msg != "" {
-			return fmt.Errorf("go build failed: %w\n%s", err, msg)
+	args = append(append([]string{"build"}, inputs...), args[1:]...)
+	var runner *buildRunner
+	if release {
+		runner, err = resolveBuildRunner(projectDir, cfg.Build)
+		if err != nil {
+			return err
 		}
-		return fmt.Errorf("go build failed: %w", err)
+	}
+	if runner != nil {
+		invocation, err := runner.command(runnerTask{ProjectDir: projectDir, BuildArgs: args}, in.childEnv(env), nil)
+		if err != nil {
+			return err
+		}
+		defer invocation.close()
+		if err = invocation.build(stderr); err != nil {
+			return err
+		}
+	} else {
+		cmd := exec.Command("go", args...)
+		cmd.Dir = projectDir
+		cmd.Env = env
+		if out, err := cmd.CombinedOutput(); err != nil {
+			if msg := strings.TrimSpace(string(out)); msg != "" {
+				return fmt.Errorf("go build failed: %w\n%s", err, msg)
+			}
+			return fmt.Errorf("go build failed: %w", err)
+		}
 	}
 	warnOldGouri(outputBin, stderr)
-	if release {
-		dropReplacedCopies(projectDir, true)
+	// go list needs the same feature tags and source overlay as go build.
+	// Only queue this work if all its inputs outlive this call.
+	tidy := func() { dropReplacedCopies(projectDir, release, inputs...) }
+	if tidying != nil && clean == nil {
+		tidying.Go(tidy)
+	} else {
+		tidy()
 	}
 	return nil
 }
@@ -578,6 +726,9 @@ func bundleResourcesTo(appDir string, cfg core.Config, resourcesRoot string, cla
 		return nil, fmt.Errorf("create Resources dir: %w", err)
 	}
 
+	if cfg.App.TauriWindowDefaults {
+		return bundleTauriResources(appDir, cfg.Bundle, resourcesRoot, claims)
+	}
 	var bundled []string
 	for _, entry := range cfg.Bundle.Resources {
 		rawSrc := strings.TrimSpace(entry.Source)
@@ -734,7 +885,7 @@ func bundleAppIcon(appDir string, cfg core.Config, contentsDir string) (iconBund
 		return false, "", nil
 	}
 
-	dstIcns := filepath.Join(contentsDir, "Resources", "AppIcon.icns")
+	dstIcns := filepath.Join(contentsDir, "Resources", bundleIconName(cfg, srcPath))
 	if strings.EqualFold(filepath.Ext(srcPath), ".icns") {
 		if err := copyRegularFile(srcPath, dstIcns); err != nil {
 			return false, "", fmt.Errorf("copy icns %q: %w", srcPath, err)
@@ -746,6 +897,21 @@ func bundleAppIcon(appDir string, cfg core.Config, contentsDir string) (iconBund
 		return false, "", err
 	}
 	return true, dstIcns, nil
+}
+
+func bundleIconName(cfg core.Config, src string) string {
+	if !cfg.App.TauriWindowDefaults {
+		return "AppIcon.icns"
+	}
+	if strings.EqualFold(filepath.Ext(src), ".icns") {
+		return filepath.Base(src)
+	}
+	// tauri-bundler uses product_name with its extension replaced.
+	name := sanitizeBundleName(cfg.ProductName)
+	if ext := filepath.Ext(name); ext != name {
+		name = strings.TrimSuffix(name, ext)
+	}
+	return name + ".icns"
 }
 
 func findIconSource(appDir string, configured []string) string {
@@ -1115,6 +1281,9 @@ func resolveMainBinaryName(cfg core.Config) string {
 		}
 		return sanitizeBinaryName(custom)
 	}
+	if target := strings.TrimSpace(cfg.Build.CargoBinaryName); target != "" {
+		return sanitizeBinaryName(target)
+	}
 	return sanitizeBinaryName(cfg.ProductName)
 }
 
@@ -1141,11 +1310,15 @@ func encodeJSON(w io.Writer, v any) error {
 	return enc.Encode(v)
 }
 
-// syncFrontendAssets stages build.frontendDist (a directory or Tauri-style file list) into
+// syncFrontendAssets stages a local build.frontendDist (directory or Tauri-style file list) into
 // <appDir>/dist so //go:embed all:dist embeds fresh assets. With require set (gouri build,
 // or gouri dev without a dev server) a missing frontendDist is an error, matching
 // tauri-cli's "Unable to find your web assets" check instead of embedding stale files.
 func syncFrontendAssets(appDir string, b core.BuildConfig, require bool) (synced bool, src string, err error) {
+	if b.FrontendURL() != "" {
+		// The webview loads this URL at runtime. Do not fetch or stage it.
+		return false, "", nil
+	}
 	if len(b.FrontendDistFiles) > 0 {
 		return syncFrontendDistFiles(appDir, b.FrontendDistFiles)
 	}

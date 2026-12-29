@@ -14,12 +14,10 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 
 	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
 	"github.com/choism4/gouri/internal/port/tauriutils"
-	"github.com/choism4/gouri/internal/port/url"
 )
 
 // shape returns a value that serdejson.Parse returned in the form for the decoders, or the error of
@@ -127,7 +125,7 @@ func structure(name string, strict bool, fields ...shapeField) shape {
 				i := slices.IndexFunc(fields, func(f shapeField) bool { return slices.Contains(f.names, p.Key) })
 				if i < 0 {
 					if strict {
-						return nil, unknown("field", p.Key, fieldNames(fields))
+						return nil, ipc.UnknownName("field", p.Key, fieldNames(fields))
 					}
 					continue
 				}
@@ -170,17 +168,6 @@ func fieldNames(fields []shapeField) []string {
 	return names
 }
 
-func unknown(kind, name string, known []string) error {
-	list := "`" + strings.Join(known, "`, `") + "`"
-	switch len(known) {
-	case 1:
-		return fmt.Errorf("unknown %s `%s`, expected %s", kind, name, list)
-	case 2:
-		return fmt.Errorf("unknown %s `%s`, expected `%s` or `%s`", kind, name, known[0], known[1])
-	}
-	return fmt.Errorf("unknown %s `%s`, expected one of %s", kind, name, list)
-}
-
 type variant struct {
 	name    string
 	content shape // nil for a variant without data
@@ -209,7 +196,7 @@ func enumeration(all ...variant) shape {
 		i := slices.Index(names, name)
 		switch {
 		case i < 0:
-			return nil, unknown("variant", name, names)
+			return nil, ipc.UnknownName("variant", name, names)
 		case all[i].content == nil:
 			if content != nil {
 				return nil, ipc.InvalidType(content, "unit")
@@ -224,11 +211,7 @@ func enumeration(all ...variant) shape {
 }
 
 func variants(names ...string) shape {
-	var all []variant
-	for _, name := range names {
-		all = append(all, variant{name, nil})
-	}
-	return enumeration(all...)
+	return func(v any) (any, error) { return ipc.UnitVariant(v, names) }
 }
 
 // untagged is an enum with #[serde(untagged)], which says nothing about its variants.
@@ -248,35 +231,8 @@ func coordinates[T any](name, a, b string) shape {
 }
 
 func attentionShape(v any) (any, error) {
-	what := "internally tagged enum UserAttentionType"
-	var tag any
-	rest := 0
-	switch x := v.(type) {
-	case *serdejson.Object:
-		i := slices.IndexFunc(x.Pairs, func(p serdejson.Pair) bool { return p.Key == "type" })
-		if i < 0 {
-			return nil, errors.New("missing field `type`")
-		}
-		tag = x.Pairs[i].Val
-	case []any:
-		if len(x) == 0 {
-			return nil, errors.New("missing field `type`")
-		}
-		tag, rest = x[0], len(x)-1
-	default:
-		return nil, ipc.InvalidType(v, what)
-	}
-	name, ok := tag.(string)
-	if !ok {
-		return nil, ipc.InvalidType(tag, "variant identifier")
-	}
-	if name != "Critical" && name != "Informational" {
-		return nil, unknown("variant", name, []string{"Critical", "Informational"})
-	}
-	if rest > 0 {
-		return nil, fmt.Errorf("invalid length %d, expected 0 elements in sequence", rest)
-	}
-	return v, nil
+	_, err := ipc.AttentionType(v)
+	return v, err
 }
 
 var (
@@ -293,7 +249,7 @@ var (
 		shapeField{[]string{"maxWidth"}, pixelShape, isOption}, shapeField{[]string{"maxHeight"}, pixelShape, isOption})
 	directionShape = variants("East", "North", "NorthEast", "NorthWest", "South", "SouthEast", "SouthWest", "West")
 	progressShape  = structure("ProgressBarState", false,
-		shapeField{[]string{"status"}, optional(variants("none", "normal", "indeterminate", "paused", "error")), isOption},
+		shapeField{[]string{"status"}, optional(variants(ipc.ProgressBarStatuses()...)), isOption},
 		shapeField{[]string{"progress"}, optional(scalar[uint64]), isOption})
 	bytesShape = sequence(scalar[uint8])
 	imageShape = untagged("JsImage", expectString("path string"), bytesShape, scalar[uint32], func(v any) (any, error) {
@@ -303,44 +259,122 @@ var (
 		return structure("", false, shapeField{[]string{"rgba"}, bytesShape, required},
 			shapeField{[]string{"width"}, scalar[uint32], required}, shapeField{[]string{"height"}, scalar[uint32], required})(v)
 	})
-	effectsShape = structure("WindowEffectsConfig", true,
-		shapeField{[]string{"effects"}, sequence(variants(
-			"appearanceBased", "light", "dark", "mediumLight", "ultraDark", "titlebar", "selection", "menu", "popover",
-			"sidebar", "headerView", "sheet", "windowBackground", "hudWindow", "fullScreenUI", "tooltip",
-			"contentBackground", "underWindowBackground", "underPageBackground", "liquidGlassRegular",
-			"liquidGlassClear", "mica", "micaDark", "micaLight", "tabbed", "tabbedDark", "tabbedLight", "blur", "acrylic",
-		)), required},
-		shapeField{[]string{"state"}, optional(variants("followsWindowActiveState", "active", "inactive")), isOption},
-		shapeField{[]string{"radius"}, optional(scalar[float64]), isOption},
-		shapeField{[]string{"color"}, optional(colorShape), isOption},
-		shapeField{[]string{"interactive"}, scalar[bool], hasDefault})
-	windowConfigShape = structure("WindowConfig", true, windowConfigFields()...)
+	tupleEffectsShape   = windowEffectsShape(false, tauriutils.TupleColor)
+	classicEffectsShape = windowEffectsShape(false, tauriutils.RadixColor)
+	radixEffectsShape   = windowEffectsShape(true, tauriutils.RadixColor)
+	effectsShape        = windowEffectsShape(true, tauriutils.CurrentColor)
+	windowConfigShape   = windowConfigShapeFor(tauriutils.WindowSchema{Minor: 10})
+	windowConfigShape13 = windowConfigShapeFor(tauriutils.WindowSchema{Minor: 11})
 )
 
-// colorShape asks the decoder of tauriutils, whose texts are those of upstream.
-func colorShape(v any) (any, error) {
-	_, err := decodeColor(v)
+func windowEffectsShape(liquidGlass bool, format tauriutils.ColorFormat) shape {
+	names := ipc.WindowEffects(liquidGlass)
+	fields := []shapeField{
+		{[]string{"effects"}, sequence(variants(names...)), required},
+		{[]string{"state"}, optional(variants(ipc.EffectStates()...)), isOption},
+		{[]string{"radius"}, optional(scalar[float64]), isOption},
+		{[]string{"color"}, optional(colorShape(format)), isOption},
+	}
+	if liquidGlass {
+		fields = append(fields, shapeField{[]string{"interactive"}, scalar[bool], hasDefault})
+	}
+	return structure("WindowEffectsConfig", true, fields...)
+}
+
+func effectsShapeFor(s tauriutils.WindowSchema) shape {
+	switch {
+	case s.Minor == 0:
+		return tupleEffectsShape
+	case s.Minor < 10:
+		return classicEffectsShape
+	case s.Color == tauriutils.RadixColor:
+		return radixEffectsShape
+	default:
+		return effectsShape
+	}
+}
+
+func colorShape(format tauriutils.ColorFormat) shape {
+	return func(v any) (any, error) {
+		var c ipc.Color
+		if err := ipc.DecodeColor(v, &c, format); err != nil {
+			return nil, err
+		}
+		// Normalize here so the shared config reader does not parse
+		// valid legacy strings again under the current rules.
+		return []any{uint64(c[0]), uint64(c[1]), uint64(c[2]), uint64(c[3])}, nil
+	}
+}
+
+func onNewWindowShape(v any) (any, error) {
+	_, err := configWith("onNewWindow", v)
 	return v, err
 }
 
-func windowConfigFields() []shapeField {
+// Through 2.5, create_webview took the label separately and deserialized
+// WebviewConfig. That type ignored unknown fields, required all four bounds,
+// and accepted null for dragDropEnabled. Only copy fields the old builder
+// actually used into the shared window configuration.
+func childWebviewConfig(version, label string, effects shape) func(any) (tauriutils.WindowConfig, error) {
+	flag := scalar[bool]
+	number := scalar[float64]
+	fields := []shapeField{
+		{[]string{"url"}, untagged("WebviewUrlDeserializer", scalar[string]), hasDefault},
+		{[]string{"userAgent"}, optional(scalar[string]), isOption},
+		{[]string{"dragDropEnabled"}, optional(flag), isOption},
+		{[]string{"x"}, number, required},
+		{[]string{"y"}, number, required},
+		{[]string{"width"}, number, required},
+		{[]string{"height"}, number, required},
+		{[]string{"transparent"}, flag, hasDefault},
+	}
+	if !coreBefore(version, 1) {
+		fields = append(fields, shapeField{[]string{"focus"}, flag, hasDefault})
+	}
+	fields = append(fields,
+		shapeField{[]string{"acceptFirstMouse"}, flag, hasDefault},
+		shapeField{[]string{"windowEffects"}, optional(effects), isOption},
+		shapeField{[]string{"incognito"}, flag, hasDefault},
+		shapeField{[]string{"zoomHotkeysEnabled"}, flag, hasDefault},
+	)
+	if !coreBefore(version, 3) {
+		fields = append(fields, shapeField{[]string{"backgroundThrottling"}, optional(variants("disabled", "suspend", "throttle")), hasDefault})
+	}
+	if !coreBefore(version, 4) {
+		fields = append(fields, shapeField{[]string{"javascriptDisabled"}, flag, hasDefault})
+	}
+	if !coreBefore(version, 5) {
+		fields = append(fields, shapeField{[]string{"allowLinkPreview"}, flag, hasDefault},
+			shapeField{[]string{"disableInputAccessoryView"}, flag, hasDefault})
+	}
+	validate := structure("WebviewConfig", false, fields...)
+	return func(v any) (tauriutils.WindowConfig, error) {
+		value, err := validate(v)
+		if err != nil {
+			return tauriutils.WindowConfig{}, err
+		}
+		pairs := value.(*serdejson.Object).Pairs
+		for i, p := range pairs {
+			if p.Key == "dragDropEnabled" && p.Val == nil {
+				pairs[i].Val = true
+			}
+		}
+		cfg, err := configWith("", value)
+		cfg.Label = label
+		return cfg, err
+	}
+}
+
+func windowConfigShapeFor(s tauriutils.WindowSchema) shape {
+	minor, format := s.Minor, s.Color
 	webviewURL := untagged("WebviewUrlDeserializer", scalar[string])
 	margin := structure("PreventOverflowMargin", true,
 		shapeField{[]string{"width"}, scalar[uint32], required}, shapeField{[]string{"height"}, scalar[uint32], required})
 	preventOverflow := untagged("PreventOverflowConfig", scalar[bool], margin)
 	trafficLight := structure("LogicalPosition", true,
 		shapeField{[]string{"x"}, scalar[float64], required}, shapeField{[]string{"y"}, scalar[float64], required})
-	proxyURL := func(v any) (any, error) {
-		if _, err := expectString("a string representing an URL")(v); err != nil {
-			return nil, err
-		}
-		if _, err := url.Parse(v.(string)); err != nil {
-			return nil, fmt.Errorf("%w: %s", err, serdejson.Quote(v.(string)))
-		}
-		return v, nil
-	}
 	text, flag, number := optional(scalar[string]), scalar[bool], optional(scalar[float64])
-	return []shapeField{
+	fields := []shapeField{
 		{[]string{"label"}, scalar[string], hasDefault},
 		{[]string{"create"}, flag, hasDefault},
 		{[]string{"url"}, webviewURL, hasDefault},
@@ -383,28 +417,44 @@ func windowConfigFields() []shapeField {
 		{[]string{"tabbingIdentifier", "tabbing-identifier"}, text, hasDefault},
 		{[]string{"additionalBrowserArgs", "additional-browser-args"}, text, hasDefault},
 		{[]string{"shadow"}, flag, hasDefault},
-		{[]string{"windowEffects", "window-effects"}, optional(effectsShape), hasDefault},
+		{[]string{"windowEffects", "window-effects"}, optional(effectsShapeFor(s)), hasDefault},
 		{[]string{"incognito"}, flag, hasDefault},
 		{[]string{"parent"}, text, isOption},
-		{[]string{"proxyUrl", "proxy-url"}, optional(proxyURL), isOption},
+		{[]string{"proxyUrl", "proxy-url"}, optional(configURL), isOption},
 		{[]string{"zoomHotkeysEnabled", "zoom-hotkeys-enabled"}, flag, hasDefault},
 		{[]string{"browserExtensionsEnabled", "browser-extensions-enabled"}, flag, hasDefault},
+		{[]string{"browserAcceleratorKeys", "browser-accelerator-keys"}, flag, hasDefault},
 		{[]string{"useHttpsScheme", "use-https-scheme"}, flag, hasDefault},
 		{[]string{"devtools"}, optional(flag), isOption},
-		{[]string{"backgroundColor", "background-color"}, optional(colorShape), isOption},
+		{[]string{"backgroundColor", "background-color"}, optional(colorShape(format)), isOption},
 		{[]string{"backgroundThrottling", "background-throttling"}, optional(variants("disabled", "suspend", "throttle")), hasDefault},
 		{[]string{"javascriptDisabled", "javascript-disabled"}, flag, hasDefault},
 		{[]string{"allowLinkPreview", "allow-link-preview"}, flag, hasDefault},
 		{[]string{"disableInputAccessoryView", "disable-input-accessory-view", "disable_input_accessory_view"}, flag, hasDefault},
 		{[]string{"dataDirectory", "data-directory"}, optional(expectString("path string")), hasDefault},
 		{[]string{"dataStoreIdentifier", "data-store-identifier"}, optional(tuple("an array of length 16", 16, scalar[uint8])), hasDefault},
+		{[]string{"profileIdentifier", "profile-identifier"}, optional(tuple("an array of length 16", 16, scalar[uint8])), hasDefault},
 		{[]string{"scrollBarStyle", "scroll-bar-style"}, variants("default", "fluentOverlay"), hasDefault},
 		{[]string{"limitNavigationsToAppBoundDomains", "limit-navigations-to-app-bound-domains"}, flag, hasDefault},
 		{[]string{"activityName", "activity-name"}, text, hasDefault},
 		{[]string{"createdByActivityName", "created-by-activity-name"}, text, hasDefault},
 		{[]string{"requestedBySceneIdentifier", "requested-by-scene-identifier"}, text, hasDefault},
 		{[]string{"generalAutofillEnabled", "general-autofill-enabled"}, flag, hasDefault},
+		{[]string{"onNewWindow", "on-new-window"}, onNewWindowShape, hasDefault},
 	}
+	if minor == 0 {
+		// These kebab-case aliases first appeared in tauri-utils 2.1.
+		for i, f := range fields {
+			switch f.names[0] {
+			case "proxyUrl", "zoomHotkeysEnabled", "browserExtensionsEnabled":
+				fields[i].names = f.names[:1]
+			}
+		}
+	}
+	fields = slices.DeleteFunc(fields, func(field shapeField) bool {
+		return !s.HasField(field.names[0])
+	})
+	return structure("WindowConfig", true, fields...)
 }
 
 // configWith decodes a window configuration in which v is the value of key, or v itself.

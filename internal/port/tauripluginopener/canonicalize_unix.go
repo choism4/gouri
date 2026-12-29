@@ -9,16 +9,14 @@
 package tauripluginopener
 
 import (
-	"path/filepath"
-
 	"github.com/choism4/gouri/internal/port/open"
+	"github.com/choism4/gouri/internal/port/tauri/scope"
 )
 
 func canonicalize(p string) (string, error) {
-	c, err := filepath.EvalSymlinks(p)
-	if err == nil {
-		c, err = filepath.Abs(c)
-	}
+	// Check the original path before resolving it. An empty name must
+	// fail instead of resolving to the current directory.
+	c, err := scope.Canonicalize(p)
 	if err != nil {
 		return "", open.IOError(err)
 	}

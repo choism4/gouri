@@ -4,9 +4,9 @@ package desktopapp
 
 import (
 	goruntime "runtime"
-	"slices"
 	"strings"
 
+	"github.com/choism4/gouri/internal/desktopadapter"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/plugin/menu"
 )
@@ -15,7 +15,7 @@ import (
 // core.DefaultMenu on macOS and no menu elsewhere. An item with a Role does what the system does for it, with the key
 // of the system. It can be called from any goroutine, before and after Run.
 func (a *App) SetMenu(items []core.MenuItem) error {
-	items = cloneMenu(items)
+	items = desktopadapter.CloneMenuItems(items)
 	a.mu.Lock()
 	a.menuItems = items
 	now := a.menuSet
@@ -24,20 +24,6 @@ func (a *App) SetMenu(items []core.MenuItem) error {
 		return nil
 	}
 	return a.installMenu(items)
-}
-
-func cloneMenu(items []core.MenuItem) []core.MenuItem {
-	items = slices.Clone(items)
-	for i := range items {
-		items[i].Submenu = cloneMenu(items[i].Submenu)
-		for _, p := range []**bool{&items[i].Enabled, &items[i].Checked} {
-			if *p != nil {
-				v := **p
-				*p = &v
-			}
-		}
-	}
-	return items
 }
 
 func (a *App) installMenu(items []core.MenuItem) error {

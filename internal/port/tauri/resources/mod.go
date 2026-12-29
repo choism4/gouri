@@ -12,7 +12,9 @@ import (
 	"crypto/rand"
 	"encoding/binary"
 	"fmt"
+	"maps"
 	"reflect"
+	"slices"
 	"sort"
 	"sync"
 )
@@ -26,7 +28,7 @@ type ResourceId = uint32
 //   - A Resource stored in a ResourceTable is owned by the table until removed.
 //   - ResourceTable.Close(rid) removes the entry and invokes Close() once on
 //     that resource (outside the table lock so Close() may touch the table).
-//   - ResourceTable.CloseAll() removes every entry and invokes Close() on each.
+//   - ResourceTable.CloseAll() releases each entry with DropResource or Close.
 //   - ResourceTable.Take / TakeAny remove and return the resource WITHOUT
 //     calling Close(); the caller becomes responsible for calling Close().
 //   - ResourceTable.Clear() removes all entries WITHOUT calling Close()
@@ -151,13 +153,43 @@ func (t *ResourceTable) GetAny(rid ResourceId) (Resource, error) {
 // Departure from upstream: Rust panics (`assert!(result.is_some())`) if rid is
 // missing; Go returns *BadResourceIdError instead (per port panic rule).
 func (t *ResourceTable) Replace(rid ResourceId, resource Resource) error {
+	_, err := t.Exchange(rid, resource)
+	return err
+}
+
+// Exchange is Replace with ownership of the old entry returned to the
+// caller. Native handles must be released after unlocking the table.
+func (t *ResourceTable) Exchange(rid ResourceId, resource Resource) (Resource, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if _, ok := t.index[rid]; !ok {
-		return &BadResourceIdError{ID: rid}
+	old, ok := t.index[rid]
+	if !ok {
+		return nil, &BadResourceIdError{ID: rid}
 	}
 	t.index[rid] = resource
-	return nil
+	return old, nil
+}
+
+// SwapIf applies a replacement only if the resource returned by an earlier
+// Get is still at rid. A nil replacement removes it. As with Replace and Take,
+// the caller is responsible for cleanup. This mirrors a comparison and change
+// made under a single resources_table() guard in Rust.
+func SwapIf[T interface {
+	Resource
+	comparable
+}](t *ResourceTable, rid ResourceId, old T, replacement Resource) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	current, ok := t.index[rid].(T)
+	if !ok || current != old {
+		return false
+	}
+	if replacement == nil {
+		delete(t.index, rid)
+	} else {
+		t.index[rid] = replacement
+	}
+	return true
 }
 
 // Take removes and returns the resource of type T at rid WITHOUT calling Close().
@@ -227,17 +259,34 @@ func (t *ResourceTable) Close(rid ResourceId) error {
 	return nil
 }
 
-// CloseAll removes every resource from the table and calls Close() on each
-// outside the table lock. If a resource's Close() panics, remaining resources
-// are still closed before re-panicking the first panic.
+// CloseAll detaches every entry and releases it outside the table lock.
+// Resources that distinguish owner teardown from an explicit close can
+// implement DropResource(). Existing native resources use Close for both.
 func (t *ResourceTable) CloseAll() {
+	CloseResources(t.TakeAll())
+}
+
+// TakeAll transfers ownership of all entries to the caller. A callback
+// can acquire this or any other resource table, so never call it with
+// a table lock held. Rust drops the detached BTreeMap in ID order.
+func (t *ResourceTable) TakeAll() []Resource {
 	t.mu.Lock()
-	items := make([]Resource, 0, len(t.index))
-	for id, res := range t.index {
-		items = append(items, res)
-		delete(t.index, id)
-	}
+	entries := t.index
+	t.index = nil
 	t.mu.Unlock()
+	if len(entries) == 0 {
+		return nil
+	}
+	items := make([]Resource, 0, len(entries))
+	for _, id := range slices.Sorted(maps.Keys(entries)) {
+		items = append(items, entries[id])
+	}
+	return items
+}
+
+// CloseResources releases a batch acquired by TakeAll. Preserve the first
+// panic until every item in the batch has had a chance to close.
+func CloseResources(items []Resource) {
 	var (
 		hasPanic   bool
 		firstPanic any
@@ -253,7 +302,11 @@ func (t *ResourceTable) CloseAll() {
 					firstPanic = r
 				}
 			}()
-			res.Close()
+			if drop, ok := res.(interface{ DropResource() }); ok {
+				drop.DropResource()
+			} else {
+				res.Close()
+			}
 		}()
 	}
 	if hasPanic {

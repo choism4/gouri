@@ -8,6 +8,9 @@
 package serdejson
 
 import (
+	"bytes"
+	"encoding/binary"
+	"errors"
 	"fmt"
 	"math"
 	"strconv"
@@ -23,13 +26,34 @@ import (
 //   - parses "-0" as -0.0 and falls back to float64 for out-of-range integers
 //
 // The values are nil, bool, string, int64, uint64, float64, []any or *Object.
-func Parse(data []byte) (any, error) { return parse(data, false, nil) }
+func Parse(data []byte) (any, error) { return newParser(data).parse(nil) }
+
+// ParseCommand matches from_slice::<Value> with serde_json's default
+// features. Parse is for round-trip conversion, including serialized
+// responses and commands compiled with float_roundtrip.
+func ParseCommand(data []byte) (any, error) {
+	p := newParser(data)
+	p.defaultFloats = true
+	return p.parse(nil)
+}
+
+// Validate checks a complete JSON value with the same errors as Parse.
+// It discards the decoded values while retaining all syntax, Unicode,
+// number range and nesting checks.
+func Validate(data []byte) error { return newParser(data).validate() }
 
 // ValidateIgnoreOverflow validates the entire document including strings,
 // but does not convert number tokens. Callers must still check the types
 // and ranges of any values they consume.
 func ValidateIgnoreOverflow(data []byte) error {
-	_, err := parse(data, true, nil)
+	p := newParser(data)
+	p.ignoreOverflow = true
+	return p.validate()
+}
+
+func (p *strictJSONParser) validate() error {
+	p.validateOnly = true
+	_, err := p.parse(nil)
 	return err
 }
 
@@ -46,16 +70,25 @@ type Selection struct {
 	Fields  []Field
 	Member  func(string) *Selection
 	Element func(int) *Selection
+
+	// Visit checks a typed value before reading the next member or element.
+	// With Visit set, Member or Fields admits a map and Element admits a
+	// sequence. Other containers are reported to Visit as empty, at the
+	// opening delimiter, as in peek_invalid_type.
+	Visit func(any) error
+	// An untagged enum buffers its input first and returns errors without
+	// a position. The enclosing visitor supplies their position.
+	Untagged bool
+	// A positive limit ends a fixed tuple or positional struct visitor.
+	MaxElements int
 }
 
 // ParseSelected preserves IgnoredAny semantics inside typed containers.
 func ParseSelected(data []byte, selection *Selection) (any, error) {
-	return parse(data, false, selection)
+	return newParser(data).parse(selection)
 }
 
-func parse(data []byte, ignoreOverflow bool, selection *Selection) (any, error) {
-	p := newParser(data)
-	p.ignoreOverflow = ignoreOverflow
+func (p *strictJSONParser) parse(selection *Selection) (any, error) {
 	p.skipWS()
 	v, err := p.parseValue(selection)
 	if err != nil {
@@ -78,6 +111,9 @@ func (p *strictJSONParser) finish() error {
 const recursionLimit = 128
 
 type strictJSONParser struct {
+	defaultFloats  bool
+	features       Features
+	validateOnly   bool
 	ignoreOverflow bool
 	ignoring       bool
 	data           []byte
@@ -124,6 +160,46 @@ func (p *strictJSONParser) skipWS() {
 }
 
 func (p *strictJSONParser) parseValue(selection *Selection) (any, error) {
+	return p.selectedValue(selection, 0)
+}
+
+func (p *strictJSONParser) selectedValue(s *Selection, end byte) (any, error) {
+	if s == nil || s.Visit == nil {
+		return p.value(s)
+	}
+	if !s.Untagged && p.pos < len(p.data) {
+		var unexpected any
+		switch b := p.data[p.pos]; {
+		case b == '{' && s.Member == nil && s.Fields == nil:
+			unexpected = &Object{}
+		case b == '[' && s.Element == nil:
+			unexpected = []any{}
+		}
+		if unexpected != nil {
+			if err := s.Visit(unexpected); err != nil {
+				return nil, p.consumed(err.Error())
+			}
+			return nil, p.consumed("unexpected container for typed value")
+		}
+	}
+	v, err := p.value(s)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.Visit(v); err != nil {
+		if s.Untagged && end != 0 {
+			// end_map or end_seq still runs when an element failed.
+			p.skipWS()
+			if !p.consume(end) && end == ']' && p.consume(',') {
+				p.skipWS()
+			}
+		}
+		return nil, p.consumed(err.Error())
+	}
+	return v, nil
+}
+
+func (p *strictJSONParser) value(selection *Selection) (any, error) {
 	if p.pos >= len(p.data) {
 		return nil, p.errf("EOF while parsing a value")
 	}
@@ -168,7 +244,10 @@ func (p *strictJSONParser) parseObject(selection *Selection) (*Object, error) {
 	}
 	defer func() { p.depth++ }()
 
-	obj := &Object{}
+	var obj *Object
+	if !p.validateOnly {
+		obj = &Object{arbitraryPrecision: p.features.ArbitraryPrecision}
+	}
 	var seen map[string]bool
 	var names map[string]string
 	if selection != nil && selection.Fields != nil {
@@ -227,11 +306,13 @@ func (p *strictJSONParser) parseObject(selection *Selection) (*Object, error) {
 				}
 				child = selection.Member(canonical)
 			}
-			v, err := p.parseValue(child)
+			v, err := p.selectedValue(child, '}')
 			if err != nil {
 				return nil, err
 			}
-			obj.Pairs = append(obj.Pairs, Pair{Key: k, Val: v})
+			if obj != nil {
+				obj.Pairs = append(obj.Pairs, Pair{Key: k, Val: v})
+			}
 		}
 		p.skipWS()
 		if p.pos >= len(p.data) {
@@ -279,14 +360,25 @@ func (p *strictJSONParser) parseArray(selection *Selection) ([]any, error) {
 		if selection != nil && selection.Element != nil {
 			child = selection.Element(len(arr))
 		}
-		v, err := p.parseValue(child)
+		v, err := p.selectedValue(child, ']')
 		if err != nil {
 			return nil, err
 		}
-		arr = append(arr, v)
+		if !p.validateOnly {
+			arr = append(arr, v)
+		}
 		p.skipWS()
 		if p.pos >= len(p.data) {
 			return nil, p.errf("EOF while parsing a list")
+		}
+		if selection != nil && selection.MaxElements > 0 && len(arr) == selection.MaxElements && p.data[p.pos] != ']' {
+			if p.consume(',') {
+				p.skipWS()
+				if p.pos < len(p.data) && p.data[p.pos] == ']' {
+					return nil, p.errf("trailing comma")
+				}
+			}
+			return nil, p.errf("trailing characters")
 		}
 		switch p.data[p.pos] {
 		case ',':
@@ -301,8 +393,13 @@ func (p *strictJSONParser) parseArray(selection *Selection) ([]any, error) {
 }
 
 func (p *strictJSONParser) parseHex4() (uint16, error) {
+	// serde_json's slice reader consumes the entire four-byte escape
+	// before checking it, including any bytes left at a premature EOF.
 	if p.pos+4 > len(p.data) {
-		return 0, p.errf("EOF while parsing a string")
+		for p.pos < len(p.data) {
+			p.advance()
+		}
+		return 0, p.consumed("EOF while parsing a string")
 	}
 	var val uint16
 	for i := 0; i < 4; i++ {
@@ -316,106 +413,193 @@ func (p *strictJSONParser) parseHex4() (uint16, error) {
 		case b >= 'A' && b <= 'F':
 			val |= uint16(b-'A') + 10
 		default:
+			for j := i + 1; j < 4; j++ {
+				p.advance()
+			}
 			return 0, p.consumed("invalid escape")
 		}
 	}
 	return val, nil
 }
 
+// plainStringWord recognizes eight unescaped ASCII bytes at once. A
+// high bit means non-ASCII. For ASCII, subtraction sets a high bit for
+// any byte below space, or zero after XOR with a quote or backslash.
+// Any borrow across bytes already implies a match in the preceding byte.
+// The scalar path handles each special byte and reports its exact position.
+func plainStringWord(w uint64) bool {
+	const ones uint64 = 0x0101010101010101
+	const high = 0x80 * ones
+	return (w|(w-0x20*ones)|((w^'"'*ones)-ones)|((w^'\\'*ones)-ones))&high == 0
+}
+
 func (p *strictJSONParser) parseString() (string, error) {
 	p.advance() // '"'
 	var out strings.Builder
+	keep := !p.validateOnly && !p.ignoring
+	first := p.pos
 	for {
-		if p.pos >= len(p.data) {
+		// Copy unescaped runs as a whole. The column counts bytes even for
+		// multibyte characters. A newline terminates the run as a control.
+		start := p.pos
+		end := start
+		// Scan only the initial run. Retrying the word scan after every
+		// escape costs more than the scalar loop on frequently escaped text.
+		if start == first {
+			for len(p.data)-end >= 8 && plainStringWord(binary.NativeEndian.Uint64(p.data[end:])) {
+				end += 8
+			}
+		}
+		for end < len(p.data) {
+			c := p.data[end]
+			if c == '"' || c == '\\' || c < 0x20 {
+				break
+			}
+			if c >= utf8.RuneSelf && !p.ignoring {
+				_, size := utf8.DecodeRune(p.data[end:])
+				if size == 1 {
+					p.pos = end
+					p.col += end - start
+					return "", p.errf("invalid unicode code point")
+				}
+				end += size
+			} else {
+				end++
+			}
+		}
+		p.pos = end
+		p.col += end - start
+		if end == len(p.data) {
 			return "", p.errf("EOF while parsing a string")
 		}
-		b := p.data[p.pos]
+		b := p.data[end]
 		if b == '"' {
 			p.advance()
+			if !keep {
+				return "", nil
+			}
+			if out.Len() == 0 {
+				return string(p.data[start:end]), nil
+			}
+			out.Write(p.data[start:end])
 			return out.String(), nil
+		}
+		if keep {
+			// A long escaped value needs a buffer. Bound the initial size
+			// by the next quote, so a short key cannot retain the rest of
+			// its document. An escaped quote is a safe underestimate.
+			if start == first && len(p.data)-start >= 4096 {
+				if n := bytes.IndexByte(p.data[start:], '"'); n >= 4096 {
+					out.Grow(n)
+				}
+			} else if out.Len() >= 4096 && out.Cap()-out.Len() < end-start+utf8.UTFMax {
+				out.Grow(end - start + utf8.UTFMax)
+			}
+			out.Write(p.data[start:end])
 		}
 		if b < 0x20 {
 			return "", p.errf("control character (\\u0000-\\u001F) found while parsing a string")
 		}
-		if b == '\\' {
-			p.advance()
-			if p.pos >= len(p.data) {
-				return "", p.errf("EOF while parsing a string")
+		// The run ended at an escape.
+		p.advance()
+		if p.pos >= len(p.data) {
+			return "", p.errf("EOF while parsing a string")
+		}
+		esc := p.advance()
+		var decoded byte
+		switch esc {
+		case '"', '\\', '/':
+			decoded = esc
+		case 'b':
+			decoded = '\b'
+		case 'f':
+			decoded = '\f'
+		case 'n':
+			decoded = '\n'
+		case 'r':
+			decoded = '\r'
+		case 't':
+			decoded = '\t'
+		case 'u':
+			u1, err := p.parseHex4()
+			if err != nil {
+				return "", err
 			}
-			esc := p.advance()
-			switch esc {
-			case '"':
-				out.WriteByte('"')
-			case '\\':
-				out.WriteByte('\\')
-			case '/':
-				out.WriteByte('/')
-			case 'b':
-				out.WriteByte('\b')
-			case 'f':
-				out.WriteByte('\f')
-			case 'n':
-				out.WriteByte('\n')
-			case 'r':
-				out.WriteByte('\r')
-			case 't':
-				out.WriteByte('\t')
-			case 'u':
-				u1, err := p.parseHex4()
+			if p.ignoring {
+				continue
+			}
+			if u1 >= 0xD800 && u1 <= 0xDBFF {
+				// Must be followed by \uDC00..\uDFFF.
+				for _, want := range []byte{'\\', 'u'} {
+					if p.pos == len(p.data) {
+						return "", p.consumed("EOF while parsing a string")
+					}
+					if p.advance() != want {
+						return "", p.consumed("unexpected end of hex escape")
+					}
+				}
+				u2, err := p.parseHex4()
 				if err != nil {
 					return "", err
 				}
-				if p.ignoring {
-					continue
-				}
-				if u1 >= 0xD800 && u1 <= 0xDBFF {
-					// Must be followed by \uDC00..\uDFFF.
-					for _, want := range []byte{'\\', 'u'} {
-						if p.pos == len(p.data) {
-							return "", p.consumed("EOF while parsing a string")
-						}
-						if p.advance() != want {
-							return "", p.consumed("unexpected end of hex escape")
-						}
-					}
-					u2, err := p.parseHex4()
-					if err != nil {
-						return "", err
-					}
-					if u2 < 0xDC00 || u2 > 0xDFFF {
-						return "", p.consumed("lone leading surrogate in hex escape")
-					}
-					r := 0x10000 + ((rune(u1) - 0xD800) << 10) + (rune(u2) - 0xDC00)
-					out.WriteRune(r)
-				} else if u1 >= 0xDC00 && u1 <= 0xDFFF {
-					// Matches serde_json's wording on standalone trailing surrogate.
+				if u2 < 0xDC00 || u2 > 0xDFFF {
 					return "", p.consumed("lone leading surrogate in hex escape")
-				} else {
+				}
+				r := 0x10000 + ((rune(u1) - 0xD800) << 10) + (rune(u2) - 0xDC00)
+				if keep {
+					out.WriteRune(r)
+				}
+			} else if u1 >= 0xDC00 && u1 <= 0xDFFF {
+				// Matches serde_json's wording on standalone trailing surrogate.
+				return "", p.consumed("lone leading surrogate in hex escape")
+			} else {
+				if keep {
 					out.WriteRune(rune(u1))
 				}
-			default:
-				return "", p.consumed("invalid escape")
 			}
 			continue
+		default:
+			return "", p.consumed("invalid escape")
 		}
-		if p.ignoring {
-			p.advance()
-			continue
+		if keep {
+			out.WriteByte(decoded)
 		}
-		if b < 0x80 {
-			p.advance()
-			out.WriteByte(b)
-			continue
-		}
-		r, sz := utf8.DecodeRune(p.data[p.pos:])
-		if r == utf8.RuneError && sz == 1 {
-			return "", p.errf("invalid unicode code point")
-		}
-		for i := 0; i < sz; i++ {
-			p.advance()
-		}
-		out.WriteRune(r)
 	}
+}
+
+var errNumericKey = errors.New("invalid value: expected key to be a number in quotes")
+
+// NumericKeyError retains the visitor error until the application selects
+// the float formatter of its serde_json release. A number cannot span lines.
+type NumericKeyError struct {
+	Err    error
+	Column int
+}
+
+func (e *NumericKeyError) Error() string {
+	return fmt.Sprintf("%s at line 1 column %d", e.Err, e.Column)
+}
+func (e *NumericKeyError) Unwrap() error { return e.Err }
+
+// VisitNumericKey follows serde_json's MapKeyDeserializer for a Value.
+// It deserializes a single number inside the key, retaining the inner
+// column on a range/type error. Whitespace is not consumed on either side.
+func VisitNumericKey(key string, visit func(any) error) error {
+	if len(key) == 0 || (key[0] != '-' && (key[0] < '0' || key[0] > '9')) {
+		return errNumericKey
+	}
+	p := newParser([]byte(key))
+	v, err := p.parseNumber()
+	if err != nil {
+		return err
+	}
+	if err := visit(v); err != nil {
+		return &NumericKeyError{Err: err, Column: p.col - 1}
+	}
+	if p.pos != len(key) {
+		return errNumericKey
+	}
+	return nil
 }
 
 func (p *strictJSONParser) parseNumber() (any, error) {
@@ -472,6 +656,9 @@ func (p *strictJSONParser) parseNumber() (any, error) {
 		return nil, nil
 	}
 	s := string(p.data[start:p.pos])
+	if p.features.ArbitraryPrecision {
+		return p.features.number(s), nil
+	}
 	if !isFloat {
 		if s == "-0" {
 			return math.Copysign(0, -1), nil
@@ -489,6 +676,13 @@ func (p *strictJSONParser) parseNumber() (any, error) {
 			}
 		}
 	}
+	if p.defaultFloats {
+		f := defaultFloat(s)
+		if math.IsInf(f, 0) {
+			return nil, p.numberOutOfRange(s)
+		}
+		return f, nil
+	}
 	f, err := strconv.ParseFloat(s, 64)
 	if err != nil {
 		if numErr, ok := err.(*strconv.NumError); ok && numErr.Err == strconv.ErrRange {
@@ -497,10 +691,10 @@ func (p *strictJSONParser) parseNumber() (any, error) {
 				return f, nil
 			}
 		}
-		return nil, p.consumed("number out of range")
+		return nil, p.numberOutOfRange(s)
 	}
 	if math.IsInf(f, 0) || math.IsNaN(f) {
-		return nil, p.consumed("number out of range")
+		return nil, p.numberOutOfRange(s)
 	}
 	return f, nil
 }

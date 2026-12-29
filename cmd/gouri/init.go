@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/choism4/gouri/internal/projectdeps"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/migrate"
 )
@@ -164,7 +165,7 @@ func scaffoldProject(dir, appName, identifier, gouriReplace string) ([]string, e
 	return written, nil
 }
 
-// gouriRequires is what go.mod of Gouri requires. An application lists it too, or go build asks for go mod tidy.
+// gouriRequires is what a default project needs from Gouri. An application lists it too, or go build asks for go mod tidy.
 var gouriRequires = []string{"github.com/ebitengine/purego v0.11.3", "golang.org/x/net v0.58.0"}
 
 func renderInitGoMod(moduleName, gouriReplace string) string {
@@ -172,7 +173,7 @@ func renderInitGoMod(moduleName, gouriReplace string) string {
 	fmt.Fprintf(&b, "module %s\n\n", moduleName)
 	b.WriteString("go 1.25.0\n\n")
 	b.WriteString("require (\n")
-	fmt.Fprintf(&b, "\tgithub.com/choism4/gouri %s\n", migrate.DefaultGouriModuleVersion)
+	fmt.Fprintf(&b, "\tgithub.com/choism4/gouri %s\n", migrate.ProjectModuleVersion())
 	indirects := readIndirectRequires(gouriReplace)
 	if len(indirects) == 0 {
 		indirects = gouriRequires
@@ -188,39 +189,7 @@ func renderInitGoMod(moduleName, gouriReplace string) string {
 }
 
 func readIndirectRequires(gouriReplace string) []string {
-	if gouriReplace == "" {
-		return nil
-	}
-	data, err := os.ReadFile(filepath.Join(gouriReplace, "go.mod"))
-	if err != nil {
-		return nil
-	}
-	var deps []string
-	inBlock := false
-	for _, rawLine := range strings.Split(string(data), "\n") {
-		line := strings.TrimSpace(rawLine)
-		if idx := strings.Index(line, "//"); idx >= 0 {
-			line = strings.TrimSpace(line[:idx])
-		}
-		if line == "" {
-			continue
-		}
-		if line == "require (" {
-			inBlock = true
-			continue
-		}
-		if inBlock {
-			if line == ")" {
-				inBlock = false
-				continue
-			}
-			deps = append(deps, line)
-			continue
-		}
-		if strings.HasPrefix(line, "require ") && !strings.Contains(line, "(") {
-			deps = append(deps, strings.TrimSpace(strings.TrimPrefix(line, "require ")))
-		}
-	}
+	_, deps := projectdeps.Read(gouriReplace)
 	return deps
 }
 
@@ -374,7 +343,7 @@ func main() {
 	router := ipc.NewRouter()
 	binaries := ipc.NewBinaryRegistry()
 
-	ipcPolicy, err := ipc.LoadCapabilities(embeddedCapabilities, "capabilities", cfg.App.Security)
+	ipcPolicy, err := ipc.LoadProjectCapabilities(embeddedCapabilities, "capabilities", cfg)
 	if err != nil {
 		logger.Error("capabilities_invalid", "error", err.Error())
 		os.Exit(1)
@@ -391,19 +360,11 @@ func main() {
 		gourirt.WithLogger(logger),
 		gourirt.WithIPCPolicy(ipcPolicy),
 		gourirt.WithInitScript(ipc.BridgeScript()),
-		gourirt.WithRouter(func(ctx context.Context, raw []byte) (string, error) {
-			resp := router.HandleRaw(ctx, raw)
-			return ipc.FormatResolveJSContext(ctx, resp)
-		}),
+		gourirt.WithDirectIPCHandler(router.DirectIPCHandler()),
 		gourirt.WithProtocolHandler("gouri", func(ctx context.Context, method, rawURL string, headers map[string]string, body []byte) (int, map[string]string, []byte) {
 			resp := protoRouter.Handle(ctx, method, rawURL, headers, body)
 			return resp.StatusCode, resp.Headers, resp.Data
 		}),
-	}
-	// Tauri adds its default menu only on macOS (the app menu every Mac app
-	// has); Linux and Windows windows get a menu bar only when the app sets one.
-	if runtime.GOOS == "darwin" {
-		opts = append(opts, gourirt.WithMenu(core.DefaultMenu(cfg.ProductName)))
 	}
 	if smokeMode {
 		timeout := 5 * time.Second

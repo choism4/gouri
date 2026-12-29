@@ -3,10 +3,12 @@ package desktopadapter
 import (
 	"encoding/json"
 	"fmt"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
 
+	"github.com/choism4/gouri/internal/appacl"
 	tauriipc "github.com/choism4/gouri/internal/port/tauri/ipc"
 	"github.com/choism4/gouri/internal/port/tauriutils/acl"
 	"github.com/choism4/gouri/pkg/ipc"
@@ -72,94 +74,139 @@ func decodeACLStringValues(raws []string) ([]acl.Value, error) {
 
 func bundledACLManifests() (map[string]acl.Manifest, error) {
 	bundledManifestsOnce.Do(func() {
-		out := make(map[string]acl.Manifest)
+		defs := make(map[string]ipc.TauriPermissionDef)
 		for _, id := range ipc.TauriPermissionIdentifiers() {
-			def, ok := ipc.TauriPermission(id)
-			if !ok {
-				continue
+			if def, ok := ipc.TauriPermission(id); ok {
+				defs[id] = def
 			}
-			idx := strings.LastIndexByte(id, ':')
-			if idx <= 0 || idx+1 >= len(id) {
-				continue
-			}
-			key, permID := id[:idx], id[idx+1:]
-			m, exists := out[key]
-			if !exists {
-				m = acl.Manifest{
-					Permissions:    make(map[string]acl.Permission),
-					PermissionSets: make(map[string]acl.PermissionSet),
-				}
-			}
-
-			if len(def.Set) > 0 || (permID == "default" && len(def.Allow) == 0 && len(def.Deny) == 0) {
-				members := make([]string, 0, len(def.Set))
-				prefix := key + ":"
-				for _, member := range def.Set {
-					members = append(members, strings.TrimPrefix(member, prefix))
-				}
-				set := acl.PermissionSet{
-					Identifier:  permID,
-					Permissions: members,
-				}
-				if permID == "default" {
-					m.DefaultPermission = &set
-				} else {
-					m.PermissionSets[permID] = set
-				}
-				out[key] = m
-				continue
-			}
-
-			allow := make([]string, 0, len(def.Allow))
-			for _, cmd := range def.Allow {
-				allow = append(allow, shortCommandName(cmd))
-			}
-			deny := make([]string, 0, len(def.Deny))
-			for _, cmd := range def.Deny {
-				deny = append(deny, shortCommandName(cmd))
-			}
-			var scope acl.Scopes
-			if len(def.ScopeAllow) > 0 {
-				vals, err := decodeACLStringValues(def.ScopeAllow)
-				if err != nil {
-					bundledManifestsErr = fmt.Errorf("bundled permission %q allow scope: %w", id, err)
-					return
-				}
-				scope.Allow = &vals
-			}
-			if len(def.ScopeDeny) > 0 {
-				vals, err := decodeACLStringValues(def.ScopeDeny)
-				if err != nil {
-					bundledManifestsErr = fmt.Errorf("bundled permission %q deny scope: %w", id, err)
-					return
-				}
-				scope.Deny = &vals
-			}
-			var platforms *[]acl.Target
-			if len(def.Platforms) > 0 {
-				ts := make([]acl.Target, 0, len(def.Platforms))
-				for _, p := range def.Platforms {
-					ts = append(ts, tauriTargetForGOOS(p))
-				}
-				platforms = &ts
-			}
-			perm := acl.Permission{
-				Identifier: permID,
-				Commands:   acl.Commands{Allow: allow, Deny: deny},
-				Scope:      scope,
-				Platforms:  platforms,
-			}
-			m.Permissions[permID] = perm
-			out[key] = m
 		}
-		bundledManifestsData = out
+		bundledManifestsData, bundledManifestsErr = compileACLManifests(defs)
 	})
 	return bundledManifestsData, bundledManifestsErr
 }
 
-// withGated adds the commands of the compatibility shims that cmd stands for, such as relaunch for restart.
-// The policy allows them with cmd, so the authority has to know them too.
-func withGated(cmd string) []string { return append([]string{cmd}, ipc.GatedCommands(cmd)...) }
+func compileACLManifests(defs map[string]ipc.TauriPermissionDef) (map[string]acl.Manifest, error) {
+	out := make(map[string]acl.Manifest)
+	for id, def := range defs {
+		idx := strings.LastIndexByte(id, ':')
+		if idx <= 0 || idx+1 >= len(id) {
+			continue
+		}
+		key, permID := id[:idx], id[idx+1:]
+		m, exists := out[key]
+		if !exists {
+			m = acl.Manifest{
+				Permissions:    make(map[string]acl.Permission),
+				PermissionSets: make(map[string]acl.PermissionSet),
+			}
+		}
+
+		if len(def.Set) > 0 || (permID == "default" && len(def.Allow) == 0 && len(def.Deny) == 0) {
+			members := make([]string, 0, len(def.Set))
+			prefix := key + ":"
+			for _, member := range def.Set {
+				members = append(members, strings.TrimPrefix(member, prefix))
+			}
+			set := acl.PermissionSet{
+				Identifier:  permID,
+				Permissions: members,
+			}
+			if permID == "default" {
+				m.DefaultPermission = &set
+			} else {
+				m.PermissionSets[permID] = set
+			}
+			out[key] = m
+			continue
+		}
+
+		allow := make([]string, 0, len(def.Allow))
+		for _, cmd := range def.Allow {
+			allow = append(allow, shortCommandName(cmd))
+		}
+		deny := make([]string, 0, len(def.Deny))
+		for _, cmd := range def.Deny {
+			deny = append(deny, shortCommandName(cmd))
+		}
+		var scope acl.Scopes
+		if len(def.ScopeAllow) > 0 {
+			vals, err := decodeACLStringValues(def.ScopeAllow)
+			if err != nil {
+				return nil, fmt.Errorf("bundled permission %q allow scope: %w", id, err)
+			}
+			scope.Allow = &vals
+		}
+		if len(def.ScopeDeny) > 0 {
+			vals, err := decodeACLStringValues(def.ScopeDeny)
+			if err != nil {
+				return nil, fmt.Errorf("bundled permission %q deny scope: %w", id, err)
+			}
+			scope.Deny = &vals
+		}
+		var platforms *[]acl.Target
+		if len(def.Platforms) > 0 {
+			ts := make([]acl.Target, 0, len(def.Platforms))
+			for _, p := range def.Platforms {
+				ts = append(ts, tauriTargetForGOOS(p))
+			}
+			platforms = &ts
+		}
+		perm := acl.Permission{
+			Identifier: permID,
+			Commands:   acl.Commands{Allow: allow, Deny: deny},
+			Scope:      scope,
+			Platforms:  platforms,
+		}
+		m.Permissions[permID] = perm
+		out[key] = m
+	}
+	return out, nil
+}
+
+// A command may be absent from the current capability yet still have
+// a permission in the project. ResolveAccessMessage uses these manifests
+// for suggestions only. It never grants commands from this list.
+func (app Application) diagnosticManifests() (map[string]acl.Manifest, error) {
+	out, err := compileACLManifests(ipc.TauriProjectPermissions(app.TauriCrateVersion, app.TauriPluginVersions))
+	if err != nil {
+		return nil, err
+	}
+	if source := app.TauriACL; source != nil {
+		names, ok := source.TargetPlugins[runtime.GOARCH]
+		if !ok {
+			names = source.Plugins
+		}
+		for name := range out {
+			if name != "core" && !strings.HasPrefix(name, "core:") && !slices.Contains(names, name) {
+				delete(out, name)
+			}
+		}
+		for _, name := range names {
+			if _, ok := out[name]; !ok {
+				out[name] = acl.NewManifest(nil, nil)
+			}
+		}
+	}
+	for name, data := range app.InlinedPlugins {
+		var m acl.Manifest
+		if err := json.Unmarshal([]byte(data), &m); err != nil {
+			return nil, fmt.Errorf("plugin %q: %w", name, err)
+		}
+		out[name] = m
+	}
+	files := make([]json.RawMessage, len(app.AppPermissions))
+	for i, raw := range app.AppPermissions {
+		files[i] = json.RawMessage(raw)
+	}
+	m, err := appacl.Manifest(app.DeclaredCommands, files)
+	if err != nil {
+		return nil, err
+	}
+	if m != nil {
+		out[acl.AppACLKey] = *m
+	}
+	return out, nil
+}
 
 // The bare wildcard belongs to Gouri. Leave it to the host matcher below.
 type originCompiler struct{}
@@ -180,7 +227,17 @@ func (originCompiler) CompileURLPattern(raw string) (acl.URLPatternMatcher, erro
 // which refuse every command of a plugin unless the policy or the one on the
 // application's own router allows it.
 func BuildRuntimeAuthority(policy *ipc.IPCPolicy, goos string) (*tauriipc.RuntimeAuthority, error) {
-	manifests, err := bundledACLManifests()
+	return buildRuntimeAuthority(policy, goos, nil)
+}
+
+func buildRuntimeAuthority(policy *ipc.IPCPolicy, goos string, source *Application) (*tauriipc.RuntimeAuthority, error) {
+	var manifests map[string]acl.Manifest
+	var err error
+	if source != nil {
+		manifests, err = source.diagnosticManifests()
+	} else {
+		manifests, err = bundledACLManifests()
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -193,7 +250,7 @@ func BuildRuntimeAuthority(policy *ipc.IPCPolicy, goos string) (*tauriipc.Runtim
 		GlobalScope:     map[string]acl.ResolvedScope{},
 	}
 	if policy == nil || policy.AllowAllCommands || len(policy.Rules) == 0 {
-		return hostAuthority(manifests, resolved, target, true)
+		return hostAuthority(policy, manifests, resolved, target, true)
 	}
 
 	resolved.HasAppACL = !policy.AllowLocalAppCommands
@@ -206,34 +263,6 @@ func BuildRuntimeAuthority(policy *ipc.IPCPolicy, goos string) (*tauriipc.Runtim
 		capID := rule.ID
 		if capID == "" {
 			capID = "default"
-		}
-
-		windows := make([]acl.GlobPattern, 0, len(rule.Windows))
-		for _, pat := range rule.Windows {
-			if pat == "" {
-				continue
-			}
-			compiled, err := globCompiler.CompileGlob(pat)
-			if err != nil {
-				return nil, fmt.Errorf("capability %q window pattern %q: %w", capID, pat, err)
-			}
-			windows = append(windows, compiled)
-		}
-
-		contexts := make([]acl.ExecutionContext, 0, 1+len(rule.AllowedOrigins))
-		origins := rule.AllowedOrigins
-		if !rule.Local && len(origins) == 0 {
-			origins = []string{"*"} // the policy says beforehand which pages may call at all
-		}
-		if rule.Local || slices.Contains(origins, "*") {
-			contexts = append(contexts, acl.LocalContext())
-		}
-		for _, rawOrigin := range origins {
-			pat, err := acl.ParseRemoteURLPattern(rawOrigin, urlCompiler)
-			if err != nil {
-				return nil, fmt.Errorf("capability %q remote origin %q: %w", capID, rawOrigin, err)
-			}
-			contexts = append(contexts, acl.RemoteContext(pat))
 		}
 
 		for plugin, gscope := range rule.GlobalScopes {
@@ -254,6 +283,52 @@ func BuildRuntimeAuthority(policy *ipc.IPCPolicy, goos string) (*tauriipc.Runtim
 			resolved.GlobalScope[plugin] = cur
 		}
 
+		// The source resolver compiles contexts and label patterns per
+		// command. A scope-only permission still contributes global scope.
+		if len(rule.AllowedCommands) == 0 && len(rule.DeniedCommands) == 0 {
+			continue
+		}
+
+		compile := func(kind string, patterns []string) ([]acl.GlobPattern, error) {
+			if source != nil {
+				patterns = slices.Clone(patterns)
+				slices.Sort(patterns)
+			}
+			var out []acl.GlobPattern
+			for _, pat := range patterns {
+				compiled, err := globCompiler.CompileGlob(pat)
+				if err != nil {
+					return nil, fmt.Errorf("capability %q %s pattern %q: %w", capID, kind, pat, err)
+				}
+				out = append(out, compiled)
+			}
+			return out, nil
+		}
+		windows, err := compile("window", rule.Windows)
+		if err != nil {
+			return nil, err
+		}
+		webviews, err := compile("webview", rule.Webviews)
+		if err != nil {
+			return nil, err
+		}
+
+		contexts := make([]acl.ExecutionContext, 0, 1+len(rule.AllowedOrigins))
+		origins := rule.AllowedOrigins
+		if !rule.Local && len(origins) == 0 {
+			origins = []string{"*"} // the policy says beforehand which pages may call at all
+		}
+		if rule.Local || slices.Contains(origins, "*") {
+			contexts = append(contexts, acl.LocalContext())
+		}
+		for _, rawOrigin := range origins {
+			pat, err := acl.ParseRemoteURLPattern(rawOrigin, urlCompiler)
+			if err != nil {
+				return nil, fmt.Errorf("capability %q remote origin %q: %w", capID, rawOrigin, err)
+			}
+			contexts = append(contexts, acl.RemoteContext(pat))
+		}
+
 		cmdScopes := make(map[string]acl.ResolvedScope)
 		for _, sc := range rule.Scopes {
 			allow, err := decodeACLValues(sc.Scope.Allow)
@@ -268,7 +343,7 @@ func BuildRuntimeAuthority(policy *ipc.IPCPolicy, goos string) (*tauriipc.Runtim
 				continue
 			}
 			for _, cmd := range sc.Commands {
-				canon := ipc.CanonicalCommand(cmd)
+				canon := policy.CommandKey(cmd)
 				cur := cmdScopes[canon]
 				cur.Allow = append(cur.Allow, allow...)
 				cur.Deny = append(cur.Deny, deny...)
@@ -277,7 +352,7 @@ func BuildRuntimeAuthority(policy *ipc.IPCPolicy, goos string) (*tauriipc.Runtim
 		}
 
 		for _, cmd := range rule.AllowedCommands {
-			canon := ipc.CanonicalCommand(cmd)
+			canon := policy.CommandKey(cmd)
 			var scopeID *acl.ScopeKey
 			if sc, ok := cmdScopes[canon]; ok {
 				nextScopeID++
@@ -286,14 +361,13 @@ func BuildRuntimeAuthority(policy *ipc.IPCPolicy, goos string) (*tauriipc.Runtim
 				scopeID = &id
 			}
 			for _, ctx := range contexts {
-				for _, name := range withGated(canon) {
-					resolved.AllowedCommands[name] = append(resolved.AllowedCommands[name], acl.ResolvedCommand{
-						Context:      ctx,
-						ReferencedBy: acl.ResolvedCommandReference{Capability: capID, Permission: cmd},
-						Windows:      windows,
-						ScopeID:      scopeID,
-					})
-				}
+				resolved.AllowedCommands[canon] = append(resolved.AllowedCommands[canon], acl.ResolvedCommand{
+					Context:      ctx,
+					ReferencedBy: acl.ResolvedCommandReference{Capability: capID, Permission: cmd},
+					Windows:      windows,
+					Webviews:     webviews,
+					ScopeID:      scopeID,
+				})
 			}
 		}
 
@@ -311,32 +385,34 @@ func BuildRuntimeAuthority(policy *ipc.IPCPolicy, goos string) (*tauriipc.Runtim
 		}
 		if denyAllWindows {
 			for _, cmd := range rule.DeniedCommands {
-				canon := ipc.CanonicalCommand(cmd)
+				canon := policy.CommandKey(cmd)
 				for _, ctx := range contexts {
-					for _, name := range withGated(canon) {
-						resolved.DeniedCommands[name] = append(resolved.DeniedCommands[name], acl.ResolvedCommand{
-							Context:      ctx,
-							ReferencedBy: acl.ResolvedCommandReference{Capability: capID, Permission: cmd},
-							Windows:      windows,
-						})
-					}
+					resolved.DeniedCommands[canon] = append(resolved.DeniedCommands[canon], acl.ResolvedCommand{
+						Context:      ctx,
+						ReferencedBy: acl.ResolvedCommandReference{Capability: capID, Permission: cmd},
+						Windows:      windows,
+						Webviews:     webviews,
+					})
 				}
 			}
 		}
 	}
 
-	return hostAuthority(manifests, resolved, target, false)
+	return hostAuthority(policy, manifests, resolved, target, false)
 }
 
-func hostAuthority(manifests map[string]acl.Manifest, resolved *acl.Resolved, target acl.Target, decides bool) (*tauriipc.RuntimeAuthority, error) {
+func hostAuthority(policy *ipc.IPCPolicy, manifests map[string]acl.Manifest, resolved *acl.Resolved, target acl.Target, decides bool) (*tauriipc.RuntimeAuthority, error) {
 	a, err := tauriipc.NewRuntimeAuthority(manifests, resolved, target)
 	if err == nil {
-		a.ReadLikeHost(ipc.CommandCovers, func(origin, page string) bool {
+		// Match aliases exactly once, here. Also inserting a second entry under
+		// the alias would duplicate the command's scope and bypass version checks.
+		a.ReadLikeHost(policy.CommandCovers, func(origin, page string) bool {
 			if origin == "*" {
 				return tauriipc.RemoteOrigin(page) != (tauriipc.Origin{})
 			}
 			return ipc.MatchOrigin(origin, ipc.OriginFromURL(page), page)
 		}, decides)
+		a.SourcePermissions(policy.DeniesAcrossOrigins(), policy.PermissionReferences)
 	}
 	return a, err
 }

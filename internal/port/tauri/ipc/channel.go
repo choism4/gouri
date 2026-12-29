@@ -47,6 +47,8 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+
+	"github.com/choism4/gouri/internal/port/serdejson"
 )
 
 const (
@@ -373,8 +375,12 @@ func parseRustU32(s string) (uint32, error) {
 
 // UnmarshalJSON mirrors Deserialize for JavaScriptChannelId.
 func (id *JavaScriptChannelID) UnmarshalJSON(data []byte) error {
+	v, err := serdejson.Parse(data)
+	if err != nil {
+		return err
+	}
 	var value string
-	if err := jsonUnmarshalStrictString(data, &value); err != nil {
+	if err := DecodeValue(v, &value); err != nil {
 		return err
 	}
 	parsed, err := ParseJavaScriptChannelID(value)
@@ -385,69 +391,39 @@ func (id *JavaScriptChannelID) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-func jsonUnmarshalStrictString(data []byte, dst *string) error {
-	c := CommandItem{
-		Name:    "",
-		Key:     "channel",
-		Message: &InvokeMessage{payload: InvokeBody{Kind: InvokeBodyJSON, JSON: []byte(`{"channel":` + string(data) + `}`)}},
+// ChannelFormat is the message shape understood by the guest that ships
+// with the application's Tauri crate. Zero is the current protocol.
+type ChannelFormat uint8
+
+const (
+	ChannelBuffers ChannelFormat = iota
+	ChannelIDs                   // through 2.4: queue every message, use id and omit end
+	ChannelArrays                // 2.5.0: short binary messages are JSON number arrays
+)
+
+// ChannelFormatOf also supports wrappers that pin a channel to a document.
+func ChannelFormatOf(view Webview) ChannelFormat {
+	if v, ok := view.(interface{ ChannelFormat() ChannelFormat }); ok {
+		return v.ChannelFormat()
 	}
-	s, ie := c.DeserializeString()
-	if ie != nil {
-		return errors.New(ie.Error())
-	}
-	*dst = s
-	return nil
+	return ChannelBuffers
 }
 
 // ChannelOn mirrors JavaScriptChannelId::channel_on (channel.rs:273-334).
 func (id JavaScriptChannelID) ChannelOn(webview Webview) Channel {
-	callbackFn := id.Callback
-	callbackID := uint32(callbackFn)
+	callbackID := uint32(id.Callback)
 	var counter atomic.Uint64
 
 	return newChannelWithID(
 		callbackID,
 		func(body InvokeResponseBody) error {
 			currentIndex := counter.Add(1) - 1
-
-			if interceptor := webview.ChannelInterceptor(); interceptor != nil {
-				if interceptor(webview, callbackFn, int(currentIndex), body.snapshot()) {
-					return nil
-				}
-			}
-
-			switch {
-			case body.Kind == InvokeResponseBodyJSON && len(body.JSON) < MaxJSONDirectExecuteThreshold:
-				return webview.Eval(FormatRawJS(
-					callbackID,
-					fmt.Sprintf("{ message: %s, index: %d }", body.JSON, currentIndex),
-				))
-			case body.Kind == InvokeResponseBodyRaw && len(body.Raw) < MaxRawDirectExecuteThreshold:
-				bytesJSON := marshalBytesAsJSONArray(body.Raw)
-				return webview.Eval(FormatRawJS(
-					callbackID,
-					fmt.Sprintf("{ message: new Uint8Array(%s).buffer, index: %d }", bytesJSON, currentIndex),
-				))
-			default:
-				queue := webview.ChannelQueue()
-				if queue == nil {
-					return ErrMissingChannelQueue
-				}
-				dataID, ok := queue.insertOwned(webview.Label(), body, webview.IsRegistered)
-				if !ok {
-					return nil
-				}
-				return webview.Eval(fmt.Sprintf(
-					"window.__TAURI_INTERNALS__.invoke('%s', null, { headers: { '%s': '%d' } }).then((response) => window.__TAURI_INTERNALS__.runCallback(%d, { message: response, index: %d })).catch(console.error)",
-					FetchChannelDataCommand,
-					ChannelIDHeaderName,
-					dataID,
-					callbackID,
-					currentIndex,
-				))
-			}
+			return id.SendMessage(webview, currentIndex, body)
 		},
 		func() {
+			if ChannelFormatOf(webview) == ChannelIDs {
+				return
+			}
 			currentIndex := counter.Load()
 			_ = webview.Eval(FormatRawJS(
 				callbackID,
@@ -455,6 +431,62 @@ func (id JavaScriptChannelID) ChannelOn(webview Webview) Channel {
 			))
 		},
 	)
+}
+
+// SendMessage shares Tauri's inline and queued paths with migrated commands
+// that already assign the channel index in their own Send method.
+func (id JavaScriptChannelID) SendMessage(webview Webview, currentIndex uint64, body InvokeResponseBody) error {
+	callbackFn := id.Callback
+	callbackID := uint32(callbackFn)
+	if interceptor := webview.ChannelInterceptor(); interceptor != nil {
+		if interceptor(webview, callbackFn, int(currentIndex), body.snapshot()) {
+			return nil
+		}
+	}
+
+	format := ChannelFormatOf(webview)
+	switch {
+	case format != ChannelIDs && body.Kind == InvokeResponseBodyJSON && len(body.JSON) < MaxJSONDirectExecuteThreshold:
+		return webview.Eval(FormatRawJS(
+			callbackID,
+			fmt.Sprintf("{ message: %s, index: %d }", body.JSON, currentIndex),
+		))
+	case format != ChannelIDs && body.Kind == InvokeResponseBodyRaw && len(body.Raw) < MaxRawDirectExecuteThreshold:
+		return webview.Eval(FormatRawJS(
+			callbackID,
+			fmt.Sprintf("{ message: %s, index: %d }", inlineBinary(format, body.Raw), currentIndex),
+		))
+	default:
+		queue := webview.ChannelQueue()
+		if queue == nil {
+			return ErrMissingChannelQueue
+		}
+		dataID, ok := queue.insertOwned(webview.Label(), body, webview.IsRegistered)
+		if !ok {
+			return nil
+		}
+		key := "index"
+		if format == ChannelIDs {
+			key = "id"
+		}
+		return webview.Eval(fmt.Sprintf(
+			"window.__TAURI_INTERNALS__.invoke('%s', null, { headers: { '%s': '%d' } }).then((response) => window.__TAURI_INTERNALS__.runCallback(%d, { message: response, %s: %d })).catch(console.error)",
+			FetchChannelDataCommand,
+			ChannelIDHeaderName,
+			dataID,
+			callbackID,
+			key,
+			currentIndex,
+		))
+	}
+}
+
+func inlineBinary(format ChannelFormat, data []byte) string {
+	s := marshalBytesAsJSONArray(data)
+	if format == ChannelArrays {
+		return s
+	}
+	return "new Uint8Array(" + s + ").buffer"
 }
 
 // ChannelFromCallbackFn mirrors Channel::from_callback_fn (channel.rs:409-450).
@@ -465,15 +497,12 @@ func ChannelFromCallbackFn(webview Webview, callback CallbackFn) Channel {
 	return newChannelWithID(
 		callbackID,
 		func(body InvokeResponseBody) error {
+			format := ChannelFormatOf(webview)
 			switch {
-			case body.Kind == InvokeResponseBodyJSON && len(body.JSON) < MaxJSONDirectExecuteThreshold:
+			case format != ChannelIDs && body.Kind == InvokeResponseBodyJSON && len(body.JSON) < MaxJSONDirectExecuteThreshold:
 				return webview.Eval(FormatRawJS(callbackID, body.JSON))
-			case body.Kind == InvokeResponseBodyRaw && len(body.Raw) < MaxRawDirectExecuteThreshold:
-				bytesJSON := marshalBytesAsJSONArray(body.Raw)
-				return webview.Eval(FormatRawJS(
-					callbackID,
-					fmt.Sprintf("new Uint8Array(%s).buffer", bytesJSON),
-				))
+			case format != ChannelIDs && body.Kind == InvokeResponseBodyRaw && len(body.Raw) < MaxRawDirectExecuteThreshold:
+				return webview.Eval(FormatRawJS(callbackID, inlineBinary(format, body.Raw)))
 			default:
 				queue := webview.ChannelQueue()
 				if queue == nil {

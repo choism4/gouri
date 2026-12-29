@@ -1,0 +1,6 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+20	ios,android	fn	init	94f1747b1d45	missing	read			The native iOS and Android plugin and its mobile bridge are not translated.
+45	ios,android	method	Haptics::vibrate	59b6bc67eb5f	missing	read			The native iOS and Android plugin and its mobile bridge are not translated.
+57	ios,android	method	Haptics::impact_feedback	1aaad35bc9c2	missing	read			The native iOS and Android plugin and its mobile bridge are not translated.
+69	ios,android	method	Haptics::notification_feedback	d770cfaf0b8a	missing	read			The native iOS and Android plugin and its mobile bridge are not translated.
+85	ios,android	method	Haptics::selection_feedback	d08a74200b8d	missing	read			The native iOS and Android plugin and its mobile bridge are not translated.

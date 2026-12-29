@@ -2,19 +2,19 @@ line	os	kind	id	hash	status	evidence	checker	go	note
 93	macos,windows,linux,ios,android	fn	default_true	3cc87f417ef2	translated	unit		internal/port/tauripluginfs/commands.go#openOptions.check,internal/port/tauripluginfs/fs_unix.go#openFile	Not checked by a second person yet.
 97	macos,windows,linux,ios,android	impl	<std::fs::OpenOptions as From<OpenOptions>>	1a5eacd01bbd	translated	unit		internal/port/tauripluginfs/commands.go#openOptions.check,internal/port/tauripluginfs/fs_unix.go#openFile	Not checked by a second person yet.
 98	macos,windows,linux,ios,android	method	<std::fs::OpenOptions as From<OpenOptions>>::from	198cc9904de0	translated	unit		internal/port/tauripluginfs/commands.go#openOptions.check,internal/port/tauripluginfs/fs_unix.go#openFile	Not checked by a second person yet.
-143	macos,windows,linux,ios,android	method	OpenOptions::new	557cf9912624	not-applicable	read			Go code opens files with package os.
-166	macos,windows,linux,ios,android	method	OpenOptions::read	31a7ce63b5e4	not-applicable	read			Go code opens files with package os.
-193	macos,windows,linux,ios,android	method	OpenOptions::write	ad07281d1e63	not-applicable	read			Go code opens files with package os.
-254	macos,windows,linux,ios,android	method	OpenOptions::append	b7c08fbf2219	not-applicable	read			Go code opens files with package os.
-280	macos,windows,linux,ios,android	method	OpenOptions::truncate	a3247394628e	not-applicable	read			Go code opens files with package os.
-305	macos,windows,linux,ios,android	method	OpenOptions::create	99d9d5e60094	not-applicable	read			Go code opens files with package os.
-346	macos,windows,linux,ios,android	method	OpenOptions::create_new	3a40a609696a	not-applicable	read			Go code opens files with package os.
-353	macos,linux,ios,android	impl	<OpenOptions as std::os::unix::fs::OpenOptionsExt>	3c3001efe1fa	not-applicable	read			Go code opens files with package os.
-354	macos,linux,ios,android	method	<OpenOptions as std::os::unix::fs::OpenOptionsExt>::custom_flags	bca50613bd38	not-applicable	read			Go code opens files with package os.
-359	macos,linux,ios,android	method	<OpenOptions as std::os::unix::fs::OpenOptionsExt>::mode	c7352b965c4c	not-applicable	read			Go code opens files with package os.
+143	macos,windows,linux,ios,android	method	OpenOptions::new	557cf9912624	translated	unit		internal/port/tauripluginfs/file_path.go#NewOpenOptions	Backend file operations on desktop. Frontend permission checks stay in the plugin commands.
+166	macos,windows,linux,ios,android	method	OpenOptions::read	31a7ce63b5e4	translated	unit		internal/port/tauripluginfs/file_path.go#OpenOptions.Read	Backend file operations on desktop. Frontend permission checks stay in the plugin commands.
+193	macos,windows,linux,ios,android	method	OpenOptions::write	ad07281d1e63	translated	unit		internal/port/tauripluginfs/file_path.go#OpenOptions.Write	Backend file operations on desktop. Frontend permission checks stay in the plugin commands.
+254	macos,windows,linux,ios,android	method	OpenOptions::append	b7c08fbf2219	translated	unit		internal/port/tauripluginfs/file_path.go#OpenOptions.Append	Backend file operations on desktop. Frontend permission checks stay in the plugin commands.
+280	macos,windows,linux,ios,android	method	OpenOptions::truncate	a3247394628e	translated	unit		internal/port/tauripluginfs/file_path.go#OpenOptions.Truncate	Backend file operations on desktop. Frontend permission checks stay in the plugin commands.
+305	macos,windows,linux,ios,android	method	OpenOptions::create	99d9d5e60094	translated	unit		internal/port/tauripluginfs/file_path.go#OpenOptions.Create	Backend file operations on desktop. Frontend permission checks stay in the plugin commands.
+346	macos,windows,linux,ios,android	method	OpenOptions::create_new	3a40a609696a	translated	unit		internal/port/tauripluginfs/file_path.go#OpenOptions.CreateNew	Backend file operations on desktop. Frontend permission checks stay in the plugin commands.
+353	macos,linux,ios,android	impl	<OpenOptions as std::os::unix::fs::OpenOptionsExt>	3c3001efe1fa	translated	unit		internal/port/tauripluginfs/file_path.go#OpenOptions.Mode	Backend file operations on desktop. Frontend permission checks stay in the plugin commands.
+354	macos,linux,ios,android	method	<OpenOptions as std::os::unix::fs::OpenOptionsExt>::custom_flags	bca50613bd38	translated	unit		internal/port/tauripluginfs/file_path.go#OpenOptions.CustomFlags	Backend file operations on desktop. Frontend permission checks stay in the plugin commands.
+359	macos,linux,ios,android	method	<OpenOptions as std::os::unix::fs::OpenOptionsExt>::mode	c7352b965c4c	translated	unit		internal/port/tauripluginfs/file_path.go#OpenOptions.Mode	Backend file operations on desktop. Frontend permission checks stay in the plugin commands.
 372	android	method	OpenOptions::android_mode	6d90d9bffebf	not-applicable	read			Go code opens files with package os.
-395	macos,windows,linux,ios,android	method	Fs::read_to_string	220bf3dabc70	not-applicable	read			Go code opens files with package os.
-415	macos,windows,linux,ios,android	method	Fs::read	8ff60dee6526	not-applicable	read			Go code opens files with package os.
+395	macos,windows,linux,ios,android	method	Fs::read_to_string	220bf3dabc70	translated	unit		internal/port/tauripluginfs/file_path.go#plugin.ReadToString	Backend file operations on desktop. Frontend permission checks stay in the plugin commands.
+415	macos,windows,linux,ios,android	method	Fs::read	8ff60dee6526	translated	unit		internal/port/tauripluginfs/file_path.go#plugin.Read	Backend file operations on desktop. Frontend permission checks stay in the plugin commands.
 431	macos,windows,linux,ios,android	impl	<scope::Entry as ScopeObject>	ab29498b41f0	translated	unit		internal/port/tauripluginfs/lib.go#decodeEntry	Not checked by a second person yet.
 433	macos,windows,linux,ios,android	method	<scope::Entry as ScopeObject>::deserialize	ca3585aca272	translated	unit		internal/port/tauripluginfs/lib.go#decodeEntry	Not checked by a second person yet.
 467	ios	method	SecurityScopedResources::new	feafab36677b	not-applicable	read			Only iOS has them.

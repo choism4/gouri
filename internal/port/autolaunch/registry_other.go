@@ -2,4 +2,4 @@
 
 package autolaunch
 
-func nativeRegistry() registry { return nil }
+func nativeRegistry(Version) registry { return nil }

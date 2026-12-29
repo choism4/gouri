@@ -108,7 +108,7 @@ func (systemWindows) RawWindow(w *tao.Window) tauriruntime.RawWindow {
 	return tauriruntime.RawWindow{HWND: winWindow(w).HWND()}
 }
 
-func (systemWindows) WorkArea(m tao.MonitorHandle) PhysicalRect {
+func (systemWindows) WorkArea(m tao.MonitorHandle, _ MonitorLayout) PhysicalRect {
 	handle := m.Inner().(interface{ Hmonitor() uintptr }).Hmonitor()
 	return MonitorWorkAreaWindows(nativeMonitorInfo{}, handle, m)
 }
@@ -123,7 +123,7 @@ func (systemWindows) IsEnabled(w *tao.Window) bool {
 	return WindowIsEnabledWindows(nativeWindow{native}, native.HWND())
 }
 
-func (systemWindows) Center(w *tao.Window) {
+func (systemWindows) Center(w *tao.Window, _ MonitorLayout) {
 	native := winWindow(w)
 	WindowCenterWindows(nativeWindow{native}, native.HWND())
 }

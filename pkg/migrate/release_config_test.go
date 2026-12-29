@@ -2,6 +2,7 @@ package migrate
 
 import (
 	"bytes"
+	"encoding/json"
 	"go/format"
 	"go/parser"
 	"go/token"
@@ -10,7 +11,10 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"testing/fstest"
 
+	"github.com/choism4/gouri/internal/desktopadapter"
+	"github.com/choism4/gouri/internal/port/tauriutils"
 	"github.com/choism4/gouri/pkg/core"
 )
 
@@ -97,24 +101,19 @@ func TestTranslateConfigImportsReleaseBundleDeepLinkAndUpdater(t *testing.T) {
 		t.Fatal("expected HardenedRuntime to default to true when Developer ID signingIdentity is set")
 	}
 
-	// 3. plugins.deep-link -> CFBundleURLTypes in bundle.macOS.infoPlist
-	if parsed.Bundle.MacOS.InfoPlist == nil || len(parsed.Bundle.MacOS.InfoPlist.Values) == 0 {
-		t.Fatalf("expected inline InfoPlist values with CFBundleURLTypes, got %+v", parsed.Bundle.MacOS.InfoPlist)
+	// 3. Keep the original plugin settings for all bundlers. The macOS
+	// builder reads each group before applying the user's Info.plist.
+	if parsed.Bundle.MacOS.MinimumSystemVersion == nil || *parsed.Bundle.MacOS.MinimumSystemVersion != "13.0" {
+		t.Fatalf("minimumSystemVersion = %#v, want 13.0", parsed.Bundle.MacOS.MinimumSystemVersion)
 	}
-	if parsed.Bundle.MacOS.InfoPlist.Values["LSMinimumSystemVersion"] != "13.0" {
-		t.Fatalf("LSMinimumSystemVersion = %#v, want 13.0", parsed.Bundle.MacOS.InfoPlist.Values["LSMinimumSystemVersion"])
+	var links struct {
+		Desktop struct{ Schemes []string }
 	}
-	urlTypes, ok := parsed.Bundle.MacOS.InfoPlist.Values["CFBundleURLTypes"].([]any)
-	if !ok || len(urlTypes) != 1 {
-		t.Fatalf("unexpected CFBundleURLTypes: %#v", parsed.Bundle.MacOS.InfoPlist.Values["CFBundleURLTypes"])
+	if err := json.Unmarshal(parsed.PluginConfig("deep-link"), &links); err != nil {
+		t.Fatal(err)
 	}
-	firstType, ok := urlTypes[0].(map[string]any)
-	if !ok || firstType["CFBundleURLName"] != "com.example.acmedesktop" {
-		t.Fatalf("unexpected CFBundleURLTypes[0]: %#v", urlTypes[0])
-	}
-	gotSchemes, ok := firstType["CFBundleURLSchemes"].([]any)
-	if !ok || len(gotSchemes) != 2 || gotSchemes[0] != "acmedesktop" || gotSchemes[1] != "acme-dev" {
-		t.Fatalf("unexpected CFBundleURLSchemes: %#v", firstType["CFBundleURLSchemes"])
+	if !reflect.DeepEqual(links.Desktop.Schemes, []string{"acmedesktop", "acme-dev"}) {
+		t.Fatalf("unexpected desktop protocols: %+v", links)
 	}
 
 	// 4. plugins.updater
@@ -263,6 +262,45 @@ func TestTranslateConfigUpdaterKeysAreNotReportedAsUntranslated(t *testing.T) {
 	}
 }
 
+func TestGeneratedContextUpdater(t *testing.T) {
+	for _, source := range []string{
+		`{"active":false,"endpoints":[]}`,
+		`{"endpoints":["https://example.org/app"],"extension":{"enabled":false},"pubkey":"test"}`,
+		`{"endpoints":["https://example.org/app"],"pubkey":"test"}`,
+	} {
+		root := t.TempDir()
+		writeFile(t, filepath.Join(root, "tauri.conf.json"), `{"identifier":"org.example.viewer","plugins":{"books":{"id":4},"updater":`+source+`}}`)
+		cfg, _, err := TranslateConfig(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		app, err := desktopadapter.ConvertConfig(cfg, desktopadapter.Settings{GOOS: "linux"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		before := tauriutils.MarshalConfigJSON(app.Config)
+		compiled, err := tauriutils.MarshalContextConfig(app.Config, "2.10.4", app.TauriConfigSource, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got struct {
+			Plugins map[string]json.RawMessage `json:"plugins"`
+		}
+		if err := json.Unmarshal(compiled, &got); err != nil {
+			t.Fatal(err)
+		}
+		if string(got.Plugins["updater"]) != source || string(got.Plugins["books"]) != `{"id":4}` {
+			t.Errorf("%s: %s", source, compiled)
+		}
+		if tauriutils.MarshalConfigJSON(app.Config) != before || strings.Contains(before, "extension") {
+			t.Errorf("project options changed: %s", before)
+		}
+		if strings.Contains(source, `"pubkey"`) && !strings.Contains(source, "extension") && bytes.Contains(app.TauriConfigSource, []byte(`"updater"`)) {
+			t.Errorf("duplicated unchanged updater settings: %s", app.TauriConfigSource)
+		}
+	}
+}
+
 func TestMigratedUpdaterLeavesRelaunchToProcessPlugin(t *testing.T) {
 	cfg := core.Config{Plugins: &core.PluginsConfig{Updater: &core.UpdaterPluginConfig{PubKey: "test"}}}
 	src, err := GenerateMainGoWithConfig(cfg, nil)
@@ -271,5 +309,36 @@ func TestMigratedUpdaterLeavesRelaunchToProcessPlugin(t *testing.T) {
 	}
 	if strings.Contains(string(src), "updater.NewBundleInstaller(bundlePath, true)") {
 		t.Fatal("installation schedules a second, unconditional relaunch")
+	}
+}
+
+func TestHardenedRuntimePlatformOverride(t *testing.T) {
+	dir := t.TempDir()
+	for file, data := range map[string]string{
+		"tauri.conf.json":       `{"identifier":"org.example.test","bundle":{"macOS":{"bundleName":"Demo"}}}`,
+		"tauri.macos.conf.json": `{"bundle":{"macOS":{"hardenedRuntime":false}}}`,
+	} {
+		if err := os.WriteFile(filepath.Join(dir, file), []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	result, err := TranslateProjectConfig(ProjectConfigOptions{SrcTauriDir: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := fstest.MapFS{"gouri.conf.json": {Data: result.ConfigJSON}, "gouri.macos.conf.json": {Data: result.PlatformOverlays["gouri.macos.conf.json"]}}
+	for _, system := range []string{"linux", "darwin"} {
+		cfg, err := core.ParseConfigFS(files, system)
+		if err != nil {
+			t.Fatal(err)
+		}
+		app, err := desktopadapter.ConvertConfig(cfg, desktopadapter.Settings{GOOS: system})
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := system != "darwin"
+		if m := cfg.Bundle.MacOS; m == nil || m.HardenedRuntime != want || app.Config.Bundle.MacOS.HardenedRuntime != want {
+			t.Errorf("%s: expected hardenedRuntime=%t after applying platform configuration", system, want)
+		}
 	}
 }

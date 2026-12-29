@@ -143,6 +143,15 @@ func ResolveDirectory(r *PathResolver, dir BaseDirectory, rel *string) (string, 
 	return dunceSimplified(res, r.effectiveGOOS()), nil
 }
 
+// ResolveExternalBin applies the path plugin's dunce::simplified conversion.
+func ResolveExternalBin(r *PathResolver, name string) (string, error) {
+	p, err := r.ResolveExternalBin(name)
+	if err != nil {
+		return "", err
+	}
+	return dunceSimplified(p, r.effectiveGOOS()), nil
+}
+
 // Resolve mirrors `plugin:path|resolve` using os.Getwd.
 func Resolve(paths []string) (string, error) {
 	cwd, err := os.Getwd()
@@ -192,12 +201,22 @@ func Join(paths []string) string {
 
 // JoinForOS mirrors `plugin:path|join` for the specified OS.
 func JoinForOS(paths []string, goos string) string {
+	return joinForOS(paths, goos, false)
+}
+
+// JoinBefore26 matches the original join, where even an empty element
+// appended a separator and an empty first element made a path rooted.
+func JoinBefore26(paths []string, goos string) string {
+	return joinForOS(paths, goos, true)
+}
+
+func joinForOS(paths []string, goos string, keepEmpty bool) string {
 	sys := rustSystem(goos)
 	sep := sys.Separator()
 	var b strings.Builder
 	for _, p := range paths {
 		b.WriteString(p)
-		if p != "" && !strings.HasSuffix(p, "/") && !strings.HasSuffix(p, `\`) {
+		if (keepEmpty || p != "") && !strings.HasSuffix(p, "/") && !strings.HasSuffix(p, `\`) {
 			b.WriteString(sep)
 		}
 	}

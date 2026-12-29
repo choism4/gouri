@@ -1,0 +1,174 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Core</title>
+<style data-sample>:root { --preference: left }</style>
+<style data-sample>:root { --fallback: right }</style>
+<body><pre id="result"></pre><script>
+async function main() {
+  const invoke = window.__TAURI_INTERNALS__.invoke
+  const {app,path,tray} = window.__TAURI__
+  const root = await invoke("exe_dir")
+  const replies = []
+  async function test(name,args,call = () => invoke(name,args)) {
+    let r = {name,args}
+    try {
+      const value = await call()
+      r.ok = typeof value === "string" && value.startsWith(root + "/")
+        ? "$EXE" + value.slice(root.length) : value
+    } catch(e) { r.err = String(e) }
+    replies.push(r)
+  }
+  await test("app.getTauriVersion",null,app.getTauriVersion)
+  for (const name of ["worker","worker.exe","worker.EXE","작업.1.exe",".exe","./bin//worker.exe","../worker","worker.exe/","/tmp/a.exe","",null,false,{},[]])
+    await test("plugin:path|resolve_external_bin",{name})
+  await test("plugin:path|resolve_external_bin",{})
+  await test("path.resolveExternalBin",null,()=>path.resolveExternalBin("작업.exe"))
+  const id = Array.from({length:16}, (_,i)=>i)
+  await test("plugin:app|fetch_profile_identifiers",{})
+  for (const args of [{},{uuid:id},{profileIdentifier:null},{profileIdentifier:[]},{profileIdentifier:"id"},{profileIdentifier:id.concat(0)},{profileIdentifier:[-1,...id.slice(1)]},{profileIdentifier:id}])
+    await test("plugin:app|remove_profile",args)
+  for (const profileIdentifier of [[null],[-1],[3,256],["a",...id],id.concat(1,2),[1.5,...id.slice(1)],id.slice(1)]) {
+    await test("plugin:app|remove_profile",{profileIdentifier})
+  }
+  await test("app.fetchProfileIdentifiers",null,()=>app.fetchProfileIdentifiers())
+  await test("app.removeProfile",null,()=>app.removeProfile(id))
+  for (const command of ["set_icon_templated","set_native_icon","set_show_menu_on_right_click","show_menu"]) {
+    for (const args of [{},{rid:1},{rid:"no"},{rid:1,icon:77,onRight:true},{rid:1,icon:"Add",onRight:null}])
+      await test("plugin:tray|"+command,args)
+  }
+  for (const options of [{nativeIcon:false},{iconIsTemplate:"x"},{iconIsTemplate:true,iconAsTemplate:false},{showMenuOnRightClick:1},{autosaveName:true}])
+    await test("plugin:tray|new",{options})
+  for (const nativeIcon of ["NoSuchIcon",0,[],{},{"Add":"name"}]) await test("plugin:tray|new",{options:{nativeIcon}})
+  let item
+  await test("tray.new",null,async()=>{
+    item = await tray.TrayIcon.new({id:"wire-test",nativeIcon:"Folder",iconIsTemplate:true,showMenuOnRightClick:false,autosaveName:"test"})
+    return item.id
+  })
+  if (item) {
+    const rid = item.rid
+    await test("tray.setIconTemplated",null,()=>item.setIconTemplated(null))
+    await test("tray.setNativeIcon",null,()=>item.setNativeIcon("Add"))
+    await test("tray.setShowMenuOnRightClick",null,()=>item.setShowMenuOnRightClick(false))
+    await test("tray.showMenu",null,()=>item.showMenu())
+    await test("tray.template.invalid",null,()=>invoke("plugin:tray|set_icon_templated",{rid,icon:0}))
+    await test("tray.template.rgba",null,()=>invoke("plugin:tray|set_icon_templated",{rid,icon:{rgba:[255,0,0,255],width:1,height:1}}))
+    await test("tray.native.clear",null,()=>item.setNativeIcon(null))
+    await test("tray.native.invalid",null,()=>invoke("plugin:tray|set_native_icon",{rid,icon:"NoSuchIcon"}))
+    await test("tray.template.missing",null,()=>invoke("plugin:tray|set_icon_templated",{rid}))
+    await test("tray.template.bad",null,()=>invoke("plugin:tray|set_icon_templated",{rid,icon:{rgba:[1],width:0,height:0}}))
+    await test("tray.right.true",null,()=>item.setShowMenuOnRightClick(true))
+    await test("tray.remove",null,()=>tray.TrayIcon.removeById("wire-test"))
+  }
+  const {PredefinedMenuItem,Menu} = window.__TAURI__.menu
+  const names = ["SectionHeader","PasteAndMatchStyle","Delete","Zoom","ActualSize","ZoomIn",
+    "ZoomOut","StartSpeaking","StopSpeaking","StartDictation","EmojiAndSymbols"]
+  for (const item of [...names,"Nope"]) {
+    for (const options of [{item},{item,text:"사용자 && 메뉴"}]) {
+      await test("menu.predefined",options,async()=>{
+        const entry = await PredefinedMenuItem.new(options)
+        try { return await entry.text() } finally { await entry.close() }
+      })
+    }
+  }
+  for (const item of names) {
+    await test("menu.nested",item,async()=>{
+      const menu = await Menu.new({items:[{text:"More",items:[{item}]}]})
+      try {
+        const items = await menu.items()
+        const nested = await items[0].items()
+        return [items.length,nested.length,nested[0]?.kind]
+      } finally { await menu.close() }
+    })
+  }
+  for (const options of [false,[],{item:"Invalid"},{item:{Delete:false}},{item:{About:null}}]) {
+    await test("menu.options",options,async()=>{
+      const [rid] = await invoke("plugin:menu|new",{kind:"Predefined",options,handler:"__CHANNEL__:0"})
+      await invoke("plugin:resources|close",{rid})
+      return true
+    })
+  }
+  await test("menu.edit",null,async()=>{
+    const menu = await Menu.new()
+    try {
+      await menu.append([{item:"PasteAndMatchStyle"},{item:"Delete"}])
+      await menu.prepend({item:"SectionHeader",text:"Title"})
+      await menu.insert({item:"ZoomIn"},1)
+      const items = await menu.items()
+      return await Promise.all(items.map(async entry=>[entry.kind,await entry.text()]))
+    } finally { await menu.close() }
+  })
+  const id16 = [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,255]
+  const configs = [
+    [],false,{}, {unknownOption:true}, {browserAcceleratorKeys:false},
+    {"browser-accelerator-keys":false},{browserAcceleratorKeys:1},
+    {browserAcceleratorKeys:null},{browserAcceleratorKeys:true,"browser-accelerator-keys":false},
+    {profileIdentifier:id16},{"profile-identifier":id16},{profileIdentifier:null},
+    {profileIdentifier:[]},{profileIdentifier:[-1,1]},{profileIdentifier:[...id16,300]},
+    {profileIdentifier:[...id16,6]}, {profileIdentifier:"a"},
+    {onNewWindow:null},{onNewWindow:false},{onNewWindow:"allowDefault"},
+    {onNewWindow:{}},{onNewWindow:{action:"?"}},{"on-new-window":{action:"deny"}},
+    {onNewWindow:{action:"deny",extra:true}},{onNewWindow:{action:"deny",urls:[]}},
+    {onNewWindow:{action:"allowDefault"}},{onNewWindow:{action:"allowDefault",urls:null}},
+    {onNewWindow:{action:"allowDefault",urls:[]}},{onNewWindow:{action:"allowTauriWindow"}},
+    {onNewWindow:{action:"allowTauriWindow",other:1}},{onNewWindow:{action:"allowTauriWindow",urls:false}},
+    {onNewWindow:{action:"allowTauriWindow",urls:[3]}},{onNewWindow:{action:"allowTauriWindow",urls:["https://*.example.test"]}},
+    {onNewWindow:{action:"allowTauriWindow",urls:["not-a-url"]}}
+  ]
+  for (const name of ["plugin:window|create","plugin:webview|create_webview_window"]) {
+    for (const raw of configs) {
+      const options = raw && !Array.isArray(raw) ? {label:"main",visible:false,...raw} : raw
+      await test(name,{options})
+    }
+  }
+  for (const v of [[],[3],["deny"],{action:null},{action:0},{action:{}},{action:[]},{action:"allowTauriWindow",urls:"text"},
+      {action:"allowDefault",urls:[null]},{action:"allowDefault",urls:[{}]},{action:"allowDefault",urls:["https://*.example.test/abc["]},
+      {action:"allowTauriWindow",urls:["http://host/a/**/b"]},{action:"allowDefault",urls:["**"]},
+      {action:"allowDefault",urls:["http://*.example.test:*/**"]}]) {
+    await test("plugin:window|create",{options:{label:"main",visible:false,onNewWindow:v}})
+  }
+  for (const onNewWindow of [["allowDefault"],["allowDefault",null],["allowTauriWindow",[]],
+      ["allowTauriWindow"],["allowDefault",null,1],["deny",null,1],["deny",true],["allowDefault","text"]])
+    await test("plugin:window|create",{options:{label:"main",visible:false,onNewWindow}})
+  await test("styles",null,async()=>{
+    const nodes = Array.from(document.querySelectorAll("style[data-sample]"))
+    const style = getComputedStyle(document.documentElement)
+    return [nodes.length,nodes.every(node=>/^[0-9]+$/.test(node.nonce)),
+      nodes[0].nonce === nodes[1].nonce,
+      style.getPropertyValue("--preference").trim(),style.getPropertyValue("--fallback").trim()]
+  })
+  {
+    const ends = []
+    const id = "lifecycle"
+    let rid
+    async function create(tag) {
+      const cb = window.__TAURI_INTERNALS__.transformCallback(e=>{
+        if (e?.end) ends.push(tag)
+      })
+      ;[rid] = await invoke("plugin:tray|new",{options:{id},handler:"__CHANNEL__:"+cb})
+      return typeof rid === "number"
+    }
+    async function snapshot(name,count) {
+      await invoke("exe_dir")
+      for (let i=0; ends.length<count && i<100; ++i) {
+        await new Promise(resolve=>setTimeout(resolve,10))
+      }
+      await test(name,null,()=>ends.slice())
+    }
+    await test("tray.create",null,()=>create("A"))
+    await snapshot("tray.created.A",0)
+    await test("tray.remove",null,()=>tray.TrayIcon.removeById(id))
+    await snapshot("tray.removed.A",1)
+    await test("tray.recreate",null,()=>create("B"))
+    await snapshot("tray.created.B",1)
+    await test("tray.close",null,()=>invoke("plugin:resources|close",{rid}))
+    await snapshot("tray.closed.B",2)
+  }
+  await test("document location",null,()=>{
+    const p = document.location
+    return [p.href,p.origin,p.protocol,p.hostname,p.host,p.port,p.pathname,document.baseURI]
+  })
+  await test("asset URL",null,()=>window.__TAURI__.core.convertFileSrc("/tmp/example demo.png"))
+  await invoke("finish",{text:JSON.stringify(replies)})
+}
+main().catch(e=>document.getElementById("result").textContent+=String(e))
+</script></body>

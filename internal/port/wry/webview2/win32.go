@@ -247,6 +247,7 @@ type WebView19 interface {
 // Profile is ICoreWebView2Profile.
 type Profile interface {
 	COMObject
+	ProfileName() (string, error)
 	SetPreferredColorScheme(scheme int32) error
 	AsProfile2() (Profile2, error)
 	AsProfile7() (Profile7, error)

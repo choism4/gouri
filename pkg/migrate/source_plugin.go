@@ -1,0 +1,309 @@
+package migrate
+
+import (
+	"fmt"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+// A plugin's invoke_handler gets its own namespace. Record even builders
+// whose registration is not known, so their commands never become public
+// application commands on the strength of a #[tauri::command] alone.
+type sourcePlugin struct {
+	pageExpr, navigationExpr, windowExpr, viewExpr string
+	callbacks                                      []string
+	start, end, line, handler                      int
+	file                                           string
+	built, replaced, inSetup                       bool
+	nameExpr, scriptExpr                           string
+	name, script                                   string
+	allFrames, registered                          bool
+	hooks                                          []string
+	scope                                          *rustModule
+	order                                          int
+}
+
+var sourcePluginConstructor = regexp.MustCompile(`\b([a-zA-Z_]\w*(?:\s*::\s*\w+)*)\s*::\s*(?:<|new\s*\()`)
+var pluginAfterGenerics = regexp.MustCompile(`^\s*::\s*new\s*\(`)
+var handlerPluginAttr = regexp.MustCompile(`^\s*#\s*!\s*\[\s*plugin\s*\(\s*\w+\s*\)\s*\]`)
+
+func (fn *pluginFunction) sourcePluginHandlers(masked string, m *rustModule, imports blockImports, line int) map[int]*sourcePlugin {
+	body := fn.body
+	out := map[int]*sourcePlugin{}
+	for _, start := range sourcePluginConstructor.FindAllStringSubmatchIndex(masked, -1) {
+		scope := m.withImports(imports.at(start[0]))
+		path := scope.pluginPath(masked[start[2]:start[3]])
+		if path != "tauri::plugin::Builder" && path != "crate::tauri::plugin::Builder" {
+			continue
+		}
+		open := start[1] - 1
+		if masked[open] == '<' {
+			end, _ := matchBalanced(masked, open, '<', '>')
+			if end <= open+1 || end > len(masked) || masked[end-1] != '>' {
+				continue
+			}
+			next := pluginAfterGenerics.FindStringIndex(masked[end:])
+			if next == nil {
+				continue
+			}
+			open = end + next[1] - 1
+		}
+		pos, _ := matchBalanced(masked, open, '(', ')')
+		if pos <= open+1 || pos > len(masked) || masked[pos-1] != ')' {
+			continue
+		}
+		p := &sourcePlugin{scope: scope, start: start[0], file: fn.file, line: line + strings.Count(body[:start[0]], "\n"), nameExpr: strings.TrimSuffix(strings.TrimSpace(body[open+1:pos-1]), ",")}
+		for {
+			method := setupMethod.FindStringSubmatch(masked[pos:])
+			if method == nil {
+				break
+			}
+			dot := skipSpacesAndNewlines(masked, pos)
+			open = pos + len(method[0]) - 1
+			pos, _ = matchBalanced(masked, open, '(', ')')
+			if pos <= open+1 || pos > len(masked) || masked[pos-1] != ')' {
+				break
+			}
+			arg := strings.TrimSuffix(strings.TrimSpace(body[open+1:pos-1]), ",")
+			if method[1] == "build" {
+				p.built, p.end = arg == "", pos
+				break
+			}
+			switch method[1] {
+			case "on_page_load":
+				p.pageExpr = arg
+			case "on_navigation":
+				p.navigationExpr = arg
+			case "on_window_ready":
+				p.windowExpr = arg
+			case "on_webview_ready":
+				p.viewExpr = arg
+			case "invoke_handler":
+				p.handler = dot
+				out[dot] = p
+			case "js_init_script", "js_init_script_on_all_frames":
+				p.scriptExpr = arg
+				p.allFrames = method[1] == "js_init_script_on_all_frames"
+			default:
+				p.hooks = append(p.hooks, method[1])
+			}
+		}
+		fn.plugins = append(fn.plugins, p)
+	}
+	return out
+}
+
+// A no-argument plugin factory can live in a different module from the
+// builder that installs it. Require the builder to be the returned value,
+// not one of several expressions under a condition or in a callback.
+var factoryBody = regexp.MustCompile(`^\s*(\w+)\s*(?:<[^{}();]*>)?\s*\(\s*\)\s*->\s*[^;{}]+\{`)
+var factoryUse = regexp.MustCompile(`^\s*use\b[^;]+;`)
+var factoryCall = regexp.MustCompile(`^((?:[a-zA-Z_]\w*\s*::\s*)*[a-zA-Z_]\w*)\s*(?:::\s*<[^;{}()]*>)?\s*\(\s*\)$`)
+
+func (p *sourcePlugin) factory(body string) string {
+	if !p.built {
+		return ""
+	}
+	prefix := body[:p.start]
+	m := factoryBody.FindStringSubmatch(prefix)
+	if m == nil {
+		return ""
+	}
+	prefix = prefix[len(m[0]):]
+	for {
+		loc := factoryUse.FindStringIndex(prefix)
+		if loc == nil {
+			break
+		}
+		prefix = prefix[loc[1]:]
+	}
+	tail := strings.TrimSpace(body[p.end:])
+	if strings.TrimSpace(prefix) == "return" {
+		tail = strings.TrimSpace(strings.TrimPrefix(tail, ";"))
+	} else if strings.TrimSpace(prefix) != "" {
+		return ""
+	}
+	if tail != "}" {
+		return ""
+	}
+	return m[1]
+}
+
+// PluginStore::register removes a previous plugin of the same name and
+// appends the replacement. Scripts and setup run in registration order.
+func (raw *rawRustScan) registerSourcePlugin(p *sourcePlugin) {
+	if p == nil || !p.built || p.name == "" || p.name == "tauri" || p.name == "core" || strings.Contains(p.name, "|") {
+		return
+	}
+	for i, prev := range raw.sourcePlugins {
+		if prev.name == p.name {
+			prev.registered = false
+			prev.replaced = true
+			raw.sourcePlugins = slices.Delete(raw.sourcePlugins, i, i+1)
+			break
+		}
+	}
+	p.registered = true
+	raw.sourcePlugins = append(raw.sourcePlugins, p)
+}
+
+// All four setters replace a previous closure. Translate only complete
+// callbacks. An incomplete navigation condition can change which URLs load.
+func (p *sourcePlugin) resolveCallbacks(b pluginBuilder) {
+	add := func(method, goName, call string) {
+		if call == "" {
+			p.hooks = append(p.hooks, method)
+			return
+		}
+		p.callbacks = append(p.callbacks, goName+"("+call+")")
+	}
+	if p.windowExpr != "" {
+		add("on_window_ready", "OnWindowReady", b.readyHandler(p.windowExpr, true))
+	}
+	if p.viewExpr != "" {
+		add("on_webview_ready", "OnWebviewReady", b.readyHandler(p.viewExpr, false))
+	}
+	if p.pageExpr != "" {
+		add("on_page_load", "OnPageLoad", b.pageHandler(p.pageExpr, false, false))
+	}
+	if p.navigationExpr != "" {
+		add("on_navigation", "OnNavigation", b.navigationCallback(p.navigationExpr, true))
+	}
+}
+
+func resolveSourcePlugins(raw *rawRustScan, project string) {
+	symbols := defaultSymbols(raw.modules)
+	factories := newRustSymbols[sourcePlugin](raw.modules)
+	var builders []*sourcePlugin
+	for _, m := range raw.modules {
+		for _, fn := range m.pluginFunctions {
+			for _, p := range fn.plugins {
+				builders = append(builders, p)
+				b := pluginBuilder{scope: p.scope, symbols: symbols, project: project, file: p.file}
+				if m.dependency != nil {
+					b.project = m.dependency.dir
+				}
+				p.name, _ = strconv.Unquote(b.label(p.nameExpr))
+				p.resolveCallbacks(b)
+				if p.scriptExpr != "" {
+					p.script = b.script(p.scriptExpr, ".js", ".mjs")
+					if p.script == "" {
+						p.hooks = append(p.hooks, "js_init_script")
+					}
+				}
+				if _, all := fn.target.onDesktop(); !all {
+					continue
+				}
+				if name := p.factory(fn.body); name != "" {
+					key := m.path + "::" + name
+					if _, seen := factories.paths[key]; seen {
+						factories.paths[key] = nil
+					} else {
+						factories.paths[key] = p
+					}
+				}
+			}
+		}
+	}
+	if len(builders) == 0 {
+		return
+	}
+	var deferred []*sourcePlugin
+	for _, m := range raw.modules {
+		for i := range m.pluginFunctions {
+			fn := &m.pluginFunctions[i]
+			if m.dependency != nil || !fn.inSetup && !entryFunction.MatchString(fn.body) {
+				continue
+			}
+			if _, all := fn.target.onDesktop(); !all {
+				continue
+			}
+			masked := maskRustLiterals(fn.body)
+			imports := scanBlockImports(masked)
+			for _, match := range pluginCall.FindAllStringSubmatchIndex(masked, -1) {
+				phase := startupPhase(masked[:match[0]], match[0], fn.inSetup)
+				if phase == unknownPhase {
+					continue
+				}
+				start, end, ok := pluginValue(masked, match, false)
+				if !ok {
+					continue
+				}
+				var plugin *sourcePlugin
+				if call := factoryCall.FindStringSubmatch(fn.body[start:end]); call != nil {
+					scope := m.withImports(imports.at(start))
+					plugin = factories.lookup(scope, pathSeparator.ReplaceAllString(call[1], "::"))
+				} else {
+					for _, p := range fn.plugins {
+						if p.start == start && p.end == end {
+							plugin = p
+							break
+						}
+					}
+				}
+				if plugin == nil {
+					continue
+				}
+				if phase == builderPhase {
+					raw.registerSourcePlugin(plugin)
+					continue
+				}
+				// Keep the call site, not the possibly remote factory body.
+				// Only the setup parser can establish its receiver and order.
+				stop, _ := matchBalanced(masked, match[1]-1, '(', ')')
+				if fn.setupPlugins == nil {
+					fn.setupPlugins = make(map[string]setupRegistration)
+				}
+				fn.setupPlugins[fn.body[match[0]:stop]] = setupRegistration{source: plugin}
+				deferred = append(deferred, plugin)
+			}
+		}
+	}
+	for _, p := range deferred {
+		// A replacement in setup can use a different handler, state and
+		// drop callback. Keep the original builder active in this case.
+		if slices.ContainsFunc(raw.sourcePlugins, func(old *sourcePlugin) bool { return old.name == p.name }) {
+			raw.warnings = append(raw.warnings, fmt.Sprintf("%s:%d: port the replacement of plugin %q during setup with gourirt.RegisterPlugin", p.file, p.line, p.name))
+			continue
+		}
+		p.inSetup = true
+		raw.registerSourcePlugin(p)
+	}
+	for _, p := range builders {
+		if !p.registered && !p.replaced {
+			raw.warnings = append(raw.warnings, fmt.Sprintf("%s:%d: cannot determine static plugin registration for %q; port its plugin builder and handler together", p.file, p.line, p.name))
+		} else if p.registered && len(p.hooks) > 0 {
+			raw.warnings = append(raw.warnings, fmt.Sprintf("%s:%d: port plugin %q callbacks (%s) on its Go PluginBuilder in MigratedPlugins", p.file, p.line, p.name, strings.Join(p.hooks, ", ")))
+		}
+	}
+	for i, p := range raw.sourcePlugins {
+		p.order = i
+	}
+}
+
+// A plugin setup or page-load callback belongs to that plugin. Do not
+// mistake it for a second application callback on the enclosing builder.
+func (fn pluginFunction) applicationMask() string {
+	masked := maskRustLiterals(fn.body)
+	if len(fn.plugins) == 0 {
+		return masked
+	}
+	buf := []byte(masked)
+	for _, p := range fn.plugins {
+		if p.built {
+			for i := p.start; i < p.end; i++ {
+				buf[i] = ' '
+			}
+		}
+	}
+	return string(buf)
+}
+
+func (c RustCommand) localName() string {
+	if c.plugin == nil {
+		return c.Name
+	}
+	return strings.TrimPrefix(c.Name, "plugin:"+c.plugin.name+"|")
+}

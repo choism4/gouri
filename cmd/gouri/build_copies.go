@@ -40,9 +40,10 @@ var compiledCopy = regexp.MustCompile(`[/\\][0-9a-f]{2}[/\\][0-9a-f]{64}-d$`)
 // application that the build before used and this one did not. It has to see the
 // same files as the build. A failure costs only disk space, so it is not
 // reported.
-func dropReplacedCopies(projectDir string, release bool) {
+func dropReplacedCopies(projectDir string, release bool, inputs ...string) {
 	args := append([]string{"list", "-deps", "-export", "-f", "{{if and .Module .Module.Main}}{{.Export}}{{end}}"},
 		goBuildFlags(projectDir, release)...)
+	args = append(args, inputs...)
 	cmd := exec.Command("go", append(args, ".")...)
 	cmd.Dir = projectDir
 	cmd.Env = goEnv()

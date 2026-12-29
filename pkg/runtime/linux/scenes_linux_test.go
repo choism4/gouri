@@ -4,6 +4,8 @@ package linux_test
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/ebitengine/purego"
@@ -36,12 +38,19 @@ func TestScenes(t *testing.T) {
 
 func TestConfiguredGTKIdentity(t *testing.T) { scenes.Run(t, "identity") }
 
+func TestTauriGTKIdentity(t *testing.T) { scenes.Run(t, "identity", "GOURI_TEST_TAURI_DEFAULTS=1") }
+
 func identity() error {
 	a, err := linuxrt.NewApp()
 	if err != nil {
 		return err
 	}
 	cfg := core.Config{Identifier: "org.example.gouriidentity", ProductName: "Identity Probe"}
+	want := cfg.Identifier
+	if os.Getenv("GOURI_TEST_TAURI_DEFAULTS") == "1" {
+		cfg.App.TauriWindowDefaults = true
+		want = filepath.Base(os.Args[0])
+	}
 	if err := a.Configure(cfg); err != nil {
 		return err
 	}
@@ -56,8 +65,8 @@ func identity() error {
 	var program, application func() string
 	purego.RegisterLibFunc(&program, h, "g_get_prgname")
 	purego.RegisterLibFunc(&application, h, "g_get_application_name")
-	if program() != cfg.Identifier || application() != cfg.ProductName {
-		return fmt.Errorf("GLib identity %q / %q", program(), application())
+	if program() != want || application() != cfg.ProductName {
+		return fmt.Errorf("GLib identity %q / %q, want %q / %q", program(), application(), want, cfg.ProductName)
 	}
 	return nil
 }

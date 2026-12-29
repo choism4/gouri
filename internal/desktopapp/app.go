@@ -16,6 +16,7 @@ import (
 	"github.com/choism4/gouri/internal/desktopadapter"
 	"github.com/choism4/gouri/internal/port/tauri"
 	wryrt "github.com/choism4/gouri/internal/port/tauriruntimewry"
+	"github.com/choism4/gouri/internal/port/tauriutils"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 )
@@ -50,13 +51,24 @@ var _ core.App = (*App)(nil)
 
 // settings are the options that nothing changes after New.
 type settings struct {
+	uriSchemes  map[string]tauri.AsyncProtocol
+	states      []func(*tauri.Builder) (*tauri.Builder, error)
+	setup       func() error
+	runEvent    tauri.RunCallback
+	menu        func(*tauri.AppHandle) (*tauri.Menu, error)
+	menuEvents  []func(*tauri.AppHandle, tauri.MenuEvent)
+	trayEvents  []func(*tauri.AppHandle, tauri.TrayIconEvent)
 	err         error // of an option
 	logger      *slog.Logger
 	initScripts []string
 	router      RouterFunc
 	direct      ipc.DirectIPCHandler
-	mainThread  map[string]bool // commands, see WithMainThreadCommands
+	mainThread  map[string]bool // canonical names for native commands
+	exactMain   map[string]bool // original names for imported plugin commands
+	requests    []string        // commands taking a tauri::ipc::Request
 	plugins     []*tauri.Plugin // see WithTauriPlugins
+	guestOnly   []string
+	globalAPIs  []string
 	settings    desktopadapter.Settings
 	smoke       desktopadapter.Options // SmokeTimeout alone
 	origins     []string
@@ -92,7 +104,7 @@ func New(serve Serve, opts ...Option) (*App, error) {
 		schemes: map[string]scheme{},
 	}
 	a.bindings = desktopadapter.NewBindings(desktopadapter.BindingOptions{
-		Async:        func(cmd string) bool { return !a.set.mainThread[cmd] },
+		Async:        a.set.async,
 		OnMainThread: func() bool { return a.OnOwnerThread() },
 	})
 	a.set.logger = slog.New(slog.NewJSONHandler(os.Stderr, nil))
@@ -109,6 +121,9 @@ func New(serve Serve, opts ...Option) (*App, error) {
 	})
 	if err != nil {
 		return nil, err
+	}
+	for _, name := range a.set.guestOnly {
+		a.bindings.GuestOnly(name)
 	}
 	for _, p := range a.set.plugins {
 		if err := inner.RegisterPortPlugin(p); err != nil {
@@ -128,12 +143,9 @@ var endProcess = os.Exit // a test replaces it
 // Run runs the event loop until the application ends. It ends the process, as run of tao does with every code, if the
 // application asked for one other than zero (plugin:process|exit). Everything is cleaned up by then, but deferred
 // functions of the caller do not run. It returns in all other cases. An application that has to go on after an exit of
-// its page gives the process plugin a backend of its own.
+// its page can call RunReturn.
 func (a *App) Run() error {
-	err := a.platform.Run()
-	if a.scratch != "" {
-		_ = os.RemoveAll(a.scratch) // what WebView2 still has open stays
-	}
+	err := a.run()
 	var exit desktopadapter.ExitError
 	if errors.As(err, &exit) {
 		endProcess(int(exit.Code))
@@ -141,9 +153,27 @@ func (a *App) Run() error {
 	return err
 }
 
+// RunReturn returns the native exit status after the same cleanup as Run.
+func (a *App) RunReturn() (int32, error) {
+	err := a.run()
+	var exit desktopadapter.ExitError
+	if errors.As(err, &exit) {
+		return exit.Code, nil
+	}
+	return 0, err
+}
+
+func (a *App) run() error {
+	err := a.platform.Run()
+	if a.scratch != "" {
+		_ = os.RemoveAll(a.scratch) // what WebView2 still has open stays
+	}
+	return err
+}
+
 func (a *App) options(serve Serve) (desktopadapter.Options, error) {
 	sys := wryrt.NativeSystem()
-	a.bindings.SetHandlers(a.set.router, a.set.direct)
+	a.bindings.SetHandlers(a.set.router, a.set.direct, a.set.requests...)
 
 	s := a.set.settings
 	s.GOOS = goruntime.GOOS
@@ -163,11 +193,15 @@ func (a *App) options(serve Serve) (desktopadapter.Options, error) {
 	scripts := a.set.initScripts
 	return desktopadapter.Options{
 		Settings:     s,
+		Setup:        a.set.setup,
+		RunEvent:     a.set.runEvent,
 		Logger:       a.set.logger,
 		SmokeTimeout: a.set.smoke.SmokeTimeout,
 		Hooks:        a.hooks,
-		Restart:      desktopadapter.Restart,
-		Runtime:      wryrt.Type{System: sys, Devtools: s.DevMode || buildmode.Development()},
+		Restart: func(env tauriutils.Env) error {
+			return desktopadapter.Restart(env, converted.TauriCrateVersion)
+		},
+		Runtime: wryrt.Type{System: sys, Devtools: s.DevMode || buildmode.Development()},
 		Thread: func() (uint64, bool) {
 			id := sys.CurrentThread()
 			return id, id == processThread // wherever New was called
@@ -185,6 +219,34 @@ func (a *App) options(serve Serve) (desktopadapter.Options, error) {
 		Connect: []func(*tauri.Builder, *tauri.Context, desktopadapter.Application) (*tauri.Builder, error){
 			func(b *tauri.Builder, c *tauri.Context, app desktopadapter.Application) (*tauri.Builder, error) {
 				converted = app
+				for _, register := range a.set.states {
+					var err error
+					b, err = register(b)
+					if err != nil {
+						return nil, fmt.Errorf("manage application state: %w", err)
+					}
+				}
+				if a.set.menu != nil {
+					var err error
+					b, err = b.Menu(a.set.menu)
+					if err != nil {
+						return nil, err
+					}
+				}
+				for _, fn := range a.set.menuEvents {
+					var err error
+					b, err = b.OnMenuEvent(fn)
+					if err != nil {
+						return nil, err
+					}
+				}
+				for _, fn := range a.set.trayEvents {
+					var err error
+					b, err = b.OnTrayIconEvent(fn)
+					if err != nil {
+						return nil, err
+					}
+				}
 				if factory.DataDirectory == "" {
 					var err error
 					if factory.DataDirectory, err = a.dataDirectory(app); err != nil {
@@ -203,19 +265,13 @@ func (a *App) options(serve Serve) (desktopadapter.Options, error) {
 			a.mu.Lock()
 			policy := a.policy
 			a.mu.Unlock()
-			var globalAPIs []string
-			for _, p := range a.set.plugins {
-				if p.GlobalAPI != "" {
-					globalAPIs = append(globalAPIs, p.GlobalAPI)
-				}
-			}
 			b, err := desktopadapter.ConnectIPC(desktopadapter.IPCOptions{
 				Policy:       policy,
 				Direct:       a.set.direct,
 				Router:       a.set.router,
 				LocalOrigins: a.set.origins,
 				InitScripts:  scripts,
-				GlobalAPIs:   globalAPIs,
+				GlobalAPIs:   a.set.globalAPIs,
 				Disabled:     func(label string) bool { return a.platform.IPCDisabled(label) },
 				Logger:       a.set.logger,
 				DocumentContext: func(_, view string) context.Context {
@@ -284,7 +340,12 @@ func (a *App) SetIPCPolicy(policy *ipc.IPCPolicy) {
 
 // CreateWindow opens a window. The first call belongs to the main goroutine.
 func (a *App) CreateWindow(opts core.WindowOptions) (core.Window, error) {
-	w, err := a.platform.CreateWindow(opts)
+	return a.BuildWindow(opts, nil)
+}
+
+// BuildWindow creates a window through the application's usual factory.
+func (a *App) BuildWindow(opts core.WindowOptions, builder desktopadapter.WindowBuilder) (core.Window, error) {
+	w, err := a.platform.BuildWindow(opts, builder)
 	if err != nil {
 		return nil, err
 	}

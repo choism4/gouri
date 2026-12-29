@@ -334,8 +334,10 @@ type WebviewAttributes struct {
 	ProxyURL                  *url.URL
 	ZoomHotkeysEnabled        bool
 	BrowserExtensionsEnabled  bool
+	BrowserAcceleratorKeys    bool
 	ExtensionsPath            *string
 	DataStoreIdentifier       *[16]byte
+	ProfileIdentifier         *[16]byte
 	UseHTTPSScheme            bool
 	Devtools                  *bool
 	BackgroundColor           *tauriutils.Color
@@ -373,6 +375,7 @@ func WebviewAttributesFromConfig(config *tauriutils.WindowConfig) (WebviewAttrib
 		WithZoomHotkeysEnabled(config.ZoomHotkeysEnabled).
 		WithUseHTTPSScheme(config.UseHTTPSScheme).
 		WithBrowserExtensionsEnabled(config.BrowserExtensionsEnabled).
+		WithBrowserAcceleratorKeys(config.BrowserAcceleratorKeys).
 		WithBackgroundThrottling(config.BackgroundThrottling).
 		WithDevtools(config.Devtools).
 		WithTransparent(config.Transparent).
@@ -407,6 +410,7 @@ func WebviewAttributesFromConfig(config *tauriutils.WindowConfig) (WebviewAttrib
 		builder = builder.WithBackgroundColor(*config.BackgroundColor)
 	}
 	builder.DataStoreIdentifier = clonePtr(config.DataStoreIdentifier)
+	builder.ProfileIdentifier = clonePtr(config.ProfileIdentifier)
 	builder.JavaScriptDisabled = config.JavaScriptDisabled
 	builder.AllowLinkPreview = config.AllowLinkPreview
 	if goos == "ios" && config.DisableInputAccessoryView {
@@ -422,6 +426,7 @@ func NewWebviewAttributes(url tauriutils.WebviewUrl) WebviewAttributes {
 		DragDropHandlerEnabled: true,
 		Focus:                  true,
 		AllowLinkPreview:       true,
+		BrowserAcceleratorKeys: true,
 		GeneralAutofillEnabled: true,
 	}
 }
@@ -534,6 +539,12 @@ func (a WebviewAttributes) WithZoomHotkeysEnabled(enabled bool) WebviewAttribute
 	return a
 }
 
+// WithBrowserAcceleratorKeys controls WebView2 browser shortcuts.
+func (a WebviewAttributes) WithBrowserAcceleratorKeys(enabled bool) WebviewAttributes {
+	a.BrowserAcceleratorKeys = enabled
+	return a
+}
+
 // WithBrowserExtensionsEnabled sets whether browser extensions can be installed for the webview
 // process (Windows).
 func (a WebviewAttributes) WithBrowserExtensionsEnabled(enabled bool) WebviewAttributes {
@@ -610,6 +621,9 @@ type InitializationScript struct {
 	// InvokeKeyScript identifies the transport script whose installation
 	// in the top frame is required when the native frame is unknown.
 	InvokeKeyScript bool
+	// GlobalDeclarations reserves window properties before WebKit installs
+	// window.ipc. The app's code and the invoke key always come later.
+	GlobalDeclarations bool
 }
 
 func clonePtr[T any](p *T) *T {

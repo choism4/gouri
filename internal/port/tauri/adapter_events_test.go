@@ -84,6 +84,7 @@ func TestAdapterWindowEvents(t *testing.T) {
 	var hooks *desktopadapter.Hooks
 	onGlass(t, func(d *desk, o *desktopadapter.Options) {
 		d.hooks.OnResized = func(l string, w, h int) { d.note("%s resized %dx%d", l, w, h) }
+		d.hooks.OnMoved = func(l string, x, y int) { d.note("%s moved %d,%d", l, x, y) }
 		d.hooks.OnDPIChanged = func(l string, s float64) { d.note("%s scale %g", l, s) }
 		d.hooks.OnFocused = func(l string, f bool) { d.note("%s focused %t", l, f) }
 		hooks = desktopadapter.NewHooks(d.hooks)
@@ -95,9 +96,11 @@ func TestAdapterWindowEvents(t *testing.T) {
 			// The runtime takes the size from the window or from the event, depending on the system.
 			g.panes[0].size = dpi.PhysicalSize{Width: 30, Height: 20}
 			g.panes[0].event(tao.WindowEventResized{Size: g.panes[0].size})
+			move := tao.WindowEventMoved{Position: dpi.PhysicalPosition{X: -27, Y: 350}}
+			g.panes[0].event(move)
 			g.panes[1].event(tao.WindowEventScaleFactorChanged{ScaleFactor: 2, NewInnerSize: &dpi.PhysicalSize{Width: 9, Height: 9}})
 			d.running()
-			d.want("a resized 30x20", "b scale 2")
+			d.want("a resized 30x20", "a moved -27,350", "b scale 2")
 			if d.system.os != wryrt.OSWindows { // where the webview reports it
 				g.panes[1].event(tao.WindowEventFocused{Focused: true})
 				g.panes[1].event(tao.WindowEventFocused{})
@@ -109,12 +112,17 @@ func TestAdapterWindowEvents(t *testing.T) {
 			g.panes[1].event(tao.WindowEventScaleFactorChanged{ScaleFactor: 3, NewInnerSize: &dpi.PhysicalSize{Width: 9, Height: 9}})
 			d.running()
 			d.want("new hook", "b scale 3") // the others stay
+			hooks.SetWindowLifecycleHooks(core.WindowLifecycleHooks{OnMoved: func(l string, x, y int) { d.note("%s now at %d,%d", l, x, y) }})
+			g.panes[1].event(tao.WindowEventMoved{})
+			d.running()
+			d.want("b now at 0,0")
 			hooks.Change(func(c *desktopadapter.Callbacks) { c.OnResized = nil })
 			g.panes[0].event(tao.WindowEventResized{Size: g.panes[0].size})
 			d.running()
 			d.want()
 			// What was on the way when the window went is not told after its end.
 			d.on(func() {
+				g.panes[0].event(move)
 				g.panes[0].event(tao.WindowEventScaleFactorChanged{ScaleFactor: 4, NewInnerSize: &dpi.PhysicalSize{Width: 9, Height: 9}})
 				a.Close()
 			})
@@ -864,6 +872,9 @@ func TestAdapterCallbacksDoAnything(t *testing.T) {
 		set  func(c *cb, hit func())
 		fire func(d *desk, g *glass, w *pane, p *page)
 	}{
+		"moved": {func(c *cb, hit func()) { c.OnMoved = func(string, int, int) { hit() } }, func(_ *desk, _ *glass, w *pane, _ *page) {
+			w.event(tao.WindowEventMoved{Position: dpi.PhysicalPosition{X: -1, Y: 5}})
+		}},
 		"resized": {func(c *cb, hit func()) { c.OnResized = func(string, int, int) { hit() } }, func(_ *desk, _ *glass, w *pane, _ *page) {
 			w.event(tao.WindowEventResized{Size: w.size})
 		}},

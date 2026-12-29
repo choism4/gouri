@@ -1,0 +1,547 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>IPC</title>
+<body><pre id="result"></pre><script>
+async function main(){
+  const result = document.getElementById("result")
+  const invoke = window.__TAURI_INTERNALS__.invoke
+  const normal={firstName:'한글',enabled:true,count:6}
+  let replies=[]
+  async function test(name,args,options){
+    let r={name,args}
+    try {
+      r.ok=await invoke(name,args,options)
+      if (r.ok instanceof ArrayBuffer) r.ok={arrayBuffer:Array.from(new Uint8Array(r.ok))}
+    } catch(e){r.err=String(e)}
+    replies.push(r)
+  }
+  for (const args of [{},{other:'extra'}]) await test("ping",args)
+  for (const name of ['open_record','openRecord','open-item','no-such-command']) await test(name,{item_id:7})
+  for (const args of [{item_id:4,note:null},{item_id:43,note:"안녕"},{},{itemId:7},{ITEM_ID:7},{item_id:null},{item_id:false},{item_id:-1},{item_id:3.5},{item_id:4294967296},{item_id:3,note:1}]) await test("open-item",args)
+  for (const args of [normal,{},{first_name:"a",enabled:true,count:2},{...normal,firstName:5},{...normal,enabled:"false"},{...normal,count:false},{...normal,count:-2147483649},{...normal,extra:4}]) await test("save_item",args)
+  for (const record of [{name:'valid'},{name:'good',score:3},{name:'test',score:null},{name:43},{name:'a',note:1},{Name:"ignored"},{},null,[],['a',5]]) await test("echo_record",{record})
+  for (const data of [[],[0,255,128],[256],[-1],"AQI=",{},null]) await test("list_bytes",{data})
+  for (const args of [{},{flag:false},{flag:true},{flag:null},{flag:1}]) await test("optional",args)
+  for (const score of [2147483647,2147483648,-2147483649,1.5,true]) await test("echo_record",{record:{name:"a",score}})
+  const packet={id:9,body:[0,128,255],offsets:[-32768,32767],parts:[[],[0,255]]}
+  for (const extra of [{},{tail:[]},{tail:[2,3]},{body:[]},{id:65536},{offsets:[-32769]},{offsets:[32768]},{parts:[[256]]}]) await test("echo_packet",{packet:{...packet,...extra}})
+  for (const data of [null,[],[0,1,255],[256]]) await test("optional_bytes",{data})
+  for (const parts of [[],[[],[255]],[[0],null]]) await test("echo_parts",{parts})
+  for (const counts of [[0,null,2,4294967295],[4294967296],[-1],[true]]) await test("echo_counts",{counts})
+  for (const sizes of [{},{a:65535},{a:65536},{a:-1}]) await test("echo_sizes",{sizes})
+  const options={headers:{"X-Example":"abc"}}
+  const bytes=new Uint8Array([0,1,128,255])
+  for (const args of [{},{name:"a",first:[1,2]},{data:[3,2]},[],[1,2,255],new Uint8Array(0),bytes,bytes.buffer,bytes.subarray(1,3)]) {
+    await test("inspect_request",args,options)
+    await test("raw_reply",args)
+  }
+  await test("inspect_request",{other:2})
+  await test("inspect_mixed",{name:"테스트"},options)
+  for (const name of ["inspect_mixed","list_bytes","optional","ping"]) await test(name,bytes)
+  const pathCommand = "plugin:path|resolve_directory"
+  const home = await invoke(pathCommand, {directory:21})
+  for (const directory of [13,14,15,16,17]) {
+    await test(pathCommand, {directory})
+    const value=replies.at(-1)
+    if (typeof value.ok === "string" && value.ok.startsWith(home))
+      value.ok="$HOME"+value.ok.slice(home.length).replaceAll("\\","/")
+  }
+  replies.push({name:"Object.isFrozen",args:{},ok:Object.isFrozen(Object.prototype)})
+  try {
+    const response = await fetch("index.html")
+    const names = ["tauri-custom-header","timing-allow-origin","x-content-type-options","service-worker-allowed"]
+    const values = Object.fromEntries(names.map(name => [name,response.headers.get(name)]))
+    replies.push({name:"fetch",args:{},ok:{status:response.status,headers:values}})
+  } catch(e) {
+    replies.push({name:"fetch",args:{},err:String(e)})
+  }
+  const validPrefs = {displayName:"한글"}
+  for (const value of [
+    validPrefs, {user_name:"early"}, {label:"short"}, {}, null, true, [], ["list"], ["list",false,false,0,""],
+    ["list",true,false,0,"",[],{},null,0],
+    {displayName:"name", label:"other"}, {label:"name",user_name:"other"},
+    {label:"",notifications:true, syncInBackground:false, days:0, readerLayout:"",tags:[],flags:{},limit:0},
+    {displayName:"",max_bytes:7}, {label:"ok",limit:1,max_bytes:2},
+    {label:"ok",limit:null}, {label:"ok",days:null}, {label:"ok",days:-1}, {label:"ok",limit:256},
+    {displayName:3}, {unexpected:true}, {displayName:"ok",other:"bad"}, {DisplayName:"bad"},
+    {displayName:"ok",flags:{x:"true"}}, {displayName:"ok",notifications:null},
+    {displayName:"ok",tags:["one",2]}, {days:-1,label:"ok"},
+    {days:"abc"}, {label:"ok",days:1,limit:"bad",tags:[1]}
+  ]) await test("echo_preferences",{value})
+  for (const value of [
+    {},{zoom:0},{title:"photo"},{title:"photo",zoom:3,unused:4},
+    {zoom:null}, {zoom:500}, {items:[-1]}, {labels:{a:"b"}}, [], [10], [5,"abc"], null
+  ]) await test("echo_display",{value})
+  for (const value of [
+    {q:"cached"}, {query:"another",cached:true,other:"z"}, {}, null,
+    {query:"yes",q:"no"}, {query:"bad",limit:257}, {query:"ok",limit:1,group:{a:false}},["ok",1]
+  ]) await test("echo_filter",{value})
+  for (const value of [[validPrefs,{label:"ok"}],[validPrefs,{label:"ok",days:-1}],[{}],[{label:"",other:2}]])
+    await test("echo_profiles",{value})
+  for (const value of ["light","white","original","night","black","dark","follow_system","FollowSystem","o_l_e_d_mode","oled_mode","",null,false,1,3.1,[],{},["light"],{light:null},{night:null},{white:null},{night:1},{a:null},{light:null,night:null}])
+    await test("echo_theme",{value})
+  for (const value of ["twoColumn","compact","unknown","other","",1,true,null,{compact:0},{other:null},[]])
+    await test("echo_layout",{value})
+  for (const value of [{},{flags:[]},{flags:["On","Off"]},{flags:[1]},{flags:["on"]},{flags:[null]},{flags:[],theme:"black",layout:"foo",override_theme:"original"},{flags:[],override_theme:null},{flags:[],override_theme:"notknown"},{flags:[],theme:null},{flags:[],layout:["compact"]}])
+    await test("echo_palette",{value})
+  for (const value of [
+    {title:"view",width:1}, {title:"view",old_width:8,tags:["창"]},
+    {title:"",width:0,tags:[]}, {title:"",width:0,compact:true}, {title:"",width:0,phone:null},
+    {width:5}, {title:"a"}, {title:"a",width:65536}, {title:"a",width:2,unknown:3},
+    ["page",3], ["page",3,["y"]], ["page",false,3], ["page",9,[],true]
+  ]) await test("echo_view",{value})
+  // Use the application's unmodified Tauri namespace. Compare both
+  // promise results and the rejection text received by a production page.
+  const api = window.__TAURI__
+  async function observe(name, call) {
+    const reply = {name, args: null}
+    try {reply.ok = await call()} catch (e) {reply.err = String(e)}
+    replies.push(reply)
+  }
+  for (const method of ["getName", "getIdentifier", "getVersion", "getTauriVersion", "supportsMultipleWindows", "defaultWindowIcon"])
+    await observe("app." + method, () => api.app[method]())
+  await observe("global.names", () => Object.getOwnPropertyNames(api))
+  await observe("global.binding", () => {
+    const d = Object.getOwnPropertyDescriptor(window, "__TAURI_IIFE__")
+    return [d.value === api, d.writable, d.enumerable, d.configurable]
+  })
+  await observe("core.isTauri", () => api.core.isTauri())
+  await observe("window.title", () => api.window.getCurrentWindow().title())
+  await observe("window.labels", async () => (await api.window.getAllWindows()).map(w => w.label).sort())
+  await observe("webview.labels", async () => (await api.webview.getAllWebviews()).map(w => w.label).sort())
+  await observe("webviewWindow.labels", async () => (await api.webviewWindow.getAllWebviewWindows()).map(w => w.label).sort())
+  await observe("image.new", async () => {
+    const image = await api.image.Image.new(new Uint8Array([0,1,127,255,255,5,4,0]),2,1)
+    const rid = image.rid
+    const values = [await image.size(), Array.from(await image.rgba())]
+    await image.close()
+    try {
+      await image.size()
+      values.push("still open")
+    } catch (e) {
+      // A resource ID is chosen at runtime. Require the exact ID and message.
+      if (!Number.isInteger(rid) || String(e) !== "The resource id " + rid + " is invalid.") throw e
+      values.push("rejected the closed resource by its own id")
+    }
+    return values
+  })
+  await observe("menu.items", async () => {
+    const item = await api.menu.MenuItem.new({id:"first",text:"오래된 제목",enabled:false})
+    const result = [await item.text(),await item.isEnabled()]
+    await item.setText("새 제목")
+    await item.setEnabled(true)
+    result.push(await item.text(),await item.isEnabled())
+    const menu = await api.menu.Menu.new({id:"library",items:[item]})
+    result.push((await menu.items()).map(m=>m.id))
+    await menu.close()
+    await item.close()
+    return result
+  })
+  // Catch the value itself. String(error) would hide the difference
+  // between a serialized object and a JavaScript object.
+  async function rejection(name,args) {
+    try { replies.push({name,args,ok:await invoke(name,args)}) }
+    catch(err) { replies.push({name,args,err}) }
+  }
+  for (const value of [null,false,0,42,"","plain",'{"code":3}',[1,null,"a"],{code:7,items:[{id:5}]}]) {
+    await rejection("reject_value",{value})
+  }
+  await rejection("reject_async",{})
+  for (const kind of [0,1,2,3]) await test("ratio",{kind})
+  for (const name of ["readings","counts","flags"]) await test(name,{})
+  for (const present of [true,false]) await test("optional_counts",{present})
+  for (const states of [{},{true:1,false:0},{"1":1},{"TRUE":1},{"false ":2},{"":0},{yes:1},{null:2}]) await test("echo_switches",{states})
+  for (const key of ["0","-0","127","-128","128","-129","-01","01","1.0","+1"," 1","1 ","1e2","","a","null","1x"]) await test("echo_codes",{codes:{[key]:"ok"}})
+  for (const key of ["1","-0","-1","65535","65536","01","3.5","NaN","9999999999999999999999999"]) await test("echo_ports",{ports:{[key]:true}})
+  await test("measurements",{})
+  for (const present of [true,false]) await rejection("reject_counts",{present})
+  const output=new window.__TAURI__.core.Channel()
+  const values=[]
+  const received=new Promise(resolve=>{output.onmessage=value=>{
+    values.push(value)
+    if(values.length===3)resolve(values)
+  }})
+  try {
+    await invoke("stream_maps",{output})
+    replies.push({name:"stream_maps",ok:await received})
+  } catch(err){replies.push({name:"stream_maps",err:String(err)})}
+  const nested=new window.__TAURI__.core.Channel()
+  const ready=new Promise(resolve=>{nested.onmessage=resolve})
+  try {
+    await invoke("stream_nested",{watch:{output:nested}})
+    replies.push({name:"stream_nested",ok:await ready})
+  } catch(err){replies.push({name:"stream_nested",err:String(err)})}
+  for(const output of [null,1,"invalid","__CHANNEL__:4294967296"]){
+    await test("stream_maps",{output})
+    await test("stream_nested",{watch:{output}})
+  }
+  for(const args of [
+    {input:{caption:"first"}},
+    {owner:"other",page:3,frame:null,session:"other",input:{caption:"second"}},
+    {},{input:null},{input:{}},{input:{caption:7}}
+  ]) await test("inspect_window",args)
+  for(const args of [{text:"ok"},{index:7},{}]){
+    await test("editor.lookup",args)
+    await test("viewer.lookup",args)
+  }
+  for(const name of ["lookup_item2","lookupItem","lookupItem3"]) await test(name,{})
+  for(const name of ["on_desktop","on_mobile","on_windows","on_apple","on_linux","not_registered"]) await test(name,{})
+  for(const args of [{}, {body:"text"},new Uint8Array(), new Uint8Array([255,0,17])]) await test("via_request",args)
+  for(const name of ["via_channel","via_listener"]){
+    const channel=new window.__TAURI__.core.Channel()
+    const event=new Promise(resolve=>{channel.onmessage=resolve})
+    const payload=id=>name==="via_channel"?{output:id}:{listener:{id},input:{caption:"메시지"}}
+    try{
+      await invoke(name,payload(channel))
+      replies.push({name,ok:await event})
+    }catch(e){replies.push({name,err:String(e)})}
+    for(const id of [null,"invalid",3]) await test(name,payload(id))
+  }
+  for(const args of [{text:"selected"},{number:7},{},{text:false}]) await test("choose",args)
+  for(const args of [{},{code:7},{code:null}]) await test("route",args)
+  for(const args of [{alias:"desk"},{number:8},{},{alias:null}]) await test("client_label",args)
+  for (const value of [null,"rgba",{},[],[0,1,2],[0,10,255,4],[0,1,2,3,4],[0,1,2,3,4,5],[256],[1,-1,3,4,5]]) await test("echo_rgba",{value})
+  const route = {origin:[-1,2],steps:[[0,1],[2,65535]],matrix:[[3.5,0],[1,4]],empty:[]}
+  for (const patch of [
+    {},{color:[0,1,255]},{origin:[-129,2]},{origin:[1]},{origin:"x"},{steps:[[0,1],[1,65536]]},
+    {steps:[[0,1],[2,3,4]]},{color:[0,0]},{color:1},{matrix:[[1,2]]},{matrix:[[1],[2,3]]},
+    {matrix:[[1,2],[3,false],[4,5]]},{empty:[1]},{empty:null}
+  ]) await test("echo_route",{value:{...route,...patch}})
+  for (const value of [null,false,{},[],["one"],["two",null],["two",127],["two",128],["two",-129],[true],["x",1,2],["x","y",1,2]]) await test("echo_pair",{value})
+  const layers = {pixels:[[[1,2,3],null],[[10,20,30],255]],marker:[false],path:[[1.5,2],[254],"tag"]}
+  for (const patch of [
+    {},{pixels:[[]]},{pixels:[[[1,2,3]]]},{pixels:[[[1,2],null]]},{pixels:[[[1,2,3],256]]},
+    {marker:[]},{marker:[true,null]},{marker:true},{path:[["a"],[],null]},{path:[[0,1],[],null]},
+    {path:[[1,2],[-1]]},{path:[[0,1],[2]]},{path:[[1,2],[3],4,5]}
+  ]) await test("echo_layers",{value:{...layers,...patch}})
+  for (const value of [null,0,65535,-1,65536,1.5,"1",{},[1],{item0:1}]) await test("echo_document",{value})
+  for (const value of ["", "문서",false,null,1,["a"],{value:"a"}]) await test("echo_display_name",{value})
+  for (const value of [null,"a",{},[],[1],[128],[1,null],[1,65535,true],[-128,0,false],[1,-2],[1,3,null],[1,null,true,0],[1,65536,true,0]]) await test("echo_map_point",{value})
+  for (const value of [null,[],{},0,[1],"Marker",true]) {
+    await test("echo_marker",{value})
+    await test("echo_empty_tuple",{value})
+  }
+  const snapshot = {title:"Home",ids:[1,2],points:[[1,null],[2,34,true]],marker:null,tuple:[]}
+  for (const patch of [{},{ids:[1,-1]},{points:[[1]]},{title:{value:"x"}},{marker:{}},{tuple:null}])
+    await test("echo_snapshot",{value:{...snapshot,...patch}})
+  for (const value of [
+    null, true, 0, [], {}, {reset:null,pan:null}, "reset", {reset:null}, {reset:1}, "missing", {missing:1},
+    "zoom", {zoom:1}, {setScale:null}, {setScale:"1"}, {scale:2}, {setScale:256},
+    "pan", {pan:null}, {pan:{}}, {pan:[]}, {pan:[1]}, {pan:[0,null]}, {pan:[0,-1]}, {pan:[1,"1"]}, {pan:[1,-1,3]},
+    "addLayer", {addLayer:null}, {addLayer:1}, {addLayer:[]}, {addLayer:["Title",true]},
+    {addLayer:{}}, {addLayer:{layer_name:"ignored"}}, {addLayer:{layerName:"Title",other:1}},
+    {addLayer:{layerName:"Title",on:true,anchor:[-1,null]}}, {addLayer:{layerName:"Title",on:true,isHidden:false}},
+    {update:"next"}, {update:23}, "empty", {empty:null}, {empty:[]}, {empty:[1]}, "named", {named:null}, {named:[]}, {named:{}}
+  ]) await test("echo_canvas_edit",{value})
+  for (const value of [
+    null,1,"ready",[],["ready"],["move_to",1,null],["resize",{width:23}],{}, {kind:0},{kind:null},{kind:true},{kind:"other"},{kind:"bogus",x:3},
+    {kind:"ready"},{kind:"ready",x:1},{kind:"move_to"},{kind:"move_to",x:-1},{kind:"move_to",x:666},{kind:"move_to",x:null},
+    {kind:"resize"},{kind:"resize",width:300},{kind:"resize",width:-1},{kind:"resize",width:"3"},{kind:"resize",value:{width:300}}
+  ]) await test("echo_action",{value})
+  for (const value of [
+    null,1,"done",[],["done"],["done",null],["move",[1,true]],["point",{x:1},true],{}, {value:1},{kind:0,value:1},{kind:null},{kind:"unknown"},
+    {kind:"done"},{kind:"done",value:null},{kind:"done",value:1},{kind:"done",x:1},
+    {kind:"label"},{kind:"label",value:"a"},{kind:"label",value:null},{kind:"setSize"},{kind:"setSize",value:null},{kind:"setSize",value:2},
+    {kind:"move"},{kind:"move",value:[]},{kind:"move",value:[45]},{kind:"move",value:[2,false]}, {kind:"move",value:[0,0]},
+    {kind:"move",value:{x:1}},{kind:"point",value:[0]},{kind:"point",value:null},{kind:"point",value:{}},{kind:"point",value:{x:2}}
+  ]) await test("echo_reply",{value})
+  for (const value of [null,[],["ready",1],["load"],["load","x"],["load","x",0],["r",null],{type:"ready",bad:3},{type:"load",p:1},{type:"load",path:"a",x:2},{type:true},{type:"bad"},{type:{ready:null}}]) await test("echo_display_action",{value})
+  for (const value of [null,{type:"ready",a:1},{type:"ready",z:2},{type:"ready",data:"a"},{type:"count",data:-1,zz:0},{type:"count",data:3,z:0},{type:"upload",data:{key:true}},{type:"upload",data:["a"]},{type:{ready:null}},{type:{ready:0}},{data:{},type:"missing"},["unknown"],["count",-1,3],["upload",["filename"]],["ready",1]]) await test("echo_strict_reply",{value})
+  for (const value of [["ready",0],["move_to"],["move_to",1],["move_to",1,2,3],["resize",3],["unknown",1],{kind:{}},{kind:[]},{kind:241}]) await test("echo_action",{value})
+  for (const value of [["done",1],["setSize"],["point",[]],{kind:"move",value:"a"}, {kind:"point",value:3}, {kind:"point"}, {kind:{label:null}}, {kind:[]}, {kind:"move",value: [1,true,2]}]) await test("echo_reply",{value})
+  for (const value of [
+    null, 1, 255, 256, 65535, -1, 65536, 3.25, "legacy", {}, true, [], [1], [0,null], [1,2], [1,2,3],
+    ["link",true], [true,false], {path:"a"},{path:"b",url:"link"},{url:"x",auto_open:true},{url:null,path:"p"},{url:"a",junk:false}
+  ]) await test("echo_input",{value})
+  for (const value of [
+    null,0,true,"a",{},[],[1],["x"],["x",1],[true],[false,true],{id:1},{id:234,term:"fallback"},{id:256,term:"fallback"},
+    {term:"Tauri"},{term:"app",page:0,filter:true},{count:1}
+  ]) await test("echo_search",{value})
+  for (const value of [null,false,"enabled","old","item",{enabled:null},{item:1},{item:-1},{unknown:true},[]]) await test("echo_fallback",{value})
+
+  for (const value of [
+    null, 0, true, [], [null], [null,false], ["x"], ["x",true], ["x",true,4], {}, {key:"k"}, {key:"k",extra:1}, {q:"q"}, {query:"q",q:"x"},{query:"q",enabled:true}
+  ]) await test("echo_content",{value})
+  for (const value of [
+    null, [], false, "file", {}, {kind:"file"}, {kind:"file",path:"p"}, {kind:"empty",path:"p"}, {kind:"old",path:"p"}, {path:"p"}, {hidden:true,path:"p"}, {kind:"unknown",path:"p"},["file","p"]
+  ]) await test("echo_source",{value})
+  for(const value of [
+    {},null,3,"x",[],["a",4],["a",9,false],{displayName:"a",postId:1},{display_name:"x",doc_id:1},
+    {display_name:"x",doc_id:1,args:true,is_done:true},{display_name:"x","legacy-id":2},
+    {display_name:"x",doc_id:0,"legacy-id":3},{display_name:"x",doc_id:256},{display_name:"x",key:2},
+    {display_name:"x",doc_id:8,request_args:false},{display_name:"x",doc_id:8,done:true}
+  ]) await test("echo_direction",{value})
+  for(const value of [
+    null,{},{"APP-ID":"a","START-TIME":4},{"APP-ID":"a",ts:0},{app_id:"a",start_time:2},
+    {"APP-ID":"app","START-TIME":-1},["app",1]
+  ]) await test("echo_build_data",{value})
+  for(const value of [
+    null,{}, {AppUrl:"app",UserId:3,OsVersion:"a"},{AppURL:"app",UserID:3,OSVersion:"a"},
+    {app_url:"a",user_id:7,os_version:"app"},["a",2,"os"]
+  ]) await test("echo_metadata",{value})
+  for(const value of [
+    null,false,{}, "ReadOnly","read-only","READONLY","write","write-now","old","RUN","no-op","NONE",{"write-now":null},{"old":0}
+  ]) await test("echo_service_mode",{value})
+  for(const value of [
+    null,"VIEW",{}, {action:"CLEAR_LIST"}, {action:"clearList"},{action:"VIEW","file-name":"f"},{action:"SHOW","file-name":"x","read-only":true},
+    {action:"VIEW",fileName:"x"},{action:"open","file-name":"f"},{action:"ADD_PAGE",PAGE_ID:1},{action:"ADD_PAGE",pageId:2},{action:"ADD_PAGE","page-id":3}
+  ]) await test("echo_document_action",{value})
+  const labels={"a,b":"x","":true}
+  const fullLabels={...labels,"-":0,"👋":"hi",'say"hi':-2,"a\\b":4,"x`x":88,"한 글":"표시"}
+  for (const value of [
+    labels,fullLabels,{},{...labels,a:"x"},{"a,b":"pair"},{"":true},{"-":"dash",...labels},
+    {...fullLabels,"a\\b":256},{...labels,"👋":false},{...fullLabels,extra:"x"},null,
+    ["plain",4,false,"x",2,1,8,"a"],["plain",4,false],true
+  ]) await test("echo_labels",{value})
+  const directive={updates:[3,6,65535],path:"docs","":24,author:"guest"}
+  for (const value of [
+    directive,{...directive,path:"",updates:[]},{...directive,"path,name":"docs"},{...directive,author:6},
+    {updates:[],"path,name":"read","":0},{...directive,updates:123},{updates:[]},{"":3},[],null,{}
+  ]) await test("echo_directive",{value})
+  const score={"top,score":100,"-":3}
+  for (const value of [
+    score,{...score,"😃":"yes"},{...score,"😃":null},{...score,"😃":1},{top:10,"-":4},
+    {"top,score":5},{...score,"-":256},[1,2,"x"],[1,2],[1],[],null,{},false
+  ]) await test("echo_score",{value})
+  const preview={id:2,title:"이름",icons:[0,255,1]}
+  for(const value of [
+    preview,{...preview,next:"card"},{id:1,title:"Name",icons:[]},{...preview,caption:"caption"},
+    {...preview,history:2},{...preview,title:3},{...preview,icons:[256]},{...preview,icons:42},
+    {...preview,next:3},{},{id:3},{id:7,title:"Hi"},[7,"Hi",[4],"Link"],[7,"Hi",[]], [7],[],null
+  ])await test("echo_preview",{value})
+  for(const value of [true,3,"enabled",null,{},[]]){
+    await test("echo_label",{value})
+    await test("echo_future",{value})
+  }
+  for (const value of [
+    {}, {title:"Hi"}, {title:"Hi",visible:false}, {title:"Hi",current:3}, {title:"Hi",current:0,visible:false},
+    {title:"Hi",previous:255,current:5,visible:true}, {title:"x",previous:256,current:5,visible:true},
+    {title:"x",previous:null,current:5,visible:true}, {title:"y",previous:1,visible:false},
+    {title:"z",previous:2,current:null,visible:false}, ["notes",false,3], ["notes",0,true], ["notes",null,true,1]
+  ]) await test("echo_conditional_page",{value})
+  for (const value of [
+    "A", "한", "💡", "\u0000", "\u0001", "\n", "🎈", "\uFFFD", "\u0301",
+    "", "ab", "한글", "a\u0301", "👋🏽", "👩‍🔬", "🇩🇪", "\n\t", "\u0000x", "a\"\\", "\u0001b",
+    null, false, 97, 1.25, [], {}, ["A"]
+  ]) await test("echo_glyph",{value})
+  await test("echo_glyph",{})
+  for (const value of [
+    [], ["ß"], ["💡",null,"A"], [""], ["ab"], [1], [true], [[]], {}, null
+  ]) await test("echo_letters",{value})
+  for (const value of [
+    {}, {symbol:"A"}, {symbol:"💡",code:null}, {symbol:"A",code:"Z",marker:"!"}, {symbol:"A",marker:""},
+    {symbol:"XX",code:"a"}, {symbol:"x",code:"yz"}, {symbol:"a",code:null,marker:null}, ["T",null], ["X"]
+  ]) await test("echo_letter",{value})
+  for (const value of [
+    {}, {"":"X"}, {ab:"X"}, {x:""}, {x:"YZ"}, {"🍋":"💡",C:"한"}, {"👋🏽":"A"}, {x:1}, {a:null}
+  ]) await test("echo_glyph_map",{value})
+  for (const name of ["echo_plain_order","echo_checked_order","echo_map_order","echo_json_order"]) {
+    for (const value of [
+      {zebra:3,mango:2,apple:1},{mango:2,apple:1,zebra:3},{apple:1,zebra:3,mango:2},
+      {mango:2,apple:"ok"},{zebra:"ok",apple:1},{zebra:3,apple:1},{zebra:3,extra:7,apple:1},{unknown:9,alien:8,zebra:"ok"},
+      {zebra:"z",mango:"m",apple:"a"},{zebra:3,mango:"m",apple:1,extra:"x"},
+      {"10":10,"2":2,"1a":1}, {"中":1,"a":3,"가":2}, {zebra:"z"}, {}, null, [], [4,2,"s"], ["ok",false]
+    ])await test(name,{value})
+  }
+
+  for(const name of ["echo_counted","echo_named","echo_ticket"]) {
+    for(const value of [
+      {value:0},{value:255},{value:256},{value:-1},{value:"한글"},{value:"X",note:"ok"},{value:""}, {value:null},
+      {value:true}, {value:[]}, {value:[0,1]}, {value:{}}, {value:0,note:3}, null, {}, 1, [], [3], [3,null], ["A","B"], [0,"x",1]
+    ]) await test(name,{value})
+  }
+  for(const val of [null,"",true,1,[],[{}],[{name:"x",index:128}],[{name:"y",index:256}],[1],["x"],{}])
+    await test("echo_row_list",{value:{value:val}})
+  for(const value of [
+    {}, {first:{name:"a",index:1},second:"A"}, {first:{name:"b",index:256},second:"A"}, {first:{name:"x",index:1}},
+    {first:{name:"a",index:1},second:"xy"}, {first:null,second:"Z"}, null, [false,0], [{name:"x",index:8},null]
+  ]) await test("echo_row_pair",{value})
+  for(const value of [
+    [], [{}], [{value:{first:0,second:"A"}}], [{value:{first:65536,second:"b"}}], [{value:[7,5]}],
+    [{value:null}], [{value:[]},null], [{value:{first:1}}]
+  ]) await test("echo_nested_row",{value})
+  for (const value of [
+    {type:"upload",data:{file:"ok"}},{data:{file:"x"},type:"upload"},{type:"count",data:3},["count",4]
+  ]) await test("echo_strict_reply",{value})
+  for (const value of [
+    {z:0,x:{note:"value",data:1},a:1},{z:1,é:false,apple:false,"가":1},[{x:2,a:1}],{a:[],b:"a"}
+  ]) await test("echo_json_order",{value})
+  for (const name of ["echo_bucket","echo_bucket_signed"]) {
+    for(const item of [0,-1,127,128,255,256,"ok",null,true,1.5,[],{}]) await test(name,{value:{item}})
+    for(const value of [null,0,[],[1],[-1],[1,2],{}]) await test(name,{value})
+  }
+  for(const value of [{old:1,current:0},{old:-1,current:0},{old:0,current:65536},{old:0,current:"x"},[12,3],["x","x"],{},[],null])
+    await test("echo_versioned",{value})
+  for(const channels of [[0,1,2],[0,1,2,3],[0,1],[0,1,2,3,4],[0,1,256],[0,1,2,-1],[3,4,null],["x"],[],null,"ok",{}]){
+    await test("echo_color",{value:{channels}})
+    await test("echo_colors",{value:[{channels}]})
+  }
+  for (const value of [[],[0,1],[255,256],[-1,0],["a"],["é","한"],[""],["hi"],["a",true], [null],{},[1,2,3],[1,2,3,4],"ab",true,null]) {
+    for (const name of ["echo_steps","echo_char_steps","echo_fixed_bytes"]) await test(name,{value})
+  }
+  for (const value of [[],[2,10,1,1,2,65535],[1,0],[-1],[65536],[null],[0.5],null,{}]) {
+    await test("echo_limits",{value})
+  }
+  for (const value of [[1,2],[3,1000000004],{secs:5,nanos:4294967295},{secs:0},{ms:1},[0],[-1],[0,0,1],null]) {
+    await test("echo_span",{value})
+  }
+  for (const value of [null,[0,0],{secs_since_epoch:3,nanos_since_epoch:1500000200},[1,-1],{secs:1,nanos:0},[]]) {
+    await test("echo_epoch",{value})
+  }
+  for(const value of [{value:0},{value:null},{value:32767},{value:-32768},{value:32768},{value:-32769},{value:65535},{value:65536},{value:"x"},null,{},[1],["a"]]) {
+    await test("echo_changes",{value:[value]})
+    await test("echo_fallible",{value})
+  }
+  for(const value of [{a:[1,2]},{a:[65535]},{a:[1,2,-1]},{z:[65536]},{a:{b:"x"}},{a:null},{},null,[]]) await test("echo_rows",{value})
+  for(const name of ["echo_outcome","echo_fault_code"]) {
+    for(const value of [
+      {kind:"pending"}, {kind:"complete",data:1}, {kind:"success",data:255}, {kind:"complete",data:256},
+      {kind:"complete",data:"done"},{kind:"complete",data:null}, {kind:"error",data:{reason:"failed"}},
+      {kind:"error",data:{reason:400}},{kind:"error",data:{reason:65536,retry:true}},{kind:"error",data:{}},
+      {kind:"history",data:[[{value:7}],null]}, {kind:"history",data:[[{value:"x"}],"z"]},
+      {kind:"history",data:[[{value:256}],0]}, ["complete",7], ["pending"], {kind:"unknown"}, {data:4}, {}, [], null, 1
+    ]) await test(name,{value})
+  }
+  for(const value of ["한","abc","",0,null,[],["😀","a"],["a",""],["a",3],{}]) await test("echo_many",{value})
+  for(const value of [{Leaf:1},{Leaf:128},{Leaf:-128},{Branch:[{Leaf:0},{Branch:[{Leaf:2}]}]},{Branch:[{Leaf:128}]},
+    {Branch:[]},{Leaf:"x"}, {Unknown:1}, {}, null, "Leaf",true]) await test("echo_tree",{value})
+  for(const value of ["in_progress","InProgress","done", "idle", {status:"idle"}, {status:"waiting",level:32767},
+    {status:"waiting",level:32768}, {status:"waiting",level:-1}, {status:"waiting",level:"x"}, {status:"waiting"}, {}, [], null, 3]) {
+    for(const name of ["echo_left_phase","echo_right_phase"]) await test(name,{value})
+  }
+  for(const value of [-32769,-32768,-1,0,1,127,255,256,32767,32768,"0",[],null]) {
+    for(const name of ["echo_left_code","echo_right_code"]) await test(name,{value})
+    await test("echo_left_row",{value:{code:value,phase:"done"}})
+    await test("echo_right_row",{value:{code:value,phase:{status:"waiting",level:value}}})
+  }
+  const spec={
+    size:{Logical:[640,480.5]},origin:[12,-3.25],limits:{minHeight:{Physical:200}},
+    tint:"#abc",mode:"Dark",effect:"appearanceBased",target:{kind:"Window",label:"main"},
+    page:"index.html",base:1,file:"assets/index.html",endpoint:"HTTPS://EXAMPLE.ORG:443/a/../b",
+    hosts:["::1","127.0.0.1","0:0:0:0:0:0:0:1"],label:"ok",number:4.5,offset:-12,
+    keys:{"340282366920938463463374607431768211455":1,"18446744073709551616":2}
+  }
+  for(const patch of [
+    {},{size:{Physical:{width:0,height:800}},origin:{x:0,y:12},mode:"unknown",tint:[4,3,2,1]},
+    {limits:{maxWidth:{Logical:1.75}},page:"https://EXAMPLE.ORG:443",target:{kind:"Any"},offset:null},
+    {size:{Physical:[-1,1]}},{size:{Logical:{height:2}}},{origin:[1,null]},
+    {limits:{minWidth:{Physical:1.5}}},{tint:"#z00"},{mode:true},{effect:"unknown"},
+    {target:{kind:"Window"}},{target:{kind:"App",label:123}},{page:5},{base:0},{file:"../parent"},
+    {endpoint:"relative"},{hosts:["1.2.3.4","x"]},{label:"a\0b"},{label:[65,255]},
+    {number:"12"},{offset:1.25},{keys:{"340282366920938463463374607431768211456":1}}
+  ]) await test("echo_view_spec",{value:{...spec,...patch}})
+  for(const args of [{value:42},{value:null},{}]) await test("echo_wide",args)
+  const request={
+    signal:{type:"Informational"},position:{Logical:[0,1]},gap:{Physical:-2},
+    sizes:[{Logical:[0,0]},{Physical:[640,480]}],state:"active",
+    address:"::1",socket:"[::1]:3000",count:3,token:5
+  }
+  for(const patch of [
+    {},{signal:["Critical"]},{signal:"Critical"},{signal:{}},{signal:{type:"none"}},
+    {position:{Logical:[0]}},{gap:{Logical:"1"}},{sizes:[]},{sizes:[{Logical:[0,1]},{}]},
+    {state:"other"},{address:"1"},{socket:"[::1]"},{count:0},{count:65536},{token:0}
+  ]) await test("window_request",{value:{...request,...patch},direct:{type:"Critical"}})
+  for(const direct of ["Informational",["Informational"],null]) await test("window_request",{value:request,direct})
+  const fx={effects:["mica"],color:"#abc",state:"active"}
+  for(const value of [
+    {},{label:"second",url:"index.html",title:"Notes","min-height":120,windowEffects:fx},
+    {backgroundColor:[1,2,3],visible:false,focus:false},{url:"https://EXAMPLE.ORG:443/a b"},
+    {center:true,theme:"dark",trafficLightPosition:[4,6]},{minHeight:21,"min-height":23},
+    {title:5},{hideTitle:true},{windowEffects:{effects:["unknown"]}},null
+  ]) await test("echo_window_config",{value})
+  for(const value of [[fx],[{effects:[],interactive:true}],[{effects:["light"],radius:2.5},fx],
+    [{effects:["unknown"]}],[{effects:[],color:[-1,0,0]}],[{effects:[],other:true}],[{}],null]) {
+    await test("echo_effects",{value})
+  }
+  for(const value of ["icons/file.png","1",1,[],[0,255],[256],{rgba:[1,2,3,255],width:1,height:1},
+    {rgba:[1],width:1},null,-1]) await test("icon_input",{value,task:{status:"normal",progress:15}})
+  for(const task of [{},["paused",120],{status:"Normal"},{progress:-1},null]) {
+    await test("icon_input",{value:5,task})
+  }
+  await observe("image.readInCommand",async()=>{
+    const image=await api.image.Image.new(new Uint8Array([15,20,251,33,4,5,6,7]),1,2)
+    const rid=image.rid
+    const result=await invoke("read_icon",{value:rid})
+    await image.close()
+    try {
+      await invoke("read_icon",{value:rid})
+      return [result,"still open"]
+    } catch(e) {
+      if(!Number.isInteger(rid)||String(e)!=="The resource id "+rid+" is invalid.")throw e
+      return [result,"rejected the closed resource by ID"]
+    }
+  })
+  // A 2x1 RGBA PNG, with alpha values that would reveal premultiplication.
+  const encoded=Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAAEUlEQVR4nGP478D0m5GJmQUADsgCRyAYy6EAAAAASUVORK5CYII="),c=>c.charCodeAt(0))
+  for(const value of [encoded,{width:1,height:1,rgba:[4,5,200,6]},{width:1,height:2,rgba:[1]},
+    "disabled.png",[],[1,2,3],{height:1,width:1,rgba:null}]) await test("read_icon",{value})
+  // Compare the command with the native window plugin in this exact
+  // application. Monitor names and geometry depend on the running machine.
+  for(const [name,method,args] of [
+    ["current_screen","current_monitor",{}],["primary_screen","primary_monitor",{}],
+    ["screen_at","monitor_from_point",{x:12.5,y:14.25}],["screens","available_monitors",{}]
+  ]) await observe("window."+name,async()=>{
+    const actual=await invoke(name,args)
+    const expected=await invoke("plugin:window|"+method,args)
+    const list=Array.isArray(actual)?actual:[actual]
+    return [JSON.stringify(actual)===JSON.stringify(expected),Array.isArray(actual),
+      list.every(m=>m===null||Object.keys(m).join(",")==="name,size,position,workArea,scaleFactor")]
+  })
+  for(const x of [-2147483648,0,2147483647])await test("selection",{x})
+  // Exercise the request header map on both sides of its small-list path.
+  for (const count of [0,4,8,16,32,128]) {
+    const headers=Array.from({length:count},(_,i)=>["X-Item-"+i,"v"+i])
+    headers.push(["x-Example","first"],["X-EXAMPLE","second"])
+    await test("inspect_request",{count},{headers})
+    await test("inspect_mixed",{name:"list"+count},{headers})
+  }
+  await test("read_config",{})
+  const settingsID="org.example.reader"
+  for(const value of [
+    undefined,null,{},[],[null,null,null,null,settingsID],
+    {identifier:settingsID,"product-name":"Reader",version:"1.2.3",app:{
+      windows:[{width:512.5,title:"Inbox",create:false}],
+      security:{assetProtocol:{enable:true,scope:["$HOME/Books/**"]}}
+    },build:{features:["demo"],frontendDist:"../dist",runner:{cmd:"cargo"}},
+      plugins:{reader:{enabled:true}}},
+    {identifier:settingsID,"product-name":"Reader",productName:"Duplicate"},
+    {identifier:settingsID,version:"invalid-semver"},
+    {identifier:settingsID,app:{windows:[{onNewWindow:"deny"}]}},
+    {identifier:settingsID,build:{runner:4,windows:false}},
+    {identifier:settingsID,app:{security:{csp:42}},other:12},
+    {identifier:settingsID,app:{security:{pattern:["brownfield"]}}},
+    {identifier:settingsID,bundle:{targets:"pacman"}},
+    {identifier:settingsID,bundle:{windows:{nsis:{installerTarget:"x86-ansi"}}}},
+    {identifier:settingsID,bundle:{windows:{webviewInstallMode:["fixedRuntime","runtime"]},
+      linux:{rpm:{compression:{type:"zstd",level:-2}}}}},
+    {identifier:settingsID,bundle:{fileAssociations:[{ext:["pdf"],role:"reader"}]}}
+  ]) await test("echo_config",{value})
+  for(const [name,values] of [
+    ["echo_app_config", [
+      {windows:[{title:"Inbox",width:640,create:false}],"with-global-tauri":true},
+      {windows:[{width:0,label:4}]}, {trayIcon:{}}, []
+    ]],
+    ["echo_build_config", [
+      {runner:"cargo",features:["reader"],"additional-watch-directories":["ui"]},
+      {"frontend-dist":"../web",beforeDevCommand:{script:"dev",wait:true}},
+      {features:false}, {devUrl:"relative"}
+    ]],
+    ["echo_bundle_config", [
+      {targets:["deb","rpm"],windows:{wix:{upgradeCode:"67e5504410b1426f9247bb680e5fe0c8"}}},
+      {windows:{wix:{upgradeCode:false}}}, {fileAssociations:[{role:"Editor"}]},
+      {targets:"pacman"}
+    ]],
+    ["echo_security_config", [
+      {assetProtocol:{enable:true,scope:["$HOME/Books/**"]}},
+      {pattern:{use:"brownfield"},capabilities:["main"]}, {csp:true}, {headers:4}
+    ]],
+    ["echo_plugin_config", [
+      {books:{theme:"dark",page:1}}, {}, [], null
+    ]]
+  ]) for(const value of values) await test(name,{value})
+  await test("read_security",{})
+  result.textContent=replies.map(r=>JSON.stringify(r)).join("\n")+"\n"
+  await invoke("finish",{text:JSON.stringify(replies)})
+}
+main().catch(e=>document.getElementById("result").textContent+=String(e))
+</script></body>

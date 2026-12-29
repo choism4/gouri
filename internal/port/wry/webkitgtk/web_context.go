@@ -250,23 +250,32 @@ func serve(request ID, handler wry.CustomProtocolHandler) {
 // Upstream quirk: a name that comes more than once keeps its last value only.
 func readRequest(request, view ID, uri string) (wry.Request[[]byte], error) {
 	builder := withPage(http.NewRequestBuilder().URI(uri).Method("GET"), view)
-	// Set request http headers
-	if headers := builder.HeadersMut(); headers != nil {
-		for _, header := range sys.SchemeRequestHeaders(request) {
-			name, err := http.ParseHeaderName(header[0])
-			if err != nil {
-				continue
-			}
-			if value, err := http.ParseHeaderValueBytes([]byte(header[1])); err == nil {
-				_, _, _ = headers.TryInsert(name, value)
-			}
-		}
-	}
-	// Set request http method
 	if method, ok := sys.SchemeRequestMethod(request); ok {
 		builder = builder.Method(method)
 	}
-	return http.BuildRequest(builder, sys.SchemeRequestBody(request))
+	req, err := http.BuildRequest(builder, sys.SchemeRequestBody(request))
+	if err != nil {
+		return req, err
+	}
+	// BuildRequest isolates the finished request from earlier HeadersMut
+	// references. Populate its own table directly so the WebKit headers
+	// are parsed once and need no intermediate copy.
+	headers := req.Headers
+	sys.SchemeRequestHeaders(request, func(key, text string) {
+		name, err := http.ParseHeaderName(key)
+		if err != nil {
+			return
+		}
+		if value, err := http.ParseHeaderValue(text); err == nil {
+			// The native iterator has no size hint. Reserve the common
+			// fetch header set once, only for nonempty requests.
+			if headers.KeysLen() == 0 {
+				headers.ReserveKeys(8)
+			}
+			_, _, _ = headers.TryInsert(name, value)
+		}
+	})
+	return req, nil
 }
 
 // respond is the responder: MainContext::invoke. On the thread of GTK the answer goes out at once, from another
@@ -297,19 +306,19 @@ func (r *schemeRequest) finish(response wry.Response[[]byte]) {
 				contentType = &s
 			}
 		}
-		for _, h := range response.Headers.Iter() {
-			value, _ := h.Value.ToStr() // "" if it is not ASCII
-			headers = append(headers, [2]string{h.Name.String(), value})
-		}
+		headers = headerPairs(response.Headers)
 	}
 	sys.SchemeRequestFinish(r.request, response.Body, uint32(response.Status.Uint16()), contentType, headers)
 }
 
 // headerPairs is how load_uri and load_url_with_headers read a HeaderMap.
 func headerPairs(headers *wry.HeaderMap) (pairs [][2]string) {
-	for _, h := range headers.Iter() {
-		value, _ := h.Value.ToStr() // "" if it is not ASCII
-		pairs = append(pairs, [2]string{h.Name.String(), value})
+	if n := headers.Len(); n > 0 {
+		pairs = make([][2]string, 0, n)
+	}
+	for name, h := range headers.All() {
+		value, _ := h.ToStr() // "" if it is not ASCII
+		pairs = append(pairs, [2]string{name.String(), value})
 	}
 	return pairs
 }

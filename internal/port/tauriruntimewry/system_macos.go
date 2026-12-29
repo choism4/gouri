@@ -78,21 +78,24 @@ func (systemMacOS) DisplayHandle(target tao.EventLoopWindowTarget) (any, error) 
 	return macTarget(target).RawDisplayHandleRWH06()
 }
 
-func (systemMacOS) WorkArea(m tao.MonitorHandle) PhysicalRect {
+func (systemMacOS) WorkArea(m tao.MonitorHandle, layout MonitorLayout) PhysicalRect {
+	if layout == tauriruntime.FullMonitor {
+		return PhysicalRect{Size: m.Size(), Position: m.Position()}
+	}
 	inner, ok := m.Inner().(interface{ NSScreen() (screenID, bool) })
 	if !ok {
-		return MonitorWorkAreaMacOS(nil, m)
+		return monitorWorkAreaMacOS(nil, m, layout)
 	}
 	screen, ok := inner.NSScreen()
 	if !ok {
-		return MonitorWorkAreaMacOS(nil, m)
+		return monitorWorkAreaMacOS(nil, m, layout)
 	}
 	// tao gives a reference away (into_raw), and upstream never releases it.
 	defer objc.Release(o.ID(screen))
-	return MonitorWorkAreaMacOS(&NSScreenInfo{
+	return monitorWorkAreaMacOS(&NSScreenInfo{
 		Frame:        rectF64(objc.SendRect(o.ID(screen), objc.Sel("frame"))),
 		VisibleFrame: rectF64(objc.SendRect(o.ID(screen), objc.Sel("visibleFrame"))),
-	}, m)
+	}, m, layout)
 }
 
 func rectF64(r objc.NSRect) NSRectF64 {
@@ -109,7 +112,7 @@ func (systemMacOS) IsEnabled(w *tao.Window) bool {
 	return WindowIsEnabledMacOS(cocoaWindow{}, uintptr(macWindow(w).NSWindow()))
 }
 
-func (systemMacOS) Center(w *tao.Window) {
+func (systemMacOS) Center(w *tao.Window, _ MonitorLayout) {
 	WindowCenterMacOS(cocoaWindow{}, uintptr(macWindow(w).NSWindow()))
 }
 

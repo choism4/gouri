@@ -1,0 +1,6 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+10	macos,windows,linux	fn	init	4bab6a242a3d	translated	unit:macos,windows,linux		internal/port/tauripluginhaptics/lib.go#Init	Registers the desktop command handler and the published global API. There is no device state to initialize.
+23	macos,windows,linux	method	Haptics::vibrate	d76c0771d75e	translated	unit:macos,windows,linux		internal/port/tauripluginhaptics/commands.go#vibrate	Validate the duration as u32 and return unit without vibrating.
+29	macos,windows,linux	method	Haptics::impact_feedback	3bb721ece0cd	translated	unit:macos,windows,linux		internal/port/tauripluginhaptics/commands.go#impactFeedback	Decode an ImpactFeedbackStyle and return unit on desktop.
+35	macos,windows,linux	method	Haptics::notification_feedback	d35da6a75cf5	translated	unit:macos,windows,linux		internal/port/tauripluginhaptics/commands.go#notificationFeedback	Decode the type argument as NotificationFeedbackType and return unit on desktop.
+41	macos,windows,linux	method	Haptics::selection_feedback	08df938c01a0	translated	unit:macos,windows,linux		internal/port/tauripluginhaptics/commands.go#selectionFeedback	Complete without producing feedback on desktop.

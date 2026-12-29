@@ -27,7 +27,9 @@ import (
 	wryrt "github.com/choism4/gouri/internal/port/tauriruntimewry"
 	"github.com/choism4/gouri/internal/port/wry"
 	"github.com/choism4/gouri/pkg/core"
+	"github.com/choism4/gouri/pkg/ipc"
 	"github.com/choism4/gouri/pkg/plugin"
+	gourirt "github.com/choism4/gouri/pkg/runtime"
 )
 
 // What an application of each system must offer to a type assertion, and what it must not.
@@ -200,7 +202,18 @@ func (g *glass) AvailableMonitors() (all []tao.PlatformMonitorHandle) {
 	}
 	return all
 }
-func (g *glass) WorkArea(m tao.MonitorHandle) wryrt.PhysicalRect {
+func (g *glass) MonitorFromPoint(x, y float64) (tao.PlatformMonitorHandle, bool) {
+	for _, m := range g.monitors {
+		p, size := m.Position(), m.Size()
+		dx, dy := x-float64(p.X), y-float64(p.Y)
+		if dx >= 0 && dy >= 0 && dx < float64(size.Width) && dy < float64(size.Height) {
+			return m, true
+		}
+	}
+	return nil, false
+}
+
+func (g *glass) WorkArea(m tao.MonitorHandle, _ wryrt.MonitorLayout) wryrt.PhysicalRect {
 	p, s := m.Position(), m.Size()
 	return wryrt.PhysicalRect{Position: dpi.PhysicalPosition{X: p.X, Y: p.Y + 25}, Size: dpi.PhysicalSize{Width: s.Width, Height: s.Height - 25}}
 }
@@ -209,10 +222,10 @@ func (g *glass) CursorPosition() (p dpi.PhysicalPositionF64, err tao.ExternalErr
 	return dpi.PhysicalPositionF64{X: -12.5, Y: 40}, nil
 }
 
-func paneOf(w *tao.Window) *pane                  { return w.Inner().(*pane) }
-func (g *glass) Center(w *tao.Window)             { paneOf(w).did("center") }
-func (g *glass) SetEnabled(w *tao.Window, v bool) { paneOf(w).set("enabled", v) }
-func (g *glass) IsEnabled(w *tao.Window) bool     { return paneOf(w).on("enabled") }
+func paneOf(w *tao.Window) *pane                             { return w.Inner().(*pane) }
+func (g *glass) Center(w *tao.Window, _ wryrt.MonitorLayout) { paneOf(w).did("center") }
+func (g *glass) SetEnabled(w *tao.Window, v bool)            { paneOf(w).set("enabled", v) }
+func (g *glass) IsEnabled(w *tao.Window) bool                { return paneOf(w).on("enabled") }
 func (g *glass) SetSkipTaskbar(w *tao.Window, v bool) error {
 	paneOf(w).did("skipTaskbar %t", v)
 	return nil
@@ -927,6 +940,56 @@ func TestAdapterLooks(t *testing.T) {
 			if want := strings.Contains(bad, goos); (err != nil) != want || want && !strings.HasPrefix(err.Error(), goos+": invalid window theme") {
 				t.Error(theme, err)
 			}
+		}
+		d.Quit()
+		d.run(nil)
+	})
+}
+
+func TestAppHandleMonitorResults(t *testing.T) {
+	guitest.Headless(t, "two monitors on an in-memory desktop without windows")
+	controls(t, nil, func(d *desk, g *glass, _ string) {
+		// Build the adapter lazily without creating a window.
+		if _, _, err := d.CursorPosition(); err != nil {
+			d.t.Fatal(err)
+		}
+		app, err := gourirt.AppHandleFor(d.App)
+		if err != nil {
+			d.t.Fatal(err)
+		}
+		primary, err := app.PrimaryMonitor()
+		if err != nil || primary == nil {
+			d.t.Fatal(primary, err)
+		}
+		b, err := ipc.MarshalTauriJSON(primary)
+		const want = `{"name":"one","size":{"width":1000,"height":500},"position":{"x":0,"y":0},"workArea":{"position":{"x":0,"y":25},"size":{"width":1000,"height":475}},"scaleFactor":1}`
+		if err != nil || string(b) != want {
+			d.t.Errorf("primary %s %v", b, err)
+		}
+		displays, err := app.AvailableMonitors()
+		if err != nil || len(displays) != 2 || !reflect.DeepEqual(*primary, displays[0]) {
+			d.t.Fatal(displays, err)
+		}
+		if other := displays[1]; other.Name != nil || other.ScaleFactor != 1.5 || other.Position.X != -1000 || other.WorkArea == nil || other.WorkArea.Position.Y != 5 {
+			d.t.Error(other)
+		}
+		point, err := app.MonitorFromPoint(14.0, 40.0)
+		if err != nil || !reflect.DeepEqual(point, primary) {
+			d.t.Error(point, err)
+		}
+		point, err = app.MonitorFromPoint(-0.125, 0)
+		if err != nil || !reflect.DeepEqual(point, &displays[1]) {
+			d.t.Error(point, err)
+		}
+		if point, err = app.MonitorFromPoint(1000, 0); err != nil || point != nil {
+			d.t.Error(point, err)
+		}
+		g.monitors = nil
+		if m, err := app.PrimaryMonitor(); err != nil || m != nil {
+			d.t.Error(m, err)
+		}
+		if ms, err := app.AvailableMonitors(); err != nil || ms == nil || len(ms) != 0 {
+			d.t.Error(ms, err)
 		}
 		d.Quit()
 		d.run(nil)

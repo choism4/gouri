@@ -48,6 +48,8 @@ type Client struct {
 	TLS *tls.Config
 	// HTTP2 is the feature http2.
 	HTTP2 bool
+	// Decoders controls automatic content negotiation and decompression.
+	Decoders Decoders
 	// Transport changes the transport before it is used. Its Proxy has no effect.
 	Transport func(*nethttp.Transport)
 }
@@ -75,14 +77,14 @@ type Request struct {
 // Response is the answer of the last server. URL is its address.
 type Response struct {
 	*nethttp.Response
-	URL string
+	URL    string
+	chunks chunkReader
 }
 
 // maxRedirects is Policy::default.
 const maxRedirects = 10
 
-// Do is Client::execute. The caller closes the body. A POST, PUT or PATCH without content says Content-Length: 0, which
-// net/http adds and reqwest does not.
+// Do is Client::execute. The caller closes the body.
 func (c *Client) Do(ctx context.Context, r Request) (*Response, error) {
 	var proxies matchers
 	if c.Proxy != nil && !c.NoProxy {
@@ -107,6 +109,9 @@ func (c *Client) Do(ctx context.Context, r Request) (*Response, error) {
 		setDefault(header, "Authorization", "Basic "+base64.StdEncoding.EncodeToString([]byte(name+":"+password)))
 	}
 	setDefault(header, "Accept", "*/*")
+	if accept := c.Decoders.acceptEncoding(); accept != "" && (!c.Decoders.Legacy || header["Range"] == nil) {
+		setDefault(header, "Accept-Encoding", accept)
+	}
 	setDefault(header, "User-Agent", "") // or net/http writes its own
 	original := address.String()
 	if s := address.Scheme(); s != "http" && s != "https" {
@@ -121,7 +126,10 @@ func (c *Client) Do(ctx context.Context, r Request) (*Response, error) {
 	if c.Timeout != nil {
 		ctx, cancel = context.WithTimeout(ctx, *c.Timeout)
 	}
-	transport := &nethttp.Transport{DisableCompression: true, TLSClientConfig: c.TLS, ForceAttemptHTTP2: c.HTTP2}
+	transport := &nethttp.Transport{
+		DisableCompression: true, TLSClientConfig: c.TLS, ForceAttemptHTTP2: c.HTTP2,
+		ReadBufferSize: initialRead,
+	}
 	if !c.HTTP2 {
 		transport.TLSNextProto = map[string]func(string, *tls.Conn) nethttp.RoundTripper{}
 	}
@@ -129,7 +137,8 @@ func (c *Client) Do(ctx context.Context, r Request) (*Response, error) {
 		c.Transport(transport)
 	}
 	end := func() { transport.CloseIdleConnections(); cancel() }
-	response, last, err := c.follow(ctx, transport, proxies, r, uri, header)
+	observed := watchHTTP1(transport)
+	response, last, err := c.follow(ctx, observed, proxies, r, uri, header)
 	if err != nil {
 		end()
 		failed, ok := err.(*Error)
@@ -141,8 +150,14 @@ func (c *Client) Do(ctx context.Context, r Request) (*Response, error) {
 		}
 		return nil, failed
 	}
+	chunks := observed.chunks
+	if c.Decoders.apply(response, chunks.stream) {
+		// Transport framing describes compressed bytes. The client
+		// reads decoded data into a fixed-size buffer.
+		chunks = chunkReader{readSize: readSize{next: c.Decoders.chunkSize()}, decoded: true}
+	}
 	response.Body = &body{response.Body, end}
-	return &Response{response, last.String()}, nil
+	return &Response{Response: response, URL: last.String(), chunks: chunks}, nil
 }
 
 // body ends the client with the answer.
@@ -179,7 +194,7 @@ func setDefault(h nethttp.Header, name, value string) {
 }
 
 // follow is FollowRedirect with the policy of reqwest.
-func (c *Client) follow(ctx context.Context, transport *nethttp.Transport, proxies matchers, r Request, uri http.URI, header nethttp.Header) (*nethttp.Response, http.URI, error) {
+func (c *Client) follow(ctx context.Context, transport *observedTransport, proxies matchers, r Request, uri http.URI, header nethttp.Header) (*nethttp.Response, http.URI, error) {
 	method, hops := r.Method, 0
 	content := func() (io.Reader, int64) { return bytes.NewReader(r.Body), int64(len(r.Body)) }
 	if r.Stream != nil {
@@ -269,7 +284,7 @@ func makeReferer(next, previous *url.URL) string {
 }
 
 // exchange is CookieService: one request with the cookies for its address.
-func (c *Client) exchange(ctx context.Context, transport *nethttp.Transport, proxy *neturl.URL, method string, uri http.URI, header nethttp.Header, content func() (io.Reader, int64)) (*nethttp.Response, error) {
+func (c *Client) exchange(ctx context.Context, transport *observedTransport, proxy *neturl.URL, method string, uri http.URI, header nethttp.Header, content func() (io.Reader, int64)) (*nethttp.Response, error) {
 	if c.Cookies == nil {
 		return c.connected(ctx, transport, proxy, method, uri, header, content)
 	}
@@ -292,7 +307,7 @@ func (c *Client) exchange(ctx context.Context, transport *nethttp.Transport, pro
 var errConnectTimeout = errors.New("operation timed out")
 
 // connected ends a request that has no connection when the time for that is over.
-func (c *Client) connected(ctx context.Context, transport *nethttp.Transport, proxy *neturl.URL, method string, uri http.URI, header nethttp.Header, content func() (io.Reader, int64)) (*nethttp.Response, error) {
+func (c *Client) connected(ctx context.Context, transport *observedTransport, proxy *neturl.URL, method string, uri http.URI, header nethttp.Header, content func() (io.Reader, int64)) (*nethttp.Response, error) {
 	if c.ConnectTimeout == nil {
 		return send(ctx, transport, proxy, method, uri, header, content)
 	}
@@ -346,7 +361,7 @@ func resolve(header nethttp.Header, base http.URI) (http.URI, bool) {
 
 // send does one request with net/http. Its net/url refuses addresses that Rust sends, so the target of the request goes
 // past it.
-func send(ctx context.Context, transport *nethttp.Transport, proxy *neturl.URL, method string, uri http.URI, header nethttp.Header, content func() (io.Reader, int64)) (*nethttp.Response, error) {
+func send(ctx context.Context, transport *observedTransport, proxy *neturl.URL, method string, uri http.URI, header nethttp.Header, content func() (io.Reader, int64)) (*nethttp.Response, error) {
 	transport.Proxy = func(*nethttp.Request) (*neturl.URL, error) { return proxy, nil }
 	scheme, _ := uri.SchemeStr()
 	authority, _ := uri.Authority()
@@ -374,6 +389,17 @@ func send(ctx context.Context, transport *nethttp.Transport, proxy *neturl.URL, 
 	}
 	if reader, length := content(); reader != nil && length != 0 {
 		request.Body, request.ContentLength = io.NopCloser(reader), length
+	} else if method == nethttp.MethodPatch {
+		// For an empty PATCH reqwest omits Content-Length. net/http
+		// otherwise supplies 0 like POST and PUT. An empty reader with
+		// unknown length and identity framing sends neither a length
+		// nor chunk markers. This applies only when there are no bytes.
+		request.Body = io.NopCloser(bytes.NewReader(nil))
+		request.ContentLength = -1
+		request.TransferEncoding = []string{"identity"}
+	}
+	if scheme == "http" && proxy == nil {
+		request = request.WithContext(context.WithValue(request.Context(), directHTTP{}, true))
 	}
 	return transport.RoundTrip(request)
 }

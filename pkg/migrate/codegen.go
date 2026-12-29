@@ -12,6 +12,8 @@ import (
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/choism4/gouri/internal/port/serdejson"
 )
 
 const defaultPackageName = "main"
@@ -135,12 +137,13 @@ func Run(opts Options) (Report, error) {
 		return Report{}, fmt.Errorf("emit-main requires package name \"main\", got %q", pkgName)
 	}
 
-	confRes, err := TranslateProjectConfig(ProjectConfigOptions{
+	member := loadCargoMember(projectRoot, srcTauriDir)
+	confRes, err := translateProjectConfig(ProjectConfigOptions{
 		SrcTauriDir: srcTauriDir,
 		OutputDir:   outDir,
 		FrontendDir: resolveFrontendDir(projectRoot, srcTauriDir),
 		ProjectRoot: projectRoot,
-	})
+	}, member, nil)
 	if err != nil {
 		return Report{}, err
 	}
@@ -148,6 +151,14 @@ func Run(opts Options) (Report, error) {
 
 	if err := os.MkdirAll(outDir, 0o755); err != nil {
 		return Report{}, fmt.Errorf("create output dir %q: %w", outDir, err)
+	}
+
+	configs, err := configByPlatform(confRes)
+	if err != nil {
+		return Report{}, fmt.Errorf("read translated configuration: %w", err)
+	}
+	if err := checkLinkedOutput(outDir, projectRoot, srcTauriDir, confRes, configs); err != nil {
+		return Report{}, err
 	}
 
 	// Emit gouri.conf.json immediately so config output is never lost if later steps warn.
@@ -169,16 +180,39 @@ func Run(opts Options) (Report, error) {
 		filesWritten = append(filesWritten, overlayPath)
 	}
 
-	caps, capWarnings, err := scanCapabilities(srcTauriDir, cfg.App.Security)
+	caps, capWarnings, err := scanCapabilities(srcTauriDir, cfg.App.Security, configs)
 	if err != nil {
 		return Report{}, err
 	}
 
 	nativeSignals, _ := DetectNativeEngineSignalsInDir(srcTauriDir)
 
-	scanRes, err := ScanRustProject(srcTauriDir, opts.IncludeTests)
+	scanRes, err := scanRustProjectWithCargo(srcTauriDir, opts.IncludeTests, true, member, projectFeatures(member, configs))
 	if err != nil {
 		return Report{}, err
+	}
+
+	conditions := cargoFeatureConditions(projectRoot, srcTauriDir, member, configs)
+	serdeVersion := member.versions["tauri/serde_json"]
+	ryu := serdejson.UsesRyu(serdeVersion)
+	uuidHint := uuidVisitor(member.versions["uuid"])
+	configUUIDHint := uuidVisitor(member.versions["tauri/tauri-utils/uuid"])
+	colorHint, classicEffects := windowVisitors(member.versions["tauri/tauri-utils"])
+	windowVersion := windowVisitorVersion(member.versions["tauri/tauri-utils"], member.versions["tauri"])
+	for i := range scanRes.Commands {
+		cmd := &scanRes.Commands[i]
+		cmd.uuidHint = uuidHint
+		cmd.configUUIDHint = configUUIDHint
+		cmd.colorHint = colorHint
+		cmd.classicEffects = classicEffects
+		cmd.windowVersion = windowVersion
+		if len(cmd.Params) > 0 || cmd.takesRequest() {
+			cmd.preserveOrder = conditions.order
+			cmd.floatRoundtrip = conditions.roundtrip
+			cmd.arbitraryPrecision = conditions.arbitrary
+			cmd.serdeVersion = serdeVersion
+			cmd.ryu = ryu
+		}
 	}
 
 	var warnings []string
@@ -192,40 +226,35 @@ func Run(opts Options) (Report, error) {
 		scanRes.Enums,
 		scanRes.TypeAliases,
 		scanRes.Commands,
-		true,
+		true, shouldEmitMain, scanRes.sourcePlugins...,
 	)
 	warnings = append(warnings, backendWarnings...)
 	if err != nil {
 		return Report{}, fmt.Errorf("generate backend_migrated.go: %w", err)
 	}
 
-	testBytes, testWarnings, err := generateBackendTestGoWithFallback(
+	testBytes, testWarnings, err := generateBackendTests(
 		pkgName,
 		scanRes.Structs,
 		scanRes.Enums,
 		scanRes.TypeAliases,
 		scanRes.Commands,
-		true,
+		true, shouldEmitMain,
 	)
 	warnings = append(warnings, testWarnings...)
 	if err != nil {
 		return Report{}, fmt.Errorf("generate backend_migrated_test.go: %w", err)
 	}
 
-	backendOutPath := filepath.Join(outDir, "backend_migrated.go")
-	testOutPath := filepath.Join(outDir, "backend_migrated_test.go")
-
-	if err := os.WriteFile(backendOutPath, backendBytes, 0o644); err != nil {
-		return Report{}, fmt.Errorf("write %s: %w", backendOutPath, err)
+	scaffold, filesKept, err := writeScaffold(outDir, backendBytes, testBytes)
+	if err != nil {
+		return Report{}, fmt.Errorf("write migrated commands: %w", err)
 	}
-	filesWritten = append(filesWritten, backendOutPath)
-
-	if err := os.WriteFile(testOutPath, testBytes, 0o644); err != nil {
-		return Report{}, fmt.Errorf("write %s: %w", testOutPath, err)
+	filesWritten = append(filesWritten, scaffold...)
+	if len(filesKept) > 0 {
+		warnings = append(warnings, "kept the existing backend and tests because the files have local edits or predate change tracking. Use --out with an empty directory to compare the new commands and tests before merging them")
 	}
-	filesWritten = append(filesWritten, testOutPath)
 
-	var filesKept []string
 	var compatDir string
 	if !opts.NoCompat {
 		if strings.TrimSpace(opts.CompatDir) != "" {
@@ -245,6 +274,23 @@ func Run(opts Options) (Report, error) {
 		filesWritten = append(filesWritten, compatWritten...)
 	}
 
+	var tauriPlugins, pluginWarnings []string
+	var pluginBlock pluginCode
+	if shouldEmitMain {
+		if cfg.App.TauriWindowDefaults {
+			for _, name := range scanRes.desktop.setupCrates() {
+				builder := scanRes.pluginBuilders[name]
+				builder.inSetup = true
+				scanRes.pluginBuilders[name] = builder
+			}
+		}
+		tauriPlugins, pluginWarnings, pluginBlock = tauriPluginBlock(member, configs, rustText(filepath.Join(srcTauriDir, "src")), scanRes.pluginBuilders, conditions.http, scanRes.sourcePlugins...)
+		pluginBlock.sourcePlugins = len(scanRes.sourcePlugins) > 0
+		if cfg.App.TauriWindowDefaults {
+			pluginBlock.desktop = scanRes.desktop
+		}
+	}
+
 	initMod := opts.InitMod == nil || *opts.InitMod
 	var goModPath string
 	var gouriReplace string
@@ -254,7 +300,7 @@ func Run(opts Options) (Report, error) {
 			moduleSeed = filepath.Base(projectRoot)
 		}
 		var modWritten []string
-		goModPath, modWritten, gouriReplace, err = EnsureGoMod(outDir, moduleSeed, opts.GouriRepoReplace)
+		goModPath, modWritten, gouriReplace, err = ensureGoMod(outDir, moduleSeed, opts.GouriRepoReplace, pluginBlock.drivers)
 		if err != nil {
 			return Report{}, fmt.Errorf("init go.mod: %w", err)
 		}
@@ -265,22 +311,63 @@ func Run(opts Options) (Report, error) {
 	}
 
 	var mainGoPath string
-	var tauriPlugins, others []string
 	if shouldEmitMain {
-		var pluginWarnings, otherWarnings []string
-		crates := cratesOf(srcTauriDir)
-		tauriPlugins, pluginWarnings = detectTauriPlugins(crates, rustText(filepath.Join(srcTauriDir, "src")), cfg)
-		others, otherWarnings = detectAppPlugins(crates, cfg)
-		pluginWarnings = append(pluginWarnings, otherWarnings...)
 		var mainWritten []string
-		mainGoPath, mainWritten, err = ensureMainGo(outDir, cfg, scanRes.Menus, tauriPlugins, others, crates, hasCommandChannels(scanRes.Commands))
+		mainGoPath, mainWritten, err = ensureMainGo(outDir, cfg, scanRes.Menus, pluginBlock, scanRes.Commands)
 		if err != nil {
 			return Report{}, fmt.Errorf("generate main.go: %w", err)
 		}
 		filesWritten = append(filesWritten, mainWritten...)
+		for _, p := range scanRes.sourcePlugins {
+			if p.inSetup && (len(mainWritten) == 0 || !hasSetupPlugin(pluginBlock.desktop.steps, p)) {
+				warnings = append(warnings, fmt.Sprintf("port the registration of plugin %q in main.go with gourirt.RegisterPlugin(app, %s(backend)) at its original point in setup", p.name, p.setupFactory()))
+			}
+		}
+		if pluginBlock.desktop.uriProtocols {
+			warnings = append(warnings, "port the custom URI callbacks in main.go with gourirt.WithURISchemeProtocol or gourirt.WithAsynchronousURISchemeProtocol, using the original scheme names, webview labels and response headers")
+		}
+		if pluginBlock.desktop.resourceRequests {
+			warnings = append(warnings, "port on_web_resource_request with OnWebResourceRequest on the original webview builder before Build")
+		}
+		if pluginBlock.desktop.manualPage || pluginBlock.desktop.pageCallbacks && len(mainWritten) == 0 {
+			warnings = append(warnings, "port the Rust webview callbacks in main.go, including the original page load order and navigation policy, OnNewWindow, OnDownload and OnPermissionRequest, before enabling the affected views")
+		}
+		if pluginBlock.desktop.manualState || len(mainWritten) == 0 && len(pluginBlock.desktop.managedValues()) > 0 {
+			warnings = append(warnings, "port Rust manage calls to gourirt.WithState in main.go, or gourirt.Manage during setup, using the types of the generated State arguments")
+		}
+		if pluginBlock.desktop.manualMenu || len(mainWritten) == 0 && pluginBlock.desktop.menu != "" {
+			warnings = append(warnings, "port the Rust application menu to gourirt.WithAppMenu in main.go, including conditional items and native IDs")
+		}
+		if pluginBlock.desktop.tray && (len(pluginBlock.desktop.steps) == 0 || len(mainWritten) == 0) {
+			warnings = append(warnings, "port Rust TrayIconBuilder calls with gourirt.AddTrayIcon inside gourirt.WithSetup, including native menu items, icons and handlers")
+		}
+		if pluginBlock.desktop.setMenu && (len(pluginBlock.desktop.steps) == 0 || len(mainWritten) == 0) {
+			warnings = append(warnings, "port the Rust setup menu changes in main.go with gourirt.SetAppMenu or WebviewWindow.SetMenu inside gourirt.WithSetup, preserving the original order")
+		}
+		if pluginBlock.desktop.manualTrayEvents || len(mainWritten) == 0 && (len(pluginBlock.desktop.trayEvents) > 0 || pluginBlock.desktop.setupTrayEvents) {
+			warnings = append(warnings, "port Rust on_tray_icon_event handlers with gourirt.WithOnTrayIconEvent, gourirt.OnTrayIconEvent in setup, or TrayIconOptions.OnTrayIconEvent for one icon")
+		}
+		if pluginBlock.desktop.manualMenuEvents || len(mainWritten) == 0 && (len(pluginBlock.desktop.menuEvents) > 0 || pluginBlock.desktop.setupMenuEvents) {
+			warnings = append(warnings, "port Rust on_menu_event handlers in registration order with gourirt.WithOnMenuEvent for the builder and gourirt.OnMenuEvent for setup, or OnMenuEvent on a specific window, preserving the original IDs and actions")
+		}
+		if pluginBlock.desktop.manualRun || len(mainWritten) == 0 && (pluginBlock.desktop.runHandler != "" || pluginBlock.desktop.runReturn) {
+			warnings = append(warnings, "port the entire Rust App::run or App::run_return callback with gourirt.WithRunEvent, preserving exit conditions and the returned status with gourirt.RunReturn when needed")
+		}
+		if pluginBlock.desktop.manualEvents || len(mainWritten) == 0 && len(pluginBlock.desktop.events) > 0 {
+			warnings = append(warnings, "port Rust on_window_event handlers in registration order with gourirt.WithOnWindowEvent or WebviewWindow.OnWindowEvent, including any calls to prevent_close")
+		}
+		if pluginBlock.desktop.nativeListeners && (len(pluginBlock.desktop.steps) == 0 || len(mainWritten) == 0) {
+			warnings = append(warnings, "port Rust event listeners in setup with gourirt.EventsFor inside gourirt.WithSetup, preserving the original targets, payloads and listener lifetimes")
+		}
+		if pluginBlock.desktop.manual || len(mainWritten) == 0 && len(pluginBlock.desktop.steps) > 0 {
+			warnings = append(warnings, "port the Rust setup callback to gourirt.WithSetup in main.go, preserving the original conditions and order of window operations and other startup code")
+		}
 		if len(mainWritten) == 0 {
 			filesKept = append(filesKept, mainGoPath)
-			tauriPlugins, others = nil, nil // the file that is there may not add them
+			if ap := cfg.App.Security.AssetProtocol; ap != nil && ap.Enable && hasStaticAssetHandler(mainGoPath) {
+				warnings = append(warnings, `main.go was preserved with the older generated asset handler. Remove the generated assetScope, assetHandler and WithProtocolHandler("asset", ...) block so asset:// uses the runtime's file selections, drops and restored scope. Keep any custom access checks.`)
+			}
+			tauriPlugins = nil // the file that is there may not add them
 		} else {
 			warnings = append(warnings, pluginWarnings...)
 		}
@@ -291,25 +378,28 @@ func Run(opts Options) (Report, error) {
 		}
 		filesWritten = append(filesWritten, distWritten...)
 
-		security, secErr := securityByPlatform(confRes)
-		if secErr != nil {
-			return Report{}, fmt.Errorf("read translated configuration: %w", secErr)
-		}
-		capWritten, capSyncWarnings, capErr := syncCapabilities(srcTauriDir, outDir, security)
+		capWritten, capSyncWarnings, capErr := syncCapabilities(srcTauriDir, outDir, configs)
 		if capErr != nil {
 			return Report{}, fmt.Errorf("sync capabilities: %w", capErr)
 		}
 		filesWritten = append(filesWritten, capWritten...)
 		warnings = append(warnings, capSyncWarnings...)
+		link, err := writeProjectLink(projectRoot, srcTauriDir, outDir, confRes, capWritten)
+		if err != nil {
+			return Report{}, fmt.Errorf("link Tauri project: %w", err)
+		}
+		if link != "" {
+			filesWritten = append(filesWritten, link)
+		}
 	}
 
-	for _, name := range []string{"opener", "shell"} {
+	for _, name := range []string{"fs", "http", "opener", "shell", "sql"} {
 		if cfg.PluginConfig(name) != nil && !slices.Contains(tauriPlugins, name) {
 			warnings = append(warnings, fmt.Sprintf("gouri.conf.json: plugins.%s has an effect only when main.go adds the translated plugin with gourirt.WithTauriPlugins", name))
 		}
 	}
 
-	structs := scanRes.Structs
+	structs := slices.DeleteFunc(slices.Clone(scanRes.Structs), func(s RustStruct) bool { return s.managed })
 	if structs == nil {
 		structs = []RustStruct{}
 	}
@@ -342,7 +432,6 @@ func Run(opts Options) (Report, error) {
 		GouriRepoReplace:    gouriReplace,
 		Config:              cfg,
 		TauriPlugins:        tauriPlugins,
-		Plugins:             others,
 		Commands:            commands,
 		Structs:             structs,
 		Enums:               enums,
@@ -361,17 +450,20 @@ func Run(opts Options) (Report, error) {
 
 // GenerateBackendGo emits gofmt-formatted Go structs and MigratedBackend command stubs.
 func GenerateBackendGo(pkgName string, structs []RustStruct, commands []RustCommand) ([]byte, error) {
-	out, _, err := generateBackendGoWithFallback(pkgName, structs, nil, nil, commands, false)
+	out, _, err := generateBackendGoWithFallback(pkgName, structs, nil, nil, commands, false, false)
 	return out, err
 }
 
 // GenerateBackendGoWithTypes emits gofmt-formatted Go structs, enum/type aliases,
 // undefined external type fallbacks, and MigratedBackend command stubs.
 func GenerateBackendGoWithTypes(pkgName string, structs []RustStruct, enums []RustEnum, typeAliases []RustTypeAlias, commands []RustCommand) ([]byte, []string, error) {
-	return generateBackendGoWithFallback(pkgName, structs, enums, typeAliases, commands, false)
+	return generateBackendGoWithFallback(pkgName, structs, enums, typeAliases, commands, false, false)
 }
 
 type normalizedCodegenPlan struct {
+	plugins       []*sourcePlugin
+	storage       []RustStruct
+	states        []managedType
 	structs       []RustStruct
 	enums         []RustEnum
 	typeAliases   []RustTypeAlias
@@ -379,22 +471,27 @@ type normalizedCodegenPlan struct {
 	argsStructMap map[string]string
 	declaredTypes map[string]bool
 	unresolved    []string
+	channelID     bool
 	warnings      []string
 }
 
-func normalizeCodegenInputs(structs []RustStruct, enums []RustEnum, aliases []RustTypeAlias, commands []RustCommand) normalizedCodegenPlan {
+func normalizeCodegenInputs(structs []RustStruct, enums []RustEnum, aliases []RustTypeAlias, commands []RustCommand, appCommands bool) normalizedCodegenPlan {
 	declared := map[string]bool{
 		"MigratedBackend":       true,
 		"MigratedCommandTarget": true,
 	}
 	var warnings []string
 
-	var cleanStructs []RustStruct
+	var cleanStructs, storage []RustStruct
 	for _, s := range structs {
 		if s.Name == "" || declared[s.Name] {
 			continue
 		}
 		declared[s.Name] = true
+		if s.managed {
+			storage = append(storage, s)
+			continue
+		}
 		cp := s
 		cp.Fields = make([]RustField, len(s.Fields))
 		copy(cp.Fields, s.Fields)
@@ -402,6 +499,10 @@ func normalizeCodegenInputs(structs []RustStruct, enums []RustEnum, aliases []Ru
 			if cp.Fields[i].GoType == "" || !IsValidGoType(cp.Fields[i].GoType) {
 				warnings = append(warnings, fmt.Sprintf("struct %s.%s invalid Go type %q degraded to any", s.Name, cp.Fields[i].GoName, cp.Fields[i].GoType))
 				cp.Fields[i].GoType = "any"
+			}
+			f := cp.Fields[i]
+			if f.SkipSerializingIf != "" && !f.Skipped && !omitSerdeField(f) {
+				warnings = append(warnings, fmt.Sprintf("struct %s.%s needs manual serialization for skip_serializing_if = %q", s.Name, f.GoName, f.SkipSerializingIf))
 			}
 		}
 		cleanStructs = append(cleanStructs, cp)
@@ -432,8 +533,10 @@ func normalizeCodegenInputs(structs []RustStruct, enums []RustEnum, aliases []Ru
 	}
 
 	seenCmdNames := make(map[string]bool)
-	seenGoMethods := make(map[string]bool)
-	seenWireCamel := make(map[string]bool)
+	methods := make(commandMethods)
+	for _, rc := range commands {
+		methods.reserve(rc.GoMethodName)
+	}
 	var cleanCmds []RustCommand
 	argsStructMap := make(map[string]string)
 
@@ -441,15 +544,16 @@ func normalizeCodegenInputs(structs []RustStruct, enums []RustEnum, aliases []Ru
 		if cmd.Name == "" || cmd.GoMethodName == "" {
 			continue
 		}
-		camel := toLowerCamelCase(cmd.GoMethodName)
-		if seenCmdNames[cmd.Name] || seenGoMethods[cmd.GoMethodName] || seenWireCamel[camel] {
+		// Distinct guarded arms produced by selectRegisteredCommands
+		// are mutually exclusive on the build target.
+		if seenCmdNames[cmd.Name] && cmd.platform == "" {
 			continue
 		}
 		seenCmdNames[cmd.Name] = true
-		seenGoMethods[cmd.GoMethodName] = true
-		seenWireCamel[camel] = true
+		cmd.GoMethodName = methods.take(cmd.GoMethodName)
 
 		cp := cmd
+		cp.InjectedParams = slices.Clone(cmd.InjectedParams)
 		cp.Params = make([]RustParam, len(cmd.Params))
 		copy(cp.Params, cmd.Params)
 		for i := range cp.Params {
@@ -472,6 +576,11 @@ func normalizeCodegenInputs(structs []RustStruct, enums []RustEnum, aliases []Ru
 		cleanCmds = append(cleanCmds, cp)
 	}
 
+	if appCommands {
+		cleanStructs = bindTaggedEnums(cleanStructs, cleanEnums, declared)
+		cleanStructs = bindAppTuples(cleanStructs, cleanAliases, cleanCmds, declared)
+	}
+
 	// Collect all referenced Go type identifiers for the Guaranteed-Compile Safety Net.
 	referenced := make(map[string]bool)
 	for _, s := range cleanStructs {
@@ -491,6 +600,12 @@ func normalizeCodegenInputs(structs []RustStruct, enums []RustEnum, aliases []Ru
 		}
 	}
 
+	// The IPC type may be nested in a struct, alias or collection. Only
+	// supply it where the application did not declare its own type.
+	channelID := appCommands && referenced["JavaScriptChannelId"] && !declared["JavaScriptChannelId"]
+	if channelID {
+		declared["JavaScriptChannelId"] = true
+	}
 	var unresolved []string
 	for ident := range referenced {
 		if isGoPredeclaredType(ident) || declared[ident] {
@@ -504,11 +619,19 @@ func normalizeCodegenInputs(structs []RustStruct, enums []RustEnum, aliases []Ru
 		warnings = append(warnings, fmt.Sprintf("unresolved Rust type %q mapped to any", ident))
 	}
 
-	// Ensure every map[K]V uses a JSON-compatible Go map key type K (string or integer),
-	// rewriting slice aliases, struct keys, and `= any` enum/unresolved keys to string.
-	sanitizeMapKeyTypes(cleanAliases, cleanStructs, cleanCmds)
+	// The application codec also supports Rust's boolean map keys. Library
+	// bindings use encoding/json, which only accepts strings and integers.
+	sanitizeMapKeyTypes(cleanAliases, cleanStructs, cleanCmds, appCommands)
 
+	var states []managedType
+	if appCommands {
+		var notes []string
+		states, notes = bindCommandStates(cleanCmds, declared, slices.Concat(cleanStructs, storage), cleanEnums)
+		warnings = append(warnings, notes...)
+	}
 	return normalizedCodegenPlan{
+		storage:       storage,
+		states:        states,
 		structs:       cleanStructs,
 		enums:         cleanEnums,
 		typeAliases:   cleanAliases,
@@ -516,11 +639,12 @@ func normalizeCodegenInputs(structs []RustStruct, enums []RustEnum, aliases []Ru
 		argsStructMap: argsStructMap,
 		declaredTypes: declared,
 		unresolved:    unresolved,
+		channelID:     channelID,
 		warnings:      warnings,
 	}
 }
 
-func sanitizeMapKeyTypes(aliases []RustTypeAlias, structs []RustStruct, cmds []RustCommand) {
+func sanitizeMapKeyTypes(aliases []RustTypeAlias, structs []RustStruct, cmds []RustCommand, appCommands bool) {
 	aliasMap := make(map[string]string, len(aliases))
 	for _, a := range aliases {
 		aliasMap[a.Name] = a.GoTarget
@@ -528,6 +652,8 @@ func sanitizeMapKeyTypes(aliases []RustTypeAlias, structs []RustStruct, cmds []R
 
 	isJSONMapKeyIdent := func(name string) bool {
 		switch name {
+		case "bool":
+			return appCommands
 		case "string",
 			"int", "int8", "int16", "int32", "int64",
 			"uint", "uint8", "uint16", "uint32", "uint64",
@@ -705,7 +831,7 @@ func isGoPredeclaredType(ident string) bool {
 func hasCommandChannels(commands []RustCommand) bool {
 	for _, cmd := range commands {
 		for _, p := range cmd.Params {
-			if p.GoType == "string" && isCommandChannel(p.RustType) {
+			if p.isChannel() {
 				return true
 			}
 		}
@@ -719,14 +845,38 @@ func generateBackendGoWithFallback(
 	enums []RustEnum,
 	typeAliases []RustTypeAlias,
 	commands []RustCommand,
-	allowUnformattedFallback bool,
+	allowUnformattedFallback, appCommands bool,
+	plugins ...*sourcePlugin,
 ) ([]byte, []string, error) {
-	plan := normalizeCodegenInputs(structs, enums, typeAliases, commands)
+	plan := normalizeCodegenInputs(structs, enums, typeAliases, commands, appCommands)
+	if appCommands {
+		plan.plugins = plugins
+		if len(plan.plugins) == 0 {
+			plan.plugins = commandPlugins(plan.commands)
+		}
+		plan.platformFields()
+	}
 	var buf bytes.Buffer
 
+	needsArgs := appCommands && plan.useSequenceTypes()
+	for _, s := range plan.storage {
+		for _, f := range s.Fields {
+			needsArgs = needsArgs || strings.Contains(f.GoType, "tauricmd.")
+		}
+	}
+	serde := planSerde(&plan, appCommands)
+	needsArgs = needsArgs || plan.channelID || serde.strict || (appCommands && slices.ContainsFunc(plan.enums, func(e RustEnum) bool { return len(e.Variants) > 0 || e.Tagged != nil }))
 	var aliasedCommands []RustCommand
 	needsJSONDecode := false
+	needsRuntime := serde.target
+	needsProfile := false
 	for _, cmd := range plan.commands {
+		if appCommands {
+			needsProfile = needsProfile || strings.Contains(cmd.platform, developmentGuard)
+			needsRuntime = needsRuntime || strings.Contains(cmd.platform, "runtime.GOOS") || strings.Contains(cmd.preserveOrder, "runtime.GOOS") || strings.Contains(cmd.floatRoundtrip, "runtime.GOOS") || strings.Contains(cmd.arbitraryPrecision, "runtime.GOOS")
+			needsArgs = needsArgs || len(cmd.Params) > 0 || cmd.takesRequest() || cmd.webviewWindowIndex() >= 0 || cmd.hasBackendArgs() || cmd.ReturnsIPCResponse
+			continue
+		}
 		if cmd.Name != toLowerCamelCase(cmd.GoMethodName) {
 			aliasedCommands = append(aliasedCommands, cmd)
 			if len(cmd.Params) > 0 {
@@ -739,14 +889,34 @@ func generateBackendGoWithFallback(
 	fmt.Fprintf(&buf, "package %s\n\n", pkgName)
 
 	buf.WriteString("import (\n")
+	if slices.ContainsFunc(plan.plugins, func(p *sourcePlugin) bool {
+		return strings.Contains(maskRustLiterals(strings.Join(p.callbacks, "\n")), "strings.")
+	}) {
+		buf.WriteString("\t\"strings\"\n")
+	}
+	if needsProfile || (appCommands && len(plan.plugins) != 0) {
+		buf.WriteString("\tgourirt \"github.com/choism4/gouri/pkg/runtime\"\n")
+	}
+	if needsRuntime {
+		buf.WriteString("\t\"runtime\"\n")
+	}
 	if needsJSONDecode {
 		buf.WriteString("\t\"bytes\"\n")
 	}
 	if len(plan.commands) > 0 {
 		buf.WriteString("\t\"context\"\n")
 	}
-	if len(aliasedCommands) > 0 {
+	if len(aliasedCommands) > 0 || serde.decode || (appCommands && len(plan.commands) > 0) {
 		buf.WriteString("\t\"encoding/json\"\n")
+	}
+	if appCommands {
+		buf.WriteString("\t\"github.com/choism4/gouri/pkg/core\"\n")
+	}
+	if needsArgs {
+		buf.WriteString("\t\"github.com/choism4/gouri/pkg/ipc/tauricmd\"\n")
+	}
+	if serde.encode || serde.marshalIPC {
+		buf.WriteString("\t\"github.com/choism4/gouri/pkg/ipc\"\n")
 	}
 	buf.WriteString("\t\"fmt\"\n")
 	if len(aliasedCommands) > 0 {
@@ -756,7 +926,13 @@ func generateBackendGoWithFallback(
 
 	for _, e := range plan.enums {
 		fmt.Fprintf(&buf, "// %s was migrated from Rust enum in %s:%d.\n", e.Name, e.SourceFile, e.Line)
-		fmt.Fprintf(&buf, "type %s = any\n\n", e.Name)
+		if appCommands && e.Tagged != nil {
+			serde.taggedEnum(&buf, e)
+		} else if appCommands && len(e.Variants) > 0 {
+			emitUnitEnum(&buf, e)
+		} else {
+			fmt.Fprintf(&buf, "type %s = any\n\n", e.Name)
+		}
 	}
 
 	for _, a := range plan.typeAliases {
@@ -764,13 +940,35 @@ func generateBackendGoWithFallback(
 		fmt.Fprintf(&buf, "type %s = %s\n\n", a.Name, a.GoTarget)
 	}
 
+	if plan.channelID {
+		buf.WriteString("type JavaScriptChannelId = tauricmd.JavaScriptChannelID\n\n")
+	}
 	for _, ident := range plan.unresolved {
 		fmt.Fprintf(&buf, "// %s is an external or unresolved Rust type.\n", ident)
 		fmt.Fprintf(&buf, "type %s = any\n\n", ident)
 	}
 
+	// Reflective decoding of the argument record must use the same
+	// scalar and version hints as the live command and nested structs.
+	writeField := func(name, goType, rustType, tag, comment string) {
+		extra := ""
+		if appCommands {
+			if hint := plan.scalarHint(rustType, goType); hint != "" {
+				extra = fmt.Sprintf(" tauriInt:%q", hint)
+			}
+		}
+		fmt.Fprintf(&buf, "\t%s %s `json:%q%s`%s\n", name, goType, tag, extra, comment)
+	}
 	for _, s := range plan.structs {
+		if s.tuple {
+			plan.emitTuple(&buf, s)
+			continue
+		}
 		fmt.Fprintf(&buf, "// %s was migrated from %s:%d.\n", s.Name, s.SourceFile, s.Line)
+		if appCommands && s.Shape != "" {
+			serde.positionalStruct(&buf, s)
+			continue
+		}
 		fmt.Fprintf(&buf, "type %s struct {\n", s.Name)
 		for _, f := range s.Fields {
 			goType := f.GoType
@@ -780,28 +978,160 @@ func generateBackendGoWithFallback(
 				goType = "any"
 			}
 			tag := f.JSONName
-			if shouldOmitEmpty(f.Optional, goType, f.RustType, tag) {
+			if f.Skipped || f.SkipSerializing || f.Flatten || f.platform != "" || f.explicitKey() {
+				tag = "-"
+			} else if omitSerdeField(f) {
 				tag += ",omitempty"
 			}
-			fmt.Fprintf(&buf, "\t%s %s `json:%q`%s\n", f.GoName, goType, tag, comment)
+			writeField(f.GoName, goType, f.RustType, tag, comment)
+		}
+		buf.WriteString("}\n\n")
+		serde.methods(&buf, s)
+	}
+
+	for _, s := range plan.storage {
+		fmt.Fprintf(&buf, "// %s holds application state from %s:%d.\ntype %s struct {\n", s.Name, s.SourceFile, s.Line, s.Name)
+		for _, f := range s.Fields {
+			fmt.Fprintf(&buf, "%s %s\n", f.GoName, f.GoType)
 		}
 		buf.WriteString("}\n\n")
 	}
-
+	for _, t := range plan.states {
+		fmt.Fprintf(&buf, "// %s holds application state for Rust %s. Port its fields here.\ntype %s struct{}\n\n", t.name, collapseSpaces(t.rust), t.name)
+	}
 	buf.WriteString("// MigratedBackend hosts Go command stubs migrated from Tauri #[tauri::command] handlers.\n")
 	buf.WriteString("//\n")
-	buf.WriteString("// RegisterMigratedCommands binds these methods to a Gouri app or IPC router\n")
-	buf.WriteString("// and registers legacy snake_case aliases alongside BindStruct's lowerCamelCase names:\n")
+	buf.WriteString("// RegisterMigratedCommands binds these methods to a Gouri app or IPC router.\n")
 	buf.WriteString("//\n")
 	buf.WriteString("//\tif err := RegisterMigratedCommands(app, &MigratedBackend{}); err != nil {\n")
 	buf.WriteString("//\t\treturn err\n")
 	buf.WriteString("//\t}\n")
+	buf.WriteString("type MigratedBackend struct {\n")
+	if appCommands {
+		buf.WriteString("\tapp core.App // The application that owns the invoking page.\n")
+	}
 	if hasCommandChannels(plan.commands) {
-		buf.WriteString("type MigratedBackend struct { windowEval func(label, js string) error }\n\n")
+		buf.WriteString("\twindowEval func(label, js string) error\n")
+		if appCommands {
+			// An older, preserved main.go has a helper that cannot take
+			// ownership from the scope. Keep its streams caller-managed.
+			buf.WriteString("\ttrackChannels bool\n")
+		}
+	}
+	buf.WriteString("}\n\n")
+
+	if appCommands {
+		emitAppCommands(&buf, plan)
 	} else {
-		buf.WriteString("type MigratedBackend struct{}\n\n")
+		emitStructCommands(&buf, plan, aliasedCommands)
 	}
 
+	for _, cmd := range plan.commands {
+		argsStruct := plan.argsStructMap[cmd.GoMethodName]
+		if len(cmd.Params) > 0 {
+			fmt.Fprintf(&buf, "// %s holds the JSON arguments for the %q command.\n", argsStruct, cmd.Name)
+			fmt.Fprintf(&buf, "type %s struct {\n", argsStruct)
+			for _, p := range cmd.Params {
+				goType := p.GoType
+				comment := ""
+				if !IsValidGoType(goType) {
+					comment = fmt.Sprintf(" // fallback from %s", p.RustType)
+					goType = "any"
+				}
+				tag := p.JSONName
+				if tag != "" && tag != "-" && omitOption(p.Optional, goType, p.RustType) {
+					tag += ",omitempty"
+				}
+				writeField(p.GoName, goType, p.RustType, tag, comment)
+			}
+			buf.WriteString("}\n\n")
+		}
+
+		fmt.Fprintf(&buf, "// %s is a stub for the Tauri command %q (%s:%d).\n", cmd.GoMethodName, cmd.Name, cmd.SourceFile, cmd.Line)
+		sigParams := "ctx context.Context"
+		if len(cmd.Params) > 0 {
+			sigParams += fmt.Sprintf(", args %s", argsStruct)
+		}
+		if appCommands {
+			for _, ip := range cmd.InjectedParams {
+				if typ := ip.backendType(); typ != "" {
+					sigParams += ", " + ip.GoName + " " + typ
+				}
+			}
+		}
+		if cmd.GoReturn != "" {
+			fmt.Fprintf(&buf, "func (b *MigratedBackend) %s(%s) (%s, error) {\n", cmd.GoMethodName, sigParams, cmd.GoReturn)
+		} else {
+			fmt.Fprintf(&buf, "func (b *MigratedBackend) %s(%s) error {\n", cmd.GoMethodName, sigParams)
+		}
+
+		for _, p := range cmd.Params {
+			if p.isChannel() {
+				if pkgName == "main" {
+					fmt.Fprintf(&buf, "\t// Open with b.openChannel(ctx, args.%s). Call Send for each update and Close when the stream ends.\n", p.GoName)
+				} else {
+					fmt.Fprintf(&buf, "\t// Pass args.%s to ipc.ParseChannel with the calling window as sender.\n", p.GoName)
+				}
+			}
+		}
+		if appCommands && cmd.ReturnsResult {
+			buf.WriteString("\t// Use tauricmd.Reject(value) to reject with a structured JSON value.\n")
+		}
+		if appCommands && cmd.ReturnsIPCResponse {
+			buf.WriteString("\t// Return []byte for an ArrayBuffer or a string containing serialized JSON.\n")
+		}
+		if appCommands && cmd.takesRequest() {
+			buf.WriteString("\t// Read the original body with tauricmd.RequestFromContext(ctx) and headers with ipc.HeaderFromContext(ctx, name).\n")
+		}
+		if len(cmd.InjectedParams) > 0 {
+			var skipped []string
+			for _, ip := range cmd.InjectedParams {
+				if appCommands {
+					switch ip.injectedKind {
+					case "Request", "State", "CommandScope", "GlobalScope":
+						continue
+					case "AppHandle":
+						fmt.Fprintf(&buf, "\t// Use b.app for the injected AppHandle %s.\n", ip.RustName)
+						continue
+					case "Window", "WebviewWindow", "Webview":
+						fmt.Fprintf(&buf, "\t// For the desktop %s %s use gourirt.%sFromContext(ctx) from github.com/choism4/gouri/pkg/runtime.\n", ip.injectedKind, ip.RustName, ip.injectedKind)
+						continue
+					}
+				}
+				skipped = append(skipped, fmt.Sprintf("%s (%s)", ip.RustName, ip.RustType))
+			}
+			if len(skipped) > 0 {
+				fmt.Fprintf(&buf, "\t// Skipped Tauri runtime params: %s\n", strings.Join(skipped, ", "))
+			}
+		}
+		fmt.Fprintf(&buf, "\t// TODO(gouri-migrate): port logic from %s:%d\n", cmd.SourceFile, cmd.Line)
+		buf.WriteString("\t_ = ctx\n")
+		if len(cmd.Params) > 0 {
+			buf.WriteString("\t_ = args\n")
+		}
+		if cmd.GoReturn != "" {
+			fmt.Fprintf(&buf, "\tvar zero %s\n", cmd.GoReturn)
+			fmt.Fprintf(&buf, "\treturn zero, fmt.Errorf(%q)\n", "not implemented: "+strings.ReplaceAll(cmd.Name, "%", "%%"))
+		} else {
+			fmt.Fprintf(&buf, "\treturn fmt.Errorf(%q)\n", "not implemented: "+strings.ReplaceAll(cmd.Name, "%", "%%"))
+		}
+		buf.WriteString("}\n\n")
+	}
+
+	formatted, err := format.Source(buf.Bytes())
+	if err != nil {
+		diag := fmt.Sprintf("gofmt backend_migrated.go: %v", err)
+		if allowUnformattedFallback {
+			plan.warnings = append(plan.warnings, diag)
+			return buf.Bytes(), plan.warnings, nil
+		}
+		return nil, plan.warnings, fmt.Errorf("%s", diag)
+	}
+	return formatted, plan.warnings, nil
+}
+
+// Standalone generated libraries also support a target with BindStruct alone.
+func emitStructCommands(buf *bytes.Buffer, plan normalizedCodegenPlan, aliasedCommands []RustCommand) {
 	buf.WriteString("// MigratedCommandTarget is satisfied by core.App and *ipc.Router.\n")
 	buf.WriteString("type MigratedCommandTarget interface {\n")
 	buf.WriteString("\tBindStruct(receiver any) error\n")
@@ -815,7 +1145,7 @@ func generateBackendGoWithFallback(
 	} else {
 		buf.WriteString("\treturn map[string]string{\n")
 		for _, cmd := range aliasedCommands {
-			fmt.Fprintf(&buf, "\t\t%q: %q,\n", cmd.Name, toLowerCamelCase(cmd.GoMethodName))
+			fmt.Fprintf(buf, "\t\t%q: %q,\n", cmd.Name, toLowerCamelCase(cmd.GoMethodName))
 		}
 		buf.WriteString("\t}\n")
 	}
@@ -848,25 +1178,25 @@ func generateBackendGoWithFallback(
 		for _, cmd := range aliasedCommands {
 			if len(cmd.Params) > 0 {
 				argsStruct := plan.argsStructMap[cmd.GoMethodName]
-				fmt.Fprintf(&buf, "\tbindAlias(%q, func(ctx context.Context, payload json.RawMessage) (any, error) {\n", cmd.Name)
-				fmt.Fprintf(&buf, "\t\tvar args %s\n", argsStruct)
+				fmt.Fprintf(buf, "\tbindAlias(%q, func(ctx context.Context, payload json.RawMessage) (any, error) {\n", cmd.Name)
+				fmt.Fprintf(buf, "\t\tvar args %s\n", argsStruct)
 				buf.WriteString("\t\tif trimmed := bytes.TrimSpace(payload); len(trimmed) > 0 && !bytes.Equal(trimmed, []byte(\"null\")) {\n")
 				buf.WriteString("\t\t\tif err := json.Unmarshal(trimmed, &args); err != nil {\n")
 				buf.WriteString("\t\t\t\treturn nil, err\n")
 				buf.WriteString("\t\t\t}\n")
 				buf.WriteString("\t\t}\n")
 				if cmd.GoReturn != "" {
-					fmt.Fprintf(&buf, "\t\treturn backend.%s(ctx, args)\n", cmd.GoMethodName)
+					fmt.Fprintf(buf, "\t\treturn backend.%s(ctx, args)\n", cmd.GoMethodName)
 				} else {
-					fmt.Fprintf(&buf, "\t\treturn nil, backend.%s(ctx, args)\n", cmd.GoMethodName)
+					fmt.Fprintf(buf, "\t\treturn nil, backend.%s(ctx, args)\n", cmd.GoMethodName)
 				}
 				buf.WriteString("\t})\n")
 			} else {
-				fmt.Fprintf(&buf, "\tbindAlias(%q, func(ctx context.Context, _ json.RawMessage) (any, error) {\n", cmd.Name)
+				fmt.Fprintf(buf, "\tbindAlias(%q, func(ctx context.Context, _ json.RawMessage) (any, error) {\n", cmd.Name)
 				if cmd.GoReturn != "" {
-					fmt.Fprintf(&buf, "\t\treturn backend.%s(ctx)\n", cmd.GoMethodName)
+					fmt.Fprintf(buf, "\t\treturn backend.%s(ctx)\n", cmd.GoMethodName)
 				} else {
-					fmt.Fprintf(&buf, "\t\treturn nil, backend.%s(ctx)\n", cmd.GoMethodName)
+					fmt.Fprintf(buf, "\t\treturn nil, backend.%s(ctx)\n", cmd.GoMethodName)
 				}
 				buf.WriteString("\t})\n")
 			}
@@ -874,83 +1204,36 @@ func generateBackendGoWithFallback(
 	}
 	buf.WriteString("\treturn nil\n")
 	buf.WriteString("}\n\n")
-
-	for _, cmd := range plan.commands {
-		argsStruct := plan.argsStructMap[cmd.GoMethodName]
-		if len(cmd.Params) > 0 {
-			fmt.Fprintf(&buf, "// %s holds the JSON arguments for the %s command.\n", argsStruct, cmd.Name)
-			fmt.Fprintf(&buf, "type %s struct {\n", argsStruct)
-			for _, p := range cmd.Params {
-				goType := p.GoType
-				comment := ""
-				if !IsValidGoType(goType) {
-					comment = fmt.Sprintf(" // fallback from %s", p.RustType)
-					goType = "any"
-				}
-				tag := p.JSONName
-				if shouldOmitEmpty(p.Optional, goType, p.RustType, tag) {
-					tag += ",omitempty"
-				}
-				fmt.Fprintf(&buf, "\t%s %s `json:%q`%s\n", p.GoName, goType, tag, comment)
-			}
-			buf.WriteString("}\n\n")
-		}
-
-		fmt.Fprintf(&buf, "// %s is a stub for the Tauri command %q (%s:%d).\n", cmd.GoMethodName, cmd.Name, cmd.SourceFile, cmd.Line)
-		sigParams := "ctx context.Context"
-		if len(cmd.Params) > 0 {
-			sigParams += fmt.Sprintf(", args %s", argsStruct)
-		}
-		if cmd.GoReturn != "" {
-			fmt.Fprintf(&buf, "func (b *MigratedBackend) %s(%s) (%s, error) {\n", cmd.GoMethodName, sigParams, cmd.GoReturn)
-		} else {
-			fmt.Fprintf(&buf, "func (b *MigratedBackend) %s(%s) error {\n", cmd.GoMethodName, sigParams)
-		}
-
-		for _, p := range cmd.Params {
-			if p.GoType == "string" && isCommandChannel(p.RustType) {
-				if pkgName == "main" {
-					fmt.Fprintf(&buf, "\t// Open with b.openChannel(ctx, args.%s). Call Send for each update and Close when the stream ends.\n", p.GoName)
-				} else {
-					fmt.Fprintf(&buf, "\t// Pass args.%s to ipc.ParseChannel with the calling window as sender.\n", p.GoName)
-				}
-			}
-		}
-		if len(cmd.InjectedParams) > 0 {
-			var skipped []string
-			for _, ip := range cmd.InjectedParams {
-				skipped = append(skipped, fmt.Sprintf("%s (%s)", ip.RustName, ip.RustType))
-			}
-			fmt.Fprintf(&buf, "\t// Skipped Tauri runtime params: %s\n", strings.Join(skipped, ", "))
-		}
-		fmt.Fprintf(&buf, "\t// TODO(gouri-migrate): port logic from %s:%d\n", cmd.SourceFile, cmd.Line)
-		buf.WriteString("\t_ = ctx\n")
-		if len(cmd.Params) > 0 {
-			buf.WriteString("\t_ = args\n")
-		}
-		if cmd.GoReturn != "" {
-			fmt.Fprintf(&buf, "\tvar zero %s\n", cmd.GoReturn)
-			fmt.Fprintf(&buf, "\treturn zero, fmt.Errorf(\"not implemented: %s\")\n", cmd.Name)
-		} else {
-			fmt.Fprintf(&buf, "\treturn fmt.Errorf(\"not implemented: %s\")\n", cmd.Name)
-		}
-		buf.WriteString("}\n\n")
-	}
-
-	formatted, err := format.Source(buf.Bytes())
-	if err != nil {
-		diag := fmt.Sprintf("gofmt backend_migrated.go: %v", err)
-		if allowUnformattedFallback {
-			plan.warnings = append(plan.warnings, diag)
-			return buf.Bytes(), plan.warnings, nil
-		}
-		return nil, plan.warnings, fmt.Errorf("%s", diag)
-	}
-	return formatted, plan.warnings, nil
 }
 
-func shouldOmitEmpty(optional bool, goType, rustType, jsonTag string) bool {
-	if !optional || jsonTag == "-" || jsonTag == "" {
+// None is serialized as JSON null by default. Unlike optional command
+// arguments, fields are omitted only when the Rust serializer says so.
+func omitSerdeField(f RustField) bool {
+	if f.Skipped {
+		return false
+	}
+	pred := strings.TrimPrefix(f.SkipSerializingIf, "::")
+	switch pred {
+	case "Option::is_none", "std::option::Option::is_none", "core::option::Option::is_none":
+		return omitOption(f.Optional, f.GoType, f.RustType)
+	case "String::is_empty", "std::string::String::is_empty", "str::is_empty":
+		return f.GoType == "string"
+	case "std::ops::Not::not", "core::ops::Not::not":
+		return f.GoType == "bool"
+	case "Vec::is_empty", "std::vec::Vec::is_empty":
+		return strings.HasPrefix(f.GoType, "[]") || f.GoType == "tauricmd.Bytes"
+	}
+	switch strings.TrimPrefix(pred, "std::collections::") {
+	case "HashMap::is_empty", "BTreeMap::is_empty":
+		return strings.HasPrefix(f.GoType, "map[")
+	case "HashSet::is_empty", "BTreeSet::is_empty", "VecDeque::is_empty":
+		return strings.HasPrefix(f.GoType, "[]") || f.GoType == "tauricmd.Bytes" || strings.HasPrefix(f.GoType, "tauricmd.BTreeSet[")
+	}
+	return false
+}
+
+func omitOption(optional bool, goType, rustType string) bool {
+	if !optional {
 		return false
 	}
 	// Only Option<...> pointer fields (*T) may carry ,omitempty; non-optional
@@ -971,7 +1254,7 @@ func isRustOptionType(rustType string) bool {
 }
 
 // GenerateBackendTestGo emits a gofmt-formatted test suite verifying all migrated
-// structs and command stubs compile and behave deterministically.
+// structs and command signatures without invoking application code.
 func GenerateBackendTestGo(pkgName string, structs []RustStruct, commands []RustCommand) ([]byte, error) {
 	out, _, err := generateBackendTestGoWithFallback(pkgName, structs, nil, nil, commands, false)
 	return out, err
@@ -985,11 +1268,22 @@ func generateBackendTestGoWithFallback(
 	commands []RustCommand,
 	allowUnformattedFallback bool,
 ) ([]byte, []string, error) {
-	plan := normalizeCodegenInputs(structs, enums, typeAliases, commands)
+	return generateBackendTests(pkgName, structs, enums, typeAliases, commands, allowUnformattedFallback, false)
+}
+
+func generateBackendTests(pkgName string, structs []RustStruct, enums []RustEnum, typeAliases []RustTypeAlias, commands []RustCommand, allowUnformattedFallback, appCommands bool) ([]byte, []string, error) {
+	plan := normalizeCodegenInputs(structs, enums, typeAliases, commands, appCommands)
 	var buf bytes.Buffer
 	var warnings []string
+	var inputs testInputs
+	if appCommands {
+		plan.platformFields()
+		plan.useSequenceTypes()
+		inputs = commandTestInputs(&plan)
+	}
+	samples := testSamples(&plan)
 
-	fmt.Fprintf(&buf, "// Generated by gouri migrate. Verifies migrated structs and command stubs.\n\n")
+	fmt.Fprintf(&buf, "// Generated by gouri migrate. Verifies migrated structs and command signatures.\n\n")
 	fmt.Fprintf(&buf, "package %s\n\n", pkgName)
 
 	needsJSON := len(plan.structs) > 0
@@ -1004,11 +1298,18 @@ func generateBackendTestGoWithFallback(
 	if len(plan.commands) > 0 {
 		buf.WriteString("\t\"context\"\n")
 	}
-	if needsJSON {
-		buf.WriteString("\t\"encoding/json\"\n")
+	if inputs.target {
+		buf.WriteString("\"runtime\"\n")
 	}
-	if len(plan.commands) > 0 {
-		buf.WriteString("\t\"strings\"\n")
+	if appCommands && !needsJSON && slices.ContainsFunc(plan.commands, RustCommand.hasBackendArgs) {
+		buf.WriteString("\"github.com/choism4/gouri/pkg/ipc/tauricmd\"\n")
+	}
+	if needsJSON {
+		if appCommands {
+			buf.WriteString("\"github.com/choism4/gouri/pkg/ipc\"\n\"github.com/choism4/gouri/pkg/ipc/tauricmd\"\n")
+		} else {
+			buf.WriteString("\t\"encoding/json\"\n")
+		}
 	}
 	buf.WriteString("\t\"testing\"\n")
 	buf.WriteString(")\n\n")
@@ -1024,51 +1325,61 @@ func generateBackendTestGoWithFallback(
 		for _, s := range plan.structs {
 			fmt.Fprintf(&buf, "\tt.Run(%q, func(t *testing.T) {\n", s.Name)
 			fmt.Fprintf(&buf, "\t\tvar in %s\n", s.Name)
-			buf.WriteString("\t\traw, err := json.Marshal(in)\n")
-			buf.WriteString("\t\tif err != nil {\n")
-			fmt.Fprintf(&buf, "\t\t\tt.Fatalf(\"marshal %s: %%v\", err)\n", s.Name)
-			buf.WriteString("\t\t}\n")
-			fmt.Fprintf(&buf, "\t\tvar out %s\n", s.Name)
-			buf.WriteString("\t\tif err := json.Unmarshal(raw, &out); err != nil {\n")
-			fmt.Fprintf(&buf, "\t\t\tt.Fatalf(\"unmarshal %s: %%v\", err)\n", s.Name)
-			buf.WriteString("\t\t}\n")
+			samples(&buf, "in", s.Name, "")
+			if appCommands {
+				inputs.roundTrip(&buf, "in", "out", s.Name)
+			} else {
+				buf.WriteString("\t\traw, err := json.Marshal(in)\n")
+				buf.WriteString("\t\tif err != nil {\n")
+				fmt.Fprintf(&buf, "\t\t\tt.Fatalf(\"marshal %s: %%v\", err)\n", s.Name)
+				buf.WriteString("\t\t}\n")
+				fmt.Fprintf(&buf, "\t\tvar out %s\n", s.Name)
+				buf.WriteString("\t\tif err := json.Unmarshal(raw, &out); err != nil {\n")
+				fmt.Fprintf(&buf, "\t\t\tt.Fatalf(\"unmarshal %s: %%v\", err)\n", s.Name)
+				buf.WriteString("\t\t}\n")
+			}
 			buf.WriteString("\t})\n")
 		}
 		buf.WriteString("}\n\n")
 	}
 
 	for _, cmd := range plan.commands {
-		fmt.Fprintf(&buf, "func Test%sStub(t *testing.T) {\n", cmd.GoMethodName)
-		buf.WriteString("\tvar backend MigratedBackend\n")
-		callArgs := "context.Background()"
+		fmt.Fprintf(&buf, "func Test%sCommand(t *testing.T) {\n", cmd.GoMethodName)
+		params := "*MigratedBackend, context.Context"
 		if len(cmd.Params) > 0 {
 			argsStruct := plan.argsStructMap[cmd.GoMethodName]
 			fmt.Fprintf(&buf, "\tvar input %s\n", argsStruct)
-			buf.WriteString("\traw, err := json.Marshal(input)\n")
-			buf.WriteString("\tif err != nil {\n")
-			fmt.Fprintf(&buf, "\t\tt.Fatalf(\"marshal %s: %%v\", err)\n", argsStruct)
-			buf.WriteString("\t}\n")
-			fmt.Fprintf(&buf, "\tvar decoded %s\n", argsStruct)
-			buf.WriteString("\tif err := json.Unmarshal(raw, &decoded); err != nil {\n")
-			fmt.Fprintf(&buf, "\t\tt.Fatalf(\"unmarshal %s: %%v\", err)\n", argsStruct)
-			buf.WriteString("\t}\n")
-			callArgs = "context.Background(), decoded"
+			for _, p := range cmd.Params {
+				samples(&buf, "input."+p.GoName, p.GoType, p.RustType)
+			}
+			if appCommands {
+				inputs.roundTrip(&buf, "input", "decoded", argsStruct)
+			} else {
+				buf.WriteString("\traw, err := json.Marshal(input)\n")
+				buf.WriteString("\tif err != nil {\n")
+				fmt.Fprintf(&buf, "\t\tt.Fatalf(\"marshal %s: %%v\", err)\n", argsStruct)
+				buf.WriteString("\t}\n")
+				fmt.Fprintf(&buf, "\tvar decoded %s\n", argsStruct)
+				buf.WriteString("\tif err := json.Unmarshal(raw, &decoded); err != nil {\n")
+				fmt.Fprintf(&buf, "\t\tt.Fatalf(\"unmarshal %s: %%v\", err)\n", argsStruct)
+				buf.WriteString("\t}\n")
+			}
+			params += ", " + argsStruct
 		}
-		assignOp := ":="
-		if len(cmd.Params) > 0 {
-			assignOp = "="
+		if appCommands {
+			for _, ip := range cmd.InjectedParams {
+				if typ := ip.backendType(); typ != "" {
+					params += ", " + typ
+				}
+			}
 		}
+		// Ported handlers may write files or require a live application. Check
+		// their signatures without running them as part of go test.
+		result := "error"
 		if cmd.GoReturn != "" {
-			fmt.Fprintf(&buf, "\t_, err %s backend.%s(%s)\n", assignOp, cmd.GoMethodName, callArgs)
-		} else {
-			fmt.Fprintf(&buf, "\terr %s backend.%s(%s)\n", assignOp, cmd.GoMethodName, callArgs)
+			result = "(" + cmd.GoReturn + ", error)"
 		}
-		buf.WriteString("\tif err == nil {\n")
-		fmt.Fprintf(&buf, "\t\tt.Fatalf(\"expected stub error for %s, got nil\")\n", cmd.Name)
-		buf.WriteString("\t}\n")
-		buf.WriteString("\tif !strings.Contains(err.Error(), \"not implemented\") {\n")
-		fmt.Fprintf(&buf, "\t\tt.Fatalf(\"unexpected stub error for %s: %%v\", err)\n", cmd.Name)
-		buf.WriteString("\t}\n")
+		fmt.Fprintf(&buf, "\tvar _ func(%s) %s = (*MigratedBackend).%s\n", params, result, cmd.GoMethodName)
 		buf.WriteString("}\n\n")
 	}
 

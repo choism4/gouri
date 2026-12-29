@@ -449,6 +449,37 @@ func containsString(list []string, s string) bool {
 	return false
 }
 
+// tauri-bundler scans only the folder containing the main executable.
+// A merge module is linked by WiX, not copied as an application binary.
+// Rust's regex class for the ID is [^\w\d\.], with Unicode word characters.
+var invalidMergeID = regexp.MustCompile(`[^\pL\p{Nl}\pM\p{Nd}\p{Pc}\x{200C}\x{200D}.]`)
+
+func wixMergeModules(dir string) ([]any, error) {
+	dir, err := filepath.Abs(dir)
+	if err != nil {
+		return nil, err
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	var modules []any
+	for _, entry := range entries {
+		if !entry.Type().IsRegular() || !strings.HasSuffix(entry.Name(), ".msm") {
+			continue
+		}
+		path := filepath.Join(dir, entry.Name())
+		if err := wixSafe("merge module", path); err != nil {
+			return nil, err
+		}
+		modules = append(modules, map[string]any{
+			"name": invalidMergeID.ReplaceAllString(entry.Name(), ""),
+			"path": path,
+		})
+	}
+	return modules, nil
+}
+
 // msiData is the template data plus what buildMSI needs beside it.
 type msiData struct {
 	data       map[string]any
@@ -481,6 +512,10 @@ func msiTemplateData(appDir, work string, cfg core.Config, app builtApp, arch st
 			return "", d, err
 		}
 	}
+	modules, err := wixMergeModules(app.dir)
+	if err != nil {
+		return "", d, fmt.Errorf("collect merge modules: %w", err)
+	}
 	data := map[string]any{
 		"product_name":         cfg.ProductName,
 		"version":              opts.version,
@@ -491,7 +526,7 @@ func msiTemplateData(appDir, work string, cfg core.Config, app builtApp, arch st
 		"upgrade_code":         strings.ToLower(upgradeCode),
 		"allow_downgrades":     opts.allowDowngrades,
 		"main_binary_name":     strings.TrimSuffix(app.binaryName, ".exe"),
-		"merge_modules":        []any{},
+		"merge_modules":        modules,
 		"install_webview":      opts.webviewMode != core.WebviewInstallSkip,
 		"component_group_refs": opts.cfg.ComponentGroupRefs,
 		"component_refs":       opts.cfg.ComponentRefs,
@@ -511,6 +546,8 @@ func msiTemplateData(appDir, work string, cfg core.Config, app builtApp, arch st
 	} else {
 		data["webview_installer_args"] = ""
 	}
+	// tauri-bundler keeps MSI WebView2 payloads in the per-arch WiX output.
+	tools := filepath.Join(app.dir, "wix", arch)
 	switch opts.webviewMode {
 	case core.WebviewInstallDownloadBootstrapper:
 		data["download_bootstrapper"] = true
@@ -518,7 +555,7 @@ func msiTemplateData(appDir, work string, cfg core.Config, app builtApp, arch st
 			data["webview_installer_args"] = "&apos;/silent&apos;,"
 		}
 	case core.WebviewInstallEmbedBootstrapper:
-		p, err := webview2Download("GOURI_WEBVIEW2_BOOTSTRAPPER", webview2BootstrapperURL, "MicrosoftEdgeWebview2Setup.exe")
+		p, err := webview2Download(tools, "GOURI_WEBVIEW2_BOOTSTRAPPER", webview2BootstrapperURL, "MicrosoftEdgeWebview2Setup.exe")
 		if err != nil {
 			return "", d, err
 		}
@@ -526,7 +563,7 @@ func msiTemplateData(appDir, work string, cfg core.Config, app builtApp, arch st
 			return "", d, err
 		}
 	case core.WebviewInstallOfflineInstaller:
-		p, err := webview2Download("GOURI_WEBVIEW2_OFFLINE_INSTALLER", webview2OfflineInstallerURL[arch], "MicrosoftEdgeWebView2RuntimeInstaller-"+arch+".exe")
+		p, err := webview2Download(filepath.Join(tools, arch), "GOURI_WEBVIEW2_OFFLINE_INSTALLER", webview2OfflineInstallerURL[arch], "MicrosoftEdgeWebView2RuntimeInstaller-"+arch+".exe")
 		if err != nil {
 			return "", d, err
 		}
@@ -575,7 +612,7 @@ func msiTemplateData(appDir, work string, cfg core.Config, app builtApp, arch st
 
 	// Payload: the executable and the sidecars next to it keep their names (the template's
 	// File elements have no Name); everything else is a resource staged under a neutral name.
-	payload, err := windowsPayload(app)
+	payload, err := windowsInstallerPayload(app, cfg, arch)
 	if err != nil {
 		return "", d, err
 	}
@@ -647,6 +684,9 @@ func msiTemplateData(appDir, work string, cfg core.Config, app builtApp, arch st
 	data["resource_file_ids"] = ids
 	data["binaries"] = binaries
 
+	if err := addFileAssociations(data, cfg); err != nil {
+		return "", d, err
+	}
 	schemes, err := deepLinkDesktopSchemes(cfg)
 	if err != nil {
 		return "", d, err
@@ -726,6 +766,18 @@ func xmlEscapeValue(v any) any {
 		out := make([]string, len(x))
 		for i, s := range x {
 			out[i] = xmlText(s)
+		}
+		return out
+	case []any:
+		out := make([]any, len(x))
+		for i, item := range x {
+			out[i] = xmlEscapeValue(item)
+		}
+		return out
+	case map[string]any:
+		out := make(map[string]any, len(x))
+		for k, item := range x {
+			out[k] = xmlEscapeValue(item)
 		}
 		return out
 	case []wixBinary:

@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/choism4/gouri/internal/port/tauriutils"
 	"github.com/choism4/gouri/pkg/core"
 )
 
@@ -19,6 +20,18 @@ const (
 	defaultIdentifier    = "com.gouri.migrated"
 	defaultProductPrefix = "GouriApp"
 )
+
+// Rust booleans with serde(default) accept an absent key but reject an
+// explicit null. Go's json.Unmarshal into bool would silently accept both.
+func decodeConfigBool(raw json.RawMessage, dst *bool, name string) error {
+	if len(raw) == 0 {
+		return nil
+	}
+	if bytes.Equal(raw, []byte("null")) || json.Unmarshal(raw, dst) != nil {
+		return fmt.Errorf("%s: expected a boolean", name)
+	}
+	return nil
+}
 
 type tauriConfigRaw struct {
 	MainBinaryName string `json:"mainBinaryName,omitempty"`
@@ -30,53 +43,68 @@ type tauriConfigRaw struct {
 		Version     string `json:"version"`
 	} `json:"package"`
 	Build *struct {
-		DevURL             string            `json:"devUrl"`
-		DevPath            string            `json:"devPath"`
-		FrontendDist       json.RawMessage   `json:"frontendDist"`
-		DistDir            json.RawMessage   `json:"distDir"`
-		BeforeDevCommand   *core.HookCommand `json:"beforeDevCommand"`
-		BeforeBuildCommand *core.HookCommand `json:"beforeBuildCommand"`
+		Runner                 json.RawMessage   `json:"runner"`
+		Windows                json.RawMessage   `json:"windows"`
+		Features               []string          `json:"features"`
+		RemoveUnusedCommands   json.RawMessage   `json:"removeUnusedCommands"`
+		DevURL                 string            `json:"devUrl"`
+		DevPath                string            `json:"devPath"`
+		FrontendDist           json.RawMessage   `json:"frontendDist"`
+		DistDir                json.RawMessage   `json:"distDir"`
+		AdditionalWatchFolders json.RawMessage   `json:"additionalWatchFolders"`
+		BeforeDevCommand       *core.HookCommand `json:"beforeDevCommand"`
+		BeforeBuildCommand     *core.HookCommand `json:"beforeBuildCommand"`
+		BeforeBundleCommand    *core.HookCommand `json:"beforeBundleCommand"`
 		// WithGlobalTauri is the Tauri v1 location of app.withGlobalTauri.
 		WithGlobalTauri bool `json:"withGlobalTauri"`
 	} `json:"build"`
 	Bundle *struct {
-		Icon        []string             `json:"icon"`
-		Resources   core.BundleResources `json:"resources"`
-		Frameworks  []string             `json:"frameworks"`
-		ExternalBin []string             `json:"externalBin"`
+		Active           *bool           `json:"active"`
+		UseLocalToolsDir json.RawMessage `json:"useLocalToolsDir"`
+		Category         string          `json:"category,omitempty"`
+		FileAssociations json.RawMessage `json:"fileAssociations"`
+		IOS              json.RawMessage `json:"iOS"`
+		Android          json.RawMessage `json:"android"`
+		Icon             []string        `json:"icon"`
+		Resources        tauriResources  `json:"resources"`
+		Frameworks       []string        `json:"frameworks"`
+		ExternalBin      []string        `json:"externalBin"`
 		// Tauri's Updater enum: a boolean or "v1Compatible"; the same JSON as core's type.
 		CreateUpdaterArtifacts core.UpdaterArtifacts `json:"createUpdaterArtifacts"`
 		MacOS                  *tauriMacOSBundleRaw  `json:"macOS"`
 		// Tauri's BundleTarget: "all", one format, or a list; validated by core.
 		Targets          core.BundleTargets      `json:"targets"`
 		Publisher        string                  `json:"publisher"`
-		Homepage         string                  `json:"homepage"`
+		Homepage         *string                 `json:"homepage"`
 		Copyright        string                  `json:"copyright"`
-		ShortDescription string                  `json:"shortDescription"`
-		LongDescription  string                  `json:"longDescription"`
-		License          string                  `json:"license"`
+		ShortDescription *string                 `json:"shortDescription"`
+		LongDescription  *string                 `json:"longDescription"`
+		License          *string                 `json:"license"`
 		Linux            *core.LinuxBundleConfig `json:"linux"`
 		LicenseFile      string                  `json:"licenseFile"`
 		// The keys tauriConfigSpec lists are read; the spec reports the rest.
-		Windows *core.WindowsBundleConfig `json:"windows"`
+		Windows *struct {
+			core.WindowsBundleConfig
+			Mode              json.RawMessage `json:"webviewInstallMode"`
+			TimestampProtocol json.RawMessage `json:"tsp"`
+		} `json:"windows"`
 	} `json:"bundle"`
-	Plugins *struct {
-		Updater  *tauriUpdaterRaw `json:"updater"`
-		DeepLink json.RawMessage  `json:"deep-link"`
-		CLI      json.RawMessage  `json:"cli"`
-		Opener   json.RawMessage  `json:"opener"`
-		Shell    json.RawMessage  `json:"shell"`
-	} `json:"plugins"`
-	App *struct {
-		EnableGTKAppID  bool                 `json:"enableGTKAppId,omitempty"`
-		TrayIcon        *core.TrayIconConfig `json:"trayIcon"`
-		Windows         []tauriWindowRaw     `json:"windows"`
-		WithGlobalTauri bool                 `json:"withGlobalTauri"`
-		MacOSPrivateApi bool                 `json:"macOSPrivateApi"`
-		Security        *struct {
-			CSP           json.RawMessage           `json:"csp"`
-			DevCSP        json.RawMessage           `json:"devCsp"`
-			AssetProtocol *core.AssetProtocolConfig `json:"assetProtocol"`
+	Plugins map[string]json.RawMessage `json:"plugins"`
+	App     *struct {
+		AppDirectoriesOverride       json.RawMessage      `json:"appDirectoriesOverride,omitempty"`
+		EnableGTKAppID               bool                 `json:"enableGTKAppId,omitempty"`
+		AndroidTauriProtocolHostname *string              `json:"androidTauriProtocolHostname,omitempty"`
+		TrayIcon                     *core.TrayIconConfig `json:"trayIcon"`
+		Windows                      json.RawMessage      `json:"windows"`
+		WithGlobalTauri              bool                 `json:"withGlobalTauri"`
+		MacOSPrivateApi              bool                 `json:"macOSPrivateApi"`
+		Security                     *struct {
+			FreezePrototype bool                      `json:"freezePrototype"`
+			CSP             json.RawMessage           `json:"csp"`
+			DevCSP          json.RawMessage           `json:"devCsp"`
+			Pattern         json.RawMessage           `json:"pattern"`
+			Headers         json.RawMessage           `json:"headers"`
+			AssetProtocol   *core.AssetProtocolConfig `json:"assetProtocol"`
 			// A boolean or a list. Tauri 1 has it too.
 			DisabledCSP  *core.DisabledCSPModification `json:"dangerousDisableAssetCspModification"`
 			Capabilities []json.RawMessage             `json:"capabilities"`
@@ -92,8 +120,9 @@ type tauriConfigRaw struct {
 		Updater  *tauriUpdaterRaw `json:"updater"`
 		Windows  []tauriWindowRaw `json:"windows"`
 		Security *struct {
-			CSP           json.RawMessage           `json:"csp"`
-			AssetProtocol *core.AssetProtocolConfig `json:"assetProtocol"`
+			FreezePrototype bool                      `json:"freezePrototype"`
+			CSP             json.RawMessage           `json:"csp"`
+			AssetProtocol   *core.AssetProtocolConfig `json:"assetProtocol"`
 			// A boolean or a list. Tauri 1 has it too.
 			DisabledCSP *core.DisabledCSPModification `json:"dangerousDisableAssetCspModification"`
 		} `json:"security"`
@@ -101,12 +130,18 @@ type tauriConfigRaw struct {
 }
 
 type tauriMacOSBundleRaw struct {
+	DMG                  json.RawMessage       `json:"dmg"`
+	Files                map[string]string     `json:"files"`
+	ProviderShortName    *string               `json:"providerShortName"`
 	Frameworks           []string              `json:"frameworks"`
 	SigningIdentity      string                `json:"signingIdentity"`
 	Entitlements         string                `json:"entitlements"`
 	HardenedRuntime      *bool                 `json:"hardenedRuntime"`
 	InfoPlist            *core.InfoPlistConfig `json:"infoPlist"`
-	MinimumSystemVersion string                `json:"minimumSystemVersion"`
+	MinimumSystemVersion json.RawMessage       `json:"minimumSystemVersion"`
+	BundleName           *string               `json:"bundleName"`
+	BundleVersion        *string               `json:"bundleVersion"`
+	ExceptionDomain      *string               `json:"exceptionDomain"`
 }
 
 type tauriUpdaterRaw struct {
@@ -121,20 +156,86 @@ type tauriUpdaterRaw struct {
 	DangerousAcceptInvalidHostnames    bool `json:"dangerousAcceptInvalidHostnames"`
 }
 
-type tauriDeepLinkRaw struct {
-	Desktop json.RawMessage `json:"desktop"`
+// Validate the raw values before encoding/json can coalesce null, false and
+// an absent key. Only check known Tauri settings here. The migration report
+// handles unknown names and the v1 window structure has its own defaults.
+func decodeTauriV2Windows(data []byte, schema tauriutils.WindowSchema) ([]tauriWindowRaw, error) {
+	var objects []map[string]json.RawMessage
+	if err := json.Unmarshal(data, &objects); err != nil {
+		return nil, err
+	}
+	if objects == nil {
+		return nil, fmt.Errorf("app.windows: expected array")
+	}
+	result := make([]tauriWindowRaw, len(objects))
+	for i, obj := range objects {
+		if obj == nil {
+			return nil, fmt.Errorf("app.windows[%d]: expected window object", i)
+		}
+		// Ignore unknown keys here so the migration report can name them.
+		// Gouri's two native extensions are handled by tauriWindowRaw.
+		known := make(map[string]json.RawMessage, len(obj))
+		for k, v := range obj {
+			if tauriWindowSpec.Children[k] != nil && k != "disableIpc" && k != "vibrancy" {
+				known[k] = v
+			}
+		}
+		raw, err := json.Marshal(known)
+		if err != nil {
+			return nil, err
+		}
+		decoded, err := schema.DecodeWindowConfig(raw)
+		if err != nil {
+			return nil, fmt.Errorf("app.windows[%d]: %w", i, err)
+		}
+		// Tauri accepts RGB and RGBA tuples, objects and hex strings.
+		// Gouri's native window option accepts hex strings.
+		if c := decoded.BackgroundColor; c != nil {
+			obj["backgroundColor"] = json.RawMessage(fmt.Sprintf(`"#%02x%02x%02x%02x"`, c.R, c.G, c.B, c.A))
+		}
+		// A legacy hex string may be invalid for the current config reader.
+		// Persist its decoded bytes, leaving all other effect settings intact.
+		if e := decoded.WindowEffects; schema.Color == tauriutils.RadixColor && e != nil && e.Color != nil {
+			var effects map[string]json.RawMessage
+			if err := json.Unmarshal(obj["windowEffects"], &effects); err != nil {
+				return nil, err
+			}
+			c := e.Color
+			effects["color"] = json.RawMessage(fmt.Sprintf("[%d,%d,%d,%d]", c.R, c.G, c.B, c.A))
+			obj["windowEffects"], err = json.Marshal(effects)
+			if err != nil {
+				return nil, err
+			}
+		}
+		raw, err = json.Marshal(obj)
+		if err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal(raw, &result[i]); err != nil {
+			return nil, fmt.Errorf("app.windows[%d]: %w", i, err)
+		}
+		// Defaults apply only to omitted fields. In particular, "" is
+		// distinct from both the default label and the default app path.
+		result[i].Label = decoded.Label
+		result[i].URL = decoded.URL.Value
+		if decoded.Theme != nil {
+			result[i].Theme = decoded.Theme.String()
+		}
+		if _, ok := obj["titleBarStyle"]; ok {
+			result[i].TitleBarStyle = decoded.TitleBarStyle.String()
+		}
+	}
+	return result, nil
 }
 
 type tauriWindowRaw struct {
+	core.WindowBehavior
 	WindowEffects *json.RawMessage `json:"windowEffects,omitempty"`
 
-	Create               *bool          `json:"create"`
-	Label                string         `json:"label"`
-	Title                *string        `json:"title"`
-	Width                int            `json:"width"`
-	Height               int            `json:"height"`
-	MinWidth             int            `json:"minWidth"`
-	MinHeight            int            `json:"minHeight"`
+	Create *bool   `json:"create"`
+	Label  string  `json:"label"`
+	Title  *string `json:"title"`
+	core.WindowDimensions
 	Resizable            *bool          `json:"resizable"`
 	Visible              *bool          `json:"visible"`
 	TitleBarStyle        string         `json:"titleBarStyle"`
@@ -150,7 +251,7 @@ type tauriWindowRaw struct {
 	Theme                string         `json:"theme"`
 	TrafficLightPosition *core.Position `json:"trafficLightPosition"`
 	Vibrancy             string         `json:"vibrancy"`
-	UserAgent            string         `json:"userAgent"`
+	UserAgent            *string        `json:"userAgent"`
 	DisableIPC           *bool          `json:"disableIpc"`
 	URL                  string         `json:"url"`
 	DragDropEnabled      *bool          `json:"dragDropEnabled"`
@@ -187,7 +288,7 @@ type ProjectConfigOptions struct {
 	// in the Tauri config (resolved by Tauri against SrcTauriDir) is rebased onto it.
 	OutputDir string
 	// FrontendDir is the Tauri frontend directory (where package.json lives), the default
-	// working directory of beforeDevCommand/beforeBuildCommand.
+	// working directory of build hook.
 	FrontendDir string
 	// ProjectRoot bounds relative rebasing: paths stay relative only while both OutputDir
 	// and the referenced file live under it; otherwise they are written as absolute paths.
@@ -209,6 +310,14 @@ type ProjectConfigResult struct {
 // overlays (merged with RFC 7396 like Tauri does) into gouri.conf.json and per-platform
 // gouri.<platform>.conf.json overlays.
 func TranslateProjectConfig(opts ProjectConfigOptions) (ProjectConfigResult, error) {
+	root := opts.ProjectRoot
+	if root == "" {
+		root = filepath.Dir(opts.SrcTauriDir)
+	}
+	return translateProjectConfig(opts, loadCargoMember(root, opts.SrcTauriDir), nil)
+}
+
+func translateProjectConfig(opts ProjectConfigOptions, member cargoMember, cli *targetOverride) (ProjectConfigResult, error) {
 	var res ProjectConfigResult
 	confPath, err := findTauriConfigFile(opts.SrcTauriDir)
 	if err != nil {
@@ -229,15 +338,18 @@ func TranslateProjectConfig(opts ProjectConfigOptions) (ProjectConfigResult, err
 		frontendDir:  opts.FrontendDir,
 		projectRoot:  opts.ProjectRoot,
 		fileName:     filepath.Base(confPath),
+		baseConfig:   &base,
 	}
-	declared, declaredWarnings, err := scanDeclaredCommands(opts.SrcTauriDir)
+	manifest, declaredWarnings, err := scanCargoAppManifest(opts.SrcTauriDir, member)
 	if err != nil {
 		return res, err
 	}
-	tctx.declaredCommands = declared
+	tctx.manifest = manifest
 	if tctx.projectRoot == "" {
 		tctx.projectRoot = filepath.Dir(opts.SrcTauriDir)
 	}
+	tctx.tauriCLI = tctx.cliVersion()
+	tctx.cargo = member
 	baseJSON, err := json.Marshal(baseValue)
 	if err != nil {
 		return res, err
@@ -256,37 +368,55 @@ func TranslateProjectConfig(opts ProjectConfigOptions) (ProjectConfigResult, err
 	}
 	for _, platform := range tauriPlatforms {
 		overlayPath := findTauriPlatformConfigFile(opts.SrcTauriDir, platform)
-		if overlayPath == "" {
-			continue
-		}
-		overlay, err := readTauriConfigFile(overlayPath)
-		if err != nil {
-			return res, err
-		}
-		// Tauri merges the raw values, then resolves aliases while deserializing.
-		rawMerged, _ := core.MergePatch(base.Value, overlay.Value).(map[string]any)
-		merged, err := normalizeTauriConfigKeys(filepath.Base(overlayPath), rawMerged)
-		if err != nil {
-			return res, err
-		}
-		overlayValue, err := normalizeTauriConfigKeys(filepath.Base(overlayPath), overlay.Value)
-		if err != nil {
-			return res, err
-		}
-		mergedJSON, err := json.Marshal(merged)
-		if err != nil {
-			return res, err
-		}
 		octx := tctx
-		octx.fileName = filepath.Base(overlayPath)
+		octx.platform = platform
+		selected := cli != nil && cli.platform == platform
+		rawMerged := base.Value
+		mergedJSON, overlayValue := baseJSON, baseValue
+		if overlayPath == "" {
+			if !mayHaveTargetFeatures(tctx.cargo.manifest) {
+				if selected {
+					if err := cli.translate(octx, rawMerged, baseOut); err != nil {
+						return res, err
+					}
+				}
+				continue
+			}
+		} else {
+			octx.fileName = filepath.Base(overlayPath)
+			overlay, err := readTauriConfigFile(overlayPath)
+			if err != nil {
+				return res, err
+			}
+			octx.overlayConfig = &overlay
+			// Tauri merges the raw values, then resolves aliases while deserializing.
+			rawMerged, _ = core.MergePatch(base.Value, overlay.Value).(map[string]any)
+			merged, err := normalizeTauriConfigKeys(filepath.Base(overlayPath), rawMerged)
+			if err != nil {
+				return res, err
+			}
+			overlayValue, err = normalizeTauriConfigKeys(filepath.Base(overlayPath), overlay.Value)
+			if err != nil {
+				return res, err
+			}
+			mergedJSON, err = json.Marshal(merged)
+			if err != nil {
+				return res, err
+			}
+		}
 		_, platBytes, platWarnings, err := translateConfig(mergedJSON, overlayValue, octx)
 		if err != nil {
-			return res, fmt.Errorf("%s: %w", filepath.Base(overlayPath), err)
+			return res, fmt.Errorf("%s: %w", octx.fileName, err)
 		}
 		res.Warnings = append(res.Warnings, filterOverlayWarnings(platWarnings, warnings)...)
 		platOut, err := decodeGenericObject(platBytes)
 		if err != nil {
 			return res, err
+		}
+		if selected {
+			if err := cli.translate(octx, rawMerged, platOut); err != nil {
+				return res, err
+			}
 		}
 		patch, changed := jsonMergeDiff(baseOut, platOut)
 		if !changed {
@@ -299,8 +429,7 @@ func TranslateProjectConfig(opts ProjectConfigOptions) (ProjectConfigResult, err
 		if res.PlatformOverlays == nil {
 			res.PlatformOverlays = map[string][]byte{}
 		}
-		goos := map[string]string{"macos": "darwin", "windows": "windows", "linux": "linux"}[platform]
-		res.PlatformOverlays[core.PlatformConfigFileName(goos)] = append(patchBytes, '\n')
+		res.PlatformOverlays[core.PlatformConfigFileName(platform)] = append(patchBytes, '\n')
 	}
 	return res, nil
 }
@@ -345,14 +474,18 @@ func TranslateConfigBytesWithJSON(data []byte, fallbackName string) (core.Config
 }
 
 type translateContext struct {
-	fallbackName string
-	srcTauriDir  string
-	outDir       string
-	frontendDir  string
-	projectRoot  string
-	fileName     string
-	// declaredCommands are the application commands that need a permission.
-	declaredCommands []string
+	baseConfig, overlayConfig, cliConfig *tauriConfigFile
+	cargo                                cargoMember
+	platform                             string
+	tauriCLI                             string
+	fallbackName                         string
+	srcTauriDir                          string
+	outDir                               string
+	frontendDir                          string
+	projectRoot                          string
+	fileName                             string
+	// The app manifest is shared by the base and all platform overrides.
+	manifest core.SecurityConfig
 }
 
 // rebase converts a path that Tauri resolves against srcTauriDir into one relative to the
@@ -388,10 +521,35 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 	}
 
 	warnings := reportUntranslatedTauriKeys(tctx.fileName, reportOn)
+	var directories json.RawMessage
+	if raw.App != nil {
+		override, err := tauriutils.UnmarshalAppDirectoriesOverrideJSON(raw.App.AppDirectoriesOverride)
+		if err != nil {
+			return core.Config{}, nil, warnings, fmt.Errorf("%s: app.appDirectoriesOverride: %w", tctx.fileName, err)
+		}
+		if override != nil {
+			directories = raw.App.AppDirectoriesOverride
+		}
+	}
+
+	var cargo cargoDefaults
+	if raw.Tauri == nil && srcTauriDir != "" {
+		var features []string
+		if raw.Build != nil {
+			features = raw.Build.Features
+		}
+		cargo = tctx.cargoDefaults(features)
+		if cargo.ambiguous && raw.MainBinaryName == "" {
+			warnings = append(warnings, "Cargo.toml: multiple binary targets without a main target or default-run; set mainBinaryName in the generated config")
+		}
+	}
 
 	productName := strings.TrimSpace(raw.ProductName)
 	if productName == "" && raw.Package != nil {
 		productName = strings.TrimSpace(raw.Package.ProductName)
+	}
+	if productName == "" {
+		productName = cargo.name
 	}
 	if productName == "" {
 		if strings.TrimSpace(fallbackName) != "" && fallbackName != "." && fallbackName != string(filepath.Separator) {
@@ -408,7 +566,7 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 	}
 	if raw.Tauri == nil && srcTauriDir != "" {
 		if version == "" {
-			version = cargoPackageVersion(srcTauriDir)
+			version = cargo.version
 		} else if strings.HasSuffix(strings.ToLower(version), ".json") {
 			resolved, err := tctx.versionFromJSON(version)
 			if err != nil {
@@ -431,8 +589,46 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 		warnings = append(warnings, fmt.Sprintf("missing identifier in tauri.conf.json; defaulted to %q", identifier))
 	}
 
-	var buildCfg core.BuildConfig
+	buildCfg := core.BuildConfig{
+		TauriCrateVersion:   cargo.tauri,
+		TauriPluginVersions: cargo.plugins,
+		TauriDependencies:   cargo.dependencies,
+		TauriACL:            cargo.acl,
+		TauriCLIVersion:     tctx.tauriCLI,
+		CargoPackageName:    cargo.name,
+		CargoBinaryName:     cargo.binary,
+		CargoTrayIcon:       cargo.trayIcon,
+		TauriFeatures:       cargo.tauriFeatures,
+		TauriTargets:        cargo.tauriTargets,
+		CargoAuthors:        cargo.authors,
+		CargoDescription:    cargo.description,
+	}
 	if raw.Build != nil {
+		if err := decodeConfigBool(raw.Build.RemoveUnusedCommands, &buildCfg.RemoveUnusedCommands, "build.removeUnusedCommands"); err != nil {
+			return core.Config{}, nil, warnings, err
+		}
+		runner, err := tauriutils.UnmarshalRunnerConfigJSON(raw.Build.Runner)
+		if err != nil {
+			return core.Config{}, nil, warnings, fmt.Errorf("build.runner: %w", err)
+		}
+		if runner != nil {
+			buildCfg.RunnerDevFeatures = cargo.runnerDevFeatures
+			buildCfg.Runner, err = runner.MarshalJSON()
+			if err != nil {
+				return core.Config{}, nil, warnings, err
+			}
+			if base := tctx.rebase("."); base != "." {
+				buildCfg.RunnerBaseDir = base
+			}
+		}
+		if len(raw.Build.Windows) != 0 {
+			w, err := tauriutils.UnmarshalWindowsBuildConfigJSON(raw.Build.Windows)
+			if err != nil {
+				return core.Config{}, nil, warnings, fmt.Errorf("build.windows: %w", err)
+			}
+			buildCfg.Windows.StaticVCRuntime = &w.StaticVCRuntime
+		}
+		buildCfg.Features = raw.Build.Features
 		buildCfg.DevURL = firstNonEmpty(raw.Build.DevURL, raw.Build.DevPath)
 		distRaw := raw.Build.FrontendDist
 		if len(bytes.TrimSpace(distRaw)) == 0 || bytes.Equal(bytes.TrimSpace(distRaw), []byte("null")) {
@@ -441,10 +637,7 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 		if dir, files, err := parseTauriFrontendDist(distRaw); err != nil {
 			return core.Config{}, nil, warnings, fmt.Errorf("%s: build.frontendDist: %w", tctx.fileName, err)
 		} else if isRemoteURL(dir) {
-			if buildCfg.DevURL == "" {
-				buildCfg.DevURL = dir
-			}
-			warnings = append(warnings, fmt.Sprintf("%s: build.frontendDist is the remote URL %q; Gouri embeds production assets and cannot load a remote production URL, so the window falls back to embedded dist/ (the URL is kept as build.devUrl for gouri dev)", tctx.fileName, dir))
+			buildCfg.FrontendDist = dir
 		} else if len(files) > 0 {
 			for _, f := range files {
 				buildCfg.FrontendDistFiles = append(buildCfg.FrontendDistFiles, tctx.rebase(f))
@@ -452,8 +645,21 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 		} else if dir != "" {
 			buildCfg.FrontendDist = tctx.rebase(dir)
 		}
+		if len(raw.Build.AdditionalWatchFolders) != 0 {
+			var folders []*string
+			if err := json.Unmarshal(raw.Build.AdditionalWatchFolders, &folders); err != nil || folders == nil {
+				return core.Config{}, nil, warnings, fmt.Errorf("%s: build.additionalWatchFolders must be an array of paths", tctx.fileName)
+			}
+			for i, path := range folders {
+				if path == nil {
+					return core.Config{}, nil, warnings, fmt.Errorf("%s: build.additionalWatchFolders[%d] must be a path", tctx.fileName, i)
+				}
+				buildCfg.AdditionalWatchFolders = append(buildCfg.AdditionalWatchFolders, tctx.rebase(*path))
+			}
+		}
 		buildCfg.BeforeDevCommand = translateHookCommand(raw.Build.BeforeDevCommand, tctx)
 		buildCfg.BeforeBuildCommand = translateHookCommand(raw.Build.BeforeBuildCommand, tctx)
+		buildCfg.BeforeBundleCommand = translateHookCommand(raw.Build.BeforeBundleCommand, tctx)
 	}
 	if strings.TrimSpace(buildCfg.FrontendDist) == "" && len(buildCfg.FrontendDistFiles) == 0 {
 		buildCfg.FrontendDist = core.DefaultFrontendDist
@@ -464,23 +670,30 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 
 	var rawWindows []tauriWindowRaw
 	if raw.App != nil && len(raw.App.Windows) > 0 {
-		rawWindows = raw.App.Windows
+		schema, _ := tauriutils.WindowSchemaForVersion(cargo.dependencies["tauri/tauri-utils"])
+		var err error
+		rawWindows, err = decodeTauriV2Windows(raw.App.Windows, schema)
+		if err != nil {
+			return core.Config{}, nil, warnings, fmt.Errorf("parse %s: %w", tctx.fileName, err)
+		}
 	} else if raw.Tauri != nil && len(raw.Tauri.Windows) > 0 {
 		rawWindows = raw.Tauri.Windows
 	}
 
 	tauriWindowDefaults := raw.Tauri == nil
 	if tauriWindowDefaults && len(rawWindows) == 0 {
-		warnings = append(warnings, fmt.Sprintf("%s: no startup windows declared; port any windows created in Rust setup to Go", tctx.fileName))
+		warnings = append(warnings, fmt.Sprintf("%s: no startup windows declared. Check that your setup hook opens the expected windows", tctx.fileName))
 	}
 	windows := make([]core.WindowOptions, 0, len(rawWindows))
 	for _, w := range rawWindows {
 		// Tauri v2 WindowConfig defaults (tauri-utils config.rs): 800x600, title "Tauri App".
-		if w.Width == 0 {
-			w.Width = tauriDefaultWindowWidth
+		if w.Width == nil || (!tauriWindowDefaults && *w.Width == 0) {
+			width := float64(tauriDefaultWindowWidth)
+			w.Width = &width
 		}
-		if w.Height == 0 {
-			w.Height = tauriDefaultWindowHeight
+		if w.Height == nil || (!tauriWindowDefaults && *w.Height == 0) {
+			height := float64(tauriDefaultWindowHeight)
+			w.Height = &height
 		}
 		title := tauriDefaultWindowTitle
 		if w.Title != nil {
@@ -494,20 +707,28 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 		if w.Resizable != nil {
 			resizable = *w.Resizable
 		}
+		if !tauriWindowDefaults {
+			w.Label = strings.TrimSpace(w.Label)
+			w.URL = strings.TrimSpace(w.URL)
+		}
+		var userAgent string
+		if w.UserAgent != nil {
+			userAgent = *w.UserAgent
+			if !tauriWindowDefaults {
+				userAgent = strings.TrimSpace(userAgent)
+			}
+		}
 		var visible *bool
 		if w.Visible != nil {
 			v := *w.Visible
 			visible = &v
 		}
-		windows = append(windows, core.WindowOptions{
+		win := core.WindowOptions{
+			WindowBehavior:       w.WindowBehavior,
 			WindowEffects:        w.WindowEffects,
 			Create:               w.Create,
-			Label:                strings.TrimSpace(w.Label),
+			Label:                w.Label,
 			Title:                title,
-			Width:                w.Width,
-			Height:               w.Height,
-			MinWidth:             w.MinWidth,
-			MinHeight:            w.MinHeight,
 			Resizable:            resizable,
 			Visible:              visible,
 			TitleBarStyle:        strings.TrimSpace(w.TitleBarStyle),
@@ -523,16 +744,19 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 			Theme:                strings.TrimSpace(w.Theme),
 			TrafficLightPosition: w.TrafficLightPosition,
 			Vibrancy:             strings.TrimSpace(w.Vibrancy),
-			UserAgent:            strings.TrimSpace(w.UserAgent),
+			UserAgent:            userAgent,
+			EmptyUserAgent:       tauriWindowDefaults && w.UserAgent != nil && userAgent == "",
 			DisableIPC:           w.DisableIPC != nil && *w.DisableIPC,
-			URL:                  strings.TrimSpace(w.URL),
+			URL:                  w.URL,
 			DragDropEnabled:      w.DragDropEnabled,
 			UseHTTPSScheme:       w.UseHTTPSScheme != nil && *w.UseHTTPSScheme,
 			BackgroundColor:      strings.TrimSpace(w.BackgroundColor),
 			Fullscreen:           w.Fullscreen != nil && *w.Fullscreen,
 			AcceptFirstMouse:     w.AcceptFirstMouse != nil && *w.AcceptFirstMouse,
 			BackgroundThrottling: strings.TrimSpace(w.BackgroundThrottling),
-		})
+		}
+		win.SetLogicalSize(w.WindowDimensions)
+		windows = append(windows, win)
 	}
 
 	var rawCSP, rawDevCSP json.RawMessage
@@ -565,8 +789,36 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 	}
 
 	var capabilities []json.RawMessage
+	var freezePrototype bool
+	var headers, pattern json.RawMessage
 	if raw.App != nil && raw.App.Security != nil {
 		capabilities = raw.App.Security.Capabilities
+		if data := raw.App.Security.Pattern; len(data) > 0 {
+			p, err := tauriutils.UnmarshalPatternJSON(data)
+			if err != nil {
+				return core.Config{}, nil, warnings, fmt.Errorf("%s: app.security.pattern: %w", tctx.fileName, err)
+			}
+			if p.Use == "isolation" {
+				if p.Dir == "" {
+					p.Dir = "."
+				}
+				p.Dir = tctx.rebase(p.Dir)
+			}
+			pattern, err = p.MarshalJSON()
+			if err != nil {
+				return core.Config{}, nil, warnings, err
+			}
+		}
+		freezePrototype = raw.App.Security.FreezePrototype
+		parsed, err := tauriutils.UnmarshalHeadersJSON(raw.App.Security.Headers)
+		if err != nil {
+			return core.Config{}, nil, warnings, fmt.Errorf("%s: app.security.headers: %w", tctx.fileName, err)
+		}
+		if parsed != nil {
+			headers = raw.App.Security.Headers
+		}
+	} else if raw.Tauri != nil && raw.Tauri.Security != nil {
+		freezePrototype = raw.Tauri.Security.FreezePrototype
 	}
 
 	// The pages keep the origin that they had, and with it what they stored there and what servers know them by.
@@ -581,6 +833,13 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 	// injects window.__TAURI__ the same way.
 	withGlobalTauri := (raw.App != nil && raw.App.WithGlobalTauri) || (raw.Build != nil && raw.Build.WithGlobalTauri)
 	macOSPrivateApi := raw.App != nil && raw.App.MacOSPrivateApi
+	var androidHostname *string
+	if raw.App != nil && raw.App.AndroidTauriProtocolHostname != nil {
+		androidHostname = raw.App.AndroidTauriProtocolHostname
+		if err := tauriutils.ValidateAndroidTauriProtocolHostname(*androidHostname); err != nil {
+			return core.Config{}, nil, warnings, fmt.Errorf("%s: %w", tctx.fileName, err)
+		}
+	}
 
 	var rawIcons []string
 	var rawResources core.BundleResources
@@ -588,7 +847,7 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 	var rawMacOS *tauriMacOSBundleRaw
 	if raw.Bundle != nil {
 		rawIcons = raw.Bundle.Icon
-		rawResources = raw.Bundle.Resources
+		rawResources = core.BundleResources(raw.Bundle.Resources)
 		rawFrameworks = raw.Bundle.Frameworks
 		rawMacOS = raw.Bundle.MacOS
 	}
@@ -604,7 +863,10 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 		}
 	}
 	bundleIcons := tctx.rebaseList(normalizeBundleIcons(rawIcons))
-	bundleResources := tctx.rebaseResources(normalizeBundleResources(rawResources))
+	if !tauriWindowDefaults {
+		rawResources = normalizeBundleResources(rawResources)
+	}
+	bundleResources, keepResourcePaths := tctx.rebaseResources(rawResources)
 	bundleFrameworks := tctx.rebaseList(normalizeBundlePaths(rawFrameworks))
 	var bundleExternalBin []string
 	var updaterArtifacts core.UpdaterArtifacts
@@ -612,28 +874,107 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 	if raw.Bundle != nil {
 		bundleExternalBin = tctx.rebaseList(normalizeBundlePaths(raw.Bundle.ExternalBin))
 		updaterArtifacts = raw.Bundle.CreateUpdaterArtifacts
+		if _, err := tauriutils.UnmarshalFileAssociationsJSON(raw.Bundle.FileAssociations); err != nil {
+			return core.Config{}, nil, warnings, fmt.Errorf("bundle.fileAssociations: %w", err)
+		}
+		var windowsBundle *core.WindowsBundleConfig
+		if w := raw.Bundle.Windows; w != nil {
+			windowsBundle = &w.WindowsBundleConfig
+			if err := decodeConfigBool(w.TimestampProtocol, &windowsBundle.TSP, "bundle.windows.tsp"); err != nil {
+				return core.Config{}, nil, warnings, err
+			}
+			command, err := tauriutils.UnmarshalSignCommandJSON(w.SignCommand)
+			if err != nil {
+				return core.Config{}, nil, warnings, fmt.Errorf("bundle.windows.signCommand: %w", err)
+			}
+			if command == nil {
+				windowsBundle.SignCommand = nil
+			}
+			if len(w.Mode) != 0 {
+				m, err := tauriutils.UnmarshalWebviewInstallModeJSON(w.Mode)
+				if err != nil {
+					return core.Config{}, nil, warnings, fmt.Errorf("bundle.windows.webviewInstallMode: %w", err)
+				}
+				mode := &core.WebviewInstallMode{Type: m.Type, Path: m.Path}
+				switch m.Type {
+				case core.WebviewInstallDownloadBootstrapper, core.WebviewInstallEmbedBootstrapper, core.WebviewInstallOfflineInstaller:
+					mode.Silent = &m.Silent
+				}
+				windowsBundle.WebviewInstallMode = mode
+			}
+		}
 		bundleMeta = core.BundleConfig{
+			FileAssociations: raw.Bundle.FileAssociations,
+			Active:           raw.Bundle.Active,
+			Category:         raw.Bundle.Category,
 			Targets:          raw.Bundle.Targets,
 			Publisher:        raw.Bundle.Publisher,
-			Homepage:         raw.Bundle.Homepage,
 			Copyright:        raw.Bundle.Copyright,
-			ShortDescription: raw.Bundle.ShortDescription,
-			LongDescription:  raw.Bundle.LongDescription,
-			License:          raw.Bundle.License,
 			LicenseFile:      tctx.rebase(raw.Bundle.LicenseFile),
 			Linux:            tctx.linuxBundleOrNil(raw.Bundle.Linux),
-			Windows:          tctx.windowsBundleOrNil(raw.Bundle.Windows),
+			Windows:          tctx.windowsBundleOrNil(windowsBundle),
+		}
+		if err := tctx.mobileBundles(&bundleMeta, raw.Bundle.IOS, raw.Bundle.Android); err != nil {
+			return core.Config{}, nil, warnings, err
+		}
+		if err := decodeConfigBool(raw.Bundle.UseLocalToolsDir, &bundleMeta.UseLocalToolsDir, "bundle.useLocalToolsDir"); err != nil {
+			return core.Config{}, nil, warnings, err
+		}
+		if bundleMeta.UseLocalToolsDir {
+			if base := tctx.rebase("."); base != "." {
+				bundleMeta.ToolsBaseDir = base
+			}
+			bundleMeta.ToolsTargetDir = tctx.cargoTargetDir(cargo.workspace)
+		}
+		// Tauri v2 defaults to inactive even if installer settings exist.
+		// Record that distinction when Gouri would otherwise build a package.
+		if raw.Tauri == nil && bundleMeta.Active == nil && (bundleMeta.Targets != nil || updaterArtifacts != core.UpdaterArtifactsOff) {
+			bundleMeta.Active = new(bool)
+		}
+	}
+
+	// tauri-bundler falls back to the package metadata only when an option
+	// is absent. An explicit empty value clears even an inherited default.
+	bundleMeta.ShortDescription = cargo.description
+	bundleMeta.Homepage = cargo.homepage
+	bundleMeta.License = cargo.license
+	if b := raw.Bundle; b != nil {
+		if b.ShortDescription != nil {
+			bundleMeta.ShortDescription = *b.ShortDescription
+		}
+		if b.LongDescription != nil {
+			bundleMeta.LongDescription = *b.LongDescription
+			bundleMeta.EmptyLongDescription = *b.LongDescription == ""
+		}
+		if b.Homepage != nil {
+			bundleMeta.Homepage = *b.Homepage
+		}
+		if b.License != nil {
+			bundleMeta.License = *b.License
 		}
 	}
 
 	var macOSCfg *core.MacOSBundleConfig
 	ensureMacOS := func() *core.MacOSBundleConfig {
 		if macOSCfg == nil {
-			macOSCfg = &core.MacOSBundleConfig{}
+			macOSCfg = &core.MacOSBundleConfig{HardenedRuntime: tauriWindowDefaults}
 		}
 		return macOSCfg
 	}
 	if rawMacOS != nil {
+		if len(rawMacOS.DMG) != 0 {
+			dmg, err := tauriutils.UnmarshalDmgConfigJSON(rawMacOS.DMG)
+			if err != nil {
+				return core.Config{}, nil, warnings, fmt.Errorf("bundle.macOS.dmg: %w", err)
+			}
+			if dmg.Background != nil {
+				*dmg.Background = tctx.rebase(*dmg.Background)
+			}
+			ensureMacOS().DMG, err = dmg.MarshalJSON()
+			if err != nil {
+				return core.Config{}, nil, warnings, err
+			}
+		}
 		if fws := tctx.rebaseList(normalizeBundlePaths(rawMacOS.Frameworks)); len(fws) > 0 {
 			ensureMacOS().Frameworks = fws
 		}
@@ -644,10 +985,8 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 			ensureMacOS().Entitlements = ent
 		}
 		if rawMacOS.HardenedRuntime != nil {
-			if *rawMacOS.HardenedRuntime {
-				ensureMacOS().HardenedRuntime = true
-			}
-		} else if macOSCfg != nil && macOSCfg.SigningIdentity != "" && macOSCfg.SigningIdentity != "-" {
+			ensureMacOS().HardenedRuntime = *rawMacOS.HardenedRuntime
+		} else if !tauriWindowDefaults && macOSCfg != nil && macOSCfg.SigningIdentity != "" && macOSCfg.SigningIdentity != "-" {
 			macOSCfg.HardenedRuntime = true
 		}
 		if rawMacOS.InfoPlist != nil && (rawMacOS.InfoPlist.Path != "" || len(rawMacOS.InfoPlist.Values) > 0) {
@@ -659,48 +998,49 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 			}
 			ensureMacOS().InfoPlist = ip
 		}
-		if minVer := strings.TrimSpace(rawMacOS.MinimumSystemVersion); minVer != "" {
+		if len(rawMacOS.Files) != 0 {
+			ensureMacOS().Files = tctx.rebaseFiles(rawMacOS.Files)
+		}
+		if rawMacOS.BundleName != nil || rawMacOS.BundleVersion != nil || rawMacOS.ExceptionDomain != nil || rawMacOS.ProviderShortName != nil {
 			m := ensureMacOS()
-			if m.InfoPlist == nil {
-				m.InfoPlist = &core.InfoPlistConfig{Values: map[string]any{}}
+			m.ProviderShortName = rawMacOS.ProviderShortName
+			m.BundleName = rawMacOS.BundleName
+			m.BundleVersion = rawMacOS.BundleVersion
+			m.ExceptionDomain = rawMacOS.ExceptionDomain
+		}
+		if len(rawMacOS.MinimumSystemVersion) > 0 {
+			// tauri-utils treats missing and empty as the default version,
+			// while an explicit null suppresses LSMinimumSystemVersion.
+			var version *string
+			if err := json.Unmarshal(rawMacOS.MinimumSystemVersion, &version); err != nil {
+				return core.Config{}, nil, warnings, fmt.Errorf("bundle.macOS.minimumSystemVersion: %w", err)
 			}
-			if m.InfoPlist.Path == "" {
-				if m.InfoPlist.Values == nil {
-					m.InfoPlist.Values = map[string]any{}
-				}
-				if _, exists := m.InfoPlist.Values["LSMinimumSystemVersion"]; !exists {
-					m.InfoPlist.Values["LSMinimumSystemVersion"] = minVer
-				}
+			if version == nil {
+				ensureMacOS().MinimumSystemVersion = new(string)
+			} else if *version != "" {
+				ensureMacOS().MinimumSystemVersion = version
 			}
 		}
 	}
 
-	// Auto-detect src-tauri/Info.plist when bundle.macOS.infoPlist was not explicitly specified.
-	if srcTauriDir != "" && (macOSCfg == nil || macOSCfg.InfoPlist == nil) {
+	// The iOS CLI also auto-discovers these files next to the original config.
+	if srcTauriDir != "" && tctx.rebase(".") != "." {
+		for _, name := range []string{"Info.plist", "Info.ios.plist"} {
+			if info, err := os.Stat(filepath.Join(srcTauriDir, name)); err == nil && !info.IsDir() {
+				bundleMeta.IOSPlistDir = tctx.rebase(".")
+				break
+			}
+		}
+	}
+	// Tauri reads Info.plist first and then applies the configured file.
+	if srcTauriDir != "" {
 		if info, statErr := os.Stat(filepath.Join(srcTauriDir, "Info.plist")); statErr == nil && !info.IsDir() {
-			ensureMacOS().InfoPlist = &core.InfoPlistConfig{Path: tctx.rebase("Info.plist")}
-		}
-	}
-
-	// Translate plugins.deep-link desktop schemes into macOS CFBundleURLTypes.
-	var deepLink tauriDeepLinkRaw
-	if raw.Plugins != nil && len(raw.Plugins.DeepLink) > 0 {
-		if err := json.Unmarshal(raw.Plugins.DeepLink, &deepLink); err != nil {
-			warnings = append(warnings, "plugins.deep-link was not translated: "+err.Error())
-		}
-		schemes := extractDeepLinkSchemes(deepLink.Desktop)
-		if len(schemes) > 0 {
 			m := ensureMacOS()
+			path := tctx.rebase("Info.plist")
 			if m.InfoPlist == nil {
-				m.InfoPlist = &core.InfoPlistConfig{Values: map[string]any{}}
-			}
-			if m.InfoPlist.Path == "" {
-				if m.InfoPlist.Values == nil {
-					m.InfoPlist.Values = map[string]any{}
-				}
-				mergeCFBundleURLTypes(m.InfoPlist.Values, identifier, schemes)
-			} else {
-				warnings = append(warnings, fmt.Sprintf("plugins.deep-link schemes (%s) detected alongside external infoPlist %q; ensure CFBundleURLTypes includes these schemes", strings.Join(schemes, ", "), m.InfoPlist.Path))
+				m.InfoPlist = &core.InfoPlistConfig{Path: path}
+			} else if m.InfoPlist.Path != path {
+				m.BaseInfoPlist = path
 			}
 		}
 	}
@@ -708,9 +1048,13 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 	// Translate plugins.updater (Tauri v2 or v1 fallback) into plugins.updater.
 	var pluginsCfg *core.PluginsConfig
 	var rawUpdater *tauriUpdaterRaw
-	if raw.Plugins != nil && raw.Plugins.Updater != nil {
-		rawUpdater = raw.Plugins.Updater
-	} else if raw.Tauri != nil && raw.Tauri.Updater != nil {
+	updaterSource := raw.Plugins["updater"]
+	if len(updaterSource) > 0 {
+		if err := json.Unmarshal(updaterSource, &rawUpdater); err != nil {
+			return core.Config{}, nil, nil, fmt.Errorf("parse %s: plugins.updater: %w", tctx.fileName, err)
+		}
+	}
+	if rawUpdater == nil && raw.Tauri != nil && raw.Tauri.Updater != nil {
 		rawUpdater = raw.Tauri.Updater
 	}
 	if rawUpdater != nil {
@@ -733,34 +1077,83 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 		}
 	}
 
-	// Plugins read these themselves, as in Tauri.
-	if raw.Plugins != nil {
-		for name, value := range map[string]json.RawMessage{
-			"cli": raw.Plugins.CLI, "deep-link": raw.Plugins.DeepLink, "opener": raw.Plugins.Opener, "shell": raw.Plugins.Shell,
-		} {
-			if len(value) == 0 || string(value) == "null" {
-				continue
-			}
-			if pluginsCfg == nil {
-				pluginsCfg = &core.PluginsConfig{}
-			}
-			if pluginsCfg.Other == nil {
-				pluginsCfg.Other = map[string]json.RawMessage{}
-			}
-			pluginsCfg.Other[name] = value
+	// Store the original updater data only when typed conversion changes
+	// what a command returning app.config() would see.
+	if len(updaterSource) != 0 && pluginsCfg != nil && pluginsCfg.Updater != nil {
+		encoded, err := json.Marshal(pluginsCfg.Updater)
+		if err != nil {
+			return core.Config{}, nil, warnings, err
+		}
+		original, sourceErr := decodeGenericObject(updaterSource)
+		converted, convertedErr := decodeGenericObject(encoded)
+		if sourceErr == nil && convertedErr == nil && reflect.DeepEqual(original, converted) {
+			updaterSource = nil
 		}
 	}
 
+	// Plugin settings are an open map. Keeping the configuration does not
+	// register the plugin or grant any commands. The updater is typed above.
+	delete(raw.Plugins, "updater")
+	if len(raw.Plugins) > 0 {
+		if pluginsCfg == nil {
+			pluginsCfg = &core.PluginsConfig{}
+		}
+		pluginsCfg.Other = raw.Plugins
+	}
+
+	windowIcon, iconErr := readWindowIcon(srcTauriDir, rawIcons)
+	if iconErr != nil {
+		warnings = append(warnings, fmt.Sprintf("%s: default window icon omitted: %v", tctx.fileName, iconErr))
+	}
 	var tray *core.TrayIconConfig
 	if raw.App != nil && raw.App.TrayIcon != nil {
 		t := raw.App.TrayIcon
-		data, err := readTrayIcon(srcTauriDir, t.IconPath)
+		data, err := readProjectIcon(srcTauriDir, t.IconPath)
 		if err != nil {
 			warnings = append(warnings, fmt.Sprintf("%s: app.trayIcon omitted: %v", tctx.fileName, err))
 		} else {
 			t.IconData = data
 			tray = t
 		}
+	}
+	bundleMeta.Icon = bundleIcons
+	bundleMeta.Frameworks = bundleFrameworks
+	bundleMeta.Resources = bundleResources
+	bundleMeta.PreserveResourceGlobPaths = keepResourcePaths
+	bundleMeta.ExternalBin = bundleExternalBin
+	bundleMeta.CreateUpdaterArtifacts = updaterArtifacts
+	bundleMeta.MacOS = macOSCfg
+	if raw.Tauri == nil {
+		source := tauriutils.ContextSource{
+			NoProductName: raw.ProductName == "",
+			NoVersion:     raw.Version == "",
+			NoWindows:     raw.App == nil || len(raw.App.Windows) == 0,
+			Updater:       updaterSource,
+		}
+		if raw.Build != nil {
+			source.FrontendDist = raw.Build.FrontendDist
+		}
+		if raw.Bundle != nil {
+			source.Icon = raw.Bundle.Icon
+			source.LicenseFile = raw.Bundle.LicenseFile
+			if raw.Bundle.ExternalBin != nil {
+				source.ExternalBin = &raw.Bundle.ExternalBin
+			}
+		}
+		if raw.App != nil && raw.App.Security != nil {
+			source.Csp = raw.App.Security.CSP
+			source.DevCsp = raw.App.Security.DevCSP
+		}
+		order, err := tctx.pluginKeyOrder(cargo)
+		if err != nil {
+			return core.Config{}, nil, warnings, err
+		}
+		source.PluginOrder = order
+		sourceData, err := json.Marshal(source)
+		if err != nil {
+			return core.Config{}, nil, warnings, err
+		}
+		buildCfg.TauriConfigSource = sourceData
 	}
 	cfg := core.Config{
 		Schema:         defaultSchemaURL,
@@ -770,42 +1163,31 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 		Build:          buildCfg,
 		MainBinaryName: raw.MainBinaryName,
 		App: core.AppConfig{
-			EnableGTKAppID:      raw.App != nil && raw.App.EnableGTKAppID,
-			TrayIcon:            tray,
-			TauriWindowDefaults: tauriWindowDefaults,
-			Windows:             windows,
-			WithGlobalTauri:     withGlobalTauri,
-			MacOSPrivateApi:     macOSPrivateApi,
-			UseTauriOrigin:      useTauriOrigin,
+			AppDirectoriesOverride:       directories,
+			EnableGTKAppID:               raw.App != nil && raw.App.EnableGTKAppID,
+			AndroidTauriProtocolHostname: androidHostname,
+			WindowIconData:               windowIcon,
+			TrayIcon:                     tray,
+			TauriWindowDefaults:          tauriWindowDefaults,
+			Windows:                      windows,
+			WithGlobalTauri:              withGlobalTauri,
+			MacOSPrivateApi:              macOSPrivateApi,
+			UseTauriOrigin:               useTauriOrigin,
 			Security: core.SecurityConfig{
 				CSP: csp, DevCSP: devCSP,
+				FreezePrototype: freezePrototype, Headers: headers, Pattern: pattern,
 
 				DangerousDisableAssetCSPModification: disabledCSP,
 
 				AssetProtocol: assetProtocol,
 				Capabilities:  capabilities,
 				// The commands build.rs declares need a permission.
-				DeclaredCommands: tctx.declaredCommands,
+				DeclaredCommands: tctx.manifest.DeclaredCommands,
+				AppPermissions:   tctx.manifest.AppPermissions,
+				InlinedPlugins:   tctx.manifest.InlinedPlugins,
 			},
 		},
-		Bundle: core.BundleConfig{
-			Icon:                   bundleIcons,
-			Frameworks:             bundleFrameworks,
-			Resources:              bundleResources,
-			ExternalBin:            bundleExternalBin,
-			CreateUpdaterArtifacts: updaterArtifacts,
-			MacOS:                  macOSCfg,
-			Targets:                bundleMeta.Targets,
-			Publisher:              bundleMeta.Publisher,
-			Homepage:               bundleMeta.Homepage,
-			Copyright:              bundleMeta.Copyright,
-			ShortDescription:       bundleMeta.ShortDescription,
-			LongDescription:        bundleMeta.LongDescription,
-			License:                bundleMeta.License,
-			Linux:                  bundleMeta.Linux,
-			Windows:                bundleMeta.Windows,
-			LicenseFile:            bundleMeta.LicenseFile,
-		},
+		Bundle:  bundleMeta,
 		Plugins: pluginsCfg,
 	}
 
@@ -831,15 +1213,13 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 }
 
 type windowConfigOut struct {
+	core.WindowBehavior
 	WindowEffects *json.RawMessage `json:"windowEffects,omitempty"`
 
-	Create               *bool          `json:"create,omitempty"`
-	Label                string         `json:"label"`
-	Title                string         `json:"title"`
-	Width                int            `json:"width"`
-	Height               int            `json:"height"`
-	MinWidth             int            `json:"minWidth,omitempty"`
-	MinHeight            int            `json:"minHeight,omitempty"`
+	Create *bool  `json:"create,omitempty"`
+	Label  string `json:"label"`
+	Title  string `json:"title"`
+	core.WindowDimensions
 	Resizable            bool           `json:"resizable"`
 	Visible              *bool          `json:"visible,omitempty"`
 	TitleBarStyle        string         `json:"titleBarStyle,omitempty"`
@@ -855,7 +1235,7 @@ type windowConfigOut struct {
 	Theme                string         `json:"theme,omitempty"`
 	TrafficLightPosition *core.Position `json:"trafficLightPosition,omitempty"`
 	Vibrancy             string         `json:"vibrancy,omitempty"`
-	UserAgent            string         `json:"userAgent,omitempty"`
+	UserAgent            *string        `json:"userAgent,omitempty"`
 	DisableIPC           *bool          `json:"disableIpc,omitempty"`
 	URL                  string         `json:"url,omitempty"`
 	DragDropEnabled      *bool          `json:"dragDropEnabled,omitempty"`
@@ -875,14 +1255,17 @@ type configJSONOut struct {
 	Identifier  string           `json:"identifier"`
 	Build       core.BuildConfig `json:"build"`
 	App         struct {
-		EnableGTKAppID      bool                 `json:"enableGTKAppId,omitempty"`
-		TrayIcon            *core.TrayIconConfig `json:"trayIcon,omitempty"`
-		TauriWindowDefaults bool                 `json:"tauriWindowDefaults,omitempty"`
-		Windows             []windowConfigOut    `json:"windows"`
-		Security            core.SecurityConfig  `json:"security"`
-		WithGlobalTauri     bool                 `json:"withGlobalTauri,omitempty"`
-		MacOSPrivateApi     bool                 `json:"macOSPrivateApi,omitempty"`
-		UseTauriOrigin      bool                 `json:"useTauriOrigin,omitempty"`
+		AppDirectoriesOverride       json.RawMessage      `json:"appDirectoriesOverride,omitempty"`
+		EnableGTKAppID               bool                 `json:"enableGTKAppId,omitempty"`
+		AndroidTauriProtocolHostname *string              `json:"androidTauriProtocolHostname,omitempty"`
+		WindowIconData               []byte               `json:"windowIconData,omitempty"`
+		TrayIcon                     *core.TrayIconConfig `json:"trayIcon,omitempty"`
+		TauriWindowDefaults          bool                 `json:"tauriWindowDefaults,omitempty"`
+		Windows                      []windowConfigOut    `json:"windows"`
+		Security                     core.SecurityConfig  `json:"security"`
+		WithGlobalTauri              bool                 `json:"withGlobalTauri,omitempty"`
+		MacOSPrivateApi              bool                 `json:"macOSPrivateApi,omitempty"`
+		UseTauriOrigin               bool                 `json:"useTauriOrigin,omitempty"`
 	} `json:"app"`
 	Bundle  *core.BundleConfig  `json:"bundle,omitempty"`
 	Plugins *core.PluginsConfig `json:"plugins,omitempty"`
@@ -893,19 +1276,23 @@ func marshalConfigWithWindowExtras(cfg core.Config, rawWindows []tauriWindowRaw)
 	out.Schema = cfg.Schema
 	out.ProductName = cfg.ProductName
 	out.MainBinaryName = cfg.MainBinaryName
+	out.App.AppDirectoriesOverride = cfg.App.AppDirectoriesOverride
 	out.App.EnableGTKAppID = cfg.App.EnableGTKAppID
+	out.App.AndroidTauriProtocolHostname = cfg.App.AndroidTauriProtocolHostname
 	out.Version = cfg.Version
 	out.Identifier = cfg.Identifier
 	out.Build = cfg.Build
+	out.App.WindowIconData = cfg.App.WindowIconData
 	out.App.TrayIcon = cfg.App.TrayIcon
 	out.App.TauriWindowDefaults = cfg.App.TauriWindowDefaults
 	out.App.Security = cfg.App.Security
 	out.App.WithGlobalTauri = cfg.App.WithGlobalTauri
 	out.App.MacOSPrivateApi = cfg.App.MacOSPrivateApi
 	out.App.UseTauriOrigin = cfg.App.UseTauriOrigin
-	if len(cfg.Bundle.Icon) > 0 || len(cfg.Bundle.Frameworks) > 0 || len(cfg.Bundle.Resources) > 0 || len(cfg.Bundle.ExternalBin) > 0 || cfg.Bundle.CreateUpdaterArtifacts != core.UpdaterArtifactsOff || cfg.Bundle.MacOS != nil ||
-		len(cfg.Bundle.Targets) > 0 || cfg.Bundle.Publisher != "" || cfg.Bundle.Homepage != "" || cfg.Bundle.Copyright != "" ||
-		cfg.Bundle.ShortDescription != "" || cfg.Bundle.LongDescription != "" || cfg.Bundle.License != "" || cfg.Bundle.LicenseFile != "" || cfg.Bundle.Linux != nil || cfg.Bundle.Windows != nil {
+	if len(cfg.Bundle.IOS) > 0 || len(cfg.Bundle.Android) > 0 || cfg.Bundle.IOSPlistDir != "" ||
+		cfg.Bundle.UseLocalToolsDir || len(cfg.Bundle.Icon) > 0 || len(cfg.Bundle.Frameworks) > 0 || len(cfg.Bundle.Resources) > 0 || len(cfg.Bundle.ExternalBin) > 0 || cfg.Bundle.CreateUpdaterArtifacts != core.UpdaterArtifactsOff || cfg.Bundle.MacOS != nil ||
+		len(cfg.Bundle.FileAssociations) > 0 || cfg.Bundle.Active != nil || cfg.Bundle.Category != "" || cfg.Bundle.Targets != nil || cfg.Bundle.Publisher != "" || cfg.Bundle.Homepage != "" || cfg.Bundle.Copyright != "" ||
+		cfg.Bundle.ShortDescription != "" || cfg.Bundle.LongDescription != "" || cfg.Bundle.EmptyLongDescription || cfg.Bundle.License != "" || cfg.Bundle.LicenseFile != "" || cfg.Bundle.Linux != nil || cfg.Bundle.Windows != nil {
 		b := cfg.Bundle
 		out.Bundle = &b
 	}
@@ -915,14 +1302,12 @@ func marshalConfigWithWindowExtras(cfg core.Config, rawWindows []tauriWindowRaw)
 	out.App.Windows = make([]windowConfigOut, len(cfg.App.Windows))
 	for i, w := range cfg.App.Windows {
 		win := windowConfigOut{
+			WindowBehavior:       w.WindowBehavior,
 			WindowEffects:        w.WindowEffects,
 			Create:               w.Create,
 			Label:                w.Label,
 			Title:                w.Title,
-			Width:                w.Width,
-			Height:               w.Height,
-			MinWidth:             w.MinWidth,
-			MinHeight:            w.MinHeight,
+			WindowDimensions:     w.LogicalSize(),
 			Resizable:            w.Resizable,
 			Visible:              w.Visible,
 			TitleBarStyle:        w.TitleBarStyle,
@@ -933,12 +1318,14 @@ func marshalConfigWithWindowExtras(cfg core.Config, rawWindows []tauriWindowRaw)
 			Theme:                w.Theme,
 			TrafficLightPosition: w.TrafficLightPosition,
 			Vibrancy:             w.Vibrancy,
-			UserAgent:            w.UserAgent,
 			URL:                  w.URL,
 			DragDropEnabled:      w.DragDropEnabled,
 			UseHTTPSScheme:       w.UseHTTPSScheme,
 			BackgroundColor:      w.BackgroundColor,
 			BackgroundThrottling: w.BackgroundThrottling,
+		}
+		if w.UserAgent != "" || w.EmptyUserAgent {
+			win.UserAgent = &w.UserAgent
 		}
 		if w.Fullscreen {
 			v := true
@@ -1349,6 +1736,26 @@ func normalizeBundleSinglePath(raw string) string {
 	return p
 }
 
+type tauriResources core.BundleResources
+
+func (r *tauriResources) UnmarshalJSON(data []byte) error {
+	if err := json.Unmarshal(data, (*core.BundleResources)(r)); err != nil {
+		return fmt.Errorf("bundle.resources: %w", err)
+	}
+	mapped := bytes.HasPrefix(bytes.TrimSpace(data), []byte("{"))
+	for i := range *r {
+		entry := &(*r)[i]
+		entry.Source = strings.ReplaceAll(entry.Source, "\\", "/")
+		entry.Dest = strings.ReplaceAll(entry.Dest, "\\", "/")
+		// "" in a Tauri map targets the resource root. An array entry
+		// without a destination instead retains its source path.
+		if mapped && entry.Dest == "" {
+			entry.Dest = "."
+		}
+	}
+	return nil
+}
+
 func normalizeBundleResources(resources core.BundleResources) core.BundleResources {
 	if len(resources) == 0 {
 		return nil
@@ -1400,66 +1807,6 @@ func clonePlistMap(src map[string]any) map[string]any {
 		out[k] = v
 	}
 	return out
-}
-
-func extractDeepLinkSchemes(raw json.RawMessage) []string {
-	trimmed := strings.TrimSpace(string(raw))
-	if trimmed == "" || trimmed == "null" {
-		return nil
-	}
-
-	var schemes []string
-	addSchemesFromObj := func(obj map[string]any) {
-		rawSchemes, ok := obj["schemes"]
-		if !ok || rawSchemes == nil {
-			return
-		}
-		switch v := rawSchemes.(type) {
-		case string:
-			if s := strings.TrimSpace(v); s != "" {
-				schemes = append(schemes, s)
-			}
-		case []any:
-			for _, item := range v {
-				if s, ok := item.(string); ok && strings.TrimSpace(s) != "" {
-					schemes = append(schemes, strings.TrimSpace(s))
-				}
-			}
-		}
-	}
-
-	var singleObj map[string]any
-	if err := json.Unmarshal(raw, &singleObj); err == nil {
-		addSchemesFromObj(singleObj)
-		return normalizeStringList(schemes)
-	}
-	var list []map[string]any
-	if err := json.Unmarshal(raw, &list); err == nil {
-		for _, obj := range list {
-			addSchemesFromObj(obj)
-		}
-		return normalizeStringList(schemes)
-	}
-	return nil
-}
-
-func mergeCFBundleURLTypes(values map[string]any, identifier string, schemes []string) {
-	if len(schemes) == 0 {
-		return
-	}
-	urlSchemes := make([]any, len(schemes))
-	for i, s := range schemes {
-		urlSchemes[i] = s
-	}
-	newEntry := map[string]any{
-		"CFBundleURLName":    identifier,
-		"CFBundleURLSchemes": urlSchemes,
-	}
-	if existing, ok := values["CFBundleURLTypes"].([]any); ok && len(existing) > 0 {
-		values["CFBundleURLTypes"] = append(existing, newEntry)
-		return
-	}
-	values["CFBundleURLTypes"] = []any{newEntry}
 }
 
 func firstNonEmpty(values ...string) string {
@@ -1514,7 +1861,7 @@ func isRemoteURL(s string) bool {
 	return strings.Contains(strings.ToLower(s), "://")
 }
 
-// translateHookCommand rebases a beforeDevCommand/beforeBuildCommand onto the output dir.
+// translateHookCommand rebases a build hook onto the output dir.
 // Tauri runs hooks in the frontend dir by default and resolves an explicit cwd against
 // the src-tauri dir; Gouri resolves cwd against the gouri.conf.json dir, so the cwd is
 // always written explicitly.
@@ -1549,43 +1896,79 @@ func (c translateContext) rebaseList(paths []string) []string {
 // rebaseResources rebases resource sources and pins Tauri's destination layout: a list
 // entry keeps its source-relative path under Resources/ (with ".." mapped to "_up_",
 // exactly like the Tauri bundler), so resolveResource("assets/a.txt") keeps working.
-func (c translateContext) rebaseResources(resources core.BundleResources) core.BundleResources {
+func (c translateContext) rebaseResources(resources core.BundleResources) (core.BundleResources, bool) {
 	if len(resources) == 0 || c.outDir == "" || c.srcTauriDir == "" {
-		return resources
+		return resources, false
 	}
+	var keepPaths bool
 	out := make(core.BundleResources, len(resources))
 	for i, r := range resources {
+		// An empty or dot-only path is invalid in ResourcePaths. Do not
+		// turn it into the entire project directory by rebasing it.
+		if tauriutils.ResourceRelPath(filepath.FromSlash(r.Source)) == "" {
+			out[i] = r
+			continue
+		}
 		dest := r.Dest
 		if dest == "" && !filepath.IsAbs(filepath.FromSlash(r.Source)) {
 			dest = tauriResourceDest(r.Source)
+			if strings.Contains(r.Source, "*") && strings.ContainsAny(path.Dir(r.Source), "*?[") {
+				keepPaths = true
+			}
 		}
-		out[i] = core.BundleResource{Source: c.rebase(r.Source), Dest: dest}
+		source := r.Source
+		if !filepath.IsAbs(filepath.FromSlash(source)) {
+			// Rebase the directory only. Cleaning components inside the
+			// pattern changes both symlink traversal and Tauri's _up_ paths.
+			dir := c.srcTauriDir
+			for strings.HasPrefix(source, "../") {
+				dir = filepath.Dir(dir)
+				source = source[3:]
+			}
+			if rel := c.relFromOut(dir); rel != "." {
+				source = strings.TrimSuffix(rel, "/") + "/" + source
+			}
+		}
+		out[i] = core.BundleResource{Source: source, Dest: dest}
 	}
-	return out
+	return out, keepPaths
 }
 
 func tauriResourceDest(src string) string {
-	src = path.Clean(strings.ReplaceAll(src, "\\", "/"))
-	segs := strings.Split(src, "/")
-	globAt := -1
-	for i, seg := range segs {
-		if seg == ".." {
-			segs[i] = "_up_"
+	src = strings.ReplaceAll(src, "\\", "/")
+	var parts []string
+	glob := strings.Contains(src, "*")
+	for _, part := range strings.Split(src, "/") {
+		switch part {
+		case "", ".":
+			continue
+		case "..":
+			part = "_up_"
 		}
-		if globAt < 0 && strings.ContainsAny(seg, "*?[") {
-			globAt = i
+		if glob && strings.ContainsAny(part, "*?[") {
+			if len(parts) == 0 {
+				return "./"
+			}
+			return strings.Join(parts, "/") + "/"
 		}
+		parts = append(parts, part)
 	}
-	if globAt >= 0 {
-		if globAt == 0 {
-			return "./"
-		}
-		return strings.Join(segs[:globAt], "/") + "/"
-	}
-	return strings.Join(segs, "/")
+	return strings.Join(parts, "/")
 }
 
-// linuxBundleOrNil rebases the paths of bundle.linux.deb, rpm and appimage (Tauri
+// Rebase only the sources. Destination keys are literal package paths.
+func (c translateContext) rebaseFiles(input map[string]string) map[string]string {
+	if len(input) == 0 {
+		return nil
+	}
+	files := make(map[string]string, len(input))
+	for dest, src := range input {
+		files[dest] = c.rebase(src)
+	}
+	return files
+}
+
+// linuxBundleOrNil rebases the paths of bundle.linux.deb, rpm, pacman and appimage (Tauri
 // resolves them against src-tauri) onto the gouri.conf.json directory, and drops a
 // bundle.linux that sets none of the keys Gouri translates.
 func (c translateContext) linuxBundleOrNil(l *core.LinuxBundleConfig) *core.LinuxBundleConfig {
@@ -1593,10 +1976,14 @@ func (c translateContext) linuxBundleOrNil(l *core.LinuxBundleConfig) *core.Linu
 		return nil
 	}
 	out := &core.LinuxBundleConfig{}
+
 	if l.Deb != nil {
 		deb := *l.Deb
-		deb.DesktopTemplate = c.rebase(deb.DesktopTemplate)
-		if len(deb.Depends) > 0 || len(deb.Recommends) > 0 || deb.Section != "" || deb.Priority != "" || deb.DesktopTemplate != "" {
+		for _, p := range []*string{&deb.DesktopTemplate, &deb.Changelog, &deb.PreInstallScript, &deb.PostInstallScript, &deb.PreRemoveScript, &deb.PostRemoveScript} {
+			*p = c.rebase(*p)
+		}
+		deb.Files = c.rebaseFiles(deb.Files)
+		if !reflect.DeepEqual(deb, core.DebConfig{}) {
 			out.Deb = &deb
 		}
 	}
@@ -1605,31 +1992,27 @@ func (c translateContext) linuxBundleOrNil(l *core.LinuxBundleConfig) *core.Linu
 		for _, p := range []*string{&rpm.DesktopTemplate, &rpm.PreInstallScript, &rpm.PostInstallScript, &rpm.PreRemoveScript, &rpm.PostRemoveScript} {
 			*p = c.rebase(*p)
 		}
-		if len(rpm.Files) > 0 {
-			files := make(map[string]string, len(rpm.Files))
-			for dest, src := range rpm.Files {
-				files[dest] = c.rebase(src)
-			}
-			rpm.Files = files
-		}
+		rpm.Files = c.rebaseFiles(rpm.Files)
 		if !reflect.DeepEqual(rpm, core.RpmConfig{}) {
 			out.Rpm = &rpm
 		}
 	}
 	if l.AppImage != nil {
 		appImage := *l.AppImage
-		if len(appImage.Files) > 0 {
-			files := make(map[string]string, len(appImage.Files))
-			for dest, src := range appImage.Files {
-				files[dest] = c.rebase(src)
-			}
-			appImage.Files = files
-		}
+		appImage.Files = c.rebaseFiles(appImage.Files)
 		if appImage.BundleMediaFramework || len(appImage.Files) > 0 {
 			out.AppImage = &appImage
 		}
 	}
-	if out.Deb == nil && out.Rpm == nil && out.AppImage == nil {
+	if l.Pacman != nil {
+		pacman := *l.Pacman
+		for _, p := range []*string{&pacman.DesktopTemplate, &pacman.Install, &pacman.Changelog} {
+			*p = c.rebase(*p)
+		}
+		pacman.Files = c.rebaseFiles(pacman.Files)
+		out.Pacman = &pacman
+	}
+	if out.Deb == nil && out.Rpm == nil && out.AppImage == nil && out.Pacman == nil {
 		return nil
 	}
 	return out
@@ -1643,13 +2026,25 @@ func (c translateContext) windowsBundleOrNil(w *core.WindowsBundleConfig) *core.
 		return nil
 	}
 	out := &core.WindowsBundleConfig{
+		DigestAlgorithm: w.DigestAlgorithm, CertificateThumbprint: w.CertificateThumbprint,
+		TimestampURL: w.TimestampURL, TSP: w.TSP,
+		BundleVCRuntime:        w.BundleVCRuntime,
 		MinimumWebview2Version: w.MinimumWebview2Version,
 		AllowDowngrades:        w.AllowDowngrades,
 	}
+	if len(w.SignCommand) > 0 {
+		out.SignCommand = w.SignCommand
+		if dir := c.rebase("."); dir != "." {
+			out.SignCommandDir = dir
+		}
+	}
 	if m := w.WebviewInstallMode; m != nil {
 		cp := *m
-		if cp.Path != "" {
-			cp.Path = c.rebase(cp.Path)
+		cp.Source = ""
+		if cp.Type == core.WebviewInstallFixedRuntime && cp.Path != "" {
+			if src := c.rebase(strings.ReplaceAll(cp.Path, "\\", "/")); src != cp.Path {
+				cp.Source = src
+			}
 		}
 		out.WebviewInstallMode = &cp
 	}

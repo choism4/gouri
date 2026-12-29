@@ -22,7 +22,7 @@ func TestTauriStartupTray(t *testing.T) {
 		}
 	}
 	put("tauri.conf.json", []byte(`{"identifier":"org.example.tray","app":{"windows":[],"trayIcon":{"id":"primary","iconPath":"base.png","iconAsTemplate":true,"menuOnLeftClick":false,"tooltip":"Ready","title":"App"}}}`))
-	put("tauri.macos.conf.json", []byte(`{"app":{"trayIcon":{"iconPath":"mac.png","showMenuOnLeftClick":false}}}`))
+	put("tauri.macos.conf.json", []byte(`{"app":{"trayIcon":{"iconPath":"mac.png","showMenuOnLeftClick":false,"icon-is-template":true,"show-menu-on-right-click":false,"autosave-name":"org.example.primary"}}}`))
 	for i, name := range []string{"base.png", "mac.png"} {
 		var b bytes.Buffer
 		if err := png.Encode(&b, image.NewNRGBA(image.Rect(0, 0, i+1, 1))); err != nil {
@@ -52,6 +52,13 @@ func TestTauriStartupTray(t *testing.T) {
 		if system == "darwin" {
 			want = "mac.png"
 		}
+		if system == "darwin" {
+			if !tray.IconIsTemplate || tray.ShowMenuOnRightClick || tray.AutosaveName == nil || *tray.AutosaveName != "org.example.primary" {
+				t.Errorf("2.13 overlay: %+v", tray)
+			}
+		} else if tray.IconIsTemplate || !tray.ShowMenuOnRightClick || tray.AutosaveName != nil {
+			t.Errorf("%s default tray: %+v", system, tray)
+		}
 		expected, _ := os.ReadFile(filepath.Join(dir, want))
 		if !bytes.Equal(app.TrayIconData, expected) {
 			t.Error("wrong tray bytes on", system)
@@ -79,11 +86,11 @@ func TestTrayImageMustBeAProjectImage(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"../outside.png", "invalid.png", "missing.png"} {
-		if data, err := readTrayIcon(dir, name); err == nil || len(data) != 0 {
+		if data, err := readProjectIcon(dir, name); err == nil || len(data) != 0 {
 			t.Errorf("unexpected image from %s", name)
 		}
 	}
-	if data, err := readTrayIcon("", filepath.Join(root, "outside.png")); err == nil || len(data) != 0 {
+	if data, err := readProjectIcon("", filepath.Join(root, "outside.png")); err == nil || len(data) != 0 {
 		t.Error("byte-only migration read a file")
 	}
 }

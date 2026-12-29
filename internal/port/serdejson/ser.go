@@ -6,6 +6,7 @@
 package serdejson
 
 import (
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -48,36 +49,91 @@ func floatText(f float64, bits int) string {
 // Quote quotes a Go string without HTML or U+2028/U+2029 escaping.
 // Invalid Go UTF-8 is replaced by U+FFFD, as in encoding/json.
 func Quote(s string) string {
-	var b strings.Builder
-	b.WriteByte('"')
-	const hex = "0123456789abcdef"
-	for _, r := range s {
-		switch r {
-		case '"', '\\':
-			b.WriteByte('\\')
-			b.WriteRune(r)
-		case '\b':
-			b.WriteString(`\b`)
-		case '\t':
-			b.WriteString(`\t`)
-		case '\n':
-			b.WriteString(`\n`)
-		case '\f':
-			b.WriteString(`\f`)
-		case '\r':
-			b.WriteString(`\r`)
-		default:
-			if r < 32 {
-				b.WriteString(`\u00`)
-				b.WriteByte(hex[r>>4])
-				b.WriteByte(hex[r&15])
-			} else {
-				b.WriteRune(r)
+	first := quotePrefix(s)
+	if first == len(s) {
+		return `"` + s + `"`
+	}
+	return string(quoteBytes(s, first))
+}
+
+// QuoteBytes returns the JSON string ready for a response body.
+func QuoteBytes(s string) []byte {
+	return quoteBytes(s, quotePrefix(s))
+}
+
+func quotePrefix(s string) int {
+	i := 0
+	for len(s)-i >= 8 && plainStringWord(binary.NativeEndian.Uint64([]byte(s[i:i+8]))) {
+		i += 8
+	}
+	for i < len(s) {
+		c := s[i]
+		if c == '"' || c == '\\' || c < 0x20 {
+			break
+		}
+		if c >= utf8.RuneSelf {
+			_, size := utf8.DecodeRuneInString(s[i:])
+			if size == 1 {
+				break
 			}
+			i += size
+		} else {
+			i++
 		}
 	}
-	b.WriteByte('"')
-	return b.String()
+	return i
+}
+
+func quoteBytes(s string, first int) []byte {
+	n := len(s) + 2
+	// Escaping frequent newlines and quoted paths can otherwise allocate
+	// several large buffers. Rare controls still grow the slice as needed.
+	if rest := s[first:]; len(rest) >= 4096 {
+		n += strings.Count(rest, `"`) + strings.Count(rest, `\`) + strings.Count(rest, "\n") + strings.Count(rest, "\r") + strings.Count(rest, "\t")
+	}
+	out := make([]byte, 1, n)
+	out[0] = '"'
+	start := 0
+	const hex = "0123456789abcdef"
+	for i := first; i < len(s); {
+		c := s[i]
+		if c >= 0x20 && c != '"' && c != '\\' {
+			if c < utf8.RuneSelf {
+				i++
+				continue
+			}
+			_, size := utf8.DecodeRuneInString(s[i:])
+			if size > 1 {
+				i += size
+				continue
+			}
+			out = append(out, s[start:i]...)
+			out = append(out, "\ufffd"...)
+		} else {
+			out = append(out, s[start:i]...)
+			out = append(out, '\\')
+			switch c {
+			case '"', '\\':
+				out = append(out, c)
+			case '\b':
+				out = append(out, 'b')
+			case '\t':
+				out = append(out, 't')
+			case '\n':
+				out = append(out, 'n')
+			case '\f':
+				out = append(out, 'f')
+			case '\r':
+				out = append(out, 'r')
+			default:
+				out = append(out, 'u', '0', '0', hex[c>>4], hex[c&15])
+			}
+		}
+		i++
+		start = i
+	}
+	out = append(out, s[start:]...)
+	return append(out, '"')
 }
 
 // Marshal serializes exported struct fields in declaration order, maps in
@@ -85,7 +141,20 @@ func Quote(s string) string {
 // are honored. Custom marshalers own their internal recursion. Their JSON
 // output is validated and written back without encoding/json escapes.
 func Marshal(v any) (string, error) {
-	e := encoder{active: make(map[visit]bool)}
+	return MarshalWithRyu(v, false)
+}
+
+// MarshalWithRyu selects the pre-1.0.147 exponent spelling when the
+// source serde_json uses ryu instead of zmij.
+func MarshalWithRyu(v any, ryu bool) (string, error) {
+	return Features{Ryu: ryu}.Marshal(v)
+}
+
+// Marshal keeps arbitrary-precision tokens in raw messages and json.Number
+// values. Already typed Go floats use their final precision.
+func (f Features) Marshal(v any) (string, error) {
+	f.FloatRoundtrip = true
+	e := encoder{active: make(map[visit]bool), features: f}
 	if err := e.write(reflect.ValueOf(v)); err != nil {
 		return "", err
 	}
@@ -94,7 +163,8 @@ func Marshal(v any) (string, error) {
 
 type encoder struct {
 	strings.Builder
-	active map[visit]bool
+	active   map[visit]bool
+	features Features
 }
 type visit struct {
 	typ     reflect.Type
@@ -127,16 +197,24 @@ func (e *encoder) write(v reflect.Value) error {
 		return e.object(x)
 	case Object:
 		return e.object(&x)
+	case Int128, Uint128, *Int128, *Uint128:
+		// serde_json serializes typed integers directly. Re-parsing a
+		// MarshalJSON result into a Value here would narrow it to f64.
+		e.WriteString(x.(fmt.Stringer).String())
+		return nil
+	case Number:
+		e.WriteString(x.String())
+		return nil
 	case json.Number:
 		if strings.TrimSpace(string(x)) != string(x) {
 			return fmt.Errorf("invalid JSON number")
 		}
-		n, err := Parse([]byte(x))
+		n, err := e.features.Parse([]byte(x))
 		if err != nil {
 			return err
 		}
 		switch n.(type) {
-		case int64, uint64, float64:
+		case int64, uint64, float64, Number:
 			return e.write(reflect.ValueOf(n))
 		}
 		return fmt.Errorf("invalid JSON number")
@@ -145,7 +223,7 @@ func (e *encoder) write(v reflect.Value) error {
 		if err != nil {
 			return err
 		}
-		tree, err := Parse(b)
+		tree, err := e.features.Parse(b)
 		if err != nil {
 			return err
 		}
@@ -161,7 +239,11 @@ func (e *encoder) write(v reflect.Value) error {
 	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
 		e.WriteString(strconv.FormatUint(v.Uint(), 10))
 	case reflect.Float32, reflect.Float64:
-		e.WriteString(floatText(v.Float(), v.Type().Bits()))
+		text := floatText(v.Float(), v.Type().Bits())
+		if e.features.Ryu {
+			text = strings.Replace(text, "e+", "e", 1)
+		}
+		e.WriteString(text)
 	case reflect.String:
 		e.WriteString(Quote(v.String()))
 	case reflect.Slice, reflect.Array:
@@ -219,7 +301,14 @@ func (e *encoder) mapping(v reflect.Value) error {
 	case reflect.Bool:
 		less = func(i, j int) bool { return !keys[i].Bool() && keys[j].Bool() }
 	default:
-		return fmt.Errorf("unsupported map key type %s", v.Type().Key())
+		switch v.Type().Key() {
+		case reflect.TypeFor[Int128]():
+			less = func(i, j int) bool { return keys[i].Interface().(Int128).Cmp(keys[j].Interface().(Int128)) < 0 }
+		case reflect.TypeFor[Uint128]():
+			less = func(i, j int) bool { return keys[i].Interface().(Uint128).Cmp(keys[j].Interface().(Uint128)) < 0 }
+		default:
+			return fmt.Errorf("unsupported map key type %s", v.Type().Key())
+		}
 	}
 	sort.Slice(keys, less)
 	e.WriteByte('{')
@@ -227,6 +316,8 @@ func (e *encoder) mapping(v reflect.Value) error {
 		// Converting through fmt.Sprint would call any String method on the key.
 		name := k.String()
 		switch k.Kind() {
+		case reflect.Struct:
+			name = k.Interface().(fmt.Stringer).String()
 		case reflect.Bool:
 			name = strconv.FormatBool(k.Bool())
 		case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:

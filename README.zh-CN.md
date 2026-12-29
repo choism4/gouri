@@ -23,7 +23,7 @@ Gouri 在 `CGO_ENABLED=0` 下直接从 Go 调用三大操作系统的原生 WebV
 1. **共享一份 `GOCACHE`，零 Rust / C 工具链。** Gouri 以 `CGO_ENABLED=0` 绑定 macOS `AppKit`/`WKWebView`（`purego`）、Windows `Win32`/`WebView2`（纯 Go `syscall` COM vtable）和 Linux `GTK3`/`WebKitGTK`（`purego`），构建期无需安装 Xcode、MSVC、MinGW 或 gcc。20 个并行 Agent worktree 只需共享同一份 `185 MB` 的 `GOCACHE`，无需各自复制总计 `74 GB` 的 `target/` 目录（756 命令桌面应用，Apple M4 Pro 实测；下方各公开迁移项目的缓存体积因项目规模不同而有所差异）。
 2. **1 秒内完成真实 WebView 端到端验证。** `gouri dev --smoke-test` 会编译应用、启动原生 WebView（`WKWebView`、`WebView2` 或 `WebKitGTK`）、依次验证 JSON IPC、`gouri://` 二进制传输与 HTTP 206 Range 请求以及插件调用，输出结构化 JSON（`"smoke.pass"`）并以退出码 `0` 结束（macOS **0.631 s** [`v0.1.0-bootstrap`, 2026-12-06, 待重测]，Windows **0.80 s**）。
 3. **通过 `gouri://` 进行原始二进制流式传输。** `pkg/ipc.BinaryRegistry` 借助原生自定义协议处理器（`WKURLSchemeHandler`、`WebView2` `WebResourceRequested`、`WebKitGTK` URI scheme）将 `[]byte` 负载直接送入前端 `ArrayBuffer`，支持 RFC 7233 HTTP 206 Range 分段读取，完全绕过 JSON 序列化与 base64 编码开销。macOS 上 1 MiB WebView 拉取触及 `performance.now()` **1.00 ms** 计时下限；进程内 `pkg/protocol` 路由处理 4 MiB 中位数耗时 **6.917 µs**。
-4. **从 Rust Tauri 迁移？前端代码零改动。** `gouri migrate` 自动扫描 `tauri.conf.json`、capabilities 权限配置和 Rust `#[tauri::command]` 签名，生成 `gouri.conf.json`、Go 绑定代码与可直接启动的 `package main` 后端，同时 `@gouri-apps/tauri-compat` 兼容层无缝接管 `@tauri-apps/*` API，无需重写 Web UI。
+4. **迁移 Tauri 应用**。`gouri migrate` 读取现有配置、权限和 Rust 命令签名，生成 `gouri.conf.json`、Go 绑定和 `package main` 后端。保留原有前端，将命令实现移植到 Go。
 
 ![Gouri Build and Agent Verification Speed](docs/benchmarks/build_speed.svg)
 
@@ -124,7 +124,7 @@ Gouri 在 `CGO_ENABLED=0` 下直接从 Go 调用三大操作系统的原生 WebV
 
 - **`v0.8.1` 的 Tauri 迁移**保留启动窗口、托盘图标、camelCase 参数和 IPC 通道。请参阅[兼容范围](docs/tauri-compatibility.md)。
 - **`v0.8.0` 安装包** — `gouri build` 支持 RPM，使用 Tauri 的 NSIS 和 WiX 模板，并在 AppImage 中打包 GTK 3 和 WebKitGTK。
-- **从 Rust 代码移植到 Go 的 24 个 Tauri 官方插件（自 `v0.7.0`）：** autostart, cli, clipboard-manager, deep-link, dialog, fs, global-shortcut, http, localhost, log, notification, opener, os, persisted-scope, positioner, process, shell, single-instance, sql, store, updater, upload, websocket, window-state。页面继续使用原来的 `@tauri-apps/plugin-*` 包；应用通过 `gourirt.WithTauriPlugins` 逐个添加插件，`gouri migrate` 会自动写入这一行。stronghold 以及 sql 的 MySQL、PostgreSQL 尚未移植。参见 [`docs/tauri-compatibility.md`](docs/tauri-compatibility.md)。
+- **从 Rust 代码移植到 Go 的 24 个 Tauri 官方插件（自 `v0.7.0`）：** autostart, cli, clipboard-manager, deep-link, dialog, fs, global-shortcut, http, localhost, log, notification, opener, os, persisted-scope, positioner, process, shell, single-instance, sql, store, updater, upload, websocket, window-state。页面继续使用原来的 `@tauri-apps/plugin-*` 包；应用通过 `gourirt.WithTauriPlugins` 逐个添加插件，`gouri migrate` 会自动写入这一行。暂不支持 Stronghold。开发分支在 SQLite 的基础上增加了可选的 MySQL 和 PostgreSQL 驱动。参见 [`docs/tauri-compatibility.md`](docs/tauri-compatibility.md)。
 - **按窗口 / 按来源 IPC 能力边界（`DisableIPC` + `IPCPolicy`）与自动 CSP：** 通过 `WindowOptions.DisableIPC` 与默认拒绝的 `IPCPolicy`（`DisableIPCWindows`、`CapabilityRule` 匹配 `Windows`、`AllowedOrigins`、`AllowedCommands`、`DeniedCommands`、`DefaultDeny`）隔离外部或不受信任的窗口，在 WebView 桥接脚本注入与 `Router` 分发两层同时强制校验；并在 `gouri://` 资源响应上依据 `app.security.csp` 自动下发 `Content-Security-Policy` 响应头。
 - **三平台统一 WebView 钩子与同步关闭拦截：** 在 `WKWebView`、`WebView2` 和 `WebKitGTK` 上提供一致的 `OnNavigation`、`UserAgent`（应用级与窗口级）、`OnPageLoad`（`started`/`finished`/`failed`）和 `OnDownload`（拦截 + 自定义 `DestinationPath` + 完成回调）；同步 `onCloseRequested` `preventDefault()` 绑定至 `OnWindowCloseRequested`；支持基于 `plugin:event|*` 的跨窗口 `event.emit()` / `emitTo()` 广播。
 - **声明式 `WindowOptions`、毛玻璃（Vibrancy）与菜单勾选态：** 完整声明式 `WindowOptions`（`Vibrancy`、`TrafficLightPosition`、`Decorations`、`Shadow`、`Maximizable`、`Minimizable`、`Center`、`Theme`、`AlwaysOnTop`、`SkipTaskbar`、`TitleBarStyle`、`HiddenTitle`、`Transparent`、`UserAgent`、`DisableIPC`），`MenuItem.Checked` / `Enabled` 状态控制，`OnExitRequested` / `OnOpenURLs` / `OnReopen`，原生 `tauri://drag-drop` 以及 `plugin:window|*` 窗口控制。
@@ -187,7 +187,7 @@ gouri skill install
 
 `gouri migrate` 会读取 `tauri.conf.json` 或 `tauri.conf.json5` 以及 `tauri.<platform>.conf.json` 平台覆盖配置，并对所有 Gouri 尚未实现的 Tauri 配置项输出警告。`gouri dev` 与 `gouri build` 会自动执行迁移后的 `beforeDevCommand`/`beforeBuildCommand`（与 `tauri dev` 一样等待 `devUrl` 就绪），并支持通过 `--config <json|file>` 传入合并补丁。
 
-如需手动配置前端别名，请在 `vite.config.ts` 和 `tsconfig.json` 中将 `@tauri-apps/api`、`@tauri-apps/api/core`、`@tauri-apps/api/event`、`@tauri-apps/plugin-opener`、`@tauri-apps/plugin-dialog`、`@tauri-apps/plugin-fs` 和 `@tauri-apps/plugin-clipboard-manager` 指向 `./.gouri/tauri-compat`，然后执行 `gouri dev --dir ./gouri-backend --smoke-test` 与 `gouri build --dir ./gouri-backend`。
+保留 `@tauri-apps/api` 导入和已移植插件的原始 npm 包。生成的 `main.go` 通过原生桥接注册这些插件。`--no-compat` 跳过可选的 JavaScript 兼容包提取。用同一前端运行 `gouri dev --dir ./gouri-backend --smoke-test` 和 `gouri build --dir ./gouri-backend`。
 
 ### 4. 验证门禁（仓库源码检出）
 

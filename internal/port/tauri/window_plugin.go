@@ -270,19 +270,13 @@ func decodeTitleBarStyle(v any) (tauriutils.TitleBarStyle, error) {
 	return tauriutils.ParseTitleBarStyle(s), err
 }
 
-func decodeColor(v any) (Color, error) {
-	cfg, err := configWith("backgroundColor", v)
-	if err != nil {
-		return Color{}, err
-	}
-	if cfg.BackgroundColor == nil {
-		return Color{}, ipc.InvalidType(v, "a color")
-	}
-	return *cfg.BackgroundColor, nil
+func setBackgroundColorCommand(inv ipc.Invoke) (func(*Window) (any, error), error) {
+	format := windowSchemaFor(windowContext(inv)).Color
+	return optionSetter(format.Decode, (*Window).SetBackgroundColor)(inv)
 }
 
-func decodeEffects(v any) (tauriutils.WindowEffectsConfig, error) {
-	v, err := effectsShape(v)
+func decodeEffectsWith(v any, validate shape) (tauriutils.WindowEffectsConfig, error) {
+	v, err := validate(v)
 	if err != nil {
 		return tauriutils.WindowEffectsConfig{}, err
 	}
@@ -293,12 +287,72 @@ func decodeEffects(v any) (tauriutils.WindowEffectsConfig, error) {
 	return *cfg.WindowEffects, nil
 }
 
-func decodeWindowConfig(v any) (tauriutils.WindowConfig, error) {
-	v, err := windowConfigShape(v)
+func decodeWindowConfigWith(v any, shape shape, useURLPattern bool) (tauriutils.WindowConfig, error) {
+	v, err := shape(v)
 	if err != nil {
 		return tauriutils.WindowConfig{}, err
 	}
-	return configWith("", v)
+	config, err := configWith("", v)
+	if err == nil && config.OnNewWindow.URLs != nil {
+		_, err = config.OnNewWindow.URLMatcher(useURLPattern)
+	}
+	return config, err
+}
+
+func windowContext(inv ipc.Invoke) *Context {
+	if app := appHandleFromInvoke(inv); app != nil && app.core != nil {
+		return app.core.context
+	}
+	return nil
+}
+
+func windowSchemaFor(ctx *Context) tauriutils.WindowSchema {
+	if ctx != nil {
+		schema, locked := tauriutils.WindowSchemaForVersion(ctx.TauriDependencies["tauri/tauri-utils"])
+		if locked || coreAtLeast13(ctx.TauriCrateVersion) {
+			return schema
+		}
+	}
+	return tauriutils.WindowSchema{Minor: 10}
+}
+
+// Window creation, webview windows and current child views share the
+// version of WindowConfig selected by Cargo.
+func windowOptionsShape(schema tauriutils.WindowSchema) shape {
+	validate := windowConfigShape
+	switch {
+	case schema.Minor >= 11:
+		validate = windowConfigShape13
+	case schema.Minor < 10 || schema.Color != tauriutils.CurrentColor:
+		validate = windowConfigShapeFor(schema)
+	}
+	return validate
+}
+
+// DecodeWindowConfigArgument visits the same fields as create. A command
+// may only return the record, so no window or navigation policy is built.
+func DecodeWindowConfigArgument(v any, schema tauriutils.WindowSchema) (tauriutils.WindowConfig, error) {
+	value, err := windowOptionsShape(schema)(v)
+	if err != nil {
+		return tauriutils.WindowConfig{}, err
+	}
+	return configWith("", value)
+}
+
+func decodeWindowOptions(inv ipc.Invoke) (*tauriutils.WindowConfig, error) {
+	ctx := windowContext(inv)
+	validate := windowOptionsShape(windowSchemaFor(ctx))
+	return decodeArgument(inv, "options", false, func(v any) (tauriutils.WindowConfig, error) {
+		return decodeWindowConfigWith(v, validate, ctx != nil && ctx.URLPattern)
+	})
+}
+
+func setEffectsCommand(inv ipc.Invoke) (func(*Window) (any, error), error) {
+	validate := effectsShapeFor(windowSchemaFor(windowContext(inv)))
+	decode := func(v any) (tauriutils.WindowEffectsConfig, error) {
+		return decodeEffectsWith(v, validate)
+	}
+	return optionSetter(decode, (*Window).SetEffects)(inv)
 }
 
 func decodeProgress(v any) (ProgressBarState, error) {
@@ -419,7 +473,7 @@ func iconSetter(isOptional bool, set func(*Window, *image.Image) error) windowCo
 			if value == nil {
 				return nil, set(w, nil)
 			}
-			img, err := value.IntoImg(inv.Message.Webview().(*Webview).ResourcesTable())
+			img, err := inv.Message.Webview().(*Webview).ResolveImage(*value)
 			if err != nil {
 				return nil, err
 			}
@@ -491,7 +545,7 @@ var windowCommands = map[string]windowCommand{
 	"set_focus":             action((*Window).SetFocus),
 	"set_focusable":         setter(decodeScalar[bool], (*Window).SetFocusable),
 	"set_enabled":           setter(decodeScalar[bool], (*Window).SetEnabled),
-	"set_background_color":  optionSetter(decodeColor, (*Window).SetBackgroundColor),
+	"set_background_color":  setBackgroundColorCommand,
 	"set_theme":             optionSetter(decodeTheme, (*Window).SetTheme),
 
 	"is_fullscreen":    getter((*Window).IsFullscreen),
@@ -518,7 +572,7 @@ var windowCommands = map[string]windowCommand{
 	"unminimize":                    action((*Window).Unminimize),
 	"set_decorations":               setter(decodeScalar[bool], (*Window).SetDecorations),
 	"set_shadow":                    setter(decodeScalar[bool], (*Window).SetShadow),
-	"set_effects":                   optionSetter(decodeEffects, (*Window).SetEffects),
+	"set_effects":                   setEffectsCommand,
 	"set_always_on_top":             setter(decodeScalar[bool], (*Window).SetAlwaysOnTop),
 	"set_always_on_bottom":          setter(decodeScalar[bool], (*Window).SetAlwaysOnBottom),
 	"set_fullscreen":                setter(decodeScalar[bool], (*Window).SetFullscreen),
@@ -571,7 +625,7 @@ func handleWindowPluginInvoke(inv ipc.Invoke) bool {
 		value, err := runWindowCommand(inv, cmd)
 		var body ipc.InvokeResponseBody
 		if err == nil {
-			body, err = ipc.MarshalIpcResponse(value)
+			body, err = ipc.MarshalIpcResponse(windowCommandValue(inv, value))
 		}
 		if err != nil {
 			failed := ipc.InvokeErrorFromError(err)
@@ -580,6 +634,26 @@ func handleWindowPluginInvoke(inv ipc.Invoke) bool {
 		return body, nil
 	})
 	return true
+}
+
+// Tauri added workArea to Monitor in 2.6. Preserve both the optional
+// monitor and the list form without changing the native monitor data.
+func windowCommandValue(inv ipc.Invoke, value any) any {
+	switch v := value.(type) {
+	case *Monitor:
+		if v != nil && coreCommandBefore(inv, 6) {
+			return v.wire(false)
+		}
+	case []Monitor:
+		if coreCommandBefore(inv, 6) {
+			list := make([]monitorJSON, len(v))
+			for i, m := range v {
+				list[i] = m.wire(false)
+			}
+			return list
+		}
+	}
+	return value
 }
 
 func runWindowCommand(inv ipc.Invoke, cmd string) (any, error) {
@@ -591,7 +665,7 @@ func runWindowCommand(inv ipc.Invoke, cmd string) (any, error) {
 	case "get_all_windows":
 		return slices.Sorted(maps.Keys(win.Windows())), nil
 	case "create":
-		cfg, err := decodeArgument(inv, "options", false, decodeWindowConfig)
+		cfg, err := decodeWindowOptions(inv)
 		if err != nil {
 			return nil, err
 		}

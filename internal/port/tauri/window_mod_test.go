@@ -624,6 +624,7 @@ func newTestWindowEnv(t *testing.T, label string) (*AppHandle, *Window, *fakeRTD
 		Config:      tauriutils.DefaultConfig(),
 	}
 	core := &AppManager{
+		state:     NewStateManager(),
 		context:   ctx,
 		factory:   rtType,
 		listeners: event.NewListeners(),
@@ -1329,4 +1330,12 @@ func TestEffectsBuilderAndMonitorJSON(t *testing.T) {
 	if string(raw) != want {
 		t.Fatalf("Monitor JSON:\ngot:  %s\nwant: %s", string(raw), want)
 	}
+}
+
+func (h *fakeRuntimeHandle) FetchProfileIdentifiers(_ []string, cb func([][16]byte)) error {
+	return h.FetchDataStoreIdentifiers(cb)
+}
+
+func (h *fakeRuntimeHandle) RemoveProfile(_ []string, id [16]byte, cb func(error)) error {
+	return h.RemoveDataStore(id, cb)
 }

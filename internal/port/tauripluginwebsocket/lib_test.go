@@ -7,6 +7,7 @@ import (
 	"bufio"
 	"crypto/sha1"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -152,6 +153,10 @@ func TestPlugin(t *testing.T) {
 		{"/echo", m{"headers": [][]string{{"a", "\n"}}}, "error failed to parse header value"},
 		{"/echo", m{"headers": [][]string{{"a", "é"}}}, "error failed to parse header value"},
 		{"/echo", m{"maxFrameSize": -1}, "error invalid args `config` for command `connect`: data did not match any variant of untagged enum Max"},
+		{"/echo", m{"headers": [][]string{{"name"}}}, "error invalid args `config` for command `connect`: invalid length 1, expected a tuple of size 2"},
+		{"/echo", m{"headers": []any{5}}, "error invalid args `config` for command `connect`: invalid type: integer `5`, expected a tuple of size 2"},
+		{"/echo", m{"writeBufferSize": 1.5}, "error invalid args `config` for command `connect`: invalid type: floating point `1.5`, expected usize"},
+		{"/echo", m{"readBufferSize": -1}, "error invalid args `config` for command `connect`: invalid value: integer `-1`, expected usize"},
 		{"/echo", m{"maxWriteBufferSize": 5}, "error WebSocketConfig::max_write_buffer_size must be greater than write_buffer_size, see WebSocketConfig docs`"},
 	} {
 		if got := connect(c.path, c.config); got != c.want {
@@ -181,4 +186,48 @@ func TestPlugin(t *testing.T) {
 		t.Error(got)
 	}
 	next(`"WebSocket protocol error: Reserved bits are non-zero"`)
+}
+
+func TestConnectionConfig(t *testing.T) {
+	var c connectionConfig
+	if err := json.Unmarshal([]byte(`{"readBufferSize":1024,"writeBufferSize":2048,"maxWriteBufferSize":3072,"maxMessageSize":40,"maxFrameSize":20,"headers":[["x-label","value"]]}`), &c); err != nil {
+		t.Fatal(err)
+	}
+	got := c.into()
+	if got.ReadBufferSize != 1024 || got.WriteBufferSize != 2048 || got.MaxWriteBufferSize != 3072 || got.MaxMessageSize != 40 || got.MaxFrameSize != 20 || c.headers == nil || (*c.headers)[0][1] != "value" {
+		t.Fatalf("config: %+v, headers %v", got, c.headers)
+	}
+}
+
+func TestOriginalConnectionConfig(t *testing.T) {
+	for v, want := range map[string]bool{"": false, "invalid": false, "1.0.0": false, "2.0.1": true, "2.2.0": true, "2.2.1": false, "2.5.1": false} {
+		if useOriginalConfig(v) != want {
+			t.Errorf("version %q, want original=%t", v, want)
+		}
+	}
+	for _, tc := range []struct{ input, want string }{
+		{`{"maxMessageSize":"none"}`, `invalid type: string "none", expected usize`},
+		{`{"maxFrameSize":-1}`, "invalid value: integer `-1`, expected usize"},
+		{`{"maxWriteBufferSize":true}`, "invalid type: boolean `true`, expected usize"},
+		{`[]`, "invalid length 0, expected struct ConnectionConfig with 6 elements"},
+	} {
+		var cfg originalConfig
+		if err := json.Unmarshal([]byte(tc.input), &cfg); err == nil || err.Error() != tc.want {
+			t.Errorf("%s: got %v, want %s", tc.input, err, tc.want)
+		}
+	}
+	for _, input := range []string{`{"readBufferSize":-4,"writeBufferSize":512,"maxMessageSize":29,"maxFrameSize":20}`, `[512,null,29,20,false,null]`} {
+		var cfg originalConfig
+		if err := json.Unmarshal([]byte(input), &cfg); err != nil {
+			t.Fatal(err)
+		}
+		got := (*connectionConfig)(&cfg).into()
+		if cfg.readBufferSize != nil || got.WriteBufferSize != 512 || got.MaxMessageSize != 29 || got.MaxFrameSize != 20 {
+			t.Errorf("config %s: %+v", input, got)
+		}
+	}
+	// Missing limits keep the same transport bounds as a connection with no options.
+	if (&connectionConfig{}).into() != (*connectionConfig)(nil).into() {
+		t.Fatal("empty config changed defaults")
+	}
 }

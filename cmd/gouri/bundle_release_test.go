@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/choism4/gouri/pkg/core"
+	"github.com/choism4/gouri/pkg/migrate"
 )
 
 func TestBundleMacOSFrameworksPreservesDylibAndFrameworkSymlinks(t *testing.T) {
@@ -323,5 +324,71 @@ func TestDMGAndNotarizeCommandFlow(t *testing.T) {
 	}
 	if recorded[4] != "spctl --assess --type execute -vv "+bundlePath {
 		t.Fatalf("unexpected spctl cmd: %s", recorded[4])
+	}
+}
+
+func TestTauriMacOSSigningDefaults(t *testing.T) {
+	t.Setenv("GOURI_CODESIGN_IDENTITY", "")
+	cfg := core.Config{}
+	cfg.App.TauriWindowDefaults = true
+	for _, tt := range []struct {
+		name     string
+		flags    macOSBuildFlags
+		identity string
+		want     bool
+	}{
+		{"implicit", macOSBuildFlags{}, "", false},
+		{"ad hoc", macOSBuildFlags{signIdentity: "-"}, "", true},
+		{"configured", macOSBuildFlags{}, "test identity", true},
+		{"override", macOSBuildFlags{noSign: true}, "test identity", false},
+		{"explicit hardening", macOSBuildFlags{hardenedRuntime: true}, "", true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			copy := cfg
+			copy.Bundle.MacOS = &core.MacOSBundleConfig{SigningIdentity: tt.identity}
+			s, err := resolveMacOSSignConfig(t.TempDir(), copy, tt.flags.signIdentity, "", tt.flags.hardenedRuntime)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tt.flags.shouldSignApp(copy, s) != tt.want {
+				t.Fatalf("unexpected signing decision for %+v", s)
+			}
+		})
+	}
+	if !(macOSBuildFlags{}).shouldSignApp(core.Config{}, macOSSignConfig{}) {
+		t.Fatal("native Gouri projects keep their ad hoc default")
+	}
+}
+
+func TestMigratedMacOSLateSigningOptions(t *testing.T) {
+	t.Setenv("GOURI_CODESIGN_IDENTITY", "")
+	dir := t.TempDir()
+	for _, tc := range []struct {
+		bundle string
+		want   bool
+	}{
+		{`{}`, true},
+		{`{"macOS":{"bundleName":"Other"}}`, true},
+		{`{"macOS":{"hardenedRuntime":false}}`, false},
+		{`{"macOS":{"hardened-runtime":true}}`, true},
+	} {
+		_, data, _, err := migrate.TranslateConfigBytesWithJSON([]byte(`{"identifier":"org.example.options","bundle":`+tc.bundle+`}`), "Demo")
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg, err := core.ParseConfig(data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, identity := range []string{"", "test identity"} {
+			flags := macOSBuildFlags{signIdentity: identity}
+			resolved, err := resolveMacOSSignConfig(dir, cfg, identity, "", false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if resolved.HardenedRuntime != tc.want || flags.shouldSignApp(cfg, resolved) != (identity != "") {
+				t.Errorf("bundle %s, identity %q: %+v", tc.bundle, identity, resolved)
+			}
+		}
 	}
 }

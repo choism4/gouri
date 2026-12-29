@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/choism4/gouri/internal/port/dpi"
@@ -143,16 +144,193 @@ func TestLoadSavedWindowStatesAndSaveFormat(t *testing.T) {
 	if err := os.WriteFile(path, data, 0o644); err != nil {
 		t.Fatalf("write: %v", err)
 	}
-	var got map[string]WindowState
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	ctx := &tauri.Context{}
+	ctx.Config.App.AppDirectoriesOverride = &tauriutils.AppDirectoriesOverride{
+		IsDirectories: true, Directories: tauriutils.AppDirectoryOverrides{Config: &dir},
+	}
+	app, err := tauri.AdapterBuilderForTest(&runtimetest.Fake{}).Build(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Close()
+	got, err := loadSavedWindowStates(app.Handle(), DefaultFilename)
+	if err != nil || got["main"] != sample["main"] {
+		t.Fatalf("load: %+v, %v", got, err)
+	}
+	next := got["main"]
+	next.X = -125
+	got["main"] = next
+	ps := &pluginState{filename: DefaultFilename, stateFlags: FlagAll}
+	if err := saveWindowState(app.Handle(), ps, &windowStateCache{states: got}, FlagAll); err != nil {
+		t.Fatal(err)
+	}
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		t.Fatalf("read: %v", err)
+		t.Fatal(err)
 	}
-	if err := json.Unmarshal(raw, &got); err != nil {
-		t.Fatalf("unmarshal: %v", err)
+	var saved map[string]WindowState
+	if err := json.Unmarshal(raw, &saved); err != nil || saved["main"] != next {
+		t.Fatalf("saved state: %+v, %v", saved, err)
 	}
-	if got["main"] != sample["main"] {
-		t.Fatalf("roundtrip mismatch: got %+v, want %+v", got["main"], sample["main"])
+}
+
+// Upstream reads HashMap<String, WindowState> using serde_json::from_reader
+// and falls back to an empty cache if any entry is malformed.
+func TestStateFileUsesSerdeStructRules(t *testing.T) {
+	dir := t.TempDir()
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	ctx := &tauri.Context{}
+	ctx.Config.App.AppDirectoriesOverride = &tauriutils.AppDirectoriesOverride{
+		IsDirectories: true, Directories: tauriutils.AppDirectoryOverrides{Config: &dir},
 	}
-	_ = tauriutils.Config{}
+	app, err := tauri.AdapterBuilderForTest(&runtimetest.Fake{}).Build(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Close()
+	const state = `{"width":900,"height":650,"x":-25,"y":80,"prev_x":6,"prev_y":8,"maximized":false,"visible":true,"decorated":true,"fullscreen":false}`
+	const seq = `[900,650,-25,80,6,8,false,true,true,false]`
+	want := WindowState{Width: 900, Height: 650, X: -25, Y: 80, PrevX: 6, PrevY: 8, Visible: true, Decorated: true}
+	for _, tc := range []struct {
+		name, data string
+		valid      bool
+	}{
+		{"named", `{"main":` + state + `}`, true},
+		{"positional", `{"main":` + seq + `}`, true},
+		{"unknown", `{"main":{"future":12,` + state[1:] + `}`, true},
+		{"missing", `{"main":{"width":900,"x":5}}`, false},
+		{"missing in another window", `{"main":` + state + `,"other":{}}`, false},
+		{"duplicate", `{"main":{"width":3,` + state[1:] + `}`, false},
+		{"null map", `null`, false},
+		{"null window", `{"main":null}`, false},
+		{"null field", `{"main":` + strings.Replace(state, "true", "null", 1) + `}`, false},
+		{"incorrect case", `{"main":` + strings.Replace(state, "height", "Height", 1) + `}`, false},
+		{"signed overflow", `{"main":` + strings.Replace(state, "-25", "2147483648", 1) + `}`, false},
+		{"unsigned underflow", `{"main":` + strings.Replace(state, "900", "-1", 1) + `}`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := os.WriteFile(filepath.Join(dir, DefaultFilename), []byte(tc.data), 0600); err != nil {
+				t.Fatal(err)
+			}
+			states, err := loadSavedWindowStates(app.Handle(), DefaultFilename)
+			if tc.valid {
+				if err != nil || len(states) != 1 || states["main"] != want {
+					t.Errorf("loaded %+v: %v", states, err)
+				}
+			} else if err == nil || states != nil {
+				t.Errorf("invalid layout loaded as %+v: %v", states, err)
+			}
+		})
+	}
+}
+
+func TestWindowStateFlagsByVersion(t *testing.T) {
+	for _, tc := range []struct {
+		version  string
+		required bool
+	}{
+		{"2.0.0", true}, {"2.3.0", true}, {"2.4.0", false}, {"2.5.1", false}, {"", false},
+	} {
+		t.Run(tc.version, func(t *testing.T) {
+			ps := &pluginState{api: apiForVersion(tc.version), stateFlags: FlagPosition}
+			for _, cmd := range []string{"save_window_state", "restore_state"} {
+				for _, raw := range []string{`{}`, `{"flags":null}`, `{"flags":0}`} {
+					msg := ipc.NewInvokeMessage(nil, cmd, ipc.NewInvokeBodyJSON([]byte(raw)), nil)
+					flags, invalid := ps.flagsArg(ipc.CommandItem{Name: cmd, Message: &msg})
+					zero := strings.Contains(raw, ":0")
+					if tc.required && !zero {
+						fragment := "missing required key flags"
+						if raw != "{}" {
+							fragment = "invalid type: null, expected u32"
+						}
+						if invalid == nil || !strings.Contains(string(invalid.Value), fragment) {
+							t.Fatalf("%s(%s): %v", cmd, raw, invalid)
+						}
+						continue
+					}
+					if invalid != nil {
+						t.Fatalf("%s(%s): %v", cmd, raw, invalid)
+					}
+					want := FlagPosition
+					if zero {
+						want = 0
+					}
+					if f, err := getStateFlags(ps, flags); err != nil || f != want {
+						t.Fatalf("%s(%s): %v, %v", cmd, raw, f, err)
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestRestorableBounds(t *testing.T) {
+	outer := dpi.PhysicalSize{Width: 900, Height: 654}
+	for _, tc := range []struct {
+		inner, frame int32
+		height       uint32
+	}{
+		{124, 70, 600}, {70, 70, 654}, {-120, -100, 654}, {-20, -74, 600}, {800, 0, 0},
+	} {
+		got := contentSize(outer, tc.inner, tc.frame)
+		if got.Width != 900 || got.Height != tc.height {
+			t.Fatalf("%v: %+v", tc, got)
+		}
+	}
+	m := tauri.Monitor{Size: dpi.PhysicalSize{Width: 1280, Height: 900}}
+	s := WindowState{Maximized: true, Width: 520, Height: 420, X: 1820, Y: 0, PrevX: 190, PrevY: 110}
+	for _, tc := range []struct {
+		version             string
+		onScreen, offScreen int
+	}{
+		{"2.5.0", 0, 2}, {"2.5.1", 1, 0},
+	} {
+		for _, prevVisible := range []bool{true, false} {
+			state := s
+			want := tc.onScreen
+			if !prevVisible {
+				state.X, state.PrevX = s.PrevX, s.X
+				want = tc.offScreen
+			}
+			calls := 0
+			err := apiForVersion(tc.version).restorePosition(state, []tauri.Monitor{m, m}, func(p dpi.Position) error {
+				calls++
+				if p != (dpi.PhysicalPosition{X: state.PrevX, Y: state.PrevY}) {
+					t.Fatalf("restored %+v", p)
+				}
+				return nil
+			})
+			if err != nil || calls != want {
+				t.Fatalf("%s prevVisible=%t, calls=%d, err=%v", tc.version, prevVisible, calls, err)
+			}
+		}
+	}
+}
+
+func TestWindowEventDuringStateRead(t *testing.T) {
+	c := &windowStateCache{states: map[string]WindowState{"main": {X: 50, Y: 90, Width: 600, Height: 450}}}
+	err := c.refresh("main", func(observed *WindowState) error {
+		// A getter on a command goroutine is waiting for a UI thread
+		// that has to finish a window event before it can answer.
+		if !c.mu.TryLock() {
+			t.Fatal("window callback would block behind its own getter")
+		}
+		event := c.states["main"]
+		event.PrevX, event.PrevY = event.X, event.Y
+		event.X, event.Y = 70, 120
+		event.Width, event.Height = 740, 610
+		c.states["main"] = event
+		c.mu.Unlock()
+		observed.X, observed.Y = 55, 100
+		observed.Width, observed.Height = 650, 490
+		observed.Visible = true
+		return nil
+	})
+	want := WindowState{X: 70, Y: 120, PrevX: 50, PrevY: 90, Width: 740, Height: 610, Visible: true}
+	if got := c.snapshot()["main"]; err != nil || got != want {
+		t.Fatalf("after move and resize: %+v, %v", got, err)
+	}
 }

@@ -28,6 +28,7 @@ func serve(c desktopapp.Content, app desktopadapter.Application, goos string) (d
 		Scheme:         primary(c),
 		Providers:      maps.Clone(c.Providers),
 		Async:          c.Handlers,
+		URISchemes:     c.URISchemes,
 		RequestContext: c.RequestContext,
 	}
 	o.Provider = o.Providers[o.Scheme]

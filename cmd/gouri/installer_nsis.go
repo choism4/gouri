@@ -154,9 +154,8 @@ func nsisEscape(s string) string {
 	return strings.NewReplacer(`"`, `$\"`, "$", "$$", "`", "$\\`", "\n", `$\n`, "\t", `$\t`, "\r", `$\r`).Replace(s)
 }
 
-// nsisTemplateOptions are tauri-bundler's escape function and helpers. Its helpers write
-// straight to the output, so their results are not escaped (hbs.SafeString); as a
-// subexpression argument (association-description) the result is a plain value.
+// nsisTemplateOptions use tauri-bundler's helpers. Escape association names
+// and descriptions like other user strings. Only no-escape emits literal text.
 var nsisTemplateOptions = []hbs.Option{
 	hbs.WithEscape(nsisEscape),
 	hbs.WithHelper("or", func(p []any, _ map[string]any) (any, error) {
@@ -164,9 +163,9 @@ var nsisTemplateOptions = []hbs.Option{
 			return nil, errors.New("or takes two arguments")
 		}
 		if s := hbs.Stringify(p[0]); s != "" {
-			return hbs.SafeString(s), nil
+			return s, nil
 		}
-		return hbs.SafeString(hbs.Stringify(p[1])), nil
+		return hbs.Stringify(p[1]), nil
 	}),
 	hbs.WithHelper("association-description", func(p []any, _ map[string]any) (any, error) {
 		if len(p) != 2 {
@@ -205,7 +204,7 @@ func writeUTF8BOM(p string, data []byte) error {
 // nsisTauriUtilsDir returns a directory holding nsis_tauri_utils.dll for target: from
 // GOURI_NSIS_TAURI_UTILS (a copy of nsis_tauri_utils.zip), the user cache, or a download,
 // all checked against the pinned digests.
-func nsisTauriUtilsDir(target, work string) (string, error) {
+func nsisTauriUtilsDir(target, work, tools string) (string, error) {
 	want := nsisTauriUtilsDLLSHA[target]
 	var zipData []byte
 	if p := strings.TrimSpace(os.Getenv("GOURI_NSIS_TAURI_UTILS")); p != "" {
@@ -215,13 +214,10 @@ func nsisTauriUtilsDir(target, work string) (string, error) {
 		}
 		zipData = data
 	}
-	var cached string
-	if cacheDir, err := os.UserCacheDir(); err == nil {
-		cached = filepath.Join(cacheDir, "gouri", "nsis", "nsis_tauri_utils-"+nsisTauriUtilsVersion+".zip")
-		if zipData == nil {
-			if data, err := os.ReadFile(cached); err == nil && sha256Hex(data) == nsisTauriUtilsZipSHA {
-				zipData = data
-			}
+	cached := filepath.Join(tools, "nsis_tauri_utils-"+nsisTauriUtilsVersion+".zip")
+	if zipData == nil {
+		if data, err := os.ReadFile(cached); err == nil && sha256Hex(data) == nsisTauriUtilsZipSHA {
+			zipData = data
 		}
 	}
 	if zipData == nil {
@@ -230,10 +226,8 @@ func nsisTauriUtilsDir(target, work string) (string, error) {
 			return "", fmt.Errorf("download the nsis_tauri_utils NSIS plugin (set GOURI_NSIS_TAURI_UTILS to a local nsis_tauri_utils.zip): %w", err)
 		}
 		zipData = data
-		if sha256Hex(data) == nsisTauriUtilsZipSHA && cached != "" {
-			if err := os.MkdirAll(filepath.Dir(cached), 0o755); err == nil {
-				_ = os.WriteFile(cached, data, 0o644) // a cache miss next time only costs a download
-			}
+		if sha256Hex(data) == nsisTauriUtilsZipSHA {
+			_ = saveInstallerTool(cached, data)
 		}
 	}
 	if got := sha256Hex(zipData); got != nsisTauriUtilsZipSHA {
@@ -316,9 +310,19 @@ func buildNSIS(appDir, outDir string, cfg core.Config, app builtApp, goarch stri
 	if err != nil {
 		return "", err
 	}
-	pluginDir, err := nsisTauriUtilsDir(opts.installerTarget, work)
+	tools, err := installerToolsDir(appDir, app.dir, cfg.Bundle)
 	if err != nil {
 		return "", err
+	}
+	pluginDir, err := nsisTauriUtilsDir(opts.installerTarget, work, tools)
+	if err != nil {
+		return "", err
+	}
+	if app.signer != nil {
+		if err := app.signer.sign(filepath.Join(pluginDir, "nsis_tauri_utils.dll")); err != nil {
+			return "", err
+		}
+		data["uninstaller_sign_cmd"] = app.signer.uninstallerCommand()
 	}
 	data["additional_plugins_paths"] = []string{pluginDir}
 	data["additional_plugins_path"] = pluginDir
@@ -345,6 +349,10 @@ func buildNSIS(appDir, outDir string, cfg core.Config, app builtApp, goarch stri
 	cmd := exec.Command(makensis, "-INPUTCHARSET", "UTF8", "-OUTPUTCHARSET", "UTF8", "-V2", "installer.nsi")
 	cmd.Dir = work
 	if out, err := cmd.CombinedOutput(); err != nil {
+		if app.signer != nil {
+			// Compiler diagnostics may quote the signing command in full.
+			return "", fmt.Errorf("makensis with uninstaller signing: %w", err)
+		}
 		return "", fmt.Errorf("makensis: %v\n%s", err, out)
 	}
 	outFile := filepath.Join(outDir, fmt.Sprintf("%s_%s_%s-setup.exe", cfg.ProductName, cfg.Version, arch))
@@ -487,9 +495,13 @@ func nsisTemplateData(appDir, work string, cfg core.Config, app builtApp, arch s
 		mode = ""
 	}
 	data["install_webview2_mode"] = mode
+	tools, err := installerToolsDir(appDir, app.dir, cfg.Bundle)
+	if err != nil {
+		return nil, err
+	}
 	switch opts.webviewMode {
 	case core.WebviewInstallEmbedBootstrapper:
-		p, err := webview2Download("GOURI_WEBVIEW2_BOOTSTRAPPER", webview2BootstrapperURL, "MicrosoftEdgeWebview2Setup.exe")
+		p, err := webview2Download(tools, "GOURI_WEBVIEW2_BOOTSTRAPPER", webview2BootstrapperURL, "MicrosoftEdgeWebview2Setup.exe")
 		if err != nil {
 			return nil, err
 		}
@@ -497,7 +509,7 @@ func nsisTemplateData(appDir, work string, cfg core.Config, app builtApp, arch s
 			return nil, err
 		}
 	case core.WebviewInstallOfflineInstaller:
-		p, err := webview2Download("GOURI_WEBVIEW2_OFFLINE_INSTALLER", webview2OfflineInstallerURL[arch], "MicrosoftEdgeWebView2RuntimeInstaller-"+arch+".exe")
+		p, err := webview2Download(filepath.Join(tools, arch), "GOURI_WEBVIEW2_OFFLINE_INSTALLER", webview2OfflineInstallerURL[arch], "MicrosoftEdgeWebView2RuntimeInstaller-"+arch+".exe")
 		if err != nil {
 			return nil, err
 		}
@@ -508,7 +520,7 @@ func nsisTemplateData(appDir, work string, cfg core.Config, app builtApp, arch s
 
 	// Payload: the main binary keeps its name (the template copies it without /oname),
 	// everything else is staged under neutral names.
-	payload, err := windowsPayload(app)
+	payload, err := windowsInstallerPayload(app, cfg, arch)
 	if err != nil {
 		return nil, err
 	}
@@ -581,6 +593,9 @@ func nsisTemplateData(appDir, work string, cfg core.Config, app builtApp, arch s
 	data["binaries"] = binaries
 	data["estimated_size"] = size / 1024
 
+	if err := addFileAssociations(data, cfg); err != nil {
+		return nil, err
+	}
 	schemes, err := deepLinkDesktopSchemes(cfg)
 	if err != nil {
 		return nil, err

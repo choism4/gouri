@@ -111,7 +111,12 @@ func (s caseState) data(start time.Time) *data {
 
 func text(v any) string { b, _ := json.Marshal(v); return string(b) }
 
-func TestCasesOfNotify(t *testing.T) {
+func TestCasesOfNotify(t *testing.T) { runCases(t, false) }
+
+func TestCasesOfNotify08(t *testing.T) { runCases(t, true) }
+
+func runCases(t *testing.T, modern bool) {
+	t.Helper()
 	raw, err := os.ReadFile("testdata/cases.json")
 	if err != nil {
 		t.Fatal(err)
@@ -120,11 +125,29 @@ func TestCasesOfNotify(t *testing.T) {
 	if err := json.Unmarshal(raw, &cases); err != nil || len(cases) != 39 {
 		t.Fatal(len(cases), err)
 	}
+	if modern {
+		// 0.8.0 keeps 36 of the 39 test cases in 0.6.0 unchanged.
+		// Overlay the three replacements and eight additional fixtures.
+		extra, err := os.ReadFile("testdata/changes08.json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(extra, &cases); err != nil || len(cases) != 47 {
+			t.Fatal(len(cases), err)
+		}
+	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
 			start := time.Now()
 			now := start
 			d := c.State.data(start)
+			if modern {
+				d.pending = &pendingRenames{}
+				if d.rename != nil {
+					d.pending.from = []renamed{*d.rename}
+					d.rename = nil
+				}
+			}
 			d.now = func() time.Time { return now }
 			d.roots = []root{{"/", true}}
 			for _, e := range c.Events {
@@ -135,6 +158,12 @@ func TestCasesOfNotify(t *testing.T) {
 			want := c.Expected.data(start)
 			if !reflect.DeepEqual(d.queues, want.queues) {
 				t.Errorf("queues\n%+v\nwant\n%+v", d.queues, want.queues)
+			}
+			if modern && len(d.pending.from) > 0 {
+				if len(d.pending.from) != 1 {
+					t.Errorf("unmatched renames: %+v", d.pending)
+				}
+				d.rename = &d.pending.from[0]
 			}
 			if !reflect.DeepEqual(d.rename, want.rename) {
 				t.Errorf("rename %+v, want %+v", d.rename, want.rename)

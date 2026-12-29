@@ -68,6 +68,11 @@ type ProtocolHandlerFunc func(ctx context.Context, method, rawURL string, header
 
 // AppOptions holds platform-neutral configuration passed to NewApp.
 type AppOptions struct {
+	// States contains the typed registrations added by WithState.
+	States           []StateRegistration
+	URISchemes       map[string]AsyncURIHandler
+	RunEvent         RunEventHandler
+	Setup            func(core.App) error
 	Logger           *slog.Logger
 	InitScripts      []string
 	Router           func(ctx context.Context, raw []byte) (evalJS string, err error)
@@ -84,7 +89,13 @@ type AppOptions struct {
 	SmokeTimeout                 time.Duration
 	DevMode                      bool
 	MenuItems                    []core.MenuItem
+	AppMenu                      *AppMenu
 	MenuHandler                  func(id string)
+	MenuEvents                   []MenuEventHandler
+	TrayIconEvents               []TrayIconEventHandler
+	WindowEvents                 []WindowEventHandler
+	WebviewEvents                []WebviewEventHandler
+	OnWebviewPageLoad            WebviewPageLoadHandler
 	OnWindowCloseRequested       func(label string) bool
 	OnExitRequested              func() bool
 	OnOpenURLs                   func(urls []string)
@@ -95,6 +106,7 @@ type AppOptions struct {
 	OnDownload                   core.DownloadHandler
 	OnWindowFocusChanged         func(label string, focused bool)
 	OnWindowResized              func(label string, width, height int)
+	OnWindowMoved                func(label string, x, y int)
 	OnWindowDestroyed            func(label string)
 	OnWindowLiveResize           func(label string, resizing bool)
 	OnWindowDPIChanged           func(label string, scaleFactor float64)
@@ -105,10 +117,20 @@ type AppOptions struct {
 	LocalOrigins                 []string
 	// TauriPlugins is what WithTauriPlugins adds.
 	TauriPlugins []tauripluginref.Plugin
+	// TauriRequestCommands is what WithTauriRequestCommands names.
+	TauriRequestCommands []string
 }
 
 // AppOption configures a platform-native core.App created via NewApp.
 type AppOption func(*AppOptions)
+
+// WithSetup runs fn on the desktop event loop after the configured startup
+// windows and assets are ready, before plugins receive the Ready event.
+// Use it for the work of a Tauri Builder.setup callback. A returned error
+// stops startup and is wrapped by Run. The last WithSetup option wins.
+func WithSetup(fn func(core.App) error) AppOption {
+	return func(o *AppOptions) { o.Setup = fn }
+}
 
 // WithLogger sets the structured logger used by the runtime.
 func WithLogger(l *slog.Logger) AppOption {
@@ -151,6 +173,16 @@ func WithDirectIPCHandler(fn ipc.DirectIPCHandler) AppOption {
 func WithMainThreadCommands(names ...string) AppOption {
 	return func(o *AppOptions) {
 		o.MainThreadCommands = append(o.MainThreadCommands, names...)
+	}
+}
+
+// WithTauriRequestCommands names application commands that read a Tauri
+// request with tauricmd.NewRequest. For binary calls through the direct
+// handler, the JSON argument is nil and the original bytes are available
+// from the request. Other handlers still get the usual JSON byte array.
+func WithTauriRequestCommands(names ...string) AppOption {
+	return func(o *AppOptions) {
+		o.TauriRequestCommands = append(o.TauriRequestCommands, names...)
 	}
 }
 
@@ -216,14 +248,46 @@ func WithDevMode(enabled bool) AppOption {
 	}
 }
 
+// AppMenu describes a desktop Tauri menu. Default selects Menu::default
+// on the target platform. Otherwise an empty ID requests an automatically
+// assigned ID and a non-nil empty submenu remains a submenu.
+type AppMenu = core.AppMenu
+
+// SetAppMenu replaces the menu of an already running application. Call
+// it from WithSetup to mirror app.set_menu after the startup windows exist.
+// Existing window-specific menus are preserved. Use WithAppMenu instead
+// to provide the initial menu to the desktop builder.
+func SetAppMenu(app core.App, menu AppMenu) error {
+	a, ok := app.(interface {
+		SetNativeAppMenu(AppMenu) error
+	})
+	if !ok {
+		return errors.New("app menu: expected a running desktop application")
+	}
+	return a.SetNativeAppMenu(menu)
+}
+
+// WithAppMenu installs a native Tauri menu before opening any windows.
+// Use the original accelerator strings, item IDs and predefined role names
+// (such as Copy and CloseWindow). A nil Checked means an ordinary item.
+// Without either menu option, only macOS supplies a default menu.
+func WithAppMenu(menu AppMenu) AppOption {
+	return func(o *AppOptions) {
+		o.MenuItems = nil
+		o.AppMenu = &menu
+	}
+}
+
 // WithMenu configures declarative application menu items.
 func WithMenu(items []core.MenuItem) AppOption {
 	return func(o *AppOptions) {
+		o.AppMenu = nil
 		o.MenuItems = append([]core.MenuItem(nil), items...)
 	}
 }
 
-// WithMenuHandler registers a callback invoked when a custom menu item is activated.
+// WithMenuHandler registers a callback for custom items in WithMenu.
+// For Tauri menu events, use WithOnMenuEvent.
 func WithMenuHandler(fn func(id string)) AppOption {
 	return func(o *AppOptions) {
 		o.MenuHandler = fn
@@ -303,6 +367,13 @@ func WithOnWindowResized(fn func(label string, width, height int)) AppOption {
 	}
 }
 
+// WithOnWindowMoved reports a window's new outer position in physical pixels.
+func WithOnWindowMoved(fn func(label string, x, y int)) AppOption {
+	return func(o *AppOptions) {
+		o.OnWindowMoved = fn
+	}
+}
+
 // WithOnWindowDestroyed registers a callback invoked once when any window is destroyed.
 func WithOnWindowDestroyed(fn func(label string)) AppOption {
 	return func(o *AppOptions) {
@@ -329,6 +400,9 @@ func WithWindowLifecycleHooks(hooks core.WindowLifecycleHooks) AppOption {
 	return func(o *AppOptions) {
 		if hooks.OnResized != nil {
 			o.OnWindowResized = hooks.OnResized
+		}
+		if hooks.OnMoved != nil {
+			o.OnWindowMoved = hooks.OnMoved
 		}
 		if hooks.OnFocused != nil {
 			o.OnWindowFocusChanged = hooks.OnFocused
@@ -411,7 +485,7 @@ func WithIPCPolicy(policy *ipc.IPCPolicy) AppOption {
 	}
 }
 
-// WithTauriPlugins adds official plugins of Tauri, which are in pkg/tauriplugin, in this order. A plugin replaces an
+// WithTauriPlugins adds plugins from pkg/tauriplugin or NewPluginBuilder in order. A plugin replaces an
 // earlier one of the same name. A page needs a permission in the policy of WithIPCPolicy for each of their commands.
 // They decide themselves which of their commands wait for something, so WithMainThreadCommands does not count for them.
 func WithTauriPlugins(plugins ...tauripluginref.Plugin) AppOption {

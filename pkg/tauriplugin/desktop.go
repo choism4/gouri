@@ -4,14 +4,18 @@ package tauriplugin
 
 import (
 	"github.com/choism4/gouri/internal/port/fern"
+	"github.com/choism4/gouri/internal/port/sqlx"
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauripluginautostart"
+	"github.com/choism4/gouri/internal/port/tauripluginbiometric"
 	"github.com/choism4/gouri/internal/port/tauriplugincli"
 	"github.com/choism4/gouri/internal/port/tauripluginclipboardmanager"
 	"github.com/choism4/gouri/internal/port/tauriplugindeeplink"
 	"github.com/choism4/gouri/internal/port/tauriplugindialog"
 	"github.com/choism4/gouri/internal/port/tauripluginfs"
+	"github.com/choism4/gouri/internal/port/tauriplugingeolocation"
 	"github.com/choism4/gouri/internal/port/tauripluginglobalshortcut"
+	"github.com/choism4/gouri/internal/port/tauripluginhaptics"
 	"github.com/choism4/gouri/internal/port/tauripluginhttp"
 	"github.com/choism4/gouri/internal/port/tauripluginlocalhost"
 	"github.com/choism4/gouri/internal/port/tauripluginlog"
@@ -37,6 +41,10 @@ func Autostart(opts ...AutostartOption) Plugin {
 	return plugin(tauripluginautostart.Builder(collect(opts)).Build())
 }
 
+// Biometric implements the desktop status and authentication commands of
+// tauri-plugin-biometric 2.5.0. Only macOS supports authentication.
+func Biometric() Plugin { return plugin(tauripluginbiometric.Init()) }
+
 // CLI is tauri-plugin-cli: a page, and Go code with CommandLine, get the arguments that the application was started with.
 // They are described in plugins.cli of gouri.conf.json, which it needs.
 func CLI() Plugin { return plugin(tauriplugincli.Init()) }
@@ -54,7 +62,13 @@ func Dialog() Plugin { return plugin(tauriplugindialog.Init()) }
 
 // FS is tauri-plugin-fs: a page works with the files that the capabilities name, and with those that the person chose in a
 // dialog of Dialog or dropped on a window. Its settings are in plugins.fs of gouri.conf.json.
+// Retains the original Go default with file watching enabled.
 func FS() Plugin { return plugin(tauripluginfs.Init()) }
+
+// FSWithOptions matches the Cargo features and watcher version of the source app.
+func FSWithOptions(o FSOptions) Plugin {
+	return plugin(tauripluginfs.InitWithOptions(o.Watch, o.Debounce08))
+}
 
 // GlobalShortcut is tauri-plugin-global-shortcut: keys that reach the application while another program has the keyboard.
 // On Linux they need an X server, as in Tauri. A media key on macOS needs the permission for accessibility.
@@ -118,8 +132,8 @@ func Log(opts ...LogOption) Plugin {
 	for _, f := range o.filters {
 		b.Filter(f)
 	}
-	if o.local {
-		b.LocalTime(true)
+	if o.local != nil {
+		b.LocalTime(*o.local)
 	}
 	if c := o.colors; c != nil {
 		b.WithColors(tauripluginlog.Colors{Error: int(c.Error), Warn: int(c.Warn), Info: int(c.Info), Debug: int(c.Debug), Trace: int(c.Trace)})
@@ -147,6 +161,14 @@ func Opener(opts ...OpenerOption) Plugin {
 	return plugin(tauripluginopener.NewBuilder().OpenJSLinksOnClick(!collect(opts).keepLinks).Build())
 }
 
+// Geolocation implements tauri-plugin-geolocation on desktop. It reports
+// prompt for both permissions and a zero position, without reading a device.
+func Geolocation() Plugin { return plugin(tauriplugingeolocation.Init()) }
+
+// Haptics implements tauri-plugin-haptics on desktop. Commands validate
+// their arguments and complete without activating a device.
+func Haptics() Plugin { return plugin(tauripluginhaptics.Init()) }
+
 // OS is tauri-plugin-os: a page can ask for the system, its version, the language and the name of the computer.
 func OS() Plugin { return plugin(tauripluginos.Init()) }
 
@@ -160,35 +182,67 @@ func PersistedScope(opts ...PersistedScopeOption) Plugin {
 // center of the screen, or beside the icon in the tray after it gave the events of the icon to handleIconState.
 func Positioner() Plugin { return plugin(tauripluginpositioner.Init()) }
 
+// PositionerWithoutTray exposes only the screen positions and move_window.
+func PositionerWithoutTray() Plugin { return plugin(tauripluginpositioner.InitWithTrayIcon(false)) }
+
 // Process is tauri-plugin-process: a page can end or restart the application.
 func Process() Plugin { return plugin(tauripluginprocess.Init()) }
 
-// Shell is tauri-plugin-shell: a page can run the programs that the capabilities name.
+// Shell is tauri-plugin-shell with strict UTF-8, labeled UTF-8 and raw output.
+// Use ShellWithDecoder(shellencoding.Lookup) for other encodings. A page
+// can run the programs that the capabilities name.
 func Shell() Plugin { return plugin(tauripluginshell.Init()) }
+
+// ShellWithDecoder adds text encodings for the stdout and stderr of commands.
+// Migrated projects use ShellWithDecoder(shellencoding.Lookup). A lookup
+// returns nil for an unknown encoding. Raw bytes and the strict UTF-8 default
+// do not use the lookup.
+func ShellWithDecoder(lookup func(string) func([]byte) (string, error)) Plugin {
+	return plugin(tauripluginshell.InitWithDecoder(lookup))
+}
 
 // SingleInstance is tauri-plugin-single-instance. When the application is started again, the second process gives its
 // arguments and folder to started of the first one and ends. As in Tauri, add it before the other plugins. started does
 // not run on the main thread, and it does not bring a window forward by itself.
 func SingleInstance(started func(args []string, cwd string), opts ...SingleInstanceOption) Plugin {
+	if started == nil {
+		return SingleInstanceWithApp(nil, opts...)
+	}
+	return SingleInstanceWithApp(func(_ Manager, args []string, cwd string) { started(args, cwd) }, opts...)
+}
+
+// SingleInstanceWithApp passes the running instance to the callback,
+// as in tauri_plugin_single_instance::init. Use runtime.AppHandleFor
+// to look up the original window, including when it is currently hidden.
+// Treat forwarded arguments as input from another process.
+func SingleInstanceWithApp(started func(app Manager, args []string, cwd string), opts ...SingleInstanceOption) Plugin {
 	b := tauripluginsingleinstance.NewBuilder()
 	if started != nil {
-		b.Callback(func(_ *tauri.AppHandle, args []string, cwd string) { started(args, cwd) })
+		b.Callback(func(app *tauri.AppHandle, args []string, cwd string) { started(app, args, cwd) })
 	}
 	o := collect(opts)
 	if o.dbusID != "" {
 		b.DBusID(o.dbusID)
 	}
 	b.DeepLink = o.deepLinks
+	b.Semver = o.semver
 	return plugin(b.Build())
 }
 
-// SQL is tauri-plugin-sql with its feature sqlite: databases of SQLite for pages, and for Go code with OpenSQL. A name
-// such as "sqlite:app.db" is a file in the config folder of the application. MySQL and PostgreSQL are not there. It needs
-// no driver, because it uses the SQLite of the system, or that of SQLLibrary.
+// SQLDriver selects one database implementation for SQL.
+type SQLDriver = sqlx.Driver
+
+// SQLite enables the system SQLite or the library selected with SQLLibrary.
+func SQLite() SQLDriver { return SQLDriver{Scheme: "sqlite"} }
+
+// SQL is tauri-plugin-sql for pages and Go code using OpenSQL. The default
+// supports SQLite files in the application config directory. SQLDrivers
+// selects the exact set of drivers when MySQL or PostgreSQL is enabled.
 func SQL(opts ...SQLOption) Plugin {
 	o := collect(opts)
 	b := &tauripluginsql.Builder{}
 	b.Library(o.library)
+	b.Drivers(o.drivers...)
 	for db, steps := range o.migrations {
 		migrations := make([]tauripluginsql.Migration, len(steps))
 		for i, step := range steps {

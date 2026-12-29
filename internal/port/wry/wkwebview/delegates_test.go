@@ -368,6 +368,17 @@ func TestPermissions(t *testing.T) {
 func TestOpenPanel(t *testing.T) {
 	f := newFake(t)
 	v, _ := f.webview()
+	f.onCall = func(_ int, name string) {
+		if name != "CallBlock" || f.fail["OpenPanel"] {
+			return
+		}
+		for _, o := range f.objects {
+			if o.kind == "panel" && o.refs > 0 {
+				return
+			}
+		}
+		t.Error("released the open panel before WebKit accepted the result")
+	}
 	run := func(allows ...string) any {
 		params := f.object("params")
 		defer f.drop(params)

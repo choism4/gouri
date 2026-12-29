@@ -88,7 +88,7 @@ case "$CMD" in
       exit 0
     fi
     ARGS=(-tauri "$(find_bin tauri)" -gouri "$(find_bin "${PARITY_SUBJECT:-gouri}")" -dragsource "$OUT/dragsource$EXE" -out "$OUT/${PARITY_TRACES:-traces}"
-      -runs "${PARITY_RUNS:-3}" -shard "${PARITY_SHARD:-1/1}" -only "${PARITY_ONLY:-}")
+      -gouri-first="${PARITY_GOURI_FIRST:-false}" -runs "${PARITY_RUNS:-3}" -shard "${PARITY_SHARD:-1/1}" -only "${PARITY_ONLY:-}")
     if [ "$OS" = darwin ]; then
       ARGS+=(-probe "$OUT/probe.dylib")
     fi

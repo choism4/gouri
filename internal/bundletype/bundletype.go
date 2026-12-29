@@ -14,12 +14,12 @@ const prefix = "__TAURI_BUNDLE_TYPE_VAR_"
 // mark is __TAURI_BUNDLE_TYPE of tauri-utils. Nothing in the program changes it.
 var mark = prefix + "UNK"
 
-var names = map[string]string{"DEB": "deb", "RPM": "rpm", "APP": "appimage", "MSI": "msi", "NSS": "nsis"}
+var names = map[string]string{"DEB": "deb", "RPM": "rpm", "PAC": "pacman", "APP": "appimage", "MSI": "msi", "NSS": "nsis"}
 
 // Mark is the text in this program.
 func Mark() string { return mark }
 
-// Name is the kind of installer that this program came in: deb, rpm, appimage, msi or nsis, app on macOS, or "" if it
+// Name is the kind of installer that this program came in: deb, rpm, appimage, pacman, msi or nsis, app on macOS, or "" if it
 // is not known.
 func Name() string {
 	if name := names[mark[len(prefix):]]; name != "" {

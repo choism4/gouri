@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/choism4/gouri/internal/cargotarget"
 	"github.com/choism4/gouri/internal/proctree"
 	"github.com/choism4/gouri/pkg/core"
 )
@@ -22,30 +23,7 @@ import (
 // goTargetTriple maps a GOOS/GOARCH pair to the Rust target triple Tauri exposes as
 // TAURI_ENV_TARGET_TRIPLE and uses as the externalBin suffix.
 func goTargetTriple(goos, goarch string) (string, error) {
-	arch := map[string]string{
-		"amd64":   "x86_64",
-		"arm64":   "aarch64",
-		"386":     "i686",
-		"riscv64": "riscv64gc",
-	}[goarch]
-	switch goos {
-	case "darwin":
-		if arch == "x86_64" || arch == "aarch64" {
-			return arch + "-apple-darwin", nil
-		}
-	case "windows":
-		if arch == "x86_64" || arch == "aarch64" || arch == "i686" {
-			return arch + "-pc-windows-msvc", nil
-		}
-	case "linux":
-		if goarch == "arm" {
-			return "armv7-unknown-linux-gnueabihf", nil
-		}
-		if arch != "" {
-			return arch + "-unknown-linux-gnu", nil
-		}
-	}
-	return "", fmt.Errorf("no Rust target triple for %s/%s", goos, goarch)
+	return cargotarget.DesktopTriple(goos, goarch)
 }
 
 func resolveTargetArch() string {
@@ -55,7 +33,7 @@ func resolveTargetArch() string {
 	return runtime.GOARCH
 }
 
-// hookEnv returns the environment Tauri sets for beforeDevCommand/beforeBuildCommand
+// hookEnv returns the environment Tauri sets for development, build and packaging hooks
 // (TAURI_ENV_PLATFORM, _ARCH, _FAMILY, _TARGET_TRIPLE, _PLATFORM_VERSION, and _DEBUG for
 // dev), so frontend build configs that read them behave as under tauri-cli.
 func hookEnv(debug bool) []string {
@@ -115,7 +93,7 @@ func hostPlatformVersion() string {
 // hookCommand builds the shell invocation Tauri uses for hooks: `sh -c <script>` on Unix
 // and `cmd /S /C <script>` on Windows, run in cwd (resolved against appDir, defaulting to
 // appDir).
-func hookCommand(appDir string, hook *core.HookCommand, debug bool) (*exec.Cmd, error) {
+func (in buildInputs) hookCommand(appDir string, hook *core.HookCommand, debug bool) (*exec.Cmd, error) {
 	cwd := appDir
 	if c := strings.TrimSpace(hook.Cwd); c != "" {
 		cwd = filepath.FromSlash(c)
@@ -128,7 +106,7 @@ func hookCommand(appDir string, hook *core.HookCommand, debug bool) (*exec.Cmd, 
 	}
 	cmd := shellCommand(hook.Script)
 	cmd.Dir = cwd
-	cmd.Env = hookEnv(debug)
+	cmd.Env = in.childEnv(hookEnv(debug))
 	return cmd, nil
 }
 
@@ -136,11 +114,11 @@ func hookCommand(appDir string, hook *core.HookCommand, debug bool) (*exec.Cmd, 
 // Cancelling ctx (Ctrl-C, SIGTERM) stops the hook's whole process tree. What a hook
 // leaves running when it ends by itself goes on. The hook has the input of gouri, so it can ask
 // the user something.
-func runBlockingHook(ctx context.Context, name, appDir string, hook *core.HookCommand, debug bool, stdout, stderr io.Writer) error {
+func (in buildInputs) runBlockingHook(ctx context.Context, name, appDir string, hook *core.HookCommand, debug bool, stdout, stderr io.Writer) error {
 	if hook.IsEmpty() {
 		return nil
 	}
-	cmd, err := hookCommand(appDir, hook, debug)
+	cmd, err := in.hookCommand(appDir, hook, debug)
 	if err != nil {
 		return fmt.Errorf("%s `%s`: %w", name, hook.Script, err)
 	}
@@ -184,8 +162,8 @@ type backgroundHook struct {
 }
 
 // startBackgroundHook starts a non-waiting beforeDevCommand.
-func startBackgroundHook(appDir string, hook *core.HookCommand, stdout, stderr io.Writer) (*backgroundHook, error) {
-	cmd, err := hookCommand(appDir, hook, true)
+func (in buildInputs) startBackgroundHook(appDir string, hook *core.HookCommand, stdout, stderr io.Writer) (*backgroundHook, error) {
+	cmd, err := in.hookCommand(appDir, hook, true)
 	if err != nil {
 		return nil, fmt.Errorf("beforeDevCommand `%s`: %w", hook.Script, err)
 	}

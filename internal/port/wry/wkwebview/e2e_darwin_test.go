@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/choism4/gouri/internal/guitest"
+	porthttp "github.com/choism4/gouri/internal/port/http"
 	"github.com/choism4/gouri/internal/port/sys/objc"
 	"github.com/choism4/gouri/internal/port/tao"
 	"github.com/choism4/gouri/internal/port/wry"
@@ -467,6 +468,8 @@ func (s *session) delegates() error {
 	allowDownload := true
 	o := attributes(func(o *options) {
 		o.ID, o.URL, o.Incognito = ptr("delegates"), ptr("tauri://localhost/a"), true
+		o.Extension.WebKitViewHandlers = true
+		o.IPCHandler = func(r wry.Request[string]) { events <- "opener " + r.Body }
 		o.CustomProtocols["tauri"] = func(_ string, r wry.Request[[]byte], responder *wry.RequestAsyncResponder) {
 			page, disposition := serve(r.URI.Path())
 			response := wry.DefaultResponse([]byte(page))
@@ -609,6 +612,20 @@ func (s *session) delegates() error {
 	answer = func(f wry.NewWindowFeatures) wry.NewWindowResponse {
 		o := attributes(func(o *options) {
 			o.ID, o.WebViewConfiguration = ptr("own"), f.Opener.TargetConfiguration.(Owned).Clone()
+			o.Extension.WebKitViewHandlers = true
+			o.CustomProtocols["tauri"] = func(id string, r wry.Request[[]byte], responder *wry.RequestAsyncResponder) {
+				page := `<script>window.ipc.postMessage("ready")</script>`
+				resp := wry.DefaultResponse([]byte(page))
+				resp.Headers.Insert(wry.MustParseHeaderName("content-type"), wry.MustHeaderValue("text/html"))
+				if r.URI.Path() == "/d" {
+					events <- "served by " + id
+				}
+				responder.Respond(resp)
+			}
+			o.IPCHandler = func(r wry.Request[string]) {
+				sender, _ := porthttp.GetExtension[wry.RequestSender](r.Extensions)
+				events <- fmt.Sprintf("own %s %t %t %s", r.Body, sender.ThisWebView, sender.MainFrame, sender.URL)
+			}
 		})
 		if own, err = New(other, &o.WebViewAttributes, &o.PlatformSpecificWebViewAttributes); err != nil {
 			return wry.NewWindowResponseDeny{}
@@ -619,6 +636,8 @@ func (s *session) delegates() error {
 	next("window tauri://localhost/d <nil>") // comes before the answer
 	s.check(until(func() bool { return own != nil || err != nil }) && err == nil, "the application makes the window, %v", err)
 	if own != nil {
+		next("served by own")
+		next("own ready true true tauri://localhost/d")
 		s.check(until(func() bool { url, _ := own.URL(); return url == "tauri://localhost/d" }), "it shows the page")
 		onMain(func() { err = own.Close(); other.close() })
 		s.check(err == nil, "it closes, %v", err)

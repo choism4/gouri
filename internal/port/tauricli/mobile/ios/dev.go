@@ -133,11 +133,10 @@ type Dirs struct {
 // ios/dev.rs and ios/run.rs.
 type DevTauriConfig struct {
 	TauriConfig
-	DevURL                *url.URL
-	InfoPlistPath         *string
-	FileAssociationsPlist map[string]any // file_associations_plist of tauri-utils
-	Metadata              ConfigMetadata
-	Raw                   mobile.TauriConfig
+	DevURL *url.URL
+	PlistInputs
+	Metadata ConfigMetadata
+	Raw      mobile.TauriConfig
 }
 
 // MobileOptions mirrors crate::interface::MobileOptions.
@@ -227,15 +226,30 @@ func ShouldUseNetworkAddress(opts DevOptions, selected *device.Device, devURL *u
 	return mobile.IsUnspecifiedIPv4(devURL)
 }
 
+// PlistInputs describes configuration files merged after the generated
+// project settings. SourceDir is only needed for a migrated configuration.
+type PlistInputs struct {
+	SourceDir             string
+	InfoPlistPath         *string
+	FileAssociationsPlist map[string]any
+}
+
 // SourcePlistPaths collects the exact plist merge order in dev.rs:220-237.
 func SourcePlistPaths(infoPlistPath string, tauriDir string, cfg DevTauriConfig, exists func(string) bool) []string {
+	return append([]string{infoPlistPath}, cfg.PlistInputs.paths(tauriDir, exists)...)
+}
+
+func (cfg PlistInputs) paths(tauriDir string, exists func(string) bool) []string {
 	if exists == nil {
 		exists = func(p string) bool {
 			_, err := os.Stat(p)
 			return err == nil
 		}
 	}
-	src := []string{infoPlistPath}
+	var src []string
+	if cfg.SourceDir != "" {
+		tauriDir = cfg.SourceDir
+	}
 	for _, name := range []string{"Info.plist", "Info.ios.plist"} {
 		candidate := filepath.Join(tauriDir, name)
 		if exists(candidate) {

@@ -22,7 +22,13 @@ type sanitizeVisitKey struct {
 // slices and custom json.Marshaler / encoding.TextMarshaler types such as
 // time.Time and json.RawMessage — with an initialized empty slice (`make([]T, 0)`).
 // This guarantees encoding/json emits `[]` instead of `null`, matching Rust Vec<T>.
-func NormalizeNilSlices(v any) any {
+func NormalizeNilSlices(v any) any { return normalizeCollections(v, false) }
+
+// NormalizeTauriCollections also serializes empty Rust maps as {}.
+// A nil pointer to a map still represents Option::None and remains null.
+func NormalizeTauriCollections(v any) any { return normalizeCollections(v, true) }
+
+func normalizeCollections(v any, maps bool) any {
 	switch v.(type) {
 	case nil, json.RawMessage, *json.RawMessage, RawBinary, *RawBinary, []byte, string, bool,
 		int, int8, int16, int32, int64,
@@ -35,14 +41,14 @@ func NormalizeNilSlices(v any) any {
 		return nil
 	}
 	var visited map[sanitizeVisitKey]reflect.Value
-	out := normalizeValue(rv, &visited)
+	out := normalizeValue(rv, &visited, maps)
 	if !out.IsValid() {
 		return nil
 	}
 	return out.Interface()
 }
 
-func normalizeValue(rv reflect.Value, visited *map[sanitizeVisitKey]reflect.Value) reflect.Value {
+func normalizeValue(rv reflect.Value, visited *map[sanitizeVisitKey]reflect.Value, maps bool) reflect.Value {
 	if !rv.IsValid() {
 		return rv
 	}
@@ -52,7 +58,7 @@ func normalizeValue(rv reflect.Value, visited *map[sanitizeVisitKey]reflect.Valu
 		if rv.IsNil() {
 			return rv
 		}
-		normElem := normalizeValue(rv.Elem(), visited)
+		normElem := normalizeValue(rv.Elem(), visited, maps)
 		box := reflect.New(rv.Type()).Elem()
 		if normElem.IsValid() && normElem.Type().AssignableTo(rv.Type()) {
 			box.Set(normElem)
@@ -76,7 +82,7 @@ func normalizeValue(rv reflect.Value, visited *map[sanitizeVisitKey]reflect.Valu
 		}
 		dst := reflect.New(rv.Type().Elem())
 		(*visited)[key] = dst
-		normElem := normalizeValue(rv.Elem(), visited)
+		normElem := normalizeValue(rv.Elem(), visited, maps)
 		if normElem.IsValid() && normElem.Type().AssignableTo(dst.Elem().Type()) {
 			dst.Elem().Set(normElem)
 		}
@@ -93,7 +99,7 @@ func normalizeValue(rv reflect.Value, visited *map[sanitizeVisitKey]reflect.Valu
 			if !dstField.CanSet() {
 				continue
 			}
-			normField := normalizeValue(rv.Field(i), visited)
+			normField := normalizeValue(rv.Field(i), visited, maps)
 			if normField.IsValid() && normField.Type().AssignableTo(dstField.Type()) {
 				dstField.Set(normField)
 			}
@@ -122,7 +128,7 @@ func normalizeValue(rv reflect.Value, visited *map[sanitizeVisitKey]reflect.Valu
 		dst := reflect.MakeSlice(rv.Type(), ln, ln)
 		(*visited)[key] = dst
 		for i := 0; i < ln; i++ {
-			normElem := normalizeValue(rv.Index(i), visited)
+			normElem := normalizeValue(rv.Index(i), visited, maps)
 			if normElem.IsValid() && normElem.Type().AssignableTo(dst.Index(i).Type()) {
 				dst.Index(i).Set(normElem)
 			}
@@ -139,7 +145,7 @@ func normalizeValue(rv reflect.Value, visited *map[sanitizeVisitKey]reflect.Valu
 		}
 		dst := reflect.New(rv.Type()).Elem()
 		for i := 0; i < ln; i++ {
-			normElem := normalizeValue(rv.Index(i), visited)
+			normElem := normalizeValue(rv.Index(i), visited, maps)
 			if normElem.IsValid() && normElem.Type().AssignableTo(dst.Index(i).Type()) {
 				dst.Index(i).Set(normElem)
 			}
@@ -149,6 +155,9 @@ func normalizeValue(rv reflect.Value, visited *map[sanitizeVisitKey]reflect.Valu
 	case reflect.Map:
 		if hasCustomMarshaler(rv) {
 			return rv
+		}
+		if maps && rv.IsNil() {
+			return reflect.MakeMap(rv.Type())
 		}
 		if rv.IsNil() || rv.Len() == 0 {
 			return rv
@@ -165,7 +174,7 @@ func normalizeValue(rv reflect.Value, visited *map[sanitizeVisitKey]reflect.Valu
 		(*visited)[key] = dst
 		iter := rv.MapRange()
 		for iter.Next() {
-			normVal := normalizeValue(iter.Value(), visited)
+			normVal := normalizeValue(iter.Value(), visited, maps)
 			if normVal.IsValid() && normVal.Type().AssignableTo(rv.Type().Elem()) {
 				dst.SetMapIndex(iter.Key(), normVal)
 			} else {

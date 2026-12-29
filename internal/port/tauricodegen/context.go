@@ -171,8 +171,8 @@ type ContextData struct {
 	OutDir       string
 	// WriteRoot, when non-empty, confines every directory creation and file
 	// write under OutDir to stay within WriteRoot without following symlinks.
-	WriteRoot    string
-	Package      PackageInfo
+	WriteRoot string
+	Package   PackageInfo
 	// Target defaults to TAURI_ENV_TARGET_TRIPLE or the current OS.
 	Target acl.Target
 	// Capabilities lists additional capability file paths.
@@ -298,6 +298,38 @@ func mapIsolation(dir string) AssetMapFunc {
 		}
 		return nil
 	}
+}
+
+// IsolationAssets builds the same iframe for generated contexts and CLI builds.
+func IsolationAssets(dir string, options *AssetOptions) (*EmbeddedAssets, error) {
+	if _, err := os.Stat(dir); err != nil {
+		return nil, &EmbeddedAssetsError{
+			Kind:    ErrIsolation,
+			Path:    dir,
+			Message: fmt.Sprintf("The isolation application path is set to `%q` but it does not exist", dir),
+			Err:     err,
+		}
+	}
+
+	setsIsolationHook := false
+	isoMap := mapIsolation(dir)
+	isoAssets, err := NewEmbeddedAssets(EmbeddedAssetsInput{dir}, options, func(k tauriutils.AssetKey, p string, input *[]byte, cspHashes *CspHashes) error {
+		// Check before modifying HTML (matching upstream src/context.rs:344-349).
+		if strings.Contains(string(*input), "__TAURI_ISOLATION_HOOK__") {
+			setsIsolationHook = true
+		}
+		return isoMap(k, p, input, cspHashes)
+	})
+	if err != nil {
+		return nil, err
+	}
+	if !setsIsolationHook {
+		return nil, &EmbeddedAssetsError{
+			Kind:    ErrIsolation,
+			Message: "The isolation application does not contain a file setting the `window.__TAURI_ISOLATION_HOOK__` value.",
+		}
+	}
+	return isoAssets, nil
 }
 
 // GenerateContext mirrors tauri_codegen::context_codegen.
@@ -472,36 +504,13 @@ func GenerateContext(data ContextData) (*GeneratedContext, error) {
 		out.Pattern = PatternBrownfield
 	} else if pattern.Use == PatternIsolation {
 		dir := sys.Join(data.ConfigParent, pattern.Dir)
-		if _, err := os.Stat(dir); err != nil {
-			return nil, &EmbeddedAssetsError{
-				Kind:    ErrIsolation,
-				Path:    dir,
-				Message: fmt.Sprintf("The isolation application path is set to `%q` but it does not exist", dir),
-				Err:     err,
-			}
-		}
-
-		setsIsolationHook := false
 		key := data.IsolationKeyOverride
 		if key == "" {
 			key = newUUIDv4()
 		}
-		isoMap := mapIsolation(dir)
-		isoAssets, err := NewEmbeddedAssets(EmbeddedAssetsInput{dir}, &options, func(k tauriutils.AssetKey, p string, input *[]byte, cspHashes *CspHashes) error {
-			// Check before modifying HTML (matching upstream src/context.rs:344-349).
-			if strings.Contains(string(*input), "__TAURI_ISOLATION_HOOK__") {
-				setsIsolationHook = true
-			}
-			return isoMap(k, p, input, cspHashes)
-		})
+		isoAssets, err := IsolationAssets(dir, &options)
 		if err != nil {
 			return nil, err
-		}
-		if !setsIsolationHook {
-			return nil, &EmbeddedAssetsError{
-				Kind:    ErrIsolation,
-				Message: "The isolation application does not contain a file setting the `window.__TAURI_ISOLATION_HOOK__` value.",
-			}
 		}
 		out.Pattern = PatternIsolation
 		out.Isolation = &IsolationContext{

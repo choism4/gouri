@@ -401,6 +401,27 @@ func (s System) Equal(a, b string) bool {
 	return true
 }
 
+// ComponentKey returns a Go map key with the equality of a Rust Path.
+// The result is opaque. In particular it is not a path to pass to the OS.
+func (s System) ComponentKey(p string) string {
+	out := make([]byte, 0, len(p)+16)
+	add := func(v string) {
+		out = binary.AppendUvarint(out, uint64(len(v)))
+		out = append(out, v...)
+	}
+	for _, c := range s.Components(p).parts {
+		out = append(out, byte(c.Kind))
+		if c.Kind == PrefixComponent {
+			out = append(out, byte(c.Prefix.Kind))
+			add(c.Prefix.Name)
+			add(c.Prefix.Share)
+		} else {
+			add(c.Text)
+		}
+	}
+	return string(out)
+}
+
 // Hash feeds Rust's 64-bit little-endian Path::hash stream into h.
 // The caller chooses the algorithm, as with Rust's Hasher.
 func (s System) Hash(p string, h hash.Hash) {

@@ -8,13 +8,21 @@
 package serdejson
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"unicode/utf8"
 )
 
 // Object retains source order and duplicate keys until the destination type is known.
-type Object struct{ Pairs []Pair }
+type Object struct {
+	Pairs              []Pair
+	arbitraryPrecision bool
+}
+
+// ArbitraryPrecision reports whether Number's map visitor is enabled
+// for an object read from this document.
+func (o *Object) ArbitraryPrecision() bool { return o.arbitraryPrecision }
 
 // Pair is one decoded object member. Val uses the representation returned by Parse.
 type Pair struct {
@@ -25,6 +33,8 @@ type Pair struct {
 // Generic converts a Parse tree to maps and arrays using the last value of each key.
 func Generic(v any) any {
 	switch x := v.(type) {
+	case Number:
+		return json.Number(x.String())
 	case *Object:
 		m := make(map[string]any, len(x.Pairs))
 		for _, p := range x.Pairs {
@@ -230,7 +240,7 @@ func Untagged[T any](v any, variants ...func(any) (T, error)) (T, error) {
 func TakeTag(obj *Object, tagKey string) (any, *Object, bool, error) {
 	var val any
 	found := false
-	rest := &Object{Pairs: make([]Pair, 0, len(obj.Pairs))}
+	rest := &Object{Pairs: make([]Pair, 0, len(obj.Pairs)), arbitraryPrecision: obj.arbitraryPrecision}
 	for _, kv := range obj.Pairs {
 		if kv.Key == tagKey {
 			if found {
@@ -258,8 +268,12 @@ func MatchFields(obj *Object, canonicalByKey map[string]string, expectedList str
 				if expectedList == "" {
 					return nil, fmt.Errorf("unknown field `%s`, there are no fields", k)
 				}
-				if !strings.Contains(expectedList, "`, `") {
+				first, rest, multiple := strings.Cut(expectedList, "`, `")
+				if !multiple {
 					return nil, fmt.Errorf("unknown field `%s`, expected %s", k, expectedList)
+				}
+				if !strings.Contains(rest, "`, `") {
+					return nil, fmt.Errorf("unknown field `%s`, expected %s` or `%s", k, first, rest)
 				}
 				return nil, fmt.Errorf("unknown field `%s`, expected one of %s", k, expectedList)
 			}

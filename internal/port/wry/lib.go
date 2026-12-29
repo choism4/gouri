@@ -1734,6 +1734,26 @@ type WebViewExtUnix interface {
 	ReparentWidget(widget any) error
 }
 
+var _ WebViewExtUnix = (*WebView)(nil)
+
+// RawWebView returns an owned native reference on backends that expose one.
+// On WebKitGTK the caller releases it after use, just like the clone returned
+// by WebViewExtUnix::webview in Wry.
+func (w *WebView) RawWebView() any {
+	if native, ok := w.webview.(interface{ RawWebView() any }); ok {
+		return native.RawWebView()
+	}
+	return nil
+}
+
+// ReparentWidget moves the existing WebKitGTK view to another GTK container.
+func (w *WebView) ReparentWidget(widget any) error {
+	if gtk, ok := w.webview.(WebViewExtUnix); ok {
+		return gtk.ReparentWidget(widget)
+	}
+	return errNoWebViewBackend
+}
+
 // WebViewExtDarwin declares the macOS/iOS-specific WebView extension methods.
 // Static associated functions fetch_data_store_identifiers and
 // remove_data_store are declared on optional interface DarwinDataStoreBackend.

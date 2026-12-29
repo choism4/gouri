@@ -145,7 +145,7 @@ func TestMigrateLegacyFixtureAndRunGeneratedTests(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CGO_ENABLED=0 go test ./... in generated dir failed: %v\nOutput:\n%s", err, string(output))
 	}
-	if !strings.Contains(string(output), "TestGreetStub") || !strings.Contains(string(output), "TestSummarizeProjectStub") {
+	if !strings.Contains(string(output), "TestGreetCommand") || !strings.Contains(string(output), "TestSummarizeProjectCommand") {
 		t.Errorf("expected generated tests to run, got output:\n%s", string(output))
 	}
 }
@@ -976,6 +976,38 @@ func TestCapabilityMappingsWave1Plugins(t *testing.T) {
 	}
 }
 
+func TestMigrateWarnsAboutPreservedStaticAssetHandler(t *testing.T) {
+	r, src := pluginApp(t, `{"identifier":"org.example.viewer","app":{"security":{"assetProtocol":{"enable":true,"scope":[]}}}}`, `[package]
+name="viewer"
+version="1.0.0"
+[dependencies]
+tauri={version="2",features=["protocol-asset"]}`, "")
+	if strings.Contains(src, `WithProtocolHandler("asset",`) {
+		t.Fatal("generated an override for asset://")
+	}
+	old := `package main
+func main() {
+	if ap := cfg.App.Security.AssetProtocol; ap != nil && ap.Enable {
+		assetScope := plugin.NewFSScope(ap.Scope, resolver)
+		assetHandler := protocol.NewAssetHandler(assetScope)
+		opts = append(opts, gourirt.WithProtocolHandler("asset", assetHandler.Handle))
+	}
+}`
+	if err := os.WriteFile(r.MainGoPath, []byte(old), 0600); err != nil {
+		t.Fatal(err)
+	}
+	next, err := Run(Options{SourcePath: r.SourcePath, OutputDir: filepath.Dir(r.MainGoPath)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(strings.Join(next.Warnings, " "), "older generated asset handler") {
+		t.Fatalf("missing warning: %v", next.Warnings)
+	}
+	if got, err := os.ReadFile(r.MainGoPath); err != nil || string(got) != old {
+		t.Fatalf("changed user entry point: %v", err)
+	}
+}
+
 func TestMigratePkgMainGeneratesBootableMainGoAndPlaceholderDist(t *testing.T) {
 	repoRoot, err := filepath.Abs(filepath.Join("..", ".."))
 	if err != nil {
@@ -1017,17 +1049,16 @@ func TestMigratePkgMainGeneratesBootableMainGoAndPlaceholderDist(t *testing.T) {
 			t.Fatalf("generated main.go must not contain %q", banned)
 		}
 	}
-	if strings.Contains(mainSrc, `runtime.GOOS != "windows"`) {
-		t.Errorf("generated main.go adds the default menu on Linux")
+	if strings.Contains(mainSrc, `WithProtocolHandler("asset"`) || strings.Contains(mainSrc, "protocol.NewAssetHandler(") {
+		t.Fatal("generated main must not shadow the desktop runtime's dynamic asset scope")
+	}
+	if strings.Contains(mainSrc, "core.DefaultMenu(") {
+		t.Errorf("generated main.go replaces the native Tauri menu and its reserved submenu IDs")
 	}
 	for _, want := range []string{
-		"protocol.NewAssetHandler(",
+		"gourirt.WithDirectIPCHandler(router.DirectIPCHandler())",
 		`proto !== "tauri:"`, // else the smoke test waits for a page with the address of Tauri
-		"cfg.App.Security.AssetProtocol",
 		"plugin.WithWindowController(windowController)",
-		"gourirt.WithMenu(core.DefaultMenu(cfg.ProductName))",
-		// Tauri parity: the default menu is macOS-only (none on Linux or Windows).
-		`if runtime.GOOS == "darwin" {`,
 		`gourirt.WithProtocolHandler("gouri",`,
 	} {
 		if !strings.Contains(mainSrc, want) {
@@ -1404,6 +1435,9 @@ mod tests {
 		t.Fatalf("read generated main.go: %v", err)
 	}
 	mainSrc := string(mainBytes)
+	if strings.Contains(mainSrc, "core.DefaultMenu(") {
+		t.Error("menu suggestions must leave the built-in menu alone")
+	}
 	for _, want := range []string{
 		`gourirt.WithMenu(...)`,
 		`Submenu "File"`,
@@ -1411,9 +1445,7 @@ mod tests {
 		`"Save" (id: "file.save", accelerator: "CmdOrCtrl+S")`,
 		`Submenu "Edit" [id="edit_menu"]`,
 		`"Find" (id: "edit.find", accelerator: "CmdOrCtrl+F")`,
-		`protocol.NewAssetHandler(`,
 		`plugin.WithWindowController(windowController)`,
-		`gourirt.WithMenu(core.DefaultMenu(cfg.ProductName))`,
 	} {
 		if !strings.Contains(mainSrc, want) {
 			t.Errorf("generated main.go missing %q\n%s", want, mainSrc)
@@ -1446,6 +1478,7 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "camelCase")]
 pub struct ListPayload {
     pub items: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub maybe_items: Option<Vec<String>>,
 }
 
@@ -1495,12 +1528,13 @@ pub fn submit_items(items: Vec<String>, maybe_items: Option<Vec<String>>) -> Lis
 					Optional: true,
 				},
 				{
-					RustName: "maybe_items",
-					GoName:   "MaybeItems",
-					RustType: "Option<Vec<String>>",
-					GoType:   "*[]string",
-					JSONName: "maybe_items",
-					Optional: true,
+					RustName:          "maybe_items",
+					GoName:            "MaybeItems",
+					RustType:          "Option<Vec<String>>",
+					GoType:            "*[]string",
+					JSONName:          "maybe_items",
+					Optional:          true,
+					SkipSerializingIf: "Option::is_none",
 				},
 			},
 		},

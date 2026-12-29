@@ -15,7 +15,6 @@
       "linux": "same",
       "windows": "same"
     },
-    "broken pixel": {},
     "build": {
       "darwin": "same",
       "linux": "same",
@@ -46,6 +45,11 @@
       "linux": "same",
       "windows": "same"
     },
+    "fractional width": {
+      "darwin": "same",
+      "linux": "same",
+      "windows": "same"
+    },
     "full window": {
       "darwin": "same",
       "linux": "same",
@@ -61,7 +65,6 @@
       "linux": "same",
       "windows": "same"
     },
-    "key only Tauri has": {},
     "label twice": {},
     "label with a dot": {},
     "label with a space": {},
@@ -164,6 +167,11 @@
       "windows": "same"
     },
     "width is text": {},
+    "window without a close button": {
+      "darwin": "same",
+      "linux": "same",
+      "windows": "same"
+    },
     "wrong address": {},
     "wrong color": {},
     "wrong development address": {
@@ -320,50 +328,6 @@
         }
       }
     },
-    "broken pixel": {
-      "darwin": {
-        "config": {
-          "app": {
-            "windows": [
-              {
-                "label": "main",
-                "width": 800.5
-              }
-            ]
-          },
-          "identifier": "org.example.demo",
-          "productName": "Demo"
-        }
-      },
-      "linux": {
-        "config": {
-          "app": {
-            "windows": [
-              {
-                "label": "main",
-                "width": 800.5
-              }
-            ]
-          },
-          "identifier": "org.example.demo",
-          "productName": "Demo"
-        }
-      },
-      "windows": {
-        "config": {
-          "app": {
-            "windows": [
-              {
-                "label": "main",
-                "width": 800.5
-              }
-            ]
-          },
-          "identifier": "org.example.demo",
-          "productName": "Demo"
-        }
-      }
-    },
     "build": {
       "darwin": {
         "config": {
@@ -688,6 +652,50 @@
         }
       }
     },
+    "fractional width": {
+      "darwin": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "label": "main",
+                "width": 800.5
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      },
+      "linux": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "label": "main",
+                "width": 800.5
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      },
+      "windows": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "label": "main",
+                "width": 800.5
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      }
+    },
     "full window": {
       "darwin": {
         "config": {
@@ -899,50 +907,6 @@
       },
       "windows": {
         "error": "unknown field `disableIpc`, expected one of `label`, `create`, `url`, `user-agent`, `userAgent`, `drag-drop-enabled`, `dragDropEnabled`, `center`, `x`, `y`, `width`, `height`, `min-width`, `minWidth`, `min-height`, `minHeight`, `max-width`, `maxWidth`, `max-height`, `maxHeight`, `prevent-overflow`, `preventOverflow`, `resizable`, `maximizable`, `minimizable`, `closable`, `title`, `fullscreen`, `focus`, `focusable`, `transparent`, `maximized`, `visible`, `decorations`, `always-on-bottom`, `alwaysOnBottom`, `always-on-top`, `alwaysOnTop`, `visible-on-all-workspaces`, `visibleOnAllWorkspaces`, `content-protected`, `contentProtected`, `skip-taskbar`, `skipTaskbar`, `windowClassname`, `no-redirection-bitmap`, `noRedirectionBitmap`, `theme`, `title-bar-style`, `titleBarStyle`, `traffic-light-position`, `trafficLightPosition`, `hidden-title`, `hiddenTitle`, `accept-first-mouse`, `acceptFirstMouse`, `tabbing-identifier`, `tabbingIdentifier`, `additional-browser-args`, `additionalBrowserArgs`, `shadow`, `window-effects`, `windowEffects`, `incognito`, `parent`, `proxy-url`, `proxyUrl`, `zoom-hotkeys-enabled`, `zoomHotkeysEnabled`, `browser-extensions-enabled`, `browserExtensionsEnabled`, `use-https-scheme`, `useHttpsScheme`, `devtools`, `background-color`, `backgroundColor`, `background-throttling`, `backgroundThrottling`, `javascript-disabled`, `javascriptDisabled`, `allow-link-preview`, `allowLinkPreview`, `disable-input-accessory-view`, `disableInputAccessoryView`, `disable_input_accessory_view`, `data-directory`, `dataDirectory`, `data-store-identifier`, `dataStoreIdentifier`, `scroll-bar-style`, `scrollBarStyle`, `limit-navigations-to-app-bound-domains`, `limitNavigationsToAppBoundDomains`, `activity-name`, `activityName`, `created-by-activity-name`, `createdByActivityName`, `requested-by-scene-identifier`, `requestedBySceneIdentifier`, `general-autofill-enabled`, `generalAutofillEnabled`"
-      }
-    },
-    "key only Tauri has": {
-      "darwin": {
-        "config": {
-          "app": {
-            "windows": [
-              {
-                "closable": false,
-                "label": "main"
-              }
-            ]
-          },
-          "identifier": "org.example.demo",
-          "productName": "Demo"
-        }
-      },
-      "linux": {
-        "config": {
-          "app": {
-            "windows": [
-              {
-                "closable": false,
-                "label": "main"
-              }
-            ]
-          },
-          "identifier": "org.example.demo",
-          "productName": "Demo"
-        }
-      },
-      "windows": {
-        "config": {
-          "app": {
-            "windows": [
-              {
-                "closable": false,
-                "label": "main"
-              }
-            ]
-          },
-          "identifier": "org.example.demo",
-          "productName": "Demo"
-        }
       }
     },
     "label twice": {
@@ -1925,6 +1889,50 @@
       },
       "windows": {
         "error": "invalid type: string \"800\", expected f64"
+      }
+    },
+    "window without a close button": {
+      "darwin": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "closable": false,
+                "label": "main"
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      },
+      "linux": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "closable": false,
+                "label": "main"
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
+      },
+      "windows": {
+        "config": {
+          "app": {
+            "windows": [
+              {
+                "closable": false,
+                "label": "main"
+              }
+            ]
+          },
+          "identifier": "org.example.demo",
+          "productName": "Demo"
+        }
       }
     },
     "wrong address": {

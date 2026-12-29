@@ -16,28 +16,21 @@ import (
 // gouri.conf.json must be what `gouri migrate` makes of tauri.conf.json.
 // Regenerate it with PARITY_UPDATE_CONFIG=1.
 func TestConfigIsTheTranslatedTauriConfig(t *testing.T) {
-	raw, err := os.ReadFile("src-tauri/tauri.conf.json")
+	// Read Cargo.toml, Cargo.lock and the icons just as migration does. A
+	// byte-only conversion misses the executable name and the app's icon.
+	translated, err := migrate.TranslateProjectConfig(migrate.ProjectConfigOptions{
+		SrcTauriDir: "src-tauri",
+		OutputDir:   ".",
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, translated, warnings, err := migrate.TranslateConfigBytesWithJSON(raw, "Parity App")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(warnings) > 0 {
-		t.Logf("translation warnings: %q", warnings)
+	if len(translated.Warnings) > 0 {
+		t.Logf("translation warnings: %q", translated.Warnings)
 	}
 	var want map[string]any
-	if err := json.Unmarshal(translated, &want); err != nil {
+	if err := json.Unmarshal(translated.ConfigJSON, &want); err != nil {
 		t.Fatal(err)
-	}
-	// TranslateConfigBytes leaves paths relative to src-tauri/; this app lives
-	// one directory up.
-	want["build"] = map[string]any{"frontendDist": "./dist"}
-	bundle := want["bundle"].(map[string]any)
-	icons := bundle["icon"].([]any)
-	for i, icon := range icons {
-		icons[i] = "src-tauri/" + icon.(string)
 	}
 	if os.Getenv("PARITY_UPDATE_CONFIG") == "1" {
 		out, err := json.MarshalIndent(want, "", "  ")
@@ -65,7 +58,11 @@ func TestConfigIsTheTranslatedTauriConfig(t *testing.T) {
 }
 
 func TestCapabilitiesParse(t *testing.T) {
-	policy, err := ipc.ParseTauriCapabilitiesFS(embeddedCapabilities, "src-tauri/capabilities")
+	cfg, err := core.ParseConfig(embeddedConfig)
+	if err != nil {
+		t.Fatal(err)
+	}
+	policy, err := ipc.LoadProjectCapabilities(embeddedCapabilities, "src-tauri/capabilities", cfg)
 	if err != nil || policy == nil {
 		t.Fatalf("policy %v, err %v", policy, err)
 	}

@@ -161,6 +161,34 @@ func TestCapabilityAndPermissionEntryUpstreamCases(t *testing.T) {
 		t.Fatal("empty Platforms slice must be inactive on all targets")
 	}
 
+	for _, field := range []string{"local", "description", "windows", "webviews"} {
+		body := `{"identifier":"docs","permissions":[],"` + field + `":null}`
+		if err := json.Unmarshal([]byte(body), &c); err == nil {
+			t.Errorf("accepted null %s", field)
+		}
+	}
+	if err := json.Unmarshal([]byte(`{"identifier":"docs","permissions":[],"remote":null,"platforms":null}`), &c); err != nil {
+		t.Fatal(err)
+	}
+
+	// Serde matches exact keys and never treats a null element as "".
+	for _, body := range []string{
+		`{"Identifier":"docs","permissions":[]}`,
+		`{"identifier":"docs","Permissions":[]}`,
+		`{"identifier":"docs","permissions":[{"Identifier":"core:default"}]}`,
+		`{"identifier":"docs","permissions":[],"remote":{"Urls":[]}}`,
+		`{"identifier":"docs","permissions":[],"remote":{"urls":[null]}}`,
+		`{"identifier":"docs","permissions":[],"windows":[null]}`,
+		`{"identifier":"docs","permissions":[],"webviews":["main",null]}`,
+	} {
+		if err := json.Unmarshal([]byte(body), &c); err == nil {
+			t.Errorf("accepted %s", body)
+		}
+	}
+	if err := json.Unmarshal([]byte(`{"identifier":"docs","permissions":[],"Local":false,"Windows":123,"Platforms":["wrong"]}`), &c); err != nil || !c.Local || len(c.Windows) != 0 || c.Platforms != nil {
+		t.Errorf("expected unknown fields to be ignored, got %+v, %v", c, err)
+	}
+
 	// Remote requires urls.
 	var bad Capability
 	if err := json.Unmarshal([]byte(`{"identifier":"r","remote":{},"permissions":[]}`), &bad); err == nil {

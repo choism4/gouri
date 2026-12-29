@@ -41,6 +41,29 @@ func createTray(t *testing.T, a *App, showMenuOnLeftClick bool) Point {
 	return Point{X: r.X + r.W/2, Y: r.Y + r.H/2}
 }
 
+// trayClickTarget starts each app outside the menu bar. The previous app
+// can leave the pointer at exactly the spot the next status item occupies.
+// A stable NSStatusBarWindow frame alone does not mean the new view has
+// received any mouse input. Require an actual entry and a move before the
+// first press. The click itself is sent once and must produce a fresh event.
+func trayClickTarget(t *testing.T, a *App, menuOnLeft bool) Point {
+	t.Helper()
+	away := a.Locate("main", "#click-target")
+	if err := a.In.Move(away.X, away.Y); err != nil {
+		t.Fatal(err)
+	}
+	p := createTray(t, a, menuOnLeft)
+	since := a.Mark()
+	movePath(t, a, away.X, away.Y, p.X-2, p.Y)
+	trayEvent(a, since, "Enter", "")
+	since = a.Mark()
+	if err := a.In.Move(p.X, p.Y); err != nil {
+		t.Fatal(err)
+	}
+	trayEvent(a, since, "Move", "")
+	return p
+}
+
 // trayEvent waits for a native tray event of type typ (and button, if set).
 func trayEvent(a *App, since int, typ, button string) Msg {
 	return a.WaitNative(since, "tray", func(m Msg) bool {
@@ -70,7 +93,7 @@ func chooseTrayItem(t *testing.T, a *App, since, n int, wantID string) {
 func TestTrayClickEmitsClickAndOpensMenu(t *testing.T) {
 	guitest.Require(t)
 	a := Launch(t)
-	p := createTray(t, a, true)
+	p := trayClickTarget(t, a, true)
 	since := a.Mark()
 	if err := a.In.Click(osinput.Left, p.X, p.Y, 1); err != nil {
 		t.Fatal(err)
@@ -94,7 +117,7 @@ func TestTrayClickEmitsClickAndOpensMenu(t *testing.T) {
 func TestTrayLeftClickWithoutMenuThenRightClickMenu(t *testing.T) {
 	guitest.Require(t)
 	a := Launch(t)
-	p := createTray(t, a, false)
+	p := trayClickTarget(t, a, false)
 	since := a.Mark()
 	if err := a.In.Click(osinput.Left, p.X, p.Y, 1); err != nil {
 		t.Fatal(err)
@@ -123,7 +146,7 @@ func TestTrayLeftClickWithoutMenuThenRightClickMenu(t *testing.T) {
 func TestTrayMenuWorksAfterRebuild(t *testing.T) {
 	guitest.Require(t)
 	a := Launch(t)
-	p := createTray(t, a, true)
+	p := trayClickTarget(t, a, true)
 	a.MustCall("main", "tray-prepend", map[string]any{"id": "tray-new", "text": "Gate4 New"})
 	for i, want := range []string{"tray-new", "tray-open"} {
 		since := a.Mark()
@@ -141,7 +164,7 @@ func TestTrayMenuWorksAfterRebuild(t *testing.T) {
 func TestTrayCheckItemToggles(t *testing.T) {
 	guitest.Require(t)
 	a := Launch(t)
-	p := createTray(t, a, true)
+	p := trayClickTarget(t, a, true)
 	for _, want := range []bool{true, false} {
 		since := a.Mark()
 		if err := a.In.Click(osinput.Left, p.X, p.Y, 1); err != nil {

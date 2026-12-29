@@ -9,6 +9,7 @@ package tauri
 import (
 	"errors"
 	"log/slog"
+	"maps"
 	"math"
 	"os"
 	"path/filepath"
@@ -22,6 +23,7 @@ import (
 	"github.com/choism4/gouri/internal/port/http"
 	"github.com/choism4/gouri/internal/port/muda"
 	"github.com/choism4/gouri/internal/port/rustpath"
+	"github.com/choism4/gouri/internal/port/semver"
 	"github.com/choism4/gouri/internal/port/tauri/event"
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
 	"github.com/choism4/gouri/internal/port/tauri/protocol"
@@ -231,7 +233,15 @@ func (b *Builder) Build(ctx *Context) (*App, error) {
 			}
 		}
 	}
-	args := rt.RuntimeInitArgs{ShouldTerminate: ctx.ShouldTerminate}
+	if e = configureAssetMedia(ctx); e != nil {
+		return nil, e
+	}
+	args := rt.RuntimeInitArgs{
+		ShouldTerminate: ctx.ShouldTerminate,
+		Devtools:        ctx.Devtools,
+		ZeroExitStatus:  coreBefore(ctx.TauriDependencies["tauri/tauri-runtime-wry"], 12),
+		MonitorLayout:   monitorLayout(runtime.GOOS, ctx.TauriDependencies["tauri/tauri-runtime-wry"]),
+	}
 	if runtime.GOOS == "windows" {
 		args.MsgHook = func(msg uintptr) bool {
 			m.Menu.mu.Lock()
@@ -303,9 +313,14 @@ func (b *Builder) Build(ctx *Context) (*App, error) {
 	}()
 	a := &App{h.managerRef, &appLoop{runtime: r, setupHook: o.setup, configured: o.configured}}
 	if o.core == nil {
-		o.core = []func() (*Plugin, error){pathPlugin, m.eventPlugin, windowPlugin, webviewPlugin, appPlugin, resourcesPlugin, imagePlugin}
+		webview := func() (*Plugin, error) { return webviewPluginWithDevtools(ctx.Devtools) }
+		images := func() (*Plugin, error) { return imagePluginWithDecoder(ctx.ImageDecoder) }
+		o.core = []func() (*Plugin, error){pathPlugin, m.eventPlugin, windowPlugin, webview, appPlugin, resourcesPlugin, images}
 		if runtime.GOOS != "ios" && runtime.GOOS != "android" {
-			o.core = append(o.core, menuPlugin, trayPlugin)
+			o.core = append(o.core, menuPlugin)
+			if !ctx.DisableTray {
+				o.core = append(o.core, trayPlugin)
+			}
 		}
 	}
 	for _, makePlugin := range o.core {
@@ -458,16 +473,48 @@ func (r managerRef) CleanupBeforeExit() {
 	m.Tray.mu.Lock()
 	m.Tray.icons = nil
 	m.Tray.mu.Unlock()
-	r.app.table.CloseAll()
-	m.Menu.clear()
+	batched := coreAtLeast13(m.context.TauriCrateVersion)
+	var pending []resources.Resource
+	clearTable := func(table *resources.ResourceTable) {
+		if batched {
+			pending = append(pending, table.TakeAll()...)
+		} else {
+			table.CloseAll()
+		}
+	}
+	clearTable(r.app.table)
+	if !batched {
+		m.Menu.clear()
+	}
 	for _, w := range m.Windows() {
-		w.table.CloseAll()
+		clearTable(w.table)
 		if runtime.GOOS == "windows" {
 			_ = w.Dispatcher().Hide()
 		}
 	}
 	for _, v := range m.Webviews() {
-		v.table.CloseAll()
+		clearTable(v.table)
+	}
+	if batched {
+		// Tauri 2.13 detaches every table before dropping anything.
+		// A tray release can need the main thread while a callback on
+		// that thread consults one of the other tables.
+		defer r.app.finishMainThreadReleases()
+		defer m.Menu.clear()
+		resources.CloseResources(pending)
+	}
+}
+
+// ReleaseOnMainThread is immediate on the main thread. On other threads
+// the runtime executes even the releases pending when the event loop ends.
+// An ordinary task could be discarded at shutdown, stranding the caller.
+func (h *AppHandle) finishMainThreadReleases() {
+	if h.handle == nil {
+		return
+	}
+	done := make(chan struct{})
+	if err := h.handle.ReleaseOnMainThread(func() { close(done) }); err == nil {
+		<-done
 	}
 }
 
@@ -487,15 +534,16 @@ func (a *App) Close() {
 
 func (a *App) setup() error {
 	a.ranSetup = true
-	for i := range a.Config().App.Windows {
-		cfg := &a.Config().App.Windows[i]
-		if cfg.Create {
+	ctx := a.manager().context
+	for i := range ctx.Config.App.Windows {
+		cfg := &ctx.Config.App.Windows[i]
+		if cfg.Create && !ctx.HostCreatesWindows {
 			if _, e := a.configured(a, cfg); e != nil {
 				return e
 			}
 		}
 	}
-	if f := a.manager().context.SetupAssets; f != nil {
+	if f := ctx.SetupAssets; f != nil {
 		if e := f(a); e != nil {
 			return e
 		}
@@ -725,23 +773,28 @@ func (h *AppHandle) SetTheme(v *tauriutils.Theme) {
 	h.handle.SetTheme(v)
 }
 func (h *AppHandle) applyMenuTheme(v *tauriutils.Theme) {
-	if runtime.GOOS != "windows" {
+	if windowGOOS != "windows" {
 		return
+	}
+	// The theme is a Copy in Tauri. A caller can reuse its pointer while the
+	// window still has a queued menu update.
+	if v != nil {
+		value := *v
+		v = &value
 	}
 	for _, w := range h.Windows() {
 		menu := w.Menu()
 		if menu == nil {
 			continue
 		}
-		f := h.core.context.SetWindowMenuTheme
-		if f == nil {
-			closeMenu(menu)
-			panic(MissingSliceError{"Windows menu theme"})
-		}
-		// The platform hook borrows both handles and schedules the native change.
-		func() { defer closeMenu(menu); f(w, menu, v) }()
+		// The Window still owns its handle. Resolve it on the main thread and
+		// release the cloned menu even if the loop drops the queued change.
+		_ = h.core.jobs.run(h.RunOnMainThread, func() {
+			menu.setThemeForWindowNative(w, v)
+		}, func() { closeMenu(menu) })
 	}
 }
+
 func (h *AppHandle) Show() error                                 { return h.handle.Show() }
 func (h *AppHandle) Hide() error                                 { return h.handle.Hide() }
 func (h *AppHandle) SetDeviceEventFilter(v rt.DeviceEventFilter) { h.handle.SetDeviceEventFilter(v) }
@@ -831,7 +884,7 @@ func (r AssetResolver) GetForScheme(path string, https bool) *protocol.TauriAsse
 		if e != nil {
 			return nil
 		}
-		return &protocol.TauriAsset{Bytes: data, MimeType: tauriutils.ParseMimeType(data, path)}
+		return &protocol.TauriAsset{Bytes: data, MimeType: r.m.assetMime.Parse(data, path)}
 	}
 	v, e := r.m.GetAsset(path, https)
 	if e != nil {
@@ -848,32 +901,69 @@ func (r managerRef) OnTrayIconEvent(f func(*AppHandle, TrayIconEvent)) {
 	r.manager().Tray.OnTrayIconEvent(f)
 }
 
-// Completion callbacks replace the one-shot futures in app.rs. A runtime
-// error racing a synchronous completion must not deliver a second result.
-func (h *AppHandle) FetchDataStoreIdentifiers(done func([][16]byte, error)) error {
-	var once sync.Once
-	send := func(ids [][16]byte, e error) { once.Do(func() { done(ids, e) }) }
+// The Windows runtime searches the default data directory and every
+// custom data directory used since launch, even after its view closes.
+func (h *AppHandle) profileDataDirectories() []string {
+	if runtime.GOOS != "windows" {
+		return nil
+	}
+	h.core.mu.RLock()
+	dirs := slices.Collect(maps.Keys(h.core.profileDirs))
+	h.core.mu.RUnlock()
+	if dir, err := h.Path().AppLocalDataDir(); err == nil {
+		dirs = append(dirs, dir)
+	}
+	return dirs
+}
+
+// Start a data store operation on the main thread. Its completion arrives
+// independently. A posted task dropped during shutdown must also answer.
+func (h *AppHandle) startProfileOperation(start func() error, fail func(error)) error {
 	started := false
 	return h.core.jobs.run(h.RunOnMainThread, func() {
 		started = true
-		if e := h.handle.FetchDataStoreIdentifiers(func(ids [][16]byte) { send(ids, nil) }); e != nil {
-			send(nil, e)
+		if e := start(); e != nil {
+			fail(e)
 		}
 	}, func() {
 		if !started {
-			send(nil, rt.FailedToReceiveMessageError{})
+			fail(rt.FailedToReceiveMessageError{})
 		}
 	})
 }
 
+func (h *AppHandle) FetchDataStoreIdentifiers(done func([][16]byte, error)) error {
+	return h.fetchIdentifiers(h.handle.FetchDataStoreIdentifiers, done)
+}
+
+func (h *AppHandle) FetchProfileIdentifiers(done func([][16]byte, error)) error {
+	dirs := h.profileDataDirectories()
+	return h.fetchIdentifiers(func(cb func([][16]byte)) error {
+		return h.handle.FetchProfileIdentifiers(dirs, cb)
+	}, done)
+}
+
+func (h *AppHandle) fetchIdentifiers(fetch func(func([][16]byte)) error, done func([][16]byte, error)) error {
+	var once sync.Once
+	send := func(ids [][16]byte, e error) { once.Do(func() { done(ids, e) }) }
+	return h.startProfileOperation(func() error {
+		return fetch(func(ids [][16]byte) { send(ids, nil) })
+	}, func(err error) { send(nil, err) })
+}
+
 func (h *AppHandle) RemoveDataStore(id [16]byte, done func(error)) error {
+	return h.removeIdentifier(func(cb func(error)) error { return h.handle.RemoveDataStore(id, cb) }, done)
+}
+
+func (h *AppHandle) RemoveProfile(id [16]byte, done func(error)) error {
+	dirs := h.profileDataDirectories()
+	return h.removeIdentifier(func(cb func(error)) error { return h.handle.RemoveProfile(dirs, id, cb) }, done)
+}
+
+func (h *AppHandle) removeIdentifier(remove func(func(error)) error, done func(error)) error {
 	var once sync.Once
 	send := func(e error) { once.Do(func() { done(e) }) }
-	return h.RunOnMainThread(func() {
-		if e := h.handle.RemoveDataStore(id, send); e != nil {
-			send(e)
-		}
-	})
+	return h.startProfileOperation(func() error { return remove(send) }, send)
 }
 
 func (b *Builder) EnableMacOSDefaultMenu(v bool) (*Builder, error) {
@@ -977,4 +1067,30 @@ func (b *Builder) RegisterAsynchronousURISchemeProtocol(name string, handler Asy
 		o.hooks.async[name] = handler
 		delete(o.hooks.protocols, name)
 	})
+}
+
+func monitorLayout(platform, version string) rt.MonitorLayout {
+	v, err := semver.ParseVersion(version)
+	if err != nil || v.Major != 2 {
+		return rt.PhysicalWorkArea
+	}
+	switch platform {
+	case "linux", "freebsd", "openbsd", "netbsd", "dragonfly":
+		if v.Minor < 6 {
+			return rt.FullMonitor
+		}
+		if v.Compare(semver.Version{Major: 2, Minor: 9, Patch: 3}) < 0 {
+			return rt.GTKLogicalWorkArea
+		}
+	case "darwin":
+		switch {
+		case v.Minor < 6:
+			return rt.FullMonitor
+		case v.Minor == 6:
+			return rt.CocoaVisibleOrigin
+		case v.Minor < 11:
+			return rt.CocoaMonitorY
+		}
+	}
+	return rt.PhysicalWorkArea
 }

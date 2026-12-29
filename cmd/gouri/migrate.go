@@ -145,6 +145,9 @@ func printMigrateSummary(w io.Writer, r migrate.Report) {
 	fmt.Fprintf(w, "  Source:      %s\n", r.SrcTauriDir)
 	fmt.Fprintf(w, "  Output:      %s\n", r.OutputDir)
 	fmt.Fprintf(w, "  Package:     %s\n", r.PackageName)
+	if slices.Contains(r.FilesWritten, filepath.Join(r.OutputDir, migrate.ProjectLinkName)) {
+		fmt.Fprintln(w, "  Config:      gouri dev and gouri build read the original Tauri config and permissions on each build.")
+	}
 	if r.CompatDir != "" {
 		fmt.Fprintf(w, "  Compat shim: %s\n", r.CompatDir)
 	}
@@ -200,7 +203,7 @@ func printMigrateSummary(w io.Writer, r migrate.Report) {
 			fmt.Fprintf(w, "    - %s\n", f)
 		}
 		if slices.Contains(r.FilesKept, r.GoModPath) {
-			fmt.Fprintf(w, "    go.mod keeps its Gouri version. To raise it, run in the output folder: go get %s@%s\n", gouriModulePath, migrate.DefaultGouriModuleVersion)
+			fmt.Fprintf(w, "    go.mod keeps its Gouri version. To raise it, run in the output folder: go get %s@%s\n", gouriModulePath, migrate.ProjectModuleVersion())
 		}
 		if slices.Contains(r.FilesKept, r.MainGoPath) {
 			fmt.Fprintln(w, "    main.go does not get what new versions generate. For a new one, move it away, run gouri migrate again and bring your own changes back.")
@@ -219,8 +222,9 @@ func printMigrateSummary(w io.Writer, r migrate.Report) {
 	}
 	fmt.Fprintln(w, "")
 	fmt.Fprintln(w, "  End-to-end migration (tauri-to-gouri coding-agent skill):")
-	fmt.Fprintln(w, "    gouri migrate generated the deterministic scaffold (config, Go bindings, bootable main.go, and .gouri/tauri-compat).")
-	fmt.Fprintln(w, "    For a complete end-to-end migration (porting/bridging Rust command implementations, wiring frontend aliases, and running populated-data E2E verification):")
+	fmt.Fprintln(w, "    gouri migrate generated the deterministic scaffold in the output directory.")
+	fmt.Fprintln(w, "    Keep the original @tauri-apps/api imports, translated plugin packages and frontend build settings.")
+	fmt.Fprintln(w, "    Port the command bodies to Go and compare both backends using the same frontend and data.")
 	if len(r.SkillInstalledPaths) > 0 {
 		fmt.Fprintf(w, "    Skill installed: %s\n", strings.Join(r.SkillInstalledPaths, ", "))
 		fmt.Fprintf(w, "    Run in your agent: /tauri-to-gouri %s\n", sourceHint)

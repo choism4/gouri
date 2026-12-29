@@ -1,0 +1,61 @@
+{
+  "productName": "WireExample",
+  "version": "0.1.0",
+  "identifier": "org.example.wireexample",
+  "build": {
+    "frontendDist": "../web"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "title": "Wire",
+        "url": "index.html",
+        "width": 600,
+        "height": 500
+      }
+    ],
+    "security": {
+      "capabilities": [
+        {
+          "identifier": "paths",
+          "windows": [
+            "main"
+          ],
+          "permissions": [
+            "core:default"
+          ]
+        }
+      ],
+      "freezePrototype": true,
+      "headers": {
+        "Tauri-Custom-Header": "fixture value",
+        "Timing-Allow-Origin": [
+          "https://one.example",
+          "https://two.example"
+        ],
+        "X-Content-Type-Options": "nosniff",
+        "Service-Worker-Allowed": "/content",
+        "Access-Control-Expose-Headers": [
+          "Tauri-Custom-Header",
+          "Timing-Allow-Origin",
+          "Service-Worker-Allowed",
+          "X-Content-Type-Options"
+        ]
+      }
+    },
+    "appDirectoriesOverride": {
+      "config": "$HOME/test-data/설정",
+      "localData": "$HOME/test-data/local",
+      "data": "$HOME/test-data/contents",
+      "log": "$HOME/test-data/logs",
+      "cache": "$HOME/test-data/temp"
+    }
+  },
+  "bundle": {
+    "active": false,
+    "icon": [
+      "icon.png"
+    ]
+  }
+}

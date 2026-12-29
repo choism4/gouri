@@ -32,8 +32,9 @@ type state struct {
 }
 
 type x11 struct {
-	conn *x11rb.Conn
-	keys map[byte][]*state
+	version Version
+	conn    *x11rb.Conn
+	keys    map[byte][]*state
 }
 
 // The numbers that the X protocol has for what this uses.
@@ -46,6 +47,11 @@ const (
 // NewManager is GlobalHotKeyManager::new. Events come one after the other, on a goroutine that is not the one of the
 // connection: onEvent may register a hotkey, which waits for that one.
 func NewManager(onEvent func(Event)) (*Manager, error) {
+	return NewManagerForVersion(onEvent, V08)
+}
+
+// NewManagerForVersion selects the source release before registering any keys.
+func NewManagerForVersion(onEvent func(Event), version Version) (*Manager, error) {
 	m := &Manager{make(chan func(*x11)), make(chan struct{})}
 	events := make(chan Event, 256)
 	go func() {
@@ -56,7 +62,7 @@ func NewManager(onEvent func(Event)) (*Manager, error) {
 	go func() {
 		defer close(m.end)
 		defer close(events)
-		if err := m.run(events); err != nil {
+		if err := m.run(events, version); err != nil {
 			slog.Debug("global-hotkey", "error", err)
 		}
 	}()
@@ -103,7 +109,7 @@ func (m *Manager) UnregisterAll(hotkeys []HotKey) error {
 	})
 }
 
-func (m *Manager) run(events chan<- Event) error {
+func (m *Manager) run(events chan<- Event, version Version) error {
 	conn, err := x11rb.Dial()
 	if err != nil {
 		return fmt.Errorf("Unable to open x11 connection, maybe you are not running under X11? Other window systems on Linux are not supported by `global-hotkey` crate: %w", err) //nolint:staticcheck // the text of global-hotkey
@@ -120,7 +126,7 @@ func (m *Manager) run(events chan<- Event) error {
 	if _, err := conn.Call(xkb, perClientFlags, useCoreKeyboard, uint16(0), detectableAutoRepeat, detectableAutoRepeat, uint32(0), uint32(0), uint32(0)); err != nil {
 		return err
 	}
-	x := &x11{conn, map[byte][]*state{}}
+	x := &x11{version: version, conn: conn, keys: map[byte][]*state{}}
 	for {
 		for {
 			e, err := conn.Poll()
@@ -154,10 +160,22 @@ func (x *x11) event(e *x11rb.Event, events chan<- Event) {
 // ignoredMods are the locks. XGrabKey is about an exact state, so a key is taken with each of them.
 var ignoredMods = [4]uint16{0, mod2Mask, lockMask, mod2Mask | lockMask}
 
+// F13 through F24 first acquired X11 mappings in global-hotkey 0.8.
+func (x *x11) keysym(h HotKey) (uint32, bool) {
+	if x.version != V08 && h.Key >= kt.CodeF13 && h.Key <= kt.CodeF24 {
+		return 0, false
+	}
+	keysym, ok := keysyms[h.Key]
+	return keysym, ok
+}
+
 func (x *x11) register(h HotKey) error {
 	mods := x11Mods(h.Mods)
-	keysym, ok := keysyms[h.Key]
+	keysym, ok := x.keysym(h)
 	if !ok {
+		if x.version == V06 {
+			return fmt.Errorf("Unable to register accelerator (unknown scancode for this key: %v).", h.Key) //nolint:staticcheck // upstream text
+		}
 		return failedToRegister("Unknown scancode for key: %v", h.Key)
 	}
 	code, err := x.keycode(keysym)
@@ -175,18 +193,18 @@ func (x *x11) register(h HotKey) error {
 				return failedToRegister("%w", err)
 			}
 			x.ungrab(code, mods)
-			return alreadyRegistered(h)
+			return x.version.alreadyRegistered(h)
 		}
 	}
 	if slices.ContainsFunc(x.keys[code], func(s *state) bool { return s.mods == mods }) {
-		return alreadyRegistered(h)
+		return x.version.alreadyRegistered(h)
 	}
 	x.keys[code] = append(x.keys[code], &state{id: h.ID, mods: mods})
 	return nil
 }
 
 func (x *x11) unregister(h HotKey) error {
-	keysym, ok := keysyms[h.Key]
+	keysym, ok := x.keysym(h)
 	if !ok {
 		return failedToUnregister(h)
 	}

@@ -22,6 +22,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/choism4/gouri/internal/port/rustio"
 	"github.com/choism4/gouri/internal/port/tauriutils"
 )
 
@@ -86,35 +87,37 @@ type CommandChild struct {
 // Write mirrors CommandChild::write.
 func (c *CommandChild) Write(buf []byte) error {
 	_, err := c.stdinWriter.Write(buf)
-	return err
+	return rustio.Error(err)
 }
 
 // Kill mirrors CommandChild::kill: it sends a kill signal to the child, or to
 // its whole process group (POSIX) or job object (Windows) with SetProcessGroup,
 // and waits for the child to exit, but not for its output to be read.
 func (c *CommandChild) Kill() error {
-	defer c.Drop()
-	if err := c.sendKill(); err != nil {
-		return err
-	}
-	// Already killed, so Drop must not do it again.
-	c.killOnDrop = false
-	_, err := c.inner.wait()
-	return err
+	var err error = os.ErrClosed
+	c.dropOnce.Do(func() {
+		defer c.release()
+		if err = c.sendKill(); err != nil {
+			return
+		}
+		c.killOnDrop = false
+		_, err = c.inner.wait()
+	})
+	return rustio.Error(err)
 }
 
-// Drop mirrors <CommandChild as Drop>::drop and the drop of its fields: it
-// kills the child if KillOnDrop asked for it, and closes its standard input.
-func (c *CommandChild) Drop() {
-	c.dropOnce.Do(func() {
-		if c.killOnDrop {
-			if err := c.sendKill(); err != nil {
-				slog.Error(fmt.Sprintf("Failed to kill child process %d: %v", c.inner.id(), err))
-			}
+// Drop releases the child and closes stdin. It requests termination
+// when KillOnDrop is set. Kill and Drop consume the same ownership.
+func (c *CommandChild) Drop() { c.dropOnce.Do(c.release) }
+
+func (c *CommandChild) release() {
+	if c.killOnDrop {
+		if err := c.sendKill(); err != nil {
+			slog.Error(fmt.Sprintf("Failed to kill child process %d: %v", c.inner.id(), err))
 		}
-		_ = c.stdinWriter.Close()
-		c.job.close()
-	})
+	}
+	_ = c.stdinWriter.Close()
+	c.job.close()
 }
 
 // PID mirrors CommandChild::pid.
@@ -163,6 +166,15 @@ func (c *Command) Args(args ...string) *Command {
 func (c *Command) EnvClear() *Command {
 	c.envClear = true
 	c.env = map[string]string{}
+	return c
+}
+
+// Env sets one environment variable on the child.
+func (c *Command) Env(key, value string) *Command {
+	if c.env == nil {
+		c.env = map[string]string{}
+	}
+	c.env[key] = value
 	return c
 }
 
@@ -246,6 +258,11 @@ func relativeCommandPath(command string) (string, error) {
 // closed. It holds one event, as upstream, so the child waits in its write
 // when nobody reads.
 func (c *Command) Spawn() (<-chan CommandEvent, *CommandChild, error) {
+	rx, child, err := c.spawn()
+	return rx, child, rustio.Error(err)
+}
+
+func (c *Command) spawn() (<-chan CommandEvent, *CommandChild, error) {
 	cmd := c.buildExecCmd()
 	var ours, childs []*os.File
 	closeAll := func(files []*os.File) {
@@ -305,8 +322,68 @@ func (c *Command) Spawn() (<-chan CommandEvent, *CommandChild, error) {
 	}, nil
 }
 
-// Output mirrors Command::output (using std::process::Command::output directly in execute).
-func (c *Command) Output() (stdout []byte, stderr []byte, code *int32, signal *int32, err error) {
+// ExitStatus is process::ExitStatus. Signal termination has no exit code.
+type ExitStatus struct{ code *int32 }
+
+func (s ExitStatus) Code() *int32 {
+	if s.code == nil {
+		return nil
+	}
+	code := *s.code
+	return &code
+}
+
+func (s ExitStatus) Success() bool { return s.code != nil && *s.code == 0 }
+
+// Output is the result of the backend Command.Output method.
+type Output struct {
+	Status         ExitStatus
+	Stdout, Stderr []byte
+}
+
+// Status waits for the process and drains both output streams.
+func (c *Command) Status() (ExitStatus, error) {
+	out, err := c.collect(false)
+	return out.Status, err
+}
+
+// Output follows process::Command::output. It adds a newline after each
+// event, even for raw output or a line that already includes a delimiter.
+func (c *Command) Output() (Output, error) { return c.collect(true) }
+
+func (c *Command) collect(capture bool) (Output, error) {
+	rx, child, err := c.Spawn()
+	if err != nil {
+		return Output{}, err
+	}
+	defer child.Drop()
+	var out Output
+	if capture {
+		out.Stdout = []byte{}
+		out.Stderr = []byte{}
+	}
+	for event := range rx {
+		switch event.Kind {
+		case EventTerminated:
+			out.Status.code = event.Terminated.Code
+		case EventStdout:
+			if capture {
+				out.Stdout = append(append(out.Stdout, event.Data...), '\n')
+			}
+		case EventStderr:
+			if capture {
+				out.Stderr = append(append(out.Stderr, event.Data...), '\n')
+			}
+		case EventError:
+			// Rust ignores a pipe read error in both aggregating methods.
+		}
+	}
+	return out, nil
+}
+
+// execute is the JS command's conversion to std::process::Command. That
+// API returns the captured bytes unchanged.
+func (c *Command) execute() (stdout []byte, stderr []byte, code *int32, signal *int32, err error) {
 	cmd := c.buildExecCmd()
 	var outBuf, errBuf bytes.Buffer
 	cmd.Stdout = &outBuf

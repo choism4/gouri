@@ -47,7 +47,7 @@ func TestShellScopeSecurityBorders(t *testing.T) {
 
 	// Program names with paths must be refused when not explicitly scoped.
 	for _, bad := range []string{"not-in-scope", "/bin/sh", "../sh", "./echo-fixed", `C:\Windows\System32\cmd.exe`} {
-		_, _, err := prepareCmd(nil, bad, ExecuteArgs{Kind: ArgsNone}, CommandOptions{}, scope)
+		_, _, err := prepareCmd(nil, bad, ExecuteArgs{Kind: ArgsNone}, CommandOptions{}, scope, nil)
 		want := "program not allowed on the configured shell scope: " + bad
 		if err == nil || err.Error() != want {
 			t.Fatalf("prepareCmd(%q) err=%v, want %q", bad, err, want)
@@ -88,14 +88,14 @@ func TestShellScopeSecurityBorders(t *testing.T) {
 	}
 
 	// Unconfigured sidecar refused with exact upstream text.
-	_, _, err = prepareCmd(nil, "missing-sidecar", ExecuteArgs{Kind: ArgsNone}, CommandOptions{Sidecar: true}, scope)
+	_, _, err = prepareCmd(nil, "missing-sidecar", ExecuteArgs{Kind: ArgsNone}, CommandOptions{Sidecar: true}, scope, nil)
 	if err == nil || err.Error() != "sidecar not configured under `tauri.conf.json > bundle > externalBin`: missing-sidecar" {
 		t.Fatalf("sidecar error = %v", err)
 	}
 
 	// Unknown encoding refused with exact upstream text.
 	enc := "bogus-enc"
-	_, _, err = prepareCmd(nil, "no-args", ExecuteArgs{Kind: ArgsNone}, CommandOptions{Encoding: &enc}, scope)
+	_, _, err = prepareCmd(nil, "no-args", ExecuteArgs{Kind: ArgsNone}, CommandOptions{Encoding: &enc}, scope, nil)
 	if err == nil || err.Error() != "unknown encoding bogus-enc" {
 		t.Fatalf("encoding error = %v", err)
 	}
@@ -155,7 +155,7 @@ func TestExecuteAndSpawnUnix(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("unix sh test")
 	}
-	stdout, stderr, code, sig, err := NewCommand("sh").Args("-c", "echo bye; echo oops >&2; exit 7").Output()
+	stdout, stderr, code, sig, err := NewCommand("sh").Args("-c", "echo bye; echo oops >&2; exit 7").execute()
 	if err != nil {
 		t.Fatalf("Output: %v", err)
 	}

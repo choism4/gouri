@@ -5,6 +5,7 @@
 package tauripluginhttp
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -18,9 +19,12 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/iotest"
 	"time"
 
+	"github.com/choism4/gouri/internal/port/http"
 	"github.com/choism4/gouri/internal/port/plugincommand"
+	"github.com/choism4/gouri/internal/port/reqwest"
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
 	"github.com/choism4/gouri/internal/port/tauri/resources"
@@ -282,14 +286,14 @@ func TestFetch(t *testing.T) {
 		{map[string]any{"url": "ftp://a"}, "scheme ftp not supported"},
 		{map[string]any{"url": "data:text/plain"}, "failed to process data url"},
 		{map[string]any{"url": "data:;base64,a"}, "failed to decode data url into bytes"},
-		{map[string]any{"url": "/show"}, `invalid value: string "/show", expected relative URL without a base`},
-		{map[string]any{"url": 1}, "invalid type: integer `1`, expected a string representing an URL"},
+		{map[string]any{"url": "/show"}, `relative URL without a base: "/show" at line 1 column 42`},
+		{map[string]any{"url": 1}, "invalid type: integer `1`, expected a string representing an URL at line 1 column 36"},
 		{map[string]any{"method": "a b"}, "invalid HTTP method"},
 		{map[string]any{"headers": [][2]string{{"a b", ""}}}, "invalid HTTP header name"},
 		{map[string]any{"headers": [][2]string{{"a", "b\n"}}}, "failed to parse header value"},
 		{map[string]any{"danger": map[string]bool{"acceptInvalidCerts": false, "acceptInvalidHostnames": false}}, "dangerous settings used but are not enabled"},
-		{map[string]any{"danger": map[string]bool{"acceptInvalidCerts": false}}, "missing field `acceptInvalidHostnames`"},
-		{map[string]any{"proxy": map[string]any{"all": 1}}, "data did not match any variant of untagged enum UrlOrConfig"},
+		{map[string]any{"danger": map[string]bool{"acceptInvalidCerts": false}}, "missing field `acceptInvalidHostnames` at line 1 column 38"},
+		{map[string]any{"proxy": map[string]any{"all": 1}}, "data did not match any variant of untagged enum UrlOrConfig at line 1 column 46"},
 		{map[string]any{"proxy": map[string]any{"all": "http://["}}, "builder error"},
 		{map[string]any{"connectTimeout": 0}, "error sending request for url (" + s.URL + "/show)"},
 	} {
@@ -356,6 +360,203 @@ func TestRedirects(t *testing.T) {
 		if got != c.want {
 			t.Errorf("%s: %q, want %q", c.path, got, c.want)
 		}
+	}
+}
+
+func TestJSONFetchVersions(t *testing.T) {
+	s := httptest.NewServer(nethttp.HandlerFunc(func(w nethttp.ResponseWriter, r *nethttp.Request) {
+		w.Header().Set("X-Guest", r.Header.Get("User-Agent"))
+		w.Header().Set("X-Text", "caf\xc3\xa9")
+		_, _ = io.Copy(w, r.Body)
+	}))
+	defer s.Close()
+	for _, version := range []string{"2.0.0", "2.3.0", "2.5.5", "2.8.2", "2.8.3"} {
+		t.Run(version, func(t *testing.T) {
+			c := newPage(t, Features{}, []string{s.URL}, nil)
+			c.p.api = apiForVersion(version)
+			start, fail := c.call("fetch", ipc.NewInvokeBodyJSON([]byte(`{"clientConfig":{"method":"POST","url":"`+s.URL+`","headers":[],"data":[0,255,1]}}`)), nil)
+			if fail != "" {
+				t.Fatal(fail)
+			}
+			meta, fail := c.ask("fetch_send", start.JSON)
+			if fail != "" {
+				t.Fatal(fail)
+			}
+			var answer fetchResponse
+			if err := json.Unmarshal([]byte(meta.JSON), &answer); err != nil {
+				t.Fatal(err)
+			}
+			wantText := "café"
+			if version == "2.8.3" {
+				wantText = "cafÃ©"
+			}
+			if !slices.Contains(answer.Headers, [2]string{"x-guest", "tauri-plugin-http/" + version}) || !slices.Contains(answer.Headers, [2]string{"x-text", wantText}) {
+				t.Fatal(answer)
+			}
+			body := fmt.Sprint(answer.RID)
+			chunk, fail := c.ask("fetch_read_body", body)
+			want := "\x00\xff\x01"
+			whole := version == "2.0.0" || version == "2.3.0"
+			if !whole {
+				want += "\x00"
+			}
+			if fail != "" || string(chunk.Raw) != want {
+				t.Fatalf("body %q: %s", chunk.Raw, fail)
+			}
+			if !whole {
+				last, fail := c.ask("fetch_read_body", body)
+				if fail != "" || string(last.Raw) != "\x01" {
+					t.Fatalf("end %q: %s", last.Raw, fail)
+				}
+			}
+			if c.table.Has(answer.RID) {
+				t.Error("body not released")
+			}
+		})
+	}
+}
+
+func TestResponseChannels(t *testing.T) {
+	for _, tc := range []struct {
+		version   string
+		protocol  bodyProtocol
+		data, end string
+	}{
+		{"2.4.0", channelDuringSend, "ok", ""},
+		{"2.4.1", channelWithEmptyEnd, "ok", ""},
+		{"2.4.2", channelWithEndFlag, "ok\x00", "\x01"},
+		{"2.5.4", channelWithEndFlag, "ok\x00", "\x01"},
+	} {
+		t.Run(tc.version, func(t *testing.T) {
+			api := apiForVersion(tc.version)
+			if api.body != tc.protocol {
+				t.Fatal(api)
+			}
+			r, err := fetchData(parse(t, "data:text/plain,ok"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer r.Body.Close()
+			var got []string
+			stream := ipc.NewChannel(func(body ipc.InvokeResponseBody) error {
+				if body.Kind != ipc.InvokeResponseBodyRaw {
+					t.Errorf("non-binary response: %v", body)
+				}
+				got = append(got, string(body.Raw))
+				return nil
+			})
+			defer stream.Close()
+			res := response{Response: r}
+			if err := res.sendBody(stream, api.body == channelWithEndFlag); err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(got, []string{tc.data, tc.end}) {
+				t.Errorf("%q", got)
+			}
+		})
+	}
+}
+
+func TestFetchResourceTransition(t *testing.T) {
+	c := newPage(t, Features{}, nil, nil)
+	c.p.api = apiForVersion("2.10.0")
+	prepare := func(method string) string {
+		t.Helper()
+		rid, fail := c.prepare(map[string]any{"method": method, "url": "data:text/plain,ok"}, raws(""))
+		if fail != "" {
+			t.Fatal(fail)
+		}
+		if n := len(c.table.Names()); n != 1 {
+			t.Fatalf("got %d live resources", n)
+		}
+		return rid
+	}
+	send := func(method string) string {
+		t.Helper()
+		rid := prepare(method)
+		out, fail := c.ask("fetch_send", rid)
+		var r fetchResponse
+		if fail != "" || json.Unmarshal([]byte(out.JSON), &r) != nil || fmt.Sprint(r.RID) != rid {
+			t.Fatalf("expected same id %s, got %s %s", rid, out.JSON, fail)
+		}
+		return rid
+	}
+	bad := func(cmd, rid string) {
+		t.Helper()
+		if _, fail := c.ask(cmd, rid); fail != "The resource id "+rid+" is invalid." {
+			t.Errorf("%s: %s", cmd, fail)
+		}
+	}
+	rid := prepare("GET")
+	bad("fetch_cancel_body", rid)
+	if _, fail := c.ask("fetch_cancel", rid); fail != "" {
+		t.Fatal(fail)
+	}
+	bad("fetch_send", rid)
+	for _, cmd := range []string{"fetch_cancel", "fetch_cancel_body"} {
+		rid = send("GET")
+		if _, fail := c.ask(cmd, rid); fail != "" {
+			t.Fatal(fail)
+		}
+		bad("fetch_read_body", rid)
+	}
+	rid = send("HEAD")
+	bad("fetch_read_body", rid)
+	rid = send("GET")
+	for _, want := range []string{"ok\x00", "\x01"} {
+		if out, fail := c.ask("fetch_read_body", rid); fail != "" || string(out.Raw) != want {
+			t.Errorf("body: %q %s", out.Raw, fail)
+		}
+	}
+	bad("fetch_read_body", rid)
+	if n := len(c.table.Names()); n != 0 {
+		t.Fatalf("%d live resources", n)
+	}
+}
+
+type pendingBody struct {
+	started   chan struct{}
+	cancelled <-chan struct{}
+}
+
+func (b pendingBody) Read([]byte) (int, error) {
+	close(b.started)
+	<-b.cancelled
+	return 0, context.Canceled
+}
+
+func TestCancelPendingResponse(t *testing.T) {
+	// Block the transport inside its Read. The new protocol must wake it,
+	// while the pre-2.10 behavior is exercised in TestCancel.
+	started := make(chan struct{})
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	answer, err := fetchData(parse(t, "data:text/plain,x"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	answer.Body = io.NopCloser(pendingBody{started: started, cancelled: ctx.Done()})
+	r := &response{Response: answer, abort: cancel}
+	c := newPage(t, Features{}, nil, nil)
+	c.p.api = apiForVersion("2.10.0")
+	rid := fmt.Sprint(c.table.Add(r))
+	done := make(chan string, 1)
+	go func() { _, fail := c.ask("fetch_read_body", rid); done <- fail }()
+	select {
+	case <-started:
+	case <-time.After(3 * time.Second):
+		t.Fatal("read did not start")
+	}
+	if _, fail := c.ask("fetch_cancel", rid); fail != "" {
+		t.Fatal(fail)
+	}
+	select {
+	case fail := <-done:
+		if fail != "Request canceled" {
+			t.Fatalf("pending read returned %q", fail)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("read did not stop after cancellation")
 	}
 }
 
@@ -524,7 +725,11 @@ func TestOrigin(t *testing.T) {
 			t.Fatal(err)
 		}
 		allowed, _ := c.p.scopeOf(nil)
-		send, err := c.p.prepare(request, allowed, parse(t, address))
+		config, body, err := requestParts(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		send, err := c.p.prepare(config, body, allowed, parse(t, address))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -541,17 +746,18 @@ func TestOrigin(t *testing.T) {
 }
 
 func TestByteStrings(t *testing.T) {
+	var p plugin
 	for text, want := range map[string]string{
 		"attachment; filename=\"\u00e4\u00b8\u00ad.pdf\"": "attachment; filename=\"\xe4\xb8\xad.pdf\"",
 		"x\u00ff": "x\xff",
 	} {
-		v, err := byteStringToHeaderValue(text)
+		v, err := p.byteStringToHeaderValue(text)
 		if err != nil || string(v.Bytes()) != want || headerValueToByteString(want) != text {
 			t.Errorf("%q: %q, %v", text, v.Bytes(), err)
 		}
 	}
 	// The test of the plugin wants UTF-8 here, which is what crate http did before 1.6.0.
-	if _, err := byteStringToHeaderValue("\u4e2d\u6587"); err == nil {
+	if _, err := p.byteStringToHeaderValue("\u4e2d\u6587"); err == nil {
 		t.Error("a text beyond Latin-1 is no header value")
 	}
 }
@@ -638,5 +844,115 @@ func TestInApplication(t *testing.T) {
 	p.OnEvent(app.Handle(), tauri.RunEvent{Runtime: rt.RunEventExit{}})
 	if data, err := os.ReadFile(file); err != nil || string(data) != "[]" {
 		t.Errorf("%q, %v", data, err)
+	}
+}
+
+func TestHTTP1BodyChunks(t *testing.T) {
+	// All the bytes are ready when the headers have been parsed.
+	// Reading one fixed 64 KiB block used to swallow three fetchReadBody calls.
+	r := &response{Response: &reqwest.Response{Response: &nethttp.Response{
+		ProtoMajor: 1, ProtoMinor: 1, Proto: "HTTP/1.1", Status: "200 OK",
+		Body: io.NopCloser(strings.NewReader(strings.Repeat("a", 50000))),
+	}}}
+	defer r.Body.Close()
+	for i, want := range []int{8192, 16384, 25424, 0} {
+		b, err := r.chunk()
+		if err != nil || len(b) != want || (b == nil) != (want == 0) {
+			t.Fatalf("chunk %d: %d bytes, %v, want %d bytes", i, len(b), err, want)
+		}
+	}
+}
+
+func TestFetchTruncatedResponse(t *testing.T) {
+	for _, version := range []string{"2.3.0", "2.6.0", "2.10.0"} {
+		t.Run(version, func(t *testing.T) {
+			c := newPage(t, Features{}, nil, nil)
+			c.p.api = apiForVersion(version)
+			body := io.MultiReader(strings.NewReader("abc"), iotest.ErrReader(io.ErrUnexpectedEOF))
+			rid := fmt.Sprint(c.table.Add(&response{Response: &reqwest.Response{
+				URL:      "http://localhost/incomplete",
+				Response: &nethttp.Response{ProtoMajor: 1, Body: io.NopCloser(body)},
+			}}))
+			if version != "2.3.0" {
+				part, fail := c.ask("fetch_read_body", rid)
+				if fail != "" || string(part.Raw) != "abc\x00" {
+					t.Fatalf("partial body %q: %s", part.Raw, fail)
+				}
+			}
+			if _, fail := c.ask("fetch_read_body", rid); fail != "error decoding response body" {
+				t.Fatalf("decode error: %q", fail)
+			}
+		})
+	}
+}
+
+// These are the strings returned by fetch with percent-encoded client-config
+// in the 2.9 and 2.10 plugins. Columns count bytes of the decoded header.
+func TestClientConfigHeader(t *testing.T) {
+	read := func(text string) (clientConfig, error) {
+		h := make(nethttp.Header)
+		h.Set("client-config", url.PathEscape(text))
+		return readClientConfig(h)
+	}
+	for input, want := range map[string]string{
+		`{} trailing`:                                "missing field `method` at line 1 column 2",
+		`{"url":"bad","headers":false}`:              `relative URL without a base: "bad" at line 1 column 12`,
+		`{"method":1,broken}`:                        "invalid type: integer `1`, expected a string at line 1 column 11",
+		`{"method":"GET","method"  :1}`:              "duplicate field `method` at line 1 column 26",
+		`{"url":"/path/한국"}`:                         `relative URL without a base: "/path/한국" at line 1 column 21`,
+		"{\"method\":  \n[]}":                        "invalid type: sequence, expected a string at line 2 column 0",
+		`{"headers":[["a",12]]}`:                     "invalid type: integer `12`, expected a string at line 1 column 19",
+		`{"headers":[["a","b",   1]]}`:               "trailing characters at line 1 column 25",
+		`{"headers":[["a","b",   ]]}`:                "trailing comma at line 1 column 25",
+		`{"proxy":{"all":9 , "http":0}}`:             "data did not match any variant of untagged enum UrlOrConfig at line 1 column 18",
+		`{"proxy":[true  , 5]}`:                      "data did not match any variant of untagged enum UrlOrConfig at line 1 column 18",
+		`{"danger":{"acceptInvalidHostnames":null}}`: "invalid type: null, expected a boolean at line 1 column 40",
+		`["GET"]`:                "invalid length 1, expected struct ClientConfig with 7 elements at line 1 column 7",
+		`{"maxRedirections":-1}`: "invalid value: integer `-1`, expected usize at line 1 column 21",
+	} {
+		if _, err := read(input); err == nil || err.Error() != want {
+			t.Errorf("%q: %v, want %s", input, err, want)
+		}
+	}
+	for _, text := range []string{
+		`{"method":"POST","url":"https://example.com/a+b","headers":[["x","1"],["x","2"]],"connectTimeout":7,"maxRedirections":3,"proxy":{"http":{"url":"http://localhost","noProxy":"a"}},"danger":{"acceptInvalidCerts":false,"acceptInvalidHostnames":false},"ignored":1e400}`,
+		`["POST","https://example.com/a+b",[["x","1"],["x","2"]],7,3,[null,["http://localhost",null,"a"],null],[false,false]]`,
+	} {
+		got, err := read(text)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.method != "POST" || got.url.String() != "https://example.com/a+b" || !slices.Equal(got.headers, [][2]string{{"x", "1"}, {"x", "2"}}) ||
+			got.connectTimeout == nil || *got.connectTimeout != 7 || got.maxRedirections == nil || *got.maxRedirections != 3 ||
+			got.proxy == nil || got.proxy.http == nil || got.proxy.http.url != "http://localhost" || got.proxy.http.noProxy != "a" ||
+			got.danger == nil || *got.danger != (dangerousSettings{}) {
+			t.Errorf("bad config for %s: %+v", text, got)
+		}
+	}
+	// The older clientConfig argument is already a Value with sorted keys.
+	var old jsonConfig
+	if err := old.UnmarshalJSON([]byte(`{"url":"bad","headers":false}`)); err == nil || err.Error() != "invalid type: boolean `false`, expected a sequence" {
+		t.Errorf("buffered argument: %v", err)
+	}
+}
+
+func TestPluginHeaderTextAndByteStrings(t *testing.T) {
+	for _, tc := range []struct {
+		plugin, version, label, want string
+		reject                       bool
+	}{
+		{"2.8.2", "1.4.1", "café", "caf\xc3\xa9", false},
+		{"2.8.2", "1.6.0", "café", "", true},
+		{"2.8.3", "1.4.1", "café", "caf\xe9", false},
+		{"2.8.3", "1.6.0", "café", "caf\xe9", false},
+		{"2.10.0", "1.4.1", "가", "가", false},
+		{"2.10.0", "1.6.0", "가", "", true},
+		{"2.10.0", "1.4.1", "가\r", "", true},
+	} {
+		p := plugin{api: apiForVersion(tc.plugin), textHeaders: http.TextHeadersForVersion(tc.version)}
+		h, err := p.headers([][2]string{{"X-Label", tc.label}})
+		if (err != nil) != tc.reject || h.Get("X-Label") != tc.want {
+			t.Errorf("%s with http %s on %q got %q err %v", tc.plugin, tc.version, tc.label, h.Get("X-Label"), err)
+		}
 	}
 }

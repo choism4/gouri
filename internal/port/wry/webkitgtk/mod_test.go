@@ -117,12 +117,13 @@ func TestNewGTK(t *testing.T) {
 			a.ProxyConfig = wry.ProxyConfigSocks5{Endpoint: wry.ProxyEndpoint{Host: "h", Port: "1"}}
 			a.InitializationScripts = []wry.InitializationScript{{Script: "a", ForMainFrameOnly: true}, {Script: "b"}}
 			a.IPCHandler = func(wry.Request[string]) {}
+			a.Extension.WebKitGlobals = "globals"
 			a.HTML = ptr("<p>")
 		}, []string{
 			"automation false", "proxy socks5://h:1", "new false false false", "color 1 0 0.2 1", "preedit",
 			"scrollbars false", "webgl true", "webaudio true", "gestures true", "clipboard true", "page cache true",
 			"agent agent/1", "developer true", "javascript false", "events 288", "message handler ipc", "add",
-			"script true " + ipcScript, "script true a", "script false b", "html <p>",
+			"script true globals", "script true " + ipcScript, "script true a", "script false b", "html <p>",
 		}},
 		{"GtkFixed", "fixed", func(a *wry.WebViewAttributes) {
 			a.Transparent, a.BackgroundColor = true, &wry.RGBA{R: 9}
@@ -338,10 +339,17 @@ func TestCloseInsideOfEveryOperation(t *testing.T) {
 func TestReparent(t *testing.T) {
 	f := newFake(t)
 	w := f.view("GtkBox", nil)
+	view := wry.NewWebView(w)
+	refs := f.objects[w.webview].refs
+	clone := view.RawWebView().(Owned)
+	eq(t, "cloned web view", clone.Get(), w.webview)
+	eq(t, "owned reference", f.objects[w.webview].refs, refs+1)
+	clone.Release()
+	eq(t, "released reference", f.objects[w.webview].refs, refs)
 	for _, c := range [][2]string{{"GtkFixed", "fixed 0 0"}, {"GtkWindow", "add"}, {"GtkBox", "pack"}} {
 		f.calls = nil
 		target := f.own(c[0])
-		ok(t, w.ReparentWidget(target))
+		ok(t, view.ReparentWidget(target))
 		eq(t, "calls", f.calls, []string{"remove", c[1]})
 		eq(t, "parent", f.objects[w.webview].parent, target)
 	}
@@ -357,7 +365,8 @@ func TestReparent(t *testing.T) {
 			ok(t, w.Close())
 		}
 	}
-	eq(t, "closed as it was taken out", w.ReparentWidget(target), ErrWebViewClosed)
+	eq(t, "closed as it was taken out", view.ReparentWidget(target), ErrWebViewClosed)
+	eq(t, "closed reference", view.RawWebView().(Owned).Get(), ID(0))
 	eq(t, "children", len(f.objects[target].children), 0)
 
 	// The application gives up the new container as the web view leaves the old one.
@@ -375,6 +384,38 @@ func TestReparent(t *testing.T) {
 	f.calls = nil
 	ok(t, lonely.ReparentWidget(target))
 	eq(t, "without a parent nothing happens", f.calls, []string(nil))
+}
+
+func TestFixedContainerBounds(t *testing.T) {
+	f := newFake(t)
+	a := wry.DefaultWebViewAttributes()
+	a.ID = ptr("child")
+	platform := wry.DefaultPlatformSpecificWebViewAttributes()
+	initial := wry.Rect{Position: tao.LogicalPosition{X: 30, Y: 40}, Size: wry.LogicalSize{Width: 180, Height: 150}}
+	a.Bounds = &initial
+	w, err := NewGTK(FixedContainer(f.own("GtkFixed")), &a, &platform)
+	ok(t, err)
+	defer func() { ok(t, w.Close()) }()
+	check := func(want wry.Rect) {
+		t.Helper()
+		got, err := w.Bounds()
+		ok(t, err)
+		eq(t, "requested geometry before allocation", got, want)
+	}
+	check(initial)
+	next := wry.Rect{Position: tao.LogicalPosition{X: -10, Y: 20}, Size: wry.LogicalSize{Width: 300, Height: 200}}
+	ok(t, w.SetBounds(next))
+	check(next)
+	ok(t, w.ReparentWidget(FixedContainer(f.own("GtkFixed"))))
+	check(next)
+	ok(t, w.ReparentWidget(f.own("GtkBox")))
+	eq(t, "clear minimum size outside fixed parent", f.objects[w.webview].fixed[2:], []int32{-1, -1})
+	f.calls = nil
+	ok(t, w.SetBounds(initial))
+	eq(t, "box layout", f.calls, []string{"scale"})
+	ok(t, w.ReparentWidget(FixedContainer(f.own("GtkFixed"))))
+	ok(t, w.SetBounds(initial))
+	check(initial)
 }
 
 func TestBounds(t *testing.T) {
@@ -561,6 +602,37 @@ func TestPermissions(t *testing.T) {
 			got = f.calls[0]
 		}
 		eq(t, fmt.Sprint(c.kind, c.media), []any{got, asked}, []any{c.want, c.asked})
+	}
+}
+
+func TestNewWindowWry058(t *testing.T) {
+	for _, firstClosed := range []int{0, 1} {
+		t.Run(fmt.Sprint("close-", firstClosed), func(t *testing.T) {
+			f := newFake(t)
+			window := f.own("GtkApplicationWindow")
+			f.objects[window].named["app"] = f.own("app")
+			a, platform := wry.DefaultWebViewAttributes(), wry.DefaultPlatformSpecificWebViewAttributes()
+			a.Extension.Wry058 = true
+			a.NewWindowReqHandler = func(string, wry.NewWindowFeatures) wry.NewWindowResponse {
+				return wry.NewWindowResponseAllow{}
+			}
+			w, err := NewGTK(window, &a, &platform)
+			ok(t, err)
+			popups := []ID{f.open(w.webview, "first"), f.open(w.webview, "second")}
+			for _, v := range popups {
+				eq(t, "both popups live", f.objects[v].disposed, false)
+			}
+			closed, open := popups[firstClosed], popups[1-firstClosed]
+			f.dispose(f.WidgetToplevel(closed))
+			eq(t, "closed", f.objects[closed].disposed, true)
+			eq(t, "other popup live", f.objects[open].disposed, false)
+			ok(t, w.Close())
+			eq(t, "survives opener", f.objects[open].disposed, false)
+			f.dispose(f.WidgetToplevel(open))
+			eq(t, "last closed", f.objects[open].disposed, true)
+			f.Unref(open)
+			f.Unref(closed)
+		})
 	}
 }
 
@@ -753,6 +825,18 @@ func TestX11(t *testing.T) {
 	ok(t, full.(*InnerWebView).SetVisible(false))
 	ok(t, full.(*InnerWebView).Close())
 	eq(t, "windows", []int{f.count("x11 create"), f.count("x11 unmap"), f.count("x11 destroy 9")}, []int{0, 0, 1})
+}
+
+func TestX11OwnershipWry058(t *testing.T) {
+	f := newFake(t)
+	a, platform := wry.DefaultWebViewAttributes(), wry.DefaultPlatformSpecificWebViewAttributes()
+	a.Extension.Wry058 = true
+	parent, err := New(handle{handle: XlibWindowHandle{9}}, &a, &platform)
+	ok(t, err)
+	child := f.child11(func(a *wry.WebViewAttributes) { a.Extension.Wry058 = true })
+	ok(t, child.Close())
+	ok(t, parent.Close())
+	eq(t, "child only", []int{f.count("x11 destroy 500"), f.count("x11 destroy 9"), f.count("window close")}, []int{1, 0, 2})
 }
 
 func TestX11Errors(t *testing.T) {

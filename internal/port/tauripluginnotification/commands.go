@@ -21,8 +21,11 @@ func (n *Notification) extendAPI() tauri.InvokeHandler {
 	return func(i ipc.Invoke) bool {
 		cmd := i.Message.Command()
 		switch cmd {
-		case "is_permission_granted", "request_permission", "notify",
-			"register_action_types", "remove_active", "register_listener", "remove_listener":
+		case "is_permission_granted", "request_permission", "notify":
+		case "register_action_types", "remove_active", "register_listener", "remove_listener":
+			if n.basicCommands {
+				return false
+			}
 		default:
 			return false
 		}
@@ -82,7 +85,11 @@ func (n *Notification) handleAsyncCommand(cmd string, i ipc.Invoke) (ipc.InvokeR
 
 	case "notify":
 		var options NotificationData
-		if err := arg("options", &options); err != nil {
+		var target any = &options
+		if n.beforeChronometer {
+			target = (*originalNotificationData)(&options)
+		}
+		if err := arg("options", target); err != nil {
 			return ipc.InvokeResponseBody{}, err
 		}
 		b := n.Builder()

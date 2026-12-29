@@ -107,3 +107,22 @@ func TestAppPath(t *testing.T) {
 		t.Error("no error for a program that is not there")
 	}
 }
+
+func TestLaunchVersion(t *testing.T) {
+	for _, tc := range []struct {
+		plugin, dependency string
+		want               autolaunch.Version
+	}{
+		{"", "", autolaunch.V061},
+		{"2.0.0", "0.5.0", autolaunch.V05},
+		{"2.5.1", "", autolaunch.V05},
+		{"2.6.0", "0.5.0", autolaunch.V05IgnoreMissing},
+		{"2.7.0", "0.6.0", autolaunch.V060},
+		{"2.7.0", "0.6.1", autolaunch.V061},
+		{"2.7.0", "", autolaunch.V061},
+	} {
+		if got := launchVersion(tc.plugin, tc.dependency); got != tc.want {
+			t.Errorf("%+v: got %v", tc, got)
+		}
+	}
+}

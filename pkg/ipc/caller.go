@@ -12,7 +12,8 @@ import (
 
 // caller describes where a command comes from.
 type caller struct {
-	window, origin, pageURL string
+	window, webview, origin, pageURL string
+	exactLabels                      bool
 	// fromPage is set by the runtimes for messages of a webview. Such a call
 	// without an origin and a page address is not local.
 	fromPage bool
@@ -22,6 +23,17 @@ type caller struct {
 	// own is set when the runtime confirmed that the page is the application's
 	// own content (devUrl, WithLocalOrigins, a document it loaded itself).
 	own bool
+}
+
+func (c caller) labels() (string, string) {
+	if c.exactLabels {
+		return c.window, c.webview
+	}
+	window := normalizeWindowLabel(c.window)
+	if c.webview == "" {
+		return window, window
+	}
+	return window, c.webview
 }
 
 func (c caller) effectiveOrigin() string {
@@ -48,7 +60,8 @@ func authorizeAll(ctx context.Context, c caller, own *IPCPolicy, cmd string) (po
 			policies = append(policies, p)
 		}
 	}
-	if len(policies) == 0 || (!own.decides() && own.IsWindowDisabled(c.window)) {
+	label, _ := c.labels()
+	if len(policies) == 0 || (!own.decides() && own.IsNativeWindowDisabled(label)) {
 		// A policy without rules can still disable a window. Without any policy
 		// core commands are refused, and the error says how to add one.
 		_, err = own.authorizeCall(c, cmd)
@@ -76,10 +89,12 @@ func authorizeAll(ctx context.Context, c caller, own *IPCPolicy, cmd string) (po
 
 // runtimeCall is what the runtime tells the router about one call.
 type runtimeCall struct {
-	own     bool
-	policy  *IPCPolicy
-	origins []string
-	probe   *policyProbe
+	webview     string
+	exactLabels bool
+	own         bool
+	policy      *IPCPolicy
+	origins     []string
+	probe       *policyProbe
 	// page and ipcDisabled describe the window of a custom protocol request.
 	page        *PageCall
 	ipcDisabled bool
@@ -100,19 +115,21 @@ func withPageCall(ctx context.Context) context.Context {
 
 func callerFromContext(ctx context.Context) caller {
 	window := NativeWindowLabelFromContext(ctx)
-	native := window != ""
+	native := HasNativeWindowLabel(ctx)
 	if !native {
 		window = WindowLabelFromContext(ctx)
 	}
 	page, _ := ctx.Value(pageCallKey{}).(bool)
 	rc, fromRuntime := ctx.Value(runtimeCallKey{}).(runtimeCall)
 	return caller{
-		window:   window,
-		origin:   OriginFromContext(ctx),
-		pageURL:  PageURLFromContext(ctx),
-		fromPage: native || (page && fromRuntime),
-		message:  native || page,
-		own:      rc.own || (fromRuntime && matchExactOrigin(rc.origins, OriginFromContext(ctx))),
+		window:      window,
+		webview:     rc.webview,
+		exactLabels: native && (rc.exactLabels || window == ""),
+		origin:      OriginFromContext(ctx),
+		pageURL:     PageURLFromContext(ctx),
+		fromPage:    native || (page && fromRuntime),
+		message:     native || page,
+		own:         rc.own || (fromRuntime && matchExactOrigin(rc.origins, OriginFromContext(ctx))),
 	}
 }
 
@@ -162,8 +179,13 @@ func cutLast(s, sep string) (before, after string, ok bool) {
 
 // permissionForCommand names the permission that allows cmd in a capability
 // file.
-func permissionForCommand(cmd string) string {
-	if gate, ok := compatCommandGates[cmd]; ok {
+func (p *IPCPolicy) permissionForCommand(cmd string) string {
+	if p != nil && p.dialogQuestions {
+		if name, ok := strings.CutPrefix(cmd, "plugin:dialog|"); ok && (name == "message" || name == "ask" || name == "confirm") {
+			return "dialog:allow-" + name
+		}
+	}
+	if gate, ok := p.compatGate(cmd); ok {
 		cmd = gate
 	}
 	canonical := CanonicalCommand(cmd)
@@ -178,8 +200,8 @@ func permissionForCommand(cmd string) string {
 	return plugin + ":allow-" + strings.ReplaceAll(name, "_", "-")
 }
 
-func permissionHint(cmd string) string {
-	id := permissionForCommand(cmd)
+func (p *IPCPolicy) permissionHint(cmd string) string {
+	id := p.permissionForCommand(cmd)
 	if validateIdentifier(id) != nil {
 		return ""
 	}
@@ -190,7 +212,7 @@ func permissionHint(cmd string) string {
 // policy, and says how to add one.
 func noPolicyError(cmd, window string) error {
 	perms := `"core:default"`
-	if id := permissionForCommand(cmd); validateIdentifier(id) == nil {
+	if id := (*IPCPolicy)(nil).permissionForCommand(cmd); validateIdentifier(id) == nil {
 		perms += fmt.Sprintf(", %q", id)
 	}
 	return fmt.Errorf(`ipc permission denied: command %q on window %q needs a permission and this application has no capability file; `+

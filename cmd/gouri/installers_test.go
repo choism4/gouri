@@ -598,3 +598,91 @@ func TestStagePayloadUsesNeutralSourceNames(t *testing.T) {
 		}
 	}
 }
+
+func TestLinuxTrayCargoTargets(t *testing.T) {
+	t.Setenv("TAURI_LINUX_AYATANA_APPINDICATOR", "true")
+	t.Setenv("GOARCH", "amd64")
+	cfg := core.Config{ProductName: "Demo", Build: core.BuildConfig{TauriTargets: map[string]core.TauriTarget{"arm64": {TrayIcon: true}, "386": {TrayIcon: true}}}}
+	for _, tc := range []struct {
+		goarch, deb string
+		tray        bool
+	}{
+		{"amd64", "amd64", false}, {"arm64", "arm64", true}, {"386", "i386", true}, {"arm", "armhf", false},
+	} {
+		text, err := renderDebControl(cfg, tc.goarch, 1)
+		if err != nil || !strings.Contains(text, "Architecture: "+tc.deb+"\n") || strings.Contains(text, "appindicator") != tc.tray {
+			t.Errorf("%s: %q, %v", tc.goarch, text, err)
+		}
+		if libs := defaultRpmRequires(cfg, tc.goarch); strings.Contains(strings.Join(libs, ","), "appindicator") != tc.tray {
+			t.Errorf("%s: %v", tc.goarch, libs)
+		}
+	}
+}
+
+func TestLinuxTrayDependencies(t *testing.T) {
+	for _, tt := range []struct{ env, name string }{
+		{"true", "libayatana-appindicator3"}, {"1", "libayatana-appindicator3"}, {"0", "libappindicator3"}, {"false", "libappindicator3"},
+	} {
+		t.Setenv("TAURI_LINUX_AYATANA_APPINDICATOR", tt.env)
+		cfg := core.Config{ProductName: "Demo", Build: core.BuildConfig{CargoPackageName: "demo", CargoTrayIcon: true}}
+		cfg.Bundle.Linux = &core.LinuxBundleConfig{Deb: &core.DebConfig{Depends: []string{"extra"}}}
+		got, err := renderDebControl(cfg, "arm64", 10)
+		if err != nil || !strings.Contains(got, "Depends: extra, "+tt.name+"-1, libwebkit2gtk-4.1-0, libgtk-3-0\n") {
+			t.Errorf("deb: %s, %v", got, err)
+		}
+		for arch, suffix := range map[string]string{"amd64": "()(64bit)", "arm64": "()(64bit)", "riscv64": "()(64bit)", "arm": ""} {
+			libs := defaultRpmRequires(cfg, arch)
+			if len(libs) != 3 || libs[0] != tt.name+".so.1"+suffix {
+				t.Errorf("%s: %v", arch, libs)
+			}
+		}
+		cfg.Build.CargoTrayIcon = false
+		if linuxTrayLibrary(cfg, "amd64") != "" {
+			t.Fatal("a tray dependency without a tray")
+		}
+		cfg.App.TrayIcon = &core.TrayIconConfig{}
+		if linuxTrayLibrary(cfg, "amd64") != tt.name {
+			t.Fatal("missing dependency for configured tray")
+		}
+	}
+}
+
+func TestDebMaintainerOrder(t *testing.T) {
+	cfg := core.Config{ProductName: "Viewer", Identifier: "org.example.viewer"}
+	for _, tt := range []struct {
+		authors             []string
+		publisher, expected string
+	}{
+		{[]string{"A", "B <b@example.org>"}, "Company", "A, B <b@example.org>"},
+		{[]string{"A\nField: extra"}, "Company", "A Field: extra"},
+		{nil, "Company", "Company"}, {nil, "", "example"},
+	} {
+		cfg.Build.CargoAuthors = tt.authors
+		cfg.Bundle.Publisher = tt.publisher
+		control, err := renderDebControl(cfg, "amd64", 42)
+		if err != nil || !strings.Contains(control, "\nMaintainer: "+tt.expected+"\n") {
+			t.Errorf("control: %s, err: %v", control, err)
+		}
+	}
+}
+
+func TestTauriPackageActivation(t *testing.T) {
+	for _, tt := range []struct{ raw, flag, expected string }{
+		{`{"active":true}`, "", "deb,rpm,appimage"},
+		{`{"active":true,"targets":[]}`, "", ""},
+		{`{"active":false,"targets":"all"}`, "", ""},
+		{`{"active":false,"targets":"all"}`, "deb", "deb"},
+		{`{"active":true,"targets":["dmg","rpm"]}`, "", "rpm"},
+		{`{"targets":["deb"]}`, "", "deb"},
+		{`{}`, "", ""},
+	} {
+		cfg, err := core.ParseConfig([]byte(`{"productName":"Viewer","version":"0.1.0","identifier":"org.example.viewer","bundle":` + tt.raw + `}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := resolveInstallerTargets(cfg, tt.flag, false, "linux")
+		if err != nil || strings.Join(got, ",") != tt.expected {
+			t.Errorf("targets for %s with %q: %q %v", tt.raw, tt.flag, got, err)
+		}
+	}
+}

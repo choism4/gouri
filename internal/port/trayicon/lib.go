@@ -31,11 +31,23 @@ type Uint128 struct {
 	Lo uint64
 }
 
+// The imported Tauri crate selects its tray-icon behavior. Existing
+// projects keep 0.25's image sizing and AppIndicator file handling.
+type Version uint8
+
+const (
+	Version025 Version = iota
+	Version027
+)
+
 // TrayIconAttributes mirrors tray_icon::TrayIconAttributes.
 type TrayIconAttributes struct {
+	Version          Version
 	Tooltip          *string
 	Menu             muda.ContextMenu
 	Icon             *Icon
+	NativeIcon       *muda.NativeIconValue
+	AutosaveName     *string
 	TempDirPath      *string
 	IconIsTemplate   bool
 	MenuOnLeftClick  bool
@@ -92,6 +104,24 @@ func (b *TrayIconBuilder) WithMenu(menu muda.ContextMenu) *TrayIconBuilder {
 func (b *TrayIconBuilder) WithIcon(icon Icon) *TrayIconBuilder {
 	cp := icon
 	b.attrs.Icon = &cp
+	b.attrs.NativeIcon = nil
+	b.attrs.IconIsTemplate = false
+	return b
+}
+
+func (b *TrayIconBuilder) WithIconTemplated(icon Icon) *TrayIconBuilder {
+	return b.WithIcon(icon).WithIconAsTemplate(true)
+}
+
+func (b *TrayIconBuilder) WithNativeIcon(icon muda.NativeIconValue) *TrayIconBuilder {
+	b.attrs.NativeIcon = &icon
+	b.attrs.Icon = nil
+	b.attrs.IconIsTemplate = false
+	return b
+}
+
+func (b *TrayIconBuilder) WithAutosaveName(name string) *TrayIconBuilder {
+	b.attrs.AutosaveName = &name
 	return b
 }
 
@@ -315,6 +345,17 @@ func (t *TrayIcon) SetVisible(visible bool) error {
 
 func (t *TrayIcon) SetTempDirPath(path *string) error {
 	return t.WithPlatformMut(func(p PlatformTrayIcon) { p.SetTempDirPath(path) })
+}
+
+// ErrStockIconUnavailable means Windows has no stock equivalent.
+var ErrStockIconUnavailable = errors.New("failed to load a Windows stock icon")
+
+func (t *TrayIcon) SetNativeIcon(icon *muda.NativeIconValue) error {
+	var err error
+	if borrowErr := t.WithPlatformMut(func(p PlatformTrayIcon) { err = p.SetNativeIcon(icon) }); borrowErr != nil {
+		return borrowErr
+	}
+	return err
 }
 
 func (t *TrayIcon) SetIconAsTemplate(isTemplate bool) error {

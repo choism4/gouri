@@ -1,0 +1,132 @@
+//go:build (darwin && !ios) || windows || (linux && !android)
+
+package runtime
+
+import (
+	"errors"
+
+	"github.com/choism4/gouri/internal/desktopadapter"
+	"github.com/choism4/gouri/internal/port/tauri"
+	"github.com/choism4/gouri/internal/port/tauri/image"
+	rt "github.com/choism4/gouri/internal/port/tauriruntime"
+)
+
+// TrayIcon owns one native reference. Close it when done. This does not
+// remove the application's registration or invalidate other handles.
+type TrayIcon struct{ icon *tauri.TrayIcon }
+
+// TrayRect retains the logical or physical units reported by the platform.
+type TrayRect = rt.Rect
+
+// TrayByID finds a tray created by the configuration, a webview or Go.
+func TrayByID(source any, id string) (*TrayIcon, bool) {
+	if m := desktopManager(source); m != nil {
+		if t := m.AppHandle().TrayByID(id); t != nil {
+			return &TrayIcon{t}, true
+		}
+	}
+	return nil, false
+}
+
+// RemoveTrayByID transfers the application's reference to the caller.
+// The JavaScript resource ID is invalidated immediately. The native icon
+// remains alive until the last owner closes its handle.
+func RemoveTrayByID(source any, id string) (*TrayIcon, bool) {
+	if m := desktopManager(source); m != nil {
+		if t := m.AppHandle().RemoveTrayByID(id); t != nil {
+			return &TrayIcon{t}, true
+		}
+	}
+	return nil, false
+}
+
+func (t *TrayIcon) Close() {
+	if t != nil {
+		t.icon.Close()
+	}
+}
+
+// Clone returns another owner, or nil if this handle was closed.
+func (t *TrayIcon) Clone() *TrayIcon {
+	if t != nil {
+		if v := t.icon.Clone(); v != nil {
+			return &TrayIcon{v}
+		}
+	}
+	return nil
+}
+
+func (t *TrayIcon) ID() string           { return t.icon.ID() }
+func (t *TrayIcon) AppHandle() AppHandle { return appHandle{t.icon.AppHandle()} }
+
+// OnMenuEvent registers a global app listener, including other menus.
+func (t *TrayIcon) OnMenuEvent(fn MenuEventHandler) {
+	if fn != nil {
+		t.icon.OnMenuEvent(nativeMenuHandler(fn))
+	}
+}
+
+// OnTrayIconEvent replaces the handler for this icon only.
+func (t *TrayIcon) OnTrayIconEvent(fn TrayIconEventHandler) {
+	if fn != nil {
+		t.icon.OnTrayIconEvent(func(v *tauri.TrayIcon, e tauri.TrayIconEvent) { fn(menuApp{v.AppHandle()}, e) })
+	}
+}
+
+func nativeImage(i *Image) *image.Image {
+	if i == nil {
+		return nil
+	}
+	return &i.native
+}
+
+func (t *TrayIcon) SetIcon(i *Image) error { return t.icon.SetIcon(nativeImage(i)) }
+func (t *TrayIcon) SetIconAsTemplate(isTemplate bool) error {
+	return t.icon.SetIconAsTemplate(isTemplate)
+}
+func (t *TrayIcon) SetIconWithAsTemplate(i *Image, isTemplate bool) error {
+	return t.icon.SetIconWithAsTemplate(nativeImage(i), isTemplate)
+}
+func (t *TrayIcon) SetTitle(title *string) error      { return t.icon.SetTitle(title) }
+func (t *TrayIcon) SetTooltip(tooltip *string) error  { return t.icon.SetTooltip(tooltip) }
+func (t *TrayIcon) SetVisible(visible bool) error     { return t.icon.SetVisible(visible) }
+func (t *TrayIcon) SetTempDirPath(path *string) error { return t.icon.SetTempDirPath(path) }
+func (t *TrayIcon) SetShowMenuOnLeftClick(enable bool) error {
+	return t.icon.SetShowMenuOnLeftClick(enable)
+}
+func (t *TrayIcon) SetShowMenuOnRightClick(enable bool) error {
+	return t.icon.SetShowMenuOnRightClick(enable)
+}
+func (t *TrayIcon) ShowMenu() error          { return t.icon.ShowMenu() }
+func (t *TrayIcon) Rect() (*TrayRect, error) { return t.icon.Rect() }
+
+// SetNativeMenu shares a menu, including its items and event handlers,
+// with the tray. The caller retains ownership of the supplied handle.
+func (t *TrayIcon) SetNativeMenu(menu ContextMenu) error {
+	if menu == nil {
+		return t.icon.SetMenu(nil)
+	}
+	if !contextMenuFor(menu, t.icon.AppHandle()) {
+		return errors.New("tray icon: expected a menu of the same application")
+	}
+	return t.icon.SetMenu(menu)
+}
+
+// SetMenu installs a native menu. On Linux removing an existing menu
+// with nil has no effect, as in the original tray backend.
+func (t *TrayIcon) SetMenu(menu *AppMenu) error {
+	if menu == nil {
+		return t.icon.SetMenu(nil)
+	}
+	hold := t.icon.Clone()
+	if hold == nil {
+		return errors.New("tray icon: handle is closed")
+	}
+	defer hold.Close()
+	bar, err := desktopadapter.BuildAppMenu(hold.AppHandle(), *menu)
+	if err != nil {
+		return err
+	}
+	defer bar.Close()
+	return hold.SetMenu(bar)
+}

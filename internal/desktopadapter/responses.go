@@ -206,14 +206,22 @@ func (q *responseQueue) take(el *list.Element, now document) (ipc.ResponseEntry,
 	return entry, 200
 }
 
-func publicHeaders(h *http.HeaderMap) (map[string]string, bool) {
-	result := map[string]string{}
-	for _, kv := range h.Iter() {
-		k := stdhttp.CanonicalHeaderKey(kv.Name.String())
+func uniqueHeaders(h *http.HeaderMap) (map[string]string, bool) {
+	result := make(map[string]string, h.KeysLen())
+	for name, value := range h.All() {
+		k := stdhttp.CanonicalHeaderKey(name.String())
 		if _, exists := result[k]; exists {
 			return nil, false
 		}
-		result[k] = string(kv.Value.Bytes())
+		result[k] = value.RawString()
+	}
+	return result, true
+}
+
+func publicHeaders(h *http.HeaderMap) (map[string]string, bool) {
+	result, ok := uniqueHeaders(h)
+	if !ok {
+		return nil, false
 	}
 	delete(result, "Tauri-Invoke-Key")
 	delete(result, port.DocumentHeader)
@@ -331,7 +339,7 @@ func checkDirectOriginForRequest(useTauriOrigin bool, goos string, https bool, l
 					raw = "gouri://localhost"
 				}
 			}
-		} else if !isWindowsOrAndroid(goos) && sender.Label != "" && sender.Label == label && sender.MainFrame && !sender.FrameUnknown && sender.URL != "" {
+		} else if !isWindowsOrAndroid(goos) && sender.Label == label && (label != "" || port.IsSchemeSender(sender, label)) && sender.MainFrame && !sender.FrameUnknown && sender.URL != "" {
 			// WebKit omits Origin on same-origin fetches to a custom scheme.
 			// Accept an absent Origin only when the live main-frame document's
 			// attested URL shares the exact origin of the request URI; never
@@ -435,7 +443,7 @@ func (b *Bindings) Scheme(p port.Protocol, next rt.UriSchemeProtocolHandler) rt.
 			return
 		}
 		p.SchemeSender(v, r, func(sender port.CommittedSender) {
-			if sender.Label == "" { // nothing has run, so the key script sends it once more
+			if !port.IsSchemeSender(sender, label) { // nothing has run, so the key script sends it once more
 				reply(fail(int(port.DocumentRefused.Uint16())))
 				return
 			}
@@ -528,7 +536,7 @@ func (b *Bindings) Scheme(p port.Protocol, next rt.UriSchemeProtocolHandler) rt.
 			if b.inflight != nil && parsed.ID != "" {
 				inflightCall = b.beginHandoff(d, parsed.ID, cancel)
 			}
-			b.dispatch(d, core.InvokeRequest{ID: parsed.ID, Cmd: cmd, Args: parsed.Args}, func(entry ipc.ResponseEntry) {
+			b.dispatchOwned(d, core.InvokeRequest{ID: parsed.ID, Cmd: cmd, Args: slices.Clone(parsed.Args)}, func(entry ipc.ResponseEntry) {
 				defer cancel()
 				if inflightCall != nil && !b.inflight.Complete(inflightCall, entry) {
 					reply(fail(403))

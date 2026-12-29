@@ -265,15 +265,19 @@ func (s *systemLinux) releaseParent(parent any) {
 	}
 }
 
-func (s *systemLinux) WorkArea(m tao.MonitorHandle) PhysicalRect {
+func (s *systemLinux) WorkArea(m tao.MonitorHandle, layout MonitorLayout) PhysicalRect {
+	if layout == tauriruntime.FullMonitor {
+		return PhysicalRect{Size: m.Size(), Position: m.Position()}
+	}
 	var r GdkWorkarea
 	s.gtk.workarea(m.Inner().(*linux.MonitorHandle).Ptr(), &r)
-	return MonitorWorkAreaLinux(r, m.ScaleFactor())
+	return gtkWorkArea(layout, r, m.ScaleFactor())
 }
 
 type gtkPlacement struct {
-	s *systemLinux
-	w *tao.Window
+	layout MonitorLayout
+	s      *systemLinux
+	w      *tao.Window
 }
 
 func (p gtkPlacement) CurrentMonitor() (PhysicalRect, bool) {
@@ -282,7 +286,7 @@ func (p gtkPlacement) CurrentMonitor() (PhysicalRect, bool) {
 		return PhysicalRect{}, false
 	}
 	defer closeGTKMonitors(m)
-	return p.s.WorkArea(m), true
+	return p.s.WorkArea(m, p.layout), true
 }
 
 func (p gtkPlacement) OuterSize() dpi.PhysicalSize { return p.w.OuterSize() }
@@ -302,14 +306,16 @@ func (p gtkPlacement) SetSensitive(h uintptr, b bool) {
 func (p gtkPlacement) IsSensitive(h uintptr) bool { return h != 0 && p.s.gtk.isSensitive(h) != 0 }
 
 func (s *systemLinux) SetEnabled(w *tao.Window, b bool) {
-	WindowSetEnabledLinux(gtkPlacement{s, w}, taoGTKWindow(w).GTKWindow(), b)
+	WindowSetEnabledLinux(gtkPlacement{s: s, w: w}, taoGTKWindow(w).GTKWindow(), b)
 }
 
 func (s *systemLinux) IsEnabled(w *tao.Window) bool {
-	return WindowIsEnabledLinux(gtkPlacement{s, w}, taoGTKWindow(w).GTKWindow())
+	return WindowIsEnabledLinux(gtkPlacement{s: s, w: w}, taoGTKWindow(w).GTKWindow())
 }
 
-func (s *systemLinux) Center(w *tao.Window) { WindowCenterLinux(gtkPlacement{s, w}) }
+func (s *systemLinux) Center(w *tao.Window, layout MonitorLayout) {
+	WindowCenterLinux(gtkPlacement{s: s, w: w, layout: layout})
+}
 
 func (s *systemLinux) SetBadgeCount(w *tao.Window, count *int64, name *string) {
 	taoGTKWindow(w).SetBadgeCount(count, name)
@@ -324,15 +330,13 @@ type ownedWebkit interface {
 	Release()
 }
 
-func gtkView(w *wry.WebView) wry.WebViewExtUnix { return w.Inner().(wry.WebViewExtUnix) }
-
 func (s *systemLinux) Webview(_ *tao.Window, w *wry.WebView) (any, func()) {
-	obj := gtkView(w).RawWebView().(ownedWebkit)
+	obj := w.RawWebView().(ownedWebkit)
 	return obj.Get(), obj.Release
 }
 
 func (s *systemLinux) NewWindowWebview(w *wry.WebView) (any, error) {
-	return gtkView(w).RawWebView(), nil
+	return w.RawWebView(), nil
 }
 
 func (s *systemLinux) Reparent(w *wry.WebView, window *tao.Window) error {
@@ -340,7 +344,7 @@ func (s *systemLinux) Reparent(w *wry.WebView, window *tao.Window) error {
 	if box == nil {
 		return wry.MessageSenderError{}
 	}
-	return gtkView(w).ReparentWidget(box)
+	return w.ReparentWidget(box)
 }
 
 func (s *systemLinux) ResizeHandler() ResizeHandler { return s.gtk }
@@ -348,4 +352,62 @@ func (s *systemLinux) ResizeHandler() ResizeHandler { return s.gtk }
 func (*systemLinux) committedGTK(ext *http.Extensions) (string, func() bool) {
 	page, _ := http.GetExtension[webkitgtk.CommittedPage](ext)
 	return page.URL, page.IsCurrent
+}
+
+type gtkWebviewLayout struct {
+	overlay, fixed  func() uintptr
+	addOverlay      func(uintptr, uintptr)
+	hasWindow       func(uintptr, int32)
+	pack            func(uintptr, uintptr, int32, int32, uint32)
+	show            func(uintptr)
+	preferredHeight func(uintptr, *int32, *int32)
+	width, height   func(uintptr) int32
+	childPosition   func(uintptr, string, func(uintptr, uintptr, *GdkWorkarea) int32) uintptr
+}
+
+// Upstream subclasses GtkFixed to report a zero preferred size and to
+// update the views just before allocating them. A GtkOverlay supplies
+// both hooks without a custom GType. Its overlay children do not set its
+// minimum size. get-child-position runs before the fixed child is laid
+// out. The fixed child's own window clips oversized views and their input.
+func (s *systemLinux) addWebviewContainer(window *tao.Window, resize func(dpi.LogicalSizeF32)) *gtkWebviewRoom {
+	box, ok := s.DefaultVBox(window).(uintptr)
+	if !ok {
+		return nil
+	}
+	g := s.gtk
+	l := &g.layout
+	overlay, fixed := l.overlay(), l.fixed()
+	l.hasWindow(fixed, 1)
+	l.addOverlay(overlay, fixed)
+	l.pack(box, overlay, 1, 1, 0)
+	g.ref(fixed)
+	g.ref(box)
+	r := &gtkWebviewRoom{
+		widget: webkitgtk.FixedContainer(fixed),
+		otherHeight: func() int32 {
+			var minHeight int32
+			l.preferredHeight(box, &minHeight, nil)
+			return minHeight
+		},
+		release: func() {
+			g.unref(fixed)
+			g.unref(box)
+		},
+	}
+	l.childPosition(overlay, "get-child-position", func(overlay, child uintptr, p *GdkWorkarea) int32 {
+		if child != fixed || p == nil {
+			return 0
+		}
+		width, height := l.width(overlay), l.height(overlay)
+		*p = GdkWorkarea{Width: width, Height: height}
+		if width > 1 && height > 1 {
+			r.size = dpi.LogicalSizeF32{Width: float32(width), Height: float32(height)}
+			resize(r.size)
+		}
+		return 1
+	})
+	l.show(fixed)
+	l.show(overlay)
+	return r
 }

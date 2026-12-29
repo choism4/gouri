@@ -322,6 +322,42 @@
       return T.event.listen("tauri://destroyed", function (e) { obs("tauri://destroyed", { for: a.window, payload: e.payload }); },
         { target: { kind: "WebviewWindow", label: a.window } }).then(function () { return true; });
     },
+    dragHandle: function () {
+      var handle = document.createElement("div");
+      handle.id = "drag-handle";
+      handle.className = "box";
+      handle.style.cssText = "left:390px;top:470px;width:370px;height:60px;line-height:58px;background:#ddf";
+      handle.textContent = "drag to move the window";
+      handle.addEventListener("mousedown", function (e) {
+        if (e.button !== 0) return;
+        T.core.invoke("plugin:window|start_dragging", { label: label }).then(
+          function () { obs("drag-handle.started", {}); },
+          function (e) { obs("drag-handle.error", { message: message(e) }); });
+      });
+      document.body.appendChild(handle);
+      var rect = handle.getBoundingClientRect();
+      if (document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2) !== handle) {
+        throw new Error("drag handle is not reachable");
+      }
+      obs("drag-handle.ready", { width: rect.width, height: rect.height });
+      return true;
+    },
+    pageMenu: async function () {
+      var item = await T.menu.MenuItem.new({
+        id: "open", text: "Open", accelerator: "CmdOrCtrl+Shift+K",
+        action: function (id) { obs("menu", { id: id }); }
+      });
+      var file = await T.menu.Submenu.new({ id: "file", text: "File", items: [item] });
+      var bar = await T.menu.Menu.new({ id: "bar", items: [file] });
+      await bar.setAsWindowMenu(self);
+      // Modifier keydowns alone would not show whether the page got K.
+      document.addEventListener("keydown", function (e) {
+        if (e.isTrusted && e.ctrlKey && e.shiftKey && (e.key === "k" || e.key === "K")) {
+          obs("menu-key", { key: e.key });
+        }
+      });
+      return true;
+    },
     tray: function (a) {
       return fetch("tray.png").then(function (r) { return r.arrayBuffer(); }).then(function (buf) {
         return T.menu.Menu.new({

@@ -394,6 +394,14 @@ func (s headlessTrays) NewTrayIcon(id trayicon.TrayIconId, a trayicon.TrayIconAt
 
 func (t *headlessTray) log(format string, args ...any) { t.s.native(t.name, format, args...) }
 
+func (t *headlessTray) SetNativeIcon(icon *muda.NativeIconValue) error {
+	if icon == nil {
+		t.log("set_native_icon None")
+	} else {
+		t.log("set_native_icon %s", icon.FreedesktopName(false))
+	}
+	return nil
+}
 func (t *headlessTray) SetIcon(icon *trayicon.Icon) error {
 	t.log("set_icon %s", trayIconText(icon))
 	return nil

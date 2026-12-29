@@ -1,0 +1,377 @@
+package main
+
+import (
+	"encoding/base64"
+	"errors"
+	"html"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/choism4/gouri/internal/port/tauriutils"
+	"github.com/choism4/gouri/pkg/core"
+	"github.com/choism4/gouri/pkg/migrate"
+)
+
+// Reference arguments and artifact names are from tauri-cli 2.12.6
+// bundle -b dmg --no-sign --ci -vv and tauri-bundler's create-dmg defaults.
+func TestTauriDMGSettings(t *testing.T) {
+	dir := t.TempDir()
+	src, out := filepath.Join(dir, "src-tauri"), filepath.Join(dir, "backend")
+	for _, tc := range []struct {
+		raw  string
+		want []string
+	}{
+		{`{}`, []string{"", "", "10", "60", "660", "400", "180", "170", "480", "170"}},
+		{`{"background":"graphics/paper.png","windowPosition":{"x":44,"y":96},"windowSize":{"width":710,"height":445},"appPosition":{"x":157,"y":206},"applicationFolderPosition":{"x":520,"y":212}}`, []string{"../src-tauri/graphics/paper.png", "paper.png", "44", "96", "710", "445", "157", "206", "520", "212"}},
+		{`{"app-position":{"x":0,"y":0},"window-size":{"width":620,"height":335},"application-folder-position":{"x":440,"y":180}}`, []string{"", "", "10", "60", "620", "335", "0", "0", "440", "180"}},
+	} {
+		writeTestFile(t, filepath.Join(src, "tauri.conf.json"), `{"identifier":"org.example.notes","bundle":{"macOS":{"dmg":`+tc.raw+`}}}`)
+		project, err := migrate.TranslateProjectConfig(migrate.ProjectConfigOptions{SrcTauriDir: src, OutputDir: out})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, warning := range project.Warnings {
+			if strings.Contains(warning, ".dmg") {
+				t.Error(warning)
+			}
+		}
+		cfg, err := core.ParseConfig(project.ConfigJSON)
+		if err != nil || cfg.Bundle.MacOS == nil {
+			t.Fatalf("missing macOS settings: %v", err)
+		}
+		dmg, err := tauriutils.UnmarshalDmgConfigJSON(cfg.Bundle.MacOS.DMG)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var path, bg string
+		if dmg.Background != nil {
+			path = filepath.ToSlash(*dmg.Background)
+			bg = filepath.Base(path)
+		}
+		args := dmgLayoutArgs("volume", "Notes Viewer.app", bg, dmg)
+		if !slices.Equal(append([]string{path}, args[2:]...), tc.want) || args[1] != "Notes Viewer.app" {
+			t.Errorf("path %q, args %q", path, args)
+		}
+	}
+	for _, invalid := range []string{`null`, `{"windowSize":{"height":2}}`, `{"appPosition":{"x":1.5,"y":0}}`, `{"window-position":{"x":44,"y":0}}`, `{"applicationFolderPosition":{"x":0,"y":-1}}`} {
+		if _, _, err := migrate.TranslateConfigBytes([]byte(`{"identifier":"org.example.notes","bundle":{"macOS":{"dmg":`+invalid+`}}}`), "Notes"); err == nil || !strings.Contains(err.Error(), "bundle.macOS.dmg") {
+			t.Errorf("accepted %s: %v", invalid, err)
+		}
+	}
+	for arch, suffix := range map[string]string{"amd64": "x64", "arm64": "aarch64", "universal": "universal"} {
+		got, err := tauriDMGName("Notes Viewer", "2.8.9", arch)
+		if err != nil || got != "Notes Viewer_2.8.9_"+suffix+".dmg" {
+			t.Fatal(got, err)
+		}
+	}
+	if _, err := tauriDMGName("Notes", "../path", "amd64"); err == nil {
+		t.Fatal("version is not a filename")
+	}
+}
+
+func TestTauriDMGFinderAndLicense(t *testing.T) {
+	for _, tc := range []struct {
+		ci, force string
+		want      bool
+	}{{"", "", true}, {"true", "", false}, {"true", "true", true}, {"true", "false", false}, {"1", "", true}} {
+		t.Setenv("CI", tc.ci)
+		t.Setenv("TAURI_BUNDLER_DMG_IGNORE_CI", tc.force)
+		if dmgUseFinder() != tc.want {
+			t.Errorf("CI=%q force=%q", tc.ci, tc.force)
+		}
+	}
+	for kind, content := range map[string]string{"TEXT": "Terms & conditions.", "RTF ": `{\rtf1\ansi Terms}`} {
+		xml := renderDMGLicense([]byte(content))
+		if !strings.Contains(xml, "<key>"+kind+"</key>") || !strings.Contains(xml, base64.StdEncoding.EncodeToString([]byte(content))) {
+			t.Fatalf("incorrect license type or bytes for %q", kind)
+		}
+		if _, err := parsePlistXML([]byte(xml)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("CI", "")
+	app := `Notes & "Quotes".app`
+	background := `A & B.png`
+	var calls []string
+	volumes := t.TempDir()
+	tmp, err := os.MkdirTemp(t.TempDir(), "gouri-dmg-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := func(name string, args ...string) ([]byte, error) {
+		switch name {
+		case "hdiutil":
+			calls = append(calls, args[0])
+			if args[0] == "attach" {
+				return mockDMGAttach(t, filepath.Join(volumes, filepath.Base(tmp))), nil
+			}
+		case "osascript":
+			calls = append(calls, name)
+			script, err := os.ReadFile(args[0])
+			if err != nil || string(script) != dmgLayout || args[2] != app || args[3] != background {
+				t.Fatal("expected script and separate arguments")
+			}
+			return []byte("(-1743)"), errors.New("denied")
+		default:
+			t.Fatal(name)
+		}
+		return nil, nil
+	}
+	volume := dmgVolume{work: tmp, raw: "image.dmg", app: app, background: background, layout: tauriutils.DefaultDmgConfig()}
+	err = volume.finish(volumes, run, func(time.Duration) {})
+	if err == nil || !strings.Contains(err.Error(), "Finder") || !slices.Equal(calls, []string{"attach", "osascript", "detach"}) {
+		t.Fatalf("Finder error handling: %v %v", calls, err)
+	}
+}
+
+// A partitioned HFS+ attach reports both the disk and its mounted slice.
+const hfsAttachment = `<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict><key>system-entities</key><array>
+<dict><key>dev-entry</key><string>/dev/disk21</string><key>content-hint</key><string>GUID_partition_scheme</string></dict>
+<dict><key>dev-entry</key><string>/dev/disk21s1</string><key>content-hint</key><string>Apple_HFS</string><key>mount-point</key><string>MOUNT</string></dict>
+</array></dict></plist>`
+
+func TestDMGDetachUsesAttachedDevice(t *testing.T) {
+	t.Setenv("CI", "true")
+	t.Setenv("TAURI_BUNDLER_DMG_IGNORE_CI", "")
+	work, err := os.MkdirTemp(t.TempDir(), "gouri-dmg-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	volumes := t.TempDir()
+	mount := filepath.Join(volumes, filepath.Base(work))
+	var detached string
+	var steps []string
+	run := func(name string, args ...string) ([]byte, error) {
+		if name == "chmod" {
+			if !slices.Equal(args, []string{"-RfP", "go-w", mount}) {
+				t.Fatalf("chmod outside image: %v", args)
+			}
+			steps = append(steps, "permissions")
+			return nil, errors.New("read-only metadata")
+		}
+		if name == "SetFile" {
+			steps = append(steps, args[0])
+			return nil, nil
+		}
+		if name != "hdiutil" {
+			t.Fatalf("unexpected %s", name)
+		}
+		switch args[0] {
+		case "attach":
+			if !slices.Contains(args, "-plist") {
+				t.Errorf("no device information requested: %v", args)
+			}
+			return mockDMGAttach(t, mount), nil
+		case "detach":
+			detached = args[1]
+			return nil, nil
+		}
+		t.Fatalf("unexpected %s %v", name, args)
+		return nil, nil
+	}
+	volume := dmgVolume{work: work, raw: "image.dmg", app: "Demo.app", icon: true, layout: tauriutils.DefaultDmgConfig()}
+	if err := volume.finish(volumes, run, func(time.Duration) { t.Fatal("CI should skip Finder") }); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(steps, []string{"-c", "permissions", "-a"}) {
+		t.Errorf("CI volume finishing sequence: %v", steps)
+	}
+	if detached != "/dev/disk21" {
+		t.Errorf("detached %s, want attached HFS+ device", detached)
+	}
+}
+
+func TestDMGDetachTarget(t *testing.T) {
+	const mount = "/Volumes/gouri-dmg-123"
+	ok := strings.ReplaceAll(hfsAttachment, "MOUNT", mount)
+	for _, tc := range []struct{ out, want string }{
+		{ok, "/dev/disk21"},
+		{"invalid", mount},
+		{hfsAttachment, mount},
+		{strings.Replace(ok, "/dev/disk21s1", "/dev/disk3s2", 1), "/dev/disk3s2"},
+		{strings.Replace(ok, "/dev/disk21s1", "/dev/other", 1), mount},
+		{strings.Replace(ok, "/dev/disk21s1", "/dev/disk21s1/..", 1), mount},
+	} {
+		if got := dmgDetachTarget([]byte(tc.out), mount); got != tc.want {
+			t.Errorf("got %s, want %s", got, tc.want)
+		}
+	}
+}
+
+func TestDMGDetachRetriesOnlyBusy(t *testing.T) {
+	for _, tc := range []struct {
+		code, failures int
+		want           []time.Duration
+	}{
+		{1, 1, nil},
+		{16, 2, []time.Duration{2 * time.Second, 4 * time.Second}},
+		{16, 3, []time.Duration{2 * time.Second, 4 * time.Second}},
+	} {
+		var waits []time.Duration
+		calls := 0
+		run := func(name string, args ...string) ([]byte, error) {
+			calls++
+			if calls <= tc.failures {
+				return []byte("device error"), exitCodeError{code: tc.code, err: errors.New("exit")}
+			}
+			return nil, nil
+		}
+		err := detachDMG(run, "/dev/disk21", func(d time.Duration) { waits = append(waits, d) })
+		if !slices.Equal(tc.want, waits) || calls != 1+len(tc.want) || (err != nil) != (tc.failures >= calls) || err != nil && !strings.Contains(err.Error(), "device error") {
+			t.Errorf("exit %d: %d calls, waits %v, err %v", tc.code, calls, waits, err)
+		}
+	}
+}
+
+// The real tools run only in the macOS installer job. Here attach creates a
+// disposable volume so the CI and Finder paths can also run on other hosts.
+func mockDMGAttach(t *testing.T, mount string) []byte {
+	t.Helper()
+	if err := os.Mkdir(mount, 0755); err != nil {
+		t.Fatal(err)
+	}
+	return []byte(strings.ReplaceAll(hfsAttachment, "MOUNT", html.EscapeString(mount)))
+}
+
+func TestDMGVolumeFinishing(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		ci, icon bool
+		want     []string
+	}{
+		{"finder", false, true, []string{"attach", "-c", "2s", "osascript", "1s", "1s", "4s", "chmod", "-a", "detach"}},
+		{"iconless-ci", true, false, []string{"attach", "chmod", "detach"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("CI", strconv.FormatBool(tc.ci))
+			t.Setenv("TAURI_BUNDLER_DMG_IGNORE_CI", "")
+			volumes := t.TempDir()
+			v := dmgVolume{work: t.TempDir(), raw: "stage.dmg", app: "Test.app", icon: tc.icon, layout: tauriutils.DefaultDmgConfig()}
+			mount := filepath.Join(volumes, filepath.Base(v.work))
+			journal := filepath.Join(mount, ".fseventsd", "log")
+			store := filepath.Join(mount, ".DS_Store")
+			var steps []string
+			polls := 0
+			wait := func(d time.Duration) {
+				steps = append(steps, d.String())
+				if d == time.Second {
+					polls++
+					if polls == 2 {
+						writeTestFile(t, store, "saved")
+					}
+				}
+			}
+			run := func(name string, args ...string) ([]byte, error) {
+				step := name
+				if name == "hdiutil" || name == "SetFile" {
+					step = args[0]
+				}
+				steps = append(steps, step)
+				switch step {
+				case "attach":
+					result := mockDMGAttach(t, mount)
+					writeTestFile(t, journal, "events")
+					return result, nil
+				case "detach":
+					if _, err := os.Stat(journal); !errors.Is(err, os.ErrNotExist) {
+						t.Errorf("transient log retained: %v", err)
+					}
+					if !tc.ci {
+						if data, err := os.ReadFile(store); err != nil || string(data) != "saved" {
+							t.Errorf("layout lost: %v", err)
+						}
+					}
+				}
+				return nil, nil
+			}
+			if err := v.finish(volumes, run, wait); err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(steps, tc.want) {
+				t.Errorf("steps %v, want %v", steps, tc.want)
+			}
+		})
+	}
+}
+
+func TestDMGUnconfirmedVolume(t *testing.T) {
+	volumes := t.TempDir()
+	v := dmgVolume{work: t.TempDir(), raw: "image.dmg", icon: true}
+	mount := filepath.Join(volumes, filepath.Base(v.work))
+	journal := filepath.Join(mount, ".fseventsd", "log")
+	var calls []string
+	detachFailure := errors.New("not detached")
+	run := func(name string, args ...string) ([]byte, error) {
+		calls = append(calls, name+" "+args[0])
+		if args[0] == "attach" {
+			writeTestFile(t, journal, "unchanged")
+			return []byte(hfsAttachment), nil // Refers to another mount path.
+		}
+		if args[0] == "detach" && args[1] == mount {
+			return nil, detachFailure
+		}
+		t.Fatalf("unexpected %s %v", name, args)
+		return nil, nil
+	}
+	err := v.finish(volumes, run, func(time.Duration) { t.Fatal("unexpected wait") })
+	if !errors.Is(err, detachFailure) || !strings.Contains(err.Error(), "did not confirm") || !slices.Equal(calls, []string{"hdiutil attach", "hdiutil detach"}) {
+		t.Fatalf("%v: %v", calls, err)
+	}
+	if data, err := os.ReadFile(journal); err != nil || string(data) != "unchanged" {
+		t.Errorf("unexpected journal change: %v", err)
+	}
+}
+
+func TestBusyDMGEjectChecksMountAndDevice(t *testing.T) {
+	dir := t.TempDir()
+	original, err := os.Lstat(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	busy := exitCodeError{code: 16, err: errors.New("resource busy")}
+	for _, tc := range []struct {
+		device, point, target string
+		eject, ok             bool
+	}{
+		{"/dev/disk21s1", dir, "/dev/disk21", true, true},
+		{"/dev/disk21s1", dir, "/dev/disk21s1", true, true},
+		{"/dev/disk21s1", dir, "/dev/disk21", true, false},
+		{"/dev/disk210s1", dir, "/dev/disk21", false, false},
+		{"/dev/disk21s1", dir, "/dev/disk21s2", false, false},
+		{"/dev/disk21s1", "/Volumes/other", "/dev/disk21", false, false},
+		{"/dev/disk21s1", dir, dir, false, false},
+	} {
+		ejected := false
+		run := func(name string, args ...string) ([]byte, error) {
+			if name != "diskutil" {
+				t.Fatalf("unexpected %s", name)
+			}
+			if slices.Equal(args, []string{"info", "-plist", dir}) {
+				xml := `<plist><dict><key>MountPoint</key><string>` + html.EscapeString(tc.point) + `</string><key>DeviceNode</key><string>` + tc.device + `</string></dict></plist>`
+				return []byte(xml), nil
+			}
+			if !slices.Equal(args, []string{"eject", dir}) {
+				t.Fatalf("unexpected args %v", args)
+			}
+			ejected = true
+			if !tc.ok {
+				return nil, errors.New("still busy")
+			}
+			return nil, nil
+		}
+		err := ejectBusyDMG(run, dir, tc.target, original, busy)
+		if ejected != tc.eject || (err == nil) != tc.ok || err != nil && !errors.Is(err, busy) {
+			t.Errorf("%+v eject=%t err=%v", tc, ejected, err)
+		}
+	}
+	noCall := func(string, ...string) ([]byte, error) { t.Fatal("mount changed"); return nil, nil }
+	if err := ejectBusyDMG(noCall, t.TempDir(), "/dev/disk21", original, busy); !errors.Is(err, busy) {
+		t.Fatal(err)
+	}
+}

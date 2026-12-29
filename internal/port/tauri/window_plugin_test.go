@@ -292,7 +292,7 @@ func decodeForOracle(t *testing.T, row oracleRow) ([]byte, error) {
 		t.Fatal(err)
 	}
 	if row.Type == "WindowEffectsConfig" {
-		effects, err := decodeEffects(v)
+		effects, err := decodeEffectsWith(v, effectsShape)
 		if err != nil {
 			return nil, err
 		}
@@ -300,7 +300,7 @@ func decodeForOracle(t *testing.T, row oracleRow) ([]byte, error) {
 		cfg.WindowEffects = &effects
 		return effectsOf(t, cfg), nil
 	}
-	cfg, err := decodeWindowConfig(v)
+	cfg, err := decodeWindowConfigWith(v, windowConfigShape, false)
 	if err != nil {
 		return nil, err
 	}
@@ -683,5 +683,44 @@ func TestWindowPluginInitScriptAndPermissionTable(t *testing.T) {
 	// Verify set_icon rejects raw bytes payload
 	if h, ok, p := invokeWindowCmd(t, win, "set_icon", ipc.InvokeBody{Kind: ipc.InvokeBodyRaw, Raw: []byte{1, 2, 3}}); !h || ok {
 		t.Fatalf("set_icon raw body: handled=%v ok=%v payload=%s", h, ok, p)
+	}
+}
+
+func TestWindowConfigFromLockedUtils(t *testing.T) {
+	guitest.Headless(t, "Window options are decoded without creating windows.")
+	for _, tc := range []struct{ version, raw, want string }{
+		{"2.0.2", `{"backgroundColor":[1,2,3,4]}`, "unknown field `backgroundColor`"},
+		{"2.0.2", `{"windowEffects":{"effects":[],"color":[1,2,3]}}`, "invalid length 3, expected tuple struct Color with 4 elements"},
+		{"2.1.0", `{"backgroundColor":[1,2,3]}`, ""},
+		{"2.4.0", `{"focusable":false}`, "unknown field `focusable`"},
+		{"2.7.0", `{"focusable":false,"dataDirectory":"dir"}`, "unknown field `dataDirectory`"},
+		{"2.8.0", `{"dataDirectory":"dir"}`, ""},
+		{"2.9.3", `{"noRedirectionBitmap":true}`, "unknown field `noRedirectionBitmap`"},
+		{"2.9.3", `{"windowEffects":{"effects":["liquidGlassClear"]}}`, "unknown variant `liquidGlassClear`"},
+		{"2.10.2", `{"windowEffects":{"effects":["liquidGlassClear"],"interactive":true},"noRedirectionBitmap":true}`, ""},
+		{"2.10.2", `{"backgroundColor":"red"}`, "invalid digit found in string"},
+		{"2.10.3", `{"backgroundColor":"red"}`, "Invalid hex color, must only contain"},
+		{"2.10.4", `{"onNewWindow":{"action":"deny"}}`, "unknown field `onNewWindow`"},
+		{"2.11.0", `{"onNewWindow":{"action":"deny"}}`, ""},
+		{"2.11.0", `{"onNewWindow":{},"zzz":0}`, "missing field `action`"},
+	} {
+		v, err := serdejson.Parse([]byte(tc.raw))
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx := &Context{TauriCrateVersion: "2.12.0", TauriDependencies: map[string]string{"tauri/tauri-utils": tc.version}}
+		_, err = decodeWindowConfigWith(v, windowConfigShapeFor(windowSchemaFor(ctx)), false)
+		if (err == nil) != (tc.want == "") || err != nil && !strings.HasPrefix(err.Error(), tc.want) {
+			t.Errorf("tauri-utils %s %s: %v, want %q", tc.version, tc.raw, err, tc.want)
+		}
+	}
+	v, err := serdejson.Parse([]byte(`{"backgroundColor":"+1+2+3","windowEffects":{"effects":[],"color":"+4+5+6+7"}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := decodeWindowConfigWith(v, windowConfigShapeFor(windowSchemaFor(&Context{TauriDependencies: map[string]string{"tauri/tauri-utils": "2.10.2"}})), false)
+	if err != nil || cfg.BackgroundColor == nil || *cfg.BackgroundColor != (Color{R: 1, G: 2, B: 3, A: 255}) ||
+		cfg.WindowEffects == nil || cfg.WindowEffects.Color == nil || *cfg.WindowEffects.Color != (Color{R: 4, G: 5, B: 6, A: 7}) {
+		t.Fatalf("legacy color normalization failed: %+v, %v", cfg, err)
 	}
 }

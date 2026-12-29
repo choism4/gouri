@@ -1,0 +1,5 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+10	macos,windows,linux,ios,android	fn	vibrate	4ddf94b3f34c	translated	unit:macos,windows,linux		internal/port/tauripluginhaptics/commands.go#vibrate	Validate the duration as u32 and return unit without vibrating.
+15	macos,windows,linux,ios,android	fn	impact_feedback	050262fe8f8c	translated	unit:macos,windows,linux		internal/port/tauripluginhaptics/commands.go#impactFeedback	Decode an ImpactFeedbackStyle and return unit on desktop.
+23	macos,windows,linux,ios,android	fn	notification_feedback	a67d13226bd9	translated	unit:macos,windows,linux		internal/port/tauripluginhaptics/commands.go#notificationFeedback	Decode the type argument as NotificationFeedbackType and return unit on desktop.
+31	macos,windows,linux,ios,android	fn	selection_feedback	f6ab9230a284	translated	unit:macos,windows,linux		internal/port/tauripluginhaptics/commands.go#selectionFeedback	Complete without producing feedback on desktop.

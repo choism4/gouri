@@ -16,14 +16,15 @@ import (
 	"github.com/choism4/gouri/pkg/core"
 )
 
-// tauriPlatforms lists the desktop platforms whose tauri.<platform>.conf.json overlays
+// tauriPlatforms lists the platforms whose tauri.<platform>.conf.json overlays
 // are translated into gouri.<platform>.conf.json overlays.
-var tauriPlatforms = []string{"macos", "windows", "linux"}
+var tauriPlatforms = []string{"macos", "windows", "linux", "ios", "android"}
 
 // tauriConfigFile is a Tauri configuration file decoded into a generic JSON value.
 type tauriConfigFile struct {
-	Path  string
-	Value map[string]any
+	Path   string
+	Value  map[string]any
+	source []byte
 }
 
 // findTauriConfigFile locates the base Tauri config in dir following Tauri's lookup order
@@ -75,7 +76,12 @@ func readTauriConfigFile(p string) (tauriConfigFile, error) {
 	if err != nil {
 		return tauriConfigFile{}, fmt.Errorf("parse %s: %w", filepath.Base(p), err)
 	}
-	return tauriConfigFile{Path: p, Value: v}, nil
+	// Ordinary maps lose insertion order. Keep the original input only
+	// until translation finishes. TOML tables have sorted keys.
+	if strings.HasSuffix(p, ".toml") {
+		data = jsonBytes
+	}
+	return tauriConfigFile{Path: p, Value: v, source: bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))}, nil
 }
 
 func tauriConfigBytesToJSON(name string, data []byte) ([]byte, error) {
@@ -155,16 +161,28 @@ func withChildren(base map[string]*tauriKeySpec, extra map[string]*tauriKeySpec)
 	return base
 }
 
-var tauriWindowSpec = &tauriKeySpec{Children: keys(
+// Additional window options use the same field names in the Tauri source,
+// the generated project and the desktop adapter.
+var windowBehaviorKeys = keys(
+	"x", "y", "maxWidth", "maxHeight", "preventOverflow", "closable", "focus", "focusable", "maximized",
+	"alwaysOnBottom", "visibleOnAllWorkspaces", "contentProtected", "windowClassname", "noRedirectionBitmap",
+	"tabbingIdentifier", "additionalBrowserArgs", "incognito", "parent", "proxyUrl", "zoomHotkeysEnabled",
+	"browserExtensionsEnabled", "browserAcceleratorKeys", "devtools", "javascriptDisabled", "allowLinkPreview", "disableInputAccessoryView",
+	"dataDirectory", "dataStoreIdentifier", "profileIdentifier", "scrollBarStyle", "limitNavigationsToAppBoundDomains",
+	"activityName", "createdByActivityName", "requestedBySceneIdentifier", "generalAutofillEnabled", "onNewWindow",
+)
+
+var tauriWindowSpec = &tauriKeySpec{Children: withChildren(keys(
 	"windowEffects", "create", "label", "title", "width", "height", "minWidth", "minHeight", "resizable", "visible",
 	"titleBarStyle", "hiddenTitle", "transparent", "decorations", "alwaysOnTop", "skipTaskbar",
 	"shadow", "maximizable", "minimizable", "center", "theme", "trafficLightPosition",
 	"vibrancy", "userAgent", "disableIpc", "url", "dragDropEnabled", "useHttpsScheme",
 	"backgroundColor", "fullscreen", "acceptFirstMouse", "backgroundThrottling",
-)}
+), windowBehaviorKeys)}
 
 var tauriMacOSBundleSpec = &tauriKeySpec{Children: keys(
 	"frameworks", "signingIdentity", "entitlements", "hardenedRuntime", "infoPlist", "minimumSystemVersion",
+	"bundleName", "bundleVersion", "exceptionDomain", "files", "providerShortName", "dmg",
 )}
 
 // tauriUpdaterSpec is the updater plugin block, read from plugins.updater (v2) and
@@ -179,25 +197,38 @@ var tauriUpdaterSpec = &tauriKeySpec{Children: withChildren(
 // key with a non-default value is reported as a warning so nothing is dropped silently.
 var tauriConfigSpec = &tauriKeySpec{Children: withChildren(keys("$schema", "mainBinaryName", "productName", "version", "identifier"), map[string]*tauriKeySpec{
 	// withGlobalTauri (app in v2, build in v1) is translated to gouri.conf.json app.withGlobalTauri.
-	"build": {Children: keys("devUrl", "frontendDist", "beforeDevCommand", "beforeBuildCommand", "devPath", "distDir", "withGlobalTauri")},
+	"build": {Children: withChildren(keys("devUrl", "frontendDist", "features", "removeUnusedCommands", "additionalWatchFolders", "beforeDevCommand", "beforeBuildCommand", "beforeBundleCommand", "devPath", "distDir", "withGlobalTauri"), map[string]*tauriKeySpec{
+		"windows": {Children: keys("staticVCRuntime")},
+		"runner":  {Children: keys("cmd", "args", "cwd")},
+	})},
 	"app": {Children: map[string]*tauriKeySpec{
-		"enableGTKAppId":  leafKey,
-		"withGlobalTauri": leafKey,
-		"macOSPrivateApi": leafKey,
-		"trayIcon":        {Children: keys("id", "iconPath", "iconAsTemplate", "menuOnLeftClick", "showMenuOnLeftClick", "title", "tooltip")},
-		"windows":         {Elem: tauriWindowSpec},
-		"security":        {Children: keys("csp", "devCsp", "capabilities", "assetProtocol", "dangerousDisableAssetCspModification")},
+		"appDirectoriesOverride":       {Children: keys("config", "data", "localData", "cache", "log")},
+		"enableGTKAppId":               leafKey,
+		"androidTauriProtocolHostname": leafKey,
+		"withGlobalTauri":              leafKey,
+		"macOSPrivateApi":              leafKey,
+		"trayIcon":                     {Children: keys("id", "iconPath", "iconAsTemplate", "iconIsTemplate", "menuOnLeftClick", "showMenuOnLeftClick", "showMenuOnRightClick", "title", "tooltip", "autosaveName")},
+		"windows":                      {Elem: tauriWindowSpec},
+		"security":                     {Children: keys("pattern", "csp", "devCsp", "freezePrototype", "headers", "capabilities", "assetProtocol", "dangerousDisableAssetCspModification")},
 	}},
-	"bundle": {Children: withChildren(keys("icon", "resources", "frameworks", "externalBin", "createUpdaterArtifacts",
-		"targets", "publisher", "homepage", "copyright", "shortDescription", "longDescription", "license", "licenseFile"), map[string]*tauriKeySpec{
-		"macOS": tauriMacOSBundleSpec,
+	"bundle": {Children: withChildren(keys("active", "useLocalToolsDir", "icon", "resources", "frameworks", "externalBin", "createUpdaterArtifacts",
+		"targets", "category", "publisher", "homepage", "copyright", "shortDescription", "longDescription", "license", "licenseFile"), map[string]*tauriKeySpec{
+		"fileAssociations": {Elem: &tauriKeySpec{Children: withChildren(
+			keys("ext", "contentTypes", "name", "description", "role", "mimeType", "rank", "androidIntentActionFilters"),
+			map[string]*tauriKeySpec{"exportedType": {Children: keys("identifier", "conformsTo")}},
+		)}},
+		"macOS":   tauriMacOSBundleSpec,
+		"iOS":     {Children: keys("template", "frameworks", "developmentTeam", "bundleVersion", "minimumSystemVersion", "infoPlist")},
+		"android": {Children: keys("minSdkVersion", "versionCode", "autoIncrementVersionCode", "debugApplicationIdSuffix")},
 		"linux": {Children: map[string]*tauriKeySpec{
-			"deb": {Children: keys("depends", "recommends", "section", "priority", "desktopTemplate")},
+			"deb": {Children: keys("depends", "recommends", "provides", "conflicts", "replaces", "files", "section", "priority",
+				"changelog", "desktopTemplate", "preInstallScript", "postInstallScript", "preRemoveScript", "postRemoveScript", "compression")},
 			"rpm": {Children: keys("depends", "recommends", "provides", "conflicts", "obsoletes", "release", "epoch", "files",
 				"desktopTemplate", "preInstallScript", "postInstallScript", "preRemoveScript", "postRemoveScript", "compression")},
+			"pacman":   {Children: keys("pkgname", "pkgrel", "epoch", "maintainer", "depends", "optdepends", "provides", "conflicts", "replaces", "files", "desktopTemplate", "install", "changelog", "source")},
 			"appimage": {Children: keys("bundleMediaFramework", "files")},
 		}},
-		"windows": {Children: withChildren(keys("webviewInstallMode", "minimumWebview2Version", "allowDowngrades"), map[string]*tauriKeySpec{
+		"windows": {Children: withChildren(keys("webviewInstallMode", "minimumWebview2Version", "allowDowngrades", "bundleVCRuntime", "digestAlgorithm", "certificateThumbprint", "timestampUrl", "tsp", "signCommand"), map[string]*tauriKeySpec{
 			"wix": {Children: keys("upgradeCode", "version", "language", "template", "fragmentPaths", "componentGroupRefs",
 				"componentRefs", "featureGroupRefs", "featureRefs", "mergeRefs", "enableElevatedUpdateTask", "bannerPath",
 				"dialogImagePath", "fipsCompliant")},
@@ -210,6 +241,9 @@ var tauriConfigSpec = &tauriKeySpec{Children: withChildren(keys("$schema", "main
 		"updater":   tauriUpdaterSpec,
 		"deep-link": {Children: keys("desktop")},
 		"cli":       leafKey,
+		"fs":        leafKey,
+		"http":      leafKey,
+		"sql":       leafKey,
 		"opener":    leafKey,
 		"shell":     leafKey,
 	}},
@@ -221,7 +255,7 @@ var tauriConfigSpec = &tauriKeySpec{Children: withChildren(keys("$schema", "main
 		})},
 		"updater":  tauriUpdaterSpec,
 		"windows":  {Elem: tauriWindowSpec},
-		"security": {Children: keys("csp", "assetProtocol", "dangerousDisableAssetCspModification")},
+		"security": {Children: keys("csp", "freezePrototype", "assetProtocol", "dangerousDisableAssetCspModification")},
 	}},
 })}
 
@@ -229,34 +263,16 @@ var tauriConfigSpec = &tauriKeySpec{Children: withChildren(keys("$schema", "main
 // for keys Gouri does not translate. A key set to its default changes nothing, so it is
 // not reported.
 var tauriDefaults = map[string]any{
-	"app.windows[].focus":                  true,
-	"app.windows[].focusable":              true,
-	"app.windows[].closable":               true,
-	"app.windows[].browserAcceleratorKeys": true,
-	"app.windows[].allowLinkPreview":       true,
-	"app.windows[].generalAutofillEnabled": true,
-	"app.windows[].scrollBarStyle":         "default",
-	"app.windows[].onNewWindow":            map[string]any{"action": "deny"},
-	"app.security.pattern":                 map[string]any{"use": "brownfield"},
-	"bundle.active":                        true,
-	"bundle.macOS.dmg":                     nil,
-	"build.windows":                        map[string]any{"staticVCRuntime": true},
-	"build.additionalWatchFolders":         []any{},
-	"tauri.bundle.active":                  true,
-	"tauri.bundle.targets":                 "all",
-	"tauri.allowlist":                      nil,
+	"build.additionalWatchFolders": []any{},
+	"tauri.bundle.active":          true,
+	"tauri.bundle.targets":         "all",
+	"tauri.allowlist":              nil,
 }
 
 // tauriKeyHints explains the consequence of dropping specific Tauri keys.
 var tauriKeyHints = map[string]string{
-	"app.security.pattern":         "the isolation pattern is not implemented, so IPC messages are not routed through the isolation iframe",
-	"app.security.freezePrototype": "Object.prototype is not frozen",
-	"app.security.headers":         "custom response headers are not sent",
-	"bundle.fileAssociations":      "file associations are not registered",
 	"build.additionalWatchFolders": "gouri dev only watches the backend directory",
 	"build.beforeBundleCommand":    "gouri build has no separate bundle step",
-	"build.runner":                 "Gouri builds with the Go toolchain",
-	"build.features":               "Cargo features do not apply to the Go backend",
 }
 
 // reportUntranslatedTauriKeys walks a Tauri config and returns one warning per key that is
@@ -302,8 +318,10 @@ func walkTauriKeys(v any, spec *tauriKeySpec, path, pattern, fileName string, ou
 		msg := fmt.Sprintf("%s: %s is not supported by Gouri and was not migrated", fileName, childPath)
 		if hint := tauriKeyHints[childPattern]; hint != "" {
 			msg += " (" + hint + ")"
-		} else if strings.HasPrefix(childPattern, "plugins.") {
-			msg += " (plugin configuration is not translated; configure the matching Gouri plugin in Go)"
+		} else if pattern == "plugins" {
+			msg = fmt.Sprintf("%s: %s is not supported automatically. Its settings were preserved for the Go plugin implementation", fileName, childPath)
+		} else if strings.HasPrefix(childPattern, "plugins.deep-link.") {
+			msg = fmt.Sprintf("%s: %s was preserved. Only desktop schemes are translated for packaging", fileName, childPath)
 		}
 		*out = append(*out, msg)
 	}
@@ -360,9 +378,9 @@ var tauriFreeFormKeys = map[string]bool{
 	"bundle.resources":                        true,
 	"bundle.macOS.files":                      true,
 	"bundle.linux.deb.files":                  true,
+	"bundle.linux.pacman.files":               true,
 	"bundle.linux.rpm.files":                  true,
 	"bundle.linux.appimage.files":             true,
-	"bundle.windows.wix.languages":            true,
 	"bundle.windows.nsis.customLanguageFiles": true,
 }
 
@@ -394,7 +412,9 @@ func normalizeTauriValue(v any, path string) (any, error) {
 		sort.Strings(names)
 		for _, k := range names {
 			canonical := k
-			if c, ok := tauriConfigKeyAliases[k]; ok {
+			// WiX language names are map keys, but each entry is a
+			// WixLanguageConfig with its own locale-path alias.
+			if c, ok := tauriConfigKeyAliases[k]; ok && path != "bundle.windows.wix.language" {
 				canonical = c
 			}
 			if prev, dup := origin[canonical]; dup {

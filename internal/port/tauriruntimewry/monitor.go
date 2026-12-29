@@ -17,6 +17,9 @@ import (
 // PhysicalRect mirrors tauri_runtime::dpi::PhysicalRect<i32, u32>.
 type PhysicalRect = tauriruntime.PhysicalRect
 
+// MonitorLayout selects the work area used by the application.
+type MonitorLayout = tauriruntime.MonitorLayout
+
 // MonitorHandle is the minimal subset of tao::monitor::MonitorHandle used by
 // src/monitor/*.rs and src/window/*.rs.
 type MonitorHandle interface {

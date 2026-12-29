@@ -85,7 +85,7 @@ func TestEventTargetWindowBelongsToItsThread(t *testing.T) {
 			sent <- answer{err: fmt.Errorf("FindWindowW gave %#x, want %#x", found, hwnd)}
 			return
 		}
-		ok, err := forwardArguments(found, `C:\work`, args)
+		ok, err := forwardArguments(found, `C:\work`, args, false)
 		sent <- answer{ok, err}
 	}()
 	for deadline := time.Now().Add(15 * time.Second); ; {
@@ -137,6 +137,28 @@ func TestDecodeCopyData(t *testing.T) {
 		args, cwd, ok := decodeCopyData(c.kind, []byte(c.raw))
 		if ok != c.ok || cwd != c.cwd || !slices.Equal(args, c.args) {
 			t.Errorf("%d %q: %q %q %v", c.kind, c.raw, args, cwd, ok)
+		}
+	}
+}
+
+func TestCopyDataByPluginVersion(t *testing.T) {
+	args := []string{"app", "한 글", "part|two", ""}
+	for _, tc := range []struct {
+		version string
+		kind    uintptr
+		payload string
+		want    []string
+	}{
+		{"2.5.3", 1542, "C:\\work|app|한 글|part|two|\x00", []string{"app", "한 글", "part", "two", ""}},
+		{"2.5.4", 1543, "C:\\work\x00app\x00한 글\x00part|two\x00", args},
+	} {
+		kind, data := copyDataPayload(`C:\work`, args, before(tc.version, 5, 4))
+		if kind != tc.kind || string(data) != tc.payload {
+			t.Errorf("%s: %d %q", tc.version, kind, data)
+		}
+		got, dir, ok := decodeCopyData(kind, data)
+		if !ok || dir != `C:\work` || !slices.Equal(tc.want, got) {
+			t.Errorf("%s: %q %q %v", tc.version, got, dir, ok)
 		}
 	}
 }

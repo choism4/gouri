@@ -274,11 +274,24 @@ func (d *Conn) bus(member, signature string, body []byte) (*Reader, error) {
 		signature: signature, body: body})
 }
 
+// NameFlags are the flags of org.freedesktop.DBus.RequestName.
+type NameFlags uint32
+
+const (
+	AllowReplacement NameFlags = 1
+	ReplaceExisting  NameFlags = 2
+	DoNotQueue       NameFlags = 4
+)
+
 // RequestName takes a name that nobody else has, or returns ErrNameTaken.
 func (d *Conn) RequestName(name string) error {
-	const doNotQueue = 4
+	return d.RequestNameWithFlags(name, DoNotQueue)
+}
+
+// RequestNameWithFlags reports ErrNameTaken unless the name is ours.
+func (d *Conn) RequestNameWithFlags(name string, flags NameFlags) error {
 	const primaryOwner, alreadyOwner = 1, 4
-	r, err := d.Call(busName, busPath, busName, "RequestName", name, uint32(doNotQueue))
+	r, err := d.Call(busName, busPath, busName, "RequestName", name, uint32(flags))
 	if err != nil {
 		return err
 	}

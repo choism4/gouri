@@ -17,6 +17,7 @@ import (
 	"os"
 	"strings"
 	"syscall"
+	"unicode/utf8"
 
 	"github.com/choism4/gouri/internal/port/tauri"
 )
@@ -42,29 +43,35 @@ func socketPath(identifier string) string {
 }
 
 func socketCleanup(p string) {
-	_ = os.Remove(p)
+	_ = syscall.Unlink(p)
 }
 
-func notifySingleton(sockPath string) error {
+func notifySingleton(sockPath string, legacy bool) error {
 	cwd, err := os.Getwd()
 	if err != nil {
 		cwd = ""
 	}
-	return notifySingletonWithData(sockPath, os.Args, cwd)
+	return notifySingletonWithData(sockPath, os.Args, cwd, legacy)
 }
 
-func notifySingletonWithData(sockPath string, args []string, cwd string) error {
+func notifySingletonWithData(sockPath string, args []string, cwd string, legacy bool) error {
 	conn, err := net.Dial("unix", sockPath)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = conn.Close() }()
-	payload := cwd + "\x00\x00" + strings.Join(args, "\x00")
-	_, err = io.WriteString(conn, payload)
+	payload := strings.Join(args, "\x00")
+	if !legacy {
+		payload = cwd + "\x00\x00" + payload
+	}
+	_, err = io.WriteString(conn, strings.ToValidUTF8(payload, "\uFFFD"))
 	return err
 }
 
-func decodeMacOSPayload(raw string) (args []string, cwd string) {
+func decodeMacOSPayload(raw string, listenerDir *string) (args []string, cwd string) {
+	if listenerDir != nil {
+		return strings.Split(raw, "\x00"), *listenerDir
+	}
 	cwd, argStr, ok := strings.Cut(raw, "\x00\x00")
 	if !ok {
 		return []string{""}, ""
@@ -78,12 +85,13 @@ func isNotFoundOrRefused(err error) bool {
 		errors.Is(err, syscall.ECONNREFUSED)
 }
 
-func platformInit(cb Callback, _ *string) *tauri.Plugin {
+func platformInit(cb Callback, options instanceOptions) *tauri.Plugin {
 	return &tauri.Plugin{
 		Name: "single-instance",
 		Initialize: func(app *tauri.AppHandle, _ json.RawMessage) error {
-			sock := socketPath(app.Config().Identifier)
-			err := notifySingleton(sock)
+			sock := socketPath(app.Config().Identifier + options.suffix(app))
+			legacy := before(app.PluginVersion("single-instance"), 2, 4)
+			err := notifySingleton(sock, legacy)
 			if err == nil {
 				os.Exit(0)
 			}
@@ -95,7 +103,14 @@ func platformInit(cb Callback, _ *string) *tauri.Plugin {
 					return nil
 				}
 				manageInstanceLock(app, &macOSInstanceLock{socketPath: sock, listener: ln})
-				go listenForOtherInstances(ln, app, cb)
+				// Before 2.2.4 the payload contained only arguments. The
+				// first instance supplied its own directory at startup.
+				var listenerDir *string
+				if legacy {
+					dir, _ := os.Getwd()
+					listenerDir = &dir
+				}
+				go listenForOtherInstances(ln, app, cb, listenerDir)
 			} else {
 				slog.Debug("single_instance failed to notify - launching normally", "error", err)
 			}
@@ -104,7 +119,7 @@ func platformInit(cb Callback, _ *string) *tauri.Plugin {
 	}
 }
 
-func listenForOtherInstances(ln net.Listener, app *tauri.AppHandle, cb Callback) {
+func listenForOtherInstances(ln net.Listener, app *tauri.AppHandle, cb Callback, listenerDir *string) {
 	for {
 		conn, err := ln.Accept()
 		if err != nil {
@@ -120,7 +135,10 @@ func listenForOtherInstances(ln net.Listener, app *tauri.AppHandle, cb Callback)
 			slog.Debug("single_instance failed to be notified", "error", err)
 			continue
 		}
-		args, cwd := decodeMacOSPayload(string(data))
+		if !utf8.Valid(data) {
+			continue // read_to_string rejects an invalid UTF-8 payload
+		}
+		args, cwd := decodeMacOSPayload(string(data), listenerDir)
 		cb(app, args, cwd)
 	}
 }

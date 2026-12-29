@@ -151,8 +151,34 @@ func (a *API) OnDestroy(w ID, fn func()) { a.g.Connect(w, "destroy", func(uintpt
 
 func (a *API) BoxPackStart(box, child ID)           { a.packStart(box, child, 1, 1, 0) }
 func (a *API) FixedPut(fixed, child ID, x, y int32) { a.fixedPut(fixed, child, x, y) }
-func (a *API) ContainerAdd(container, child ID)     { a.add(container, child) }
-func (a *API) ContainerRemove(container, child ID)  { a.remove(container, child) }
+
+func (a *API) FixedMove(fixed, child ID, x, y int32) { a.fixedMove(fixed, child, x, y) }
+
+// FixedBounds reads the child properties, which are current even before the next GTK allocation.
+func (a *API) FixedBounds(fixed, child ID) (x, y, width, height int32) {
+	const typeInt = 6 << 2 // G_TYPE_INT
+	var v gValue
+	a.valueInit(&v, typeInt)
+	defer a.valueUnset(&v)
+	a.childProperty(fixed, child, "x", &v)
+	x = a.valueInt(&v)
+	a.childProperty(fixed, child, "y", &v)
+	y = a.valueInt(&v)
+	a.getSizeRequest(child, &width, &height)
+	if width < 0 || height < 0 {
+		w, h := a.WidgetAllocatedSize(child)
+		if width < 0 {
+			width = w
+		}
+		if height < 0 {
+			height = h
+		}
+	}
+	return
+}
+
+func (a *API) ContainerAdd(container, child ID)    { a.add(container, child) }
+func (a *API) ContainerRemove(container, child ID) { a.remove(container, child) }
 
 // NewVerticalBox makes a GtkBox without spacing.
 func (a *API) NewVerticalBox() ID { return a.g.RefSink(a.boxNew(1, 0)) }

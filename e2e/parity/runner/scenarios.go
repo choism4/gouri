@@ -54,6 +54,24 @@ func mainWindow(extra map[string]any) map[string]any {
 	return w
 }
 
+// The macOS 26 runners report a work area of (0,31) 1024x677.
+// AppKit clamps y=30 to 31 and a 900x640 window stops at (124,67)
+// on both runtimes. Leave room for the complete gesture, including
+// the title bar. Keep the same handle and distance on both systems.
+func startPosition() []int {
+	if mac {
+		return []int{60, 40}
+	}
+	return []int{60, 30}
+}
+
+func dragWindows() []map[string]any {
+	if !mac {
+		return nil
+	}
+	return []map[string]any{mainWindow(map[string]any{"width": 820, "height": 570})}
+}
+
 // configured are the windows the app opens at launch.
 func (s *scenario) configured() []map[string]any {
 	if s.windows == nil {
@@ -74,7 +92,7 @@ func (s *scenario) config() string {
 // default position is one difference (in "launch" and "place"), not one in
 // every coordinate that follows.
 func (r *run) activate() {
-	r.step("place", r.windowCall("main", "setPosition", map[string]any{"logicalPosition": []int{60, 30}}))
+	r.step("place", r.windowCall("main", "setPosition", map[string]any{"logicalPosition": startPosition()}))
 	r.step("activate", func() error {
 		p, err := r.at("main", point{740, 500})
 		if err != nil {
@@ -258,7 +276,7 @@ func scenarios() []scenario {
 				r.expect("hidden")
 				r.step("close-main", r.button("main", closeButton))
 			}},
-		{name: "drag-region", title: "Dragging and double-clicking a drag region", do: func(r *run) {
+		{name: "drag-region", windows: dragWindows(), title: "Dragging and double-clicking a drag region", do: func(r *run) {
 			r.activate()
 			region := func() (point, error) { return r.element("main", "#drag-region") }
 			r.dragSteps("drag", region, 70, 40)
@@ -303,11 +321,54 @@ func scenarios() []scenario {
 			scenario{name: "ctrl-w", title: "Ctrl+W (no menu, so nothing should close)", do: accelerator('w', osinput.Ctrl, false)},
 		)
 	}
-	return append(append(list,
+	list = append(list,
 		scenario{name: "key-reload", title: "Browser reload key (Cmd/Ctrl+R)", do: accelerator('r', osinput.Primary(), false)},
 		scenario{name: "key-find", title: "Browser find key (Cmd/Ctrl+F)", do: accelerator('f', osinput.Primary(), false)},
 		scenario{name: "storage", title: "Storage handoff from Tauri to Gouri", do: storageScenario},
-	), append(stage6Scenarios(), append(imeScenarios(), nativeViewScenarios()...)...)...)
+	)
+	list = append(list, stage6Scenarios()...)
+	list = append(list, imeScenarios()...)
+	list = append(list, nativeViewScenarios()...)
+	list = append(list, scenario{name: "drag-command", windows: dragWindows(), title: "Moving the window from a mousedown command", do: dragCommand})
+	if win {
+		list = append(list, scenario{name: "menu-key", title: "Window menu shortcut with focus in WebView2", do: func(r *run) {
+			r.activate()
+			r.step("install", r.page("main", "pageMenu", nil))
+			r.step("focus-field", r.click("main", "#text"))
+			r.step("press", r.chord('k', osinput.Ctrl|osinput.Shift))
+			r.step("press-again", r.chord('k', osinput.Ctrl|osinput.Shift))
+		}})
+	}
+	list = append(list, scenario{name: "tray-setup", title: "Tray icon created in setup, click listeners and menu", blocked: checkTrayPoint, do: func(r *run) {
+		r.activate()
+		driveTray(r)
+	}})
+	return list
+}
+
+// dragCommand uses the handle position, displacement and input timing of
+// Gate 4's TestDragRegionMovesWindow. Unlike drag-region the page starts the
+// drag explicitly. Keep the press, travel and release in one step so the
+// recorder never stops to query a window in the middle of the gesture.
+func dragCommand(r *run) {
+	r.activate()
+	r.step("add-handle", r.page("main", "dragHandle", nil))
+	r.step("drag", func() error {
+		p, err := r.element("main", "#drag-handle")
+		if err != nil {
+			return err
+		}
+		if err := r.press(p); err != nil {
+			return err
+		}
+		time.Sleep(200 * time.Millisecond) // 400 ms on the button including press.
+		end := point{p.X + 80, p.Y + 60}
+		if err := osinput.Path(r.in, osinput.Left, p.X, p.Y, end.X, end.Y, 20, 30*time.Millisecond); err != nil {
+			return err
+		}
+		time.Sleep(300 * time.Millisecond)
+		return r.in.Up(osinput.Left, end.X, end.Y)
+	})
 }
 
 // accelerator presses a shortcut twice; ends says that it ends the app.
@@ -413,6 +474,10 @@ func noTray(r *run) error {
 	if _, err := r.app.ask("main", "tray", map[string]any{"menuOnLeft": true}, 10*time.Second); err != nil {
 		return fmt.Errorf("creating the tray icon failed on Tauri: %w", err)
 	}
+	return checkTrayPoint(r)
+}
+
+func checkTrayPoint(r *run) error {
 	time.Sleep(time.Second)
 	_, err := r.app.trayPoint()
 	// Quit through the app, so its icon goes away with it.
@@ -427,6 +492,10 @@ func noTray(r *run) error {
 func tray(r *run) {
 	r.activate()
 	r.step("create", r.page("main", "tray", map[string]any{"menuOnLeft": true}))
+	driveTray(r)
+}
+
+func driveTray(r *run) {
 	click := func(b osinput.Button) func() error {
 		return func() error {
 			p, err := r.revealTray()

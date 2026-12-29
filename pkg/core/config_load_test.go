@@ -73,11 +73,11 @@ func TestParseConfigUseTauriOriginAndHTTPSScheme(t *testing.T) {
 }
 
 func TestParseConfigRejectsUnknownKeysWithPath(t *testing.T) {
-	_, err := ParseConfig(cfgJSON(`"app":{"windows":[{"title":"x","tabbingIdentifier":"g"}],"enableGTKAppIdTypo":true},"bundle":{"fileAssociations":[{"ext":["x"]}]}`))
+	_, err := ParseConfig(cfgJSON(`"app":{"windows":[{"title":"x","tabbingIdentifierTypo":"g"}],"enableGTKAppIdTypo":true},"bundle":{"fileAssociationsTypo":[{"ext":["x"]}]}`))
 	if err == nil {
 		t.Fatal("expected unknown keys to be rejected, got nil error")
 	}
-	for _, want := range []string{"app.windows[0].tabbingIdentifier", "app.enableGTKAppIdTypo", "bundle.fileAssociations"} {
+	for _, want := range []string{"app.windows[0].tabbingIdentifierTypo", "app.enableGTKAppIdTypo", "bundle.fileAssociationsTypo"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error %q does not name %q", err, want)
 		}
@@ -101,8 +101,14 @@ func TestParseConfigFrontendDistForms(t *testing.T) {
 		t.Fatalf("file list must round-trip, got %s (%v)", out, err)
 	}
 
-	if _, err := ParseConfig(cfgJSON(`"build":{"frontendDist":"https://example.com/app"}`)); err == nil || !strings.Contains(err.Error(), "is a URL") {
-		t.Fatalf("remote frontendDist must be rejected with a clear error, got %v", err)
+	cfg, err = ParseConfig(cfgJSON(`"build":{"frontendDist":"https://EXAMPLE.com:443/app?q=1#home"}`))
+	if err != nil || cfg.Build.FrontendURL() != "https://example.com/app?q=1#home" || cfg.Build.DevURL != "" {
+		t.Fatalf("remote frontendDist: %+v, %v", cfg.Build, err)
+	}
+	for _, invalid := range []string{"https://", "http://example.com:65536", "ftp://example.com/"} {
+		if _, err := ParseConfig(cfgJSON(`"build":{"frontendDist":"` + invalid + `"}`)); err == nil || !strings.Contains(err.Error(), "frontendDist") {
+			t.Errorf("invalid frontendDist %q: %v", invalid, err)
+		}
 	}
 	if _, err := ParseConfig(cfgJSON(`"build":{"frontendDist":[]}`)); err == nil {
 		t.Fatal("empty frontendDist file list must be rejected")
@@ -197,7 +203,7 @@ func TestLoadConfigForTargetAppliesPlatformOverlay(t *testing.T) {
 		t.Fatalf("macOS overlay leaked into the windows config: %+v", win)
 	}
 
-	if err := os.WriteFile(filepath.Join(dir, "gouri.linux.conf.json"), []byte(`{"app":{"windows":[{"tabbingIdentifier":"g"}]}}`), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "gouri.linux.conf.json"), []byte(`{"app":{"windows":[{"tabbingIdentifierTypo":"g"}]}}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := LoadConfigForTarget(filepath.Join(dir, ConfigFileName), "linux"); err == nil || !strings.Contains(err.Error(), "gouri.linux.conf.json") {

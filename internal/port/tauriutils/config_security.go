@@ -94,7 +94,8 @@ type Csp struct {
 	DirectiveMap map[string]CspDirectiveSources
 }
 
-func decodeCsp(v any) (Csp, error) {
+// DecodeCsp reads a policy string or a map of directive sources.
+func DecodeCsp(v any) (Csp, error) {
 	if s, ok := v.(string); ok {
 		return Csp{IsPolicy: true, Policy: s}, nil
 	}
@@ -540,7 +541,9 @@ func (h HeaderConfig) writeJSON(j *jsonBuf) {
 	writeOpt(&first, "Cross-Origin-Opener-Policy", h.CrossOriginOpenerPolicy)
 	writeOpt(&first, "Cross-Origin-Resource-Policy", h.CrossOriginResourcePolicy)
 	writeOpt(&first, "Permissions-Policy", h.PermissionsPolicy)
-	writeOpt(&first, "Service-Worker-Allowed", h.ServiceWorkerAllowed)
+	if j.contextSince(5) {
+		writeOpt(&first, "Service-Worker-Allowed", h.ServiceWorkerAllowed)
+	}
 	writeOpt(&first, "Timing-Allow-Origin", h.TimingAllowOrigin)
 	writeOpt(&first, "X-Content-Type-Options", h.XContentTypeOptions)
 	writeOpt(&first, "Tauri-Custom-Header", h.TauriCustomHeader)
@@ -946,6 +949,22 @@ type PatternKind struct {
 // DefaultPatternKind returns PatternKind::Brownfield.
 func DefaultPatternKind() PatternKind { return PatternKind{Use: "brownfield"} }
 
+// UnmarshalPatternJSON reads app.security.pattern using the config decoder.
+func UnmarshalPatternJSON(data []byte) (PatternKind, error) {
+	v, err := decodeStrictJSONRaw(data)
+	if err != nil {
+		return PatternKind{}, err
+	}
+	return decodePatternKind(v)
+}
+
+// MarshalJSON preserves Tauri's tagged representation after rebasing the path.
+func (p PatternKind) MarshalJSON() ([]byte, error) {
+	var j jsonBuf
+	p.writeJSON(&j)
+	return []byte(j.b.String()), nil
+}
+
 func decodePatternKind(v any) (PatternKind, error) {
 	obj, err := serdeExpectObject(v)
 	if err != nil {
@@ -1043,7 +1062,8 @@ var securityKeys = map[string]string{
 	"headers":        "headers",
 }
 
-func decodeSecurityConfig(v any) (SecurityConfig, error) {
+// DecodeSecurityConfig reads a SecurityConfig from a parsed configuration value.
+func DecodeSecurityConfig(v any) (SecurityConfig, error) {
 	m, err := serdeExpectObject(v)
 	if err != nil {
 		return SecurityConfig{}, err
@@ -1054,14 +1074,14 @@ func decodeSecurityConfig(v any) (SecurityConfig, error) {
 	}
 	out := DefaultSecurityConfig()
 	if val, ok := fm["csp"]; ok && val != nil {
-		c, err := decodeCsp(val)
+		c, err := DecodeCsp(val)
 		if err != nil {
 			return SecurityConfig{}, err
 		}
 		out.Csp = &c
 	}
 	if val, ok := fm["devCsp"]; ok && val != nil {
-		c, err := decodeCsp(val)
+		c, err := DecodeCsp(val)
 		if err != nil {
 			return SecurityConfig{}, err
 		}
@@ -1299,16 +1319,22 @@ func (a AppDirectoriesOverride) writeJSON(j *jsonBuf) {
 
 // TrayIconConfig mirrors TrayIconConfig (#[skip_serializing_none]).
 type TrayIconConfig struct {
-	ID                  *string
-	IconPath            string
-	IconAsTemplate      bool
-	MenuOnLeftClick     bool
-	ShowMenuOnLeftClick bool
-	Title               *string
-	Tooltip             *string
+	ID                   *string
+	IconPath             string
+	IconAsTemplate       bool
+	IconIsTemplate       bool
+	AutosaveName         *string
+	ShowMenuOnRightClick bool
+	MenuOnLeftClick      bool
+	ShowMenuOnLeftClick  bool
+	Title                *string
+	Tooltip              *string
 }
 
 var trayIconKeys = map[string]string{
+	"iconIsTemplate": "iconIsTemplate", "icon-is-template": "iconIsTemplate",
+	"showMenuOnRightClick": "showMenuOnRightClick", "show-menu-on-right-click": "showMenuOnRightClick",
+	"autosaveName": "autosaveName", "autosave-name": "autosaveName",
 	"id":                      "id",
 	"iconPath":                "iconPath",
 	"icon-path":               "iconPath",
@@ -1327,7 +1353,7 @@ func decodeTrayIconConfig(v any) (TrayIconConfig, error) {
 	if err != nil {
 		return TrayIconConfig{}, err
 	}
-	fm, err := serdeMatchFields(m, trayIconKeys, "`id`, `iconPath`, `iconAsTemplate`, `menuOnLeftClick`, `showMenuOnLeftClick`, `title`, `tooltip`", true)
+	fm, err := serdeMatchFields(m, trayIconKeys, "`id`, `iconPath`, `iconAsTemplate`, `iconIsTemplate`, `menuOnLeftClick`, `showMenuOnLeftClick`, `showMenuOnRightClick`, `title`, `tooltip`, `autosaveName`", true)
 	if err != nil {
 		return TrayIconConfig{}, err
 	}
@@ -1340,9 +1366,10 @@ func decodeTrayIconConfig(v any) (TrayIconConfig, error) {
 		return TrayIconConfig{}, err
 	}
 	out := TrayIconConfig{
-		IconPath:            iconPath,
-		MenuOnLeftClick:     true,
-		ShowMenuOnLeftClick: true,
+		IconPath:             iconPath,
+		MenuOnLeftClick:      true,
+		ShowMenuOnLeftClick:  true,
+		ShowMenuOnRightClick: true,
 	}
 	if val, ok := fm["id"]; ok {
 		if out.ID, err = serdeExpectOptString(val); err != nil {
@@ -1351,6 +1378,21 @@ func decodeTrayIconConfig(v any) (TrayIconConfig, error) {
 	}
 	if val, ok := fm["iconAsTemplate"]; ok {
 		if out.IconAsTemplate, err = serdeExpectBool(val); err != nil {
+			return TrayIconConfig{}, err
+		}
+	}
+	if val, ok := fm["iconIsTemplate"]; ok {
+		if out.IconIsTemplate, err = serdeExpectBool(val); err != nil {
+			return TrayIconConfig{}, err
+		}
+	}
+	if val, ok := fm["showMenuOnRightClick"]; ok {
+		if out.ShowMenuOnRightClick, err = serdeExpectBool(val); err != nil {
+			return TrayIconConfig{}, err
+		}
+	}
+	if val, ok := fm["autosaveName"]; ok {
+		if out.AutosaveName, err = serdeExpectOptString(val); err != nil {
 			return TrayIconConfig{}, err
 		}
 	}
@@ -1385,10 +1427,22 @@ func (t TrayIconConfig) writeJSON(j *jsonBuf) {
 	j.writeString(t.IconPath)
 	j.writeFieldPrefix(&first, "iconAsTemplate")
 	j.writeBool(t.IconAsTemplate)
+	// Keep older config output unchanged when the new options have their defaults.
+	if t.IconIsTemplate || j.context != nil && j.contextSince(11) {
+		j.writeFieldPrefix(&first, "iconIsTemplate")
+		j.writeBool(t.IconIsTemplate)
+	}
 	j.writeFieldPrefix(&first, "menuOnLeftClick")
 	j.writeBool(t.MenuOnLeftClick)
-	j.writeFieldPrefix(&first, "showMenuOnLeftClick")
-	j.writeBool(t.ShowMenuOnLeftClick)
+	if j.contextSincePatch(1, 1) {
+		j.writeFieldPrefix(&first, "showMenuOnLeftClick")
+		j.writeBool(t.ShowMenuOnLeftClick)
+	}
+	if !t.ShowMenuOnRightClick || j.context != nil && j.contextSince(11) {
+		j.writeFieldPrefix(&first, "showMenuOnRightClick")
+		j.writeBool(t.ShowMenuOnRightClick)
+	}
+	j.writeOptString(&first, "autosaveName", t.AutosaveName, true)
 	j.writeOptString(&first, "title", t.Title, true)
 	j.writeOptString(&first, "tooltip", t.Tooltip, true)
 	j.writeByte('}')
@@ -1396,13 +1450,14 @@ func (t TrayIconConfig) writeJSON(j *jsonBuf) {
 
 // AppConfig mirrors AppConfig (#[skip_serializing_none]).
 type AppConfig struct {
-	Windows                []WindowConfig
-	Security               SecurityConfig
-	TrayIcon               *TrayIconConfig
-	MacOSPrivateAPI        bool
-	WithGlobalTauri        bool
-	EnableGTKAppID         bool
-	AppDirectoriesOverride *AppDirectoriesOverride
+	Windows                      []WindowConfig
+	Security                     SecurityConfig
+	TrayIcon                     *TrayIconConfig
+	MacOSPrivateAPI              bool
+	WithGlobalTauri              bool
+	EnableGTKAppID               bool
+	AndroidTauriProtocolHostname *string
+	AppDirectoriesOverride       *AppDirectoriesOverride
 }
 
 // DefaultAppConfig returns AppConfig::default().
@@ -1438,26 +1493,29 @@ func (a AppConfig) Features() []string {
 }
 
 var appKeys = map[string]string{
-	"windows":                  "windows",
-	"security":                 "security",
-	"trayIcon":                 "trayIcon",
-	"tray-icon":                "trayIcon",
-	"macOSPrivateApi":          "macOSPrivateApi",
-	"macos-private-api":        "macOSPrivateApi",
-	"withGlobalTauri":          "withGlobalTauri",
-	"with-global-tauri":        "withGlobalTauri",
-	"enableGTKAppId":           "enableGTKAppId",
-	"enable-gtk-app-id":        "enableGTKAppId",
-	"appDirectoriesOverride":   "appDirectoriesOverride",
-	"app-directories-override": "appDirectoriesOverride",
+	"windows":                         "windows",
+	"security":                        "security",
+	"trayIcon":                        "trayIcon",
+	"tray-icon":                       "trayIcon",
+	"macOSPrivateApi":                 "macOSPrivateApi",
+	"macos-private-api":               "macOSPrivateApi",
+	"withGlobalTauri":                 "withGlobalTauri",
+	"with-global-tauri":               "withGlobalTauri",
+	"enableGTKAppId":                  "enableGTKAppId",
+	"androidTauriProtocolHostname":    "androidTauriProtocolHostname",
+	"android-tauri-protocol-hostname": "androidTauriProtocolHostname",
+	"enable-gtk-app-id":               "enableGTKAppId",
+	"appDirectoriesOverride":          "appDirectoriesOverride",
+	"app-directories-override":        "appDirectoriesOverride",
 }
 
-func decodeAppConfig(v any) (AppConfig, error) {
+// DecodeAppConfig reads an AppConfig from a parsed configuration value.
+func DecodeAppConfig(v any) (AppConfig, error) {
 	m, err := serdeExpectObject(v)
 	if err != nil {
 		return AppConfig{}, err
 	}
-	fm, err := serdeMatchFields(m, appKeys, "`windows`, `security`, `trayIcon`, `macOSPrivateApi`, `withGlobalTauri`, `enableGTKAppId`, `appDirectoriesOverride`", true)
+	fm, err := serdeMatchFields(m, appKeys, "`windows`, `security`, `trayIcon`, `macOSPrivateApi`, `withGlobalTauri`, `enableGTKAppId`, `appDirectoriesOverride`, `androidTauriProtocolHostname`", true)
 	if err != nil {
 		return AppConfig{}, err
 	}
@@ -1469,7 +1527,7 @@ func decodeAppConfig(v any) (AppConfig, error) {
 		}
 		wins := make([]WindowConfig, len(arr))
 		for i, item := range arr {
-			w, err := decodeWindowConfig(item)
+			w, err := currentWindowSchema.decodeWindowConfig(item)
 			if err != nil {
 				return AppConfig{}, err
 			}
@@ -1478,7 +1536,7 @@ func decodeAppConfig(v any) (AppConfig, error) {
 		out.Windows = wins
 	}
 	if val, ok := fm["security"]; ok {
-		if out.Security, err = decodeSecurityConfig(val); err != nil {
+		if out.Security, err = DecodeSecurityConfig(val); err != nil {
 			return AppConfig{}, err
 		}
 	}
@@ -1511,6 +1569,16 @@ func decodeAppConfig(v any) (AppConfig, error) {
 		}
 		out.AppDirectoriesOverride = &ado
 	}
+	if val, ok := fm["androidTauriProtocolHostname"]; ok && val != nil {
+		host, err := serdeExpectString(val)
+		if err != nil {
+			return AppConfig{}, err
+		}
+		if err = ValidateAndroidTauriProtocolHostname(host); err != nil {
+			return AppConfig{}, err
+		}
+		out.AndroidTauriProtocolHostname = &host
+	}
 	return out, nil
 }
 
@@ -1523,7 +1591,11 @@ func (c AppConfig) writeJSON(j *jsonBuf) {
 		if i > 0 {
 			j.writeByte(',')
 		}
-		w.writeJSON(j)
+		if j.context != nil {
+			w.writeForSchema(j, &j.context.WindowSchema)
+		} else {
+			w.writeJSON(j)
+		}
 	}
 	j.writeByte(']')
 	j.writeFieldPrefix(&first, "security")
@@ -1542,5 +1614,6 @@ func (c AppConfig) writeJSON(j *jsonBuf) {
 		j.writeFieldPrefix(&first, "appDirectoriesOverride")
 		c.AppDirectoriesOverride.writeJSON(j)
 	}
+	j.writeOptString(&first, "androidTauriProtocolHostname", c.AndroidTauriProtocolHostname, true)
 	j.writeByte('}')
 }

@@ -1,0 +1,22 @@
+[
+  {"name":"to-app","args":{"target":null,"payload":"한글🐟 <>&"},"ok":["\"한글🐟 <>&\""]},
+  {"name":"to-app","args":{"target":{"kind":"App"},"payload":{"z":false,"a":[1,1.25,null]}},"ok":["{\"a\":[1,1.25,null],\"z\":false}"]},
+  {"name":"to-app","args":{"target":"main","payload":1},"ok":[]},
+  {"name":"to-app","args":{"target":{"kind":"WebviewWindow","label":"main"},"payload":2},"ok":[]},
+  {"name":"to-view","args":{"target":"main","payload":{"value":"label"}},"ok":[{"value":"label"}]},
+  {"name":"to-view","args":{"target":{"kind":"Window","label":"main"},"payload":"window"},"ok":[]},
+  {"name":"to-view","args":{"target":{"kind":"Webview","label":"main"},"payload":"webview"},"ok":[]},
+  {"name":"to-view","args":{"target":{"kind":"WebviewWindow","label":"main"},"payload":"combined"},"ok":["combined"]},
+  {"name":"to-view","args":{"target":{"kind":"App"},"payload":"app"},"ok":[]},
+  {"name":"to-view","args":{"target":null,"payload":false},"ok":[false]},
+  {"name":"global","args":{"target":"other","payload":null},"ok":["null"]},
+  {"name":"global","args":{"target":{"kind":"Webview","label":"main"},"payload":["one","two"]},"ok":["[\"one\",\"two\"]"]},
+  {"name":"first","args":{"target":{"kind":"Window","label":"main"},"payload":"wrong target"},"ok":[]},
+  {"name":"first","args":{"target":"main","payload":{"value":"first match"}},"ok":[{"value":"first match"}]},
+  {"name":"first","args":{"target":null,"payload":"second"},"ok":[]},
+  {"name":"any","args":{"target":"other","payload":1},"ok":["1"]},
+  {"name":"any","args":{"target":{"kind":"App"},"payload":2},"ok":[]},
+  {"name":"stop","args":{"target":{"kind":"App"},"payload":true},"ok":["true"]},
+  {"name":"stop","args":{"target":null,"payload":false},"ok":[]},
+  {"name":"removed","args":{"target":null,"payload":"canceled"},"ok":[]}
+]

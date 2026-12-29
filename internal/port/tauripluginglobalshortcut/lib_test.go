@@ -245,3 +245,16 @@ func TestBuilder(t *testing.T) {
 		t.Errorf("%s: %v", p.Name, err)
 	}
 }
+
+func TestHotkeyVersion(t *testing.T) {
+	for plugin, want := range map[string]globalhotkey.Version{
+		"2.0.0": globalhotkey.V06, "2.0.1": globalhotkey.V06, "2.2.0": globalhotkey.V06,
+		"2.2.1": globalhotkey.V07, "2.3.0": globalhotkey.V07, "2.3.1": globalhotkey.V07,
+		"2.3.2": globalhotkey.V08, "2.4.0": globalhotkey.V08, "2.4.1": globalhotkey.V08,
+		"": globalhotkey.V08, "3.0.0": globalhotkey.V08,
+	} {
+		if got := hotkeyVersion(plugin); got != want {
+			t.Errorf("%q: got %d, want %d", plugin, got, want)
+		}
+	}
+}

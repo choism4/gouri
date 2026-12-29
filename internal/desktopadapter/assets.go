@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/choism4/gouri/internal/port/httprange"
 	"github.com/choism4/gouri/internal/port/tauri"
 	tauripath "github.com/choism4/gouri/internal/port/tauri/path"
 	"github.com/choism4/gouri/internal/port/tauri/protocol"
@@ -214,7 +215,6 @@ func (a assetFiles) Open(name string) (protocol.AssetFile, error) {
 	}
 	return assetFile{f}, nil
 }
-func (assetFiles) Parse(data []byte, name string) string { return tauriutils.ParseMimeType(data, name) }
 
 func configureFiles(ctx *tauri.Context, app Application, parser scope.PathParser) error {
 	cfg := app.Config.App.Security.AssetProtocol
@@ -222,14 +222,20 @@ func configureFiles(ctx *tauri.Context, app Application, parser scope.PathParser
 		return nil
 	}
 	if parser == nil {
-		parser = tauripath.NewPathResolver(app.Config.Identifier, app.Package.Name)
+		parser = tauri.ConfiguredPathResolver(&app.Config, app.Package.Name)
 	}
 	s, err := scope.New(parser, scopeConfig{cfg.Scope})
 	if err != nil {
 		return err
 	}
-	files := assetFiles{scope: s}
-	ctx.AssetProtocol = &protocol.AssetOptions{Scope: fileScope{s}, Mime: files, FS: files}
+	opts := protocol.AssetOptions{
+		Scope:  fileScope{s},
+		FS:     assetFiles{scope: s},
+		Mime:   tauriutils.MimeParserForVersion(app.TauriDependencies["tauri/tauri-utils"]),
+		Ranges: httprange.ForVersion(app.TauriDependencies["tauri/http-range"]),
+	}
+	opts = opts.WithTauriVersion(app.TauriCrateVersion)
+	ctx.AssetProtocol = &opts
 	previous := ctx.AllowDrop
 	ctx.AllowDrop = func(name string, directory, recursive bool) {
 		if directory {

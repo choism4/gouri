@@ -10,9 +10,11 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/choism4/gouri/internal/port/plugincommand"
+	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
 	"github.com/choism4/gouri/internal/port/tauri/path"
@@ -34,10 +36,15 @@ func (a *fakeApp) Path() *path.PathResolver {
 }
 func (a *fakeApp) ResourcesTable() *resources.ResourceTable { return a.table }
 func (a *fakeApp) Emit(name string, payload any) error {
-	p := payload.(changePayload)
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	value, _ := json.Marshal(p.Value)
+	if old, ok := payload.(webviewChange); ok {
+		body, _ := json.Marshal(old)
+		a.events = append(a.events, name+" "+string(body))
+		return nil
+	}
+	p := payload.(changePayload)
+	value, _ := serdejson.Marshal(p.Value)
 	a.events = append(a.events, fmt.Sprintf("%s %s=%s %v", strings.TrimPrefix(name, "store://"), p.Key, value, p.Exists))
 	return nil
 }
@@ -52,15 +59,17 @@ func (a *fakeApp) got() []string {
 }
 
 type client struct {
-	t *testing.T
-	s *state
+	view  ipc.Webview
+	table *resources.ResourceTable
+	t     *testing.T
+	s     *state
 }
 
 func newClient(t *testing.T, b *Builder) (*client, *fakeApp, *tauri.Plugin) {
 	app := &fakeApp{dir: t.TempDir(), table: resources.NewTable()}
 	p := b.Build()
 	b.s.app = app
-	return &client{t, &b.s}, app, p
+	return &client{t: t, s: &b.s}, app, p
 }
 
 func (c *client) call(command, args string) string {
@@ -69,8 +78,8 @@ func (c *client) call(command, args string) string {
 	if !ok {
 		c.t.Fatal(command)
 	}
-	message := ipc.NewInvokeMessage(nil, command, ipc.NewInvokeBodyJSON(json.RawMessage(args)), nil)
-	body, err := run.Respond(&plugincommand.Call{Invoke: ipc.Invoke{Message: message}})
+	message := ipc.NewInvokeMessage(c.view, command, ipc.NewInvokeBodyJSON(json.RawMessage(args)), nil)
+	body, err := run.Respond(&plugincommand.Call{Table: c.table, Invoke: ipc.Invoke{Message: message}})
 	if err != nil {
 		return "error " + err.Error()
 	}
@@ -100,6 +109,183 @@ func file(t *testing.T, app *fakeApp, name string) string {
 		return "error"
 	}
 	return string(b)
+}
+
+func TestWebviewStoreResources(t *testing.T) {
+	first, app, _ := newClient(t, NewBuilder())
+	first.s.api = apiForVersion("2.0.1")
+	first.table = resources.NewTable()
+	second := &client{table: resources.NewTable(), t: t, s: first.s}
+	for _, method := range []string{"get_store", "reload"} {
+		if _, ok := first.s.commands()[method]; ok {
+			t.Errorf("old store exposes %s", method)
+		}
+	}
+	const create = `{"path":"nested/item.json"}`
+	rid := first.call("create_store", create)
+	other := first.call("create_store", create)
+	if rid == other || len(first.table.Names()) != 2 || len(app.table.Names()) != 0 {
+		t.Fatalf("webview handles %s, %s", rid, other)
+	}
+	key := func(id string) string { return `{"rid":` + id + `,"key":"k"}` }
+	set := func(id string) string { return `{"rid":` + id + `,"key":"k","value":"한국어"}` }
+	first.expect("null", "get", key(rid))
+	first.expect("null", "set", set(rid))
+	if got := app.got(); !slices.Equal(got, []string{`store://change {"path":"nested/item.json","key":"k","value":"한국어"}`}) {
+		t.Fatalf("events: %v", got)
+	}
+	first.expect(`"한국어"`, "get", key(other))
+	if got := second.call("get", key(rid)); !strings.Contains(got, "is invalid") {
+		t.Fatalf("another webview used resource %s: %s", rid, got)
+	}
+	third := second.call("create_store", `{"path":"nested/./item.json","autoSave":0}`)
+	second.expect(`"한국어"`, "get", key(third))
+	if got := file(t, app, "nested/item.json"); got != "error" {
+		t.Errorf("unexpected auto-save: %s", got)
+	}
+	first.table.CloseAll()
+	second.expect("null", "set", set(third))
+	if got := file(t, app, "nested/item.json"); got != `{"k":"한국어"}` {
+		t.Errorf("compact save: %s", got)
+	}
+	second.expect("null", "load", key(third))
+	second.table.CloseAll()
+	if len(first.s.views) != 0 {
+		t.Fatalf("retained %d closed stores", len(first.s.views))
+	}
+	again := first.call("create_store", create)
+	first.expect(`"한국어"`, "get", key(again))
+	first.expect("true", "delete", key(again))
+	first.expect("false", "has", key(again))
+	first.expect("null", "load", key(again))
+	first.expect("true", "has", key(again))
+	first.table.CloseAll()
+}
+
+func TestPendingWebviewStoreSave(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c, app, _ := newClient(t, NewBuilder())
+		c.s.api = apiForVersion("2.0.0")
+		c.table = resources.NewTable()
+		pending := c.call("create_store", `{"path":"delayed.json","autoSave":450}`)
+		for _, value := range []string{"1", "2"} {
+			c.expect("null", "set", `{"rid":`+pending+`,"key":"k","value":`+value+`}`)
+			time.Sleep(100 * time.Millisecond)
+		}
+		c.table.CloseAll()
+		reopened := c.call("create_store", `{"path":"delayed.json"}`)
+		c.expect("2", "get", `{"rid":`+reopened+`,"key":"k"}`)
+		c.expect("null", "set", `{"rid":`+reopened+`,"key":"late","value":3}`)
+		c.table.CloseAll()
+		time.Sleep(300 * time.Millisecond)
+		synctest.Wait()
+		if body := file(t, app, "delayed.json"); body != "error" {
+			t.Errorf("early save: %s", body)
+		}
+		time.Sleep(51 * time.Millisecond)
+		synctest.Wait()
+		if body := file(t, app, "delayed.json"); body != `{"k":2,"late":3}` {
+			t.Errorf("delayed save: %s", body)
+		}
+		if len(c.s.views) != 0 {
+			t.Fatal("timer retained the closed store")
+		}
+
+		pending = c.call("create_store", `{"path":"flush.json","autoSave":900}`)
+		c.expect("null", "set", `{"rid":`+pending+`,"key":"k","value":4}`)
+		c.expect("null", "save", `{"rid":`+pending+`}`)
+		c.table.CloseAll()
+		if len(c.s.views) != 0 || file(t, app, "flush.json") != `{"k":4}` {
+			t.Fatal("save did not cancel the pending timer")
+		}
+	})
+}
+
+func TestSourceStoreArguments(t *testing.T) {
+	for _, v := range []string{"2.0.0", "2.0.1", "2.1.0", "2.3.0", "2.4.0", "2.5.1", ""} {
+		t.Run(v, func(t *testing.T) {
+			c, _, _ := newClient(t, NewBuilder())
+			c.s.api = apiForVersion(v)
+			c.table = resources.NewTable()
+			defer c.table.CloseAll()
+			if v == "2.0.0" || v == "2.0.1" {
+				if got := c.call("create_store", `{"path":"file","autoSave":false}`); !strings.Contains(got, "expected u64") {
+					t.Errorf("delay: %s", got)
+				}
+				if got := c.call("load", `{"path":"file"}`); !strings.Contains(got, "missing required key rid") {
+					t.Errorf("load: %s", got)
+				}
+				return
+			}
+			if got := c.call("get_store", `{"path":1}`); !strings.Contains(got, "expected path string") {
+				t.Fatalf("path error: %s", got)
+			}
+			if _, ok := c.s.commands()["create_store"]; ok {
+				t.Error("unexpected create_store")
+			}
+			flat := v == "2.1.0" || v == "2.3.0"
+			args := `{"path":"file","serializeFnName":"flat","options":{"serializeFnName":"nested"}}`
+			want := `error Serialize Function "nested" not found`
+			if flat {
+				want = `error Serialize Function "flat" not found`
+			}
+			c.expect(want, "load", args)
+			rid := c.call("load", `{"path":"other","autoSave":false,"options":{"autoSave":false}}`)
+			c.expect("null", "save", `{"rid":`+rid+`}`)
+			c.expect("null", "set", `{"rid":`+rid+`,"key":"k","value":1}`)
+			c.expect("null", "reload", `{"rid":`+rid+`,"ignoreDefaults":true}`)
+			c.expect(map[bool]string{true: "[1,true]", false: "[null,false]"}[flat], "get", `{"rid":`+rid+`,"key":"k"}`)
+		})
+	}
+}
+
+func TestStorePathComponents(t *testing.T) {
+	c, app, _ := newClient(t, NewBuilder())
+	defer app.table.CloseAll()
+	rid := c.call("load", `{"path":"x/./more.json","options":{"autoSave":false}}`)
+	c.expect("null", "set", `{"rid":`+rid+`,"key":"k","value":234}`)
+	for _, name := range []string{"x/more.json", "./x/more.json", "x//more.json"} {
+		args := `{"path":"` + name + `"}`
+		c.expect(rid, "load", args)
+		c.expect(rid, "get_store", args)
+	}
+	c.expect("null", "get_store", `{"path":"x/sub/../more.json"}`)
+	c.expect("null", "get_store", `{"path":"x/More.json"}`)
+	c.expect("[234,true]", "get", `{"rid":`+rid+`,"key":"k"}`)
+	newID := c.call("load", `{"path":"x/more.json","options":{"createNew":true,"autoSave":false}}`)
+	if newID == rid || len(app.table.Names()) != 1 {
+		t.Fatalf("created %s, previous %s, resources %+v", newID, rid, app.table.Names())
+	}
+	c.expect(newID, "get_store", `{"path":"x/./more.json"}`)
+	c.expect("[null,false]", "get", `{"rid":`+newID+`,"key":"k"}`)
+}
+
+func TestLoadStoreOptions(t *testing.T) {
+	c, app, _ := newClient(t, NewBuilder())
+	defer app.table.CloseAll()
+	for option, want := range map[string]string{
+		`{"createNew":null}`:                  "invalid type: null, expected a boolean",
+		`{"overrideDefaults":null}`:           "invalid type: null, expected a boolean",
+		`false`:                               "expected struct LoadStoreOptions",
+		`[]`:                                  "invalid length 0, expected struct LoadStoreOptions with 6 elements",
+		`[null,false,null]`:                   "invalid length 3, expected struct LoadStoreOptions with 6 elements",
+		`[false]`:                             "expected a map",
+		`[null,false,null,null,false,true,1]`: "invalid length 7, expected fewer elements in array",
+	} {
+		got := c.call("load", `{"path":"t","options":`+option+`}`)
+		if !strings.HasPrefix(got, "error ") || !strings.Contains(got, want) {
+			t.Errorf("load %s: %q, want %s", option, got, want)
+		}
+	}
+	if len(app.table.Names()) != 0 {
+		t.Fatal("invalid options registered a store")
+	}
+	for i, option := range []string{`[null,false,null,null]`, `[null,false,null,null,true]`, `[null,false,null,null,true,true]`, `{"autoSave":false,"CreateNew":1}`} {
+		rid := c.call("load", fmt.Sprintf(`{"path":"file%d","options":%s}`, i, option))
+		if strings.HasPrefix(rid, "error ") {
+			t.Errorf("valid %s returned %s", option, rid)
+		}
+	}
 }
 
 func TestStore(t *testing.T) {
@@ -265,6 +451,37 @@ func TestOwnFormat(t *testing.T) {
 	c.expect("error Failed to serialize store. no", "save", `{"rid":`+named+`}`)
 }
 
+func TestLookupPageStore(t *testing.T) {
+	c, app, _ := newClient(t, NewBuilder())
+	stores := &Stores{c.s}
+	if stores.GetStore("page.json") != nil {
+		t.Fatal("lookup created a store")
+	}
+	id := c.call("load", `{"path":"page.json","options":{"autoSave":false}}`)
+	c.expect("null", "set", `{"rid":`+id+`,"key":"title","value":"unsaved"}`)
+	store := stores.GetStore("page.json")
+	if store == nil {
+		t.Fatal("page store not found")
+	}
+	if value, ok := store.Get("title"); !ok || value != "unsaved" {
+		t.Fatal(value, ok)
+	}
+	store.Set("title", "backend")
+	c.expect(`["backend",true]`, "get", `{"rid":`+id+`,"key":"title"}`)
+	// Application cleanup can clear the resource table while the path is still recorded.
+	rid := c.s.rid(store.path)
+	if rid == nil {
+		t.Fatal("missing resource")
+	}
+	if _, err := resources.Take[*Store](app.table, *rid); err != nil {
+		t.Fatal(err)
+	}
+	if stores.GetStore("page.json") != nil {
+		t.Fatal("returned a stale resource")
+	}
+	store.Close()
+}
+
 // Go code and a page that open the same path have the same store.
 func TestStoreOfGoCode(t *testing.T) {
 	c, app, _ := newClient(t, NewBuilder())
@@ -290,4 +507,133 @@ func TestStoreOfGoCode(t *testing.T) {
 	if got := file(t, app, "a.json"); got != "error" {
 		t.Error("it was saved:", got)
 	}
+}
+
+func TestStoreBuilderFileFormat(t *testing.T) {
+	c, app, _ := newClient(t, NewBuilder())
+	s, err := (&Stores{c.s}).Builder("own").DisableAutoSave().
+		Serialize(func(cache map[string]any) ([]byte, error) { return []byte("custom"), nil }).
+		Deserialize(func(data []byte) (map[string]any, error) { return map[string]any{"read": string(data)}, nil }).Build()
+	if err != nil {
+		t.Fatal(err)
+	}
+	rid := c.call("load", `{"path":"own"}`)
+	c.expect("null", "save", `{"rid":`+rid+`}`)
+	if got := file(t, app, "own"); got != "custom" {
+		t.Errorf("saved %s", got)
+	}
+	c.expect("null", "reload", `{"rid":`+rid+`}`)
+	c.expect(`["custom",true]`, "get", `{"rid":`+rid+`,"key":"read"}`)
+	s.CloseResource()
+}
+
+type storeView struct {
+	ipc.Webview
+	features serdejson.Features
+}
+
+func (v storeView) JSONFeatures() serdejson.Features { return v.features }
+
+func TestStoreJSONFeatures(t *testing.T) {
+	for _, tt := range []struct {
+		name                   string
+		features               serdejson.Features
+		event, saved, reopened string
+	}{
+		{"default", serdejson.Features{},
+			`{"a":[1.0,9.999999999999999e-26],"z":1e+21}`,
+			`{"item":{"a":[1.0,9.999999999999999e-26],"z":1e+21}}`,
+			`{"item":{"a":[1.0,1e-25],"z":1e+21}}`},
+		{"preserve", serdejson.Features{PreserveOrder: true, FloatRoundtrip: true, Ryu: true},
+			`{"z":1e+21,"a":[0.9999999999999999,1e-25]}`,
+			`{"item":{"z":1e21,"a":[0.9999999999999999,1e-25]}}`,
+			`{"item":{"z":1e21,"a":[0.9999999999999999,1e-25]}}`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			c, app, _ := newClient(t, NewBuilder())
+			c.view = storeView{features: tt.features}
+			c.s.jsonFeatures = tt.features
+			const value = `{"z":0,"a":[0.9999999999999999,1e-25],"z":1e21}`
+			rid := c.call("load", `{"path":"numbers.json","options":{"autoSave":false,"defaults":{"item":`+value+`}}}`)
+			id := `{"rid":` + rid + `}`
+			save := func(want string) {
+				t.Helper()
+				c.expect("null", "save", id)
+				got := strings.Join(strings.Fields(file(t, app, "numbers.json")), "")
+				if got != want {
+					t.Fatalf("file %s, want %s", got, want)
+				}
+			}
+			save(tt.saved)
+			app.got()
+			c.expect("null", "set", `{"rid":`+rid+`,"key":"item","value":`+value+`}`)
+			if events := app.got(); !slices.Equal(events, []string{"change item=" + tt.event + " true"}) {
+				t.Fatal(events)
+			}
+			save(tt.saved)
+			c.expect("null", "reload", id)
+			save(tt.reopened)
+		})
+	}
+}
+
+func TestStoreGoValuesUseSourceFeatures(t *testing.T) {
+	plugin := NewBuilder()
+	// A codec can be registered before the running app supplies its flags.
+	own := plugin.ValuesFromGo
+	c, app, _ := newClient(t, plugin)
+	c.s.jsonFeatures = serdejson.Features{PreserveOrder: true, ArbitraryPrecision: true}
+	const initial = `{"z":1844674407370955161500000,"a":[{"d":3,"a":1.0e-6}]}`
+	const reordered = `{"a":[{"a":1.0e-6,"d":3}],"z":1844674407370955161500000}`
+	opts := map[string]any{"object": json.RawMessage(initial)}
+	defaults, err := own(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := newStoreBuilder(c.s, "values.json").Defaults(defaults).DisableAutoSave().Build()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := func(text string) {
+		t.Helper()
+		raw, ok, err := s.GetJSON("object")
+		if err != nil || !ok || string(raw) != text {
+			t.Fatalf("got %s, %v, %v, want %s", raw, ok, err, text)
+		}
+	}
+	want(initial)
+	if err := s.SetJSON("object", []byte(reordered)); err != nil {
+		t.Fatal(err)
+	}
+	if events := app.got(); len(events) != 1 {
+		t.Fatalf("set events: %v", events)
+	}
+	want(reordered)
+	if err := s.Save(); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(strings.Fields(file(t, app, "values.json")), ""); got != `{"object":`+reordered+`}` {
+		t.Fatalf("saved %s", got)
+	}
+	if err := s.Reload(true); err != nil {
+		t.Fatal(err)
+	}
+	want(reordered)
+	s.Reset()
+	want(initial)
+	if events := app.got(); len(events) != 0 {
+		t.Fatalf("order alone changed the value: %v", events)
+	}
+	if err := s.SetJSON("object", []byte(`{"z":1844674407370955161500001,"a":[{"d":3,"a":1.0e-6}]}`)); err != nil {
+		t.Fatal(err)
+	}
+	app.got()
+	s.Reset()
+	if events := app.got(); len(events) != 1 {
+		t.Fatalf("large integer change lost: %v", events)
+	}
+	if err := s.SetJSON("object", []byte("{")); err == nil {
+		t.Fatal("accepted an incomplete value")
+	}
+	want(initial)
 }

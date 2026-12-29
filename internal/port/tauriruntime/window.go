@@ -34,6 +34,12 @@ type WindowEventCloseRequested struct {
 	SignalTx Sender[bool]
 }
 
+// PreventClose signals the current request, as in Tauri's CloseRequestApi.
+// After dispatch it returns SendError and cannot affect another request.
+func (e WindowEventCloseRequested) PreventClose() error {
+	return e.SignalTx.Send(true)
+}
+
 // WindowEventDestroyed says that the window has been destroyed. It is the last event of a window, and
 // the window can already no longer be used: a getter fails in its handlers.
 type WindowEventDestroyed struct{}
@@ -170,12 +176,41 @@ const (
 	CursorIconRowResize
 )
 
-var cursorIconNames = [...]string{
-	"default", "crosshair", "hand", "arrow", "move", "text", "wait", "help", "progress", "notallowed",
-	"contextmenu", "cell", "verticaltext", "alias", "copy", "nodrop", "grab", "grabbing", "allscroll",
-	"zoomin", "zoomout", "eresize", "nresize", "neresize", "nwresize", "sresize", "seresize",
-	"swresize", "wresize", "ewresize", "nsresize", "neswresize", "nwseresize", "colresize", "rowresize",
+var cursorVariants = [...]string{
+	"Default", "Crosshair", "Hand", "Arrow", "Move", "Text",
+	"Wait", "Help", "Progress", "NotAllowed", "ContextMenu", "Cell",
+	"VerticalText", "Alias", "Copy", "NoDrop", "Grab", "Grabbing",
+	"AllScroll", "ZoomIn", "ZoomOut", "EResize", "NResize", "NeResize",
+	"NwResize", "SResize", "SeResize", "SwResize", "WResize", "EwResize",
+	"NsResize", "NeswResize", "NwseResize", "ColResize", "RowResize",
 }
+
+// ParseCursorIcon uses the same spelling as Tauri's CursorIcon visitor.
+func ParseCursorIcon(text string) CursorIcon {
+	input := rustLowercase(text)
+	for i, name := range cursorIconNames {
+		if name == input {
+			return CursorIcon(i)
+		}
+	}
+	return CursorIconDefault
+}
+
+// Variant returns the Rust variant name, for example NotAllowed.
+func (c CursorIcon) Variant() string {
+	if c < 0 || int(c) >= len(cursorVariants) {
+		return cursorVariants[CursorIconDefault]
+	}
+	return cursorVariants[c]
+}
+
+var cursorIconNames = func() [len(cursorVariants)]string {
+	var names [len(cursorVariants)]string
+	for i, name := range cursorVariants {
+		names[i] = rustLowercase(name)
+	}
+	return names
+}()
 
 // UnmarshalJSON is the Deserialize implementation: the case does not matter, and an unknown name is
 // the default cursor.
@@ -184,13 +219,7 @@ func (c *CursorIcon) UnmarshalJSON(data []byte) error {
 	if err != nil {
 		return err
 	}
-	*c = CursorIconDefault
-	s = rustLowercase(s)
-	for i, name := range cursorIconNames {
-		if s == name {
-			*c = CursorIcon(i)
-		}
-	}
+	*c = ParseCursorIcon(s)
 	return nil
 }
 
@@ -361,6 +390,9 @@ type WindowBuilder interface {
 // It owns the window builder and the webview until a runtime takes them. Whoever does not give it to
 // a runtime calls Close.
 type PendingWindow struct {
+	// Multiwebview is the source application's tauri/unstable feature.
+	// FixedWebviews selects the GTK child layout introduced in Tauri 2.13.
+	Multiwebview, FixedWebviews bool
 	// Label is the label that the window will be named.
 	Label string
 	// WindowBuilder is what the window will be created with.
@@ -422,7 +454,7 @@ func (p *PendingWindow) Take() (*PendingWindow, error) {
 	if p.used.Swap(true) {
 		return nil, AlreadyUsedError{"pending window"}
 	}
-	out := &PendingWindow{Label: p.Label, WindowBuilder: p.WindowBuilder}
+	out := &PendingWindow{Label: p.Label, WindowBuilder: p.WindowBuilder, Multiwebview: p.Multiwebview, FixedWebviews: p.FixedWebviews}
 	webview := p.Webview
 	p.WindowBuilder, p.Webview = nil, nil
 	if webview != nil {

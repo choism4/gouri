@@ -25,6 +25,24 @@ func getStateFlags(ps *pluginState, flags *uint32) (StateFlags, error) {
 	return ps.stateFlags, nil
 }
 
+// Before 2.4 both commands require flags. Treat a missing key and a
+// JSON null as separate deserialization errors, as with Rust's u32.
+func (ps *pluginState) flagsArg(item ipc.CommandItem) (*uint32, *ipc.InvokeError) {
+	item.Key = "flags"
+	if ps.api.requiredFlags {
+		var bits uint32
+		if err := ipc.CommandArgFromJSON(item, &bits); err != nil {
+			return nil, err
+		}
+		return &bits, nil
+	}
+	var flags *uint32
+	if err := ipc.CommandArgFromJSON(item, &flags); err != nil {
+		return nil, err
+	}
+	return flags, nil
+}
+
 // saveWindowStateCmd mirrors cmd::save_window_state.
 func saveWindowStateCmd(app *tauri.AppHandle, ps *pluginState, cache *windowStateCache, flags *uint32) error {
 	f, err := getStateFlags(ps, flags)
@@ -84,10 +102,9 @@ func (ps *pluginState) extendAPI(cache *windowStateCache, restoring *restoringWi
 				}
 				return body, nil
 			case "save_window_state":
-				item.Key = "flags"
-				var flags *uint32
-				if err := ipc.CommandArgFromJSON(item, &flags); err != nil {
-					return ipc.InvokeResponseBody{}, err
+				flags, invalid := ps.flagsArg(item)
+				if invalid != nil {
+					return ipc.InvokeResponseBody{}, invalid
 				}
 				if err := saveWindowStateCmd(app, ps, cache, flags); err != nil {
 					failed := ipc.InvokeErrorFromString(err.Error())
@@ -105,10 +122,9 @@ func (ps *pluginState) extendAPI(cache *windowStateCache, restoring *restoringWi
 				if err := ipc.CommandArgFromJSON(item, &label); err != nil {
 					return ipc.InvokeResponseBody{}, err
 				}
-				item.Key = "flags"
-				var flags *uint32
-				if err := ipc.CommandArgFromJSON(item, &flags); err != nil {
-					return ipc.InvokeResponseBody{}, err
+				flags, invalid := ps.flagsArg(item)
+				if invalid != nil {
+					return ipc.InvokeResponseBody{}, invalid
 				}
 				if err := restoreStateCmd(app, ps, cache, restoring, label, flags); err != nil {
 					failed := ipc.InvokeErrorFromString(err.Error())

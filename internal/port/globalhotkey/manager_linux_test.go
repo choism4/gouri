@@ -189,3 +189,30 @@ func TestWithoutXServer(t *testing.T) {
 	}
 	m.Close()
 }
+
+func TestFunctionKeysBeforeGlobalHotkey08(t *testing.T) {
+	for _, v := range []Version{V06, V07, V08} {
+		x := x11{version: v}
+		for key := kt.CodeF1; key <= kt.CodeF24; key++ {
+			h := NewHotKey(kt.ModifiersAlt, key)
+			_, mapped := x.keysym(h)
+			want := key < kt.CodeF13 || v == V08
+			if mapped != want {
+				t.Errorf("version %d, %v mapped %t, want %t", v, key, mapped, want)
+			}
+		}
+		if v != V08 {
+			h := NewHotKey(kt.ModifiersAlt, kt.CodeF13)
+			want := "Unable to register hotkey: Unknown scancode for key: F13"
+			if v == V06 {
+				want = "Unable to register accelerator (unknown scancode for this key: F13)."
+			}
+			if err := x.register(h); err == nil || err.Error() != want {
+				t.Errorf("got %v, want %s", err, want)
+			}
+			if err := x.unregister(h); err == nil || err.Error() != failedToUnregister(h).Error() {
+				t.Errorf("unexpected unregister result: %v", err)
+			}
+		}
+	}
+}

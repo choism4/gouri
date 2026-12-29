@@ -87,11 +87,16 @@ func TestAllAppOptionsForwarded(t *testing.T) {
 		return 200, nil, nil
 	}
 	full := AppOptions{
+		URISchemes:                   map[string]AsyncURIHandler{"custom-app": func(URISchemeContext, URIRequest, URISchemeResponder) {}},
+		RunEvent:                     func(AppHandle, RunEvent) {},
+		States:                       collectOptions(WithState("fixture")).States,
+		Setup:                        func(core.App) error { return nil },
 		Logger:                       slog.New(slog.NewTextHandler(io.Discard, nil)),
 		InitScripts:                  []string{"s1", "s2"},
 		Router:                       func(context.Context, []byte) (string, error) { return "", nil },
 		DirectIPCHandler:             func(context.Context, core.InvokeRequest) core.InvokeResponse { return core.InvokeResponse{} },
 		MainThreadCommands:           []string{"now"},
+		TauriRequestCommands:         []string{"upload"},
 		Scheme:                       "custom",
 		AssetProvider:                fixtureAssetProvider{},
 		ProtocolHandler:              noopProto,
@@ -99,8 +104,14 @@ func TestAllAppOptionsForwarded(t *testing.T) {
 		SmokeTest:                    true,
 		SmokeTimeout:                 5 * time.Second,
 		DevMode:                      true,
+		AppMenu:                      &AppMenu{ID: "test"},
 		MenuItems:                    []core.MenuItem{{ID: "m1", Label: "File"}},
 		MenuHandler:                  func(string) {},
+		MenuEvents:                   []MenuEventHandler{func(MenuApp, string) {}},
+		TrayIconEvents:               []TrayIconEventHandler{func(TrayApp, TrayIconEvent) {}},
+		WindowEvents:                 []WindowEventHandler{func(EventWindow, WindowEvent) {}},
+		WebviewEvents:                []WebviewEventHandler{func(Webview, WebviewEvent) {}},
+		OnWebviewPageLoad:            func(Webview, PageLoadEvent) {},
 		OnWindowCloseRequested:       func(string) bool { return true },
 		OnExitRequested:              func() bool { return true },
 		OnOpenURLs:                   func([]string) {},
@@ -111,6 +122,7 @@ func TestAllAppOptionsForwarded(t *testing.T) {
 		OnDownload:                   func(core.DownloadEvent) core.DownloadDecision { return core.DownloadDecision{} },
 		OnWindowFocusChanged:         func(string, bool) {},
 		OnWindowResized:              func(string, int, int) {},
+		OnWindowMoved:                func(string, int, int) {},
 		OnWindowDestroyed:            func(string) {},
 		OnWindowLiveResize:           func(string, bool) {},
 		OnWindowDPIChanged:           func(string, float64) {},
@@ -148,5 +160,79 @@ func TestAllAppOptionsForwarded(t *testing.T) {
 	}
 	if platformOptions(AppOptions{}) != nil {
 		t.Error("no option at all makes some")
+	}
+}
+
+func TestAppMenuSelection(t *testing.T) {
+	native := WithAppMenu(AppMenu{ID: "bar", Items: []core.MenuItem{{ID: "empty", Submenu: []core.MenuItem{}}}})
+	legacy := WithMenu([]core.MenuItem{{ID: "legacy"}})
+	a := collectOptions(legacy, native)
+	if a.MenuItems != nil || a.AppMenu == nil || a.AppMenu.ID != "bar" || a.AppMenu.Items[0].Submenu == nil {
+		t.Fatalf("native menu %#v", a.AppMenu)
+	}
+	b := collectOptions(native, legacy)
+	if b.AppMenu != nil || len(b.MenuItems) != 1 || b.MenuItems[0].ID != "legacy" {
+		t.Fatalf("Go menu %#v", b.MenuItems)
+	}
+	if collectOptions(WithAppMenu(AppMenu{})).AppMenu == nil {
+		t.Error("explicit empty menu removed")
+	}
+}
+
+func TestMenuEventHandlers(t *testing.T) {
+	var calls []string
+	opts := collectOptions(WithOnMenuEvent(func(_ MenuApp, id string) { calls = append(calls, "first:"+id) }), WithOnMenuEvent(nil), WithOnMenuEvent(func(_ MenuApp, id string) { calls = append(calls, "second:"+id) }))
+	for _, fn := range opts.MenuEvents {
+		fn(nil, "open")
+	}
+	if !reflect.DeepEqual(calls, []string{"first:open", "second:open"}) {
+		t.Errorf("handlers ran in order %v", calls)
+	}
+}
+
+type menuTarget struct {
+	core.App
+	got AppMenu
+}
+
+func (a *menuTarget) SetNativeAppMenu(menu AppMenu) error {
+	a.got = menu
+	return io.ErrClosedPipe
+}
+
+func TestSetAppMenu(t *testing.T) {
+	if SetAppMenu(nil, AppMenu{}) == nil {
+		t.Fatal("no desktop app")
+	}
+	a := &menuTarget{}
+	for _, menu := range []AppMenu{
+		{ID: "bar", Items: []core.MenuItem{{ID: "file", Submenu: []core.MenuItem{}}}},
+		{Default: true},
+		{},
+	} {
+		if err := SetAppMenu(a, menu); err != io.ErrClosedPipe || !reflect.DeepEqual(a.got, menu) {
+			t.Fatalf("got %#v, %v; want %#v and the native error", a.got, err, menu)
+		}
+	}
+}
+
+func TestOnMenuEventBeforeStartup(t *testing.T) {
+	if OnMenuEvent(nil, nil) == nil || OnMenuEvent(nil, func(MenuApp, string) {}) == nil {
+		t.Fatal("no handler or running desktop application")
+	}
+}
+
+func TestTrayEventHandlers(t *testing.T) {
+	var calls []string
+	f := func(_ TrayApp, e TrayIconEvent) { calls = append(calls, e.ID) }
+	opts := collectOptions(WithOnTrayIconEvent(f), WithOnTrayIconEvent(nil), WithOnTrayIconEvent(f))
+	for _, fn := range opts.TrayIconEvents {
+		fn(nil, TrayIconEvent{ID: "icon"})
+	}
+	if !reflect.DeepEqual(calls, []string{"icon", "icon"}) {
+		t.Errorf("tray calls %v", calls)
+	}
+	if OnTrayIconEvent(nil, nil) == nil || OnTrayIconEvent(nil, f) == nil {
+		t.Error("missing handler or application")
 	}
 }

@@ -44,15 +44,17 @@ func (NewWindowDeny) webviewResponse()   {}
 func (NewWindowCreate) webviewResponse() {}
 
 type webviewOptions struct {
-	label      string
-	attrs      rt.WebviewAttributes
-	navigation rt.NavigationHandler
-	resource   rt.WebResourceRequestHandler
-	newWindow  func(*url.URL, rt.NewWindowFeatures) NewWindowResponse
-	title      func(*Webview, string)
-	download   func(*Webview, rt.DownloadEvent) bool
-	page       func(*Webview, PageLoadPayload)
-	permission func(*Webview, rt.PermissionKind) rt.PermissionResponse
+	label                   string
+	attrs                   rt.WebviewAttributes
+	navigation              rt.NavigationHandler
+	resource                rt.WebResourceRequestHandler
+	newWindow               func(*url.URL, rt.NewWindowFeatures) NewWindowResponse
+	configuredNewWindow     tauriutils.OnNewWindow
+	configuredDataDirectory bool
+	title                   func(*Webview, string)
+	download                func(*Webview, rt.DownloadEvent) bool
+	page                    func(*Webview, PageLoadPayload)
+	permission              func(*Webview, rt.PermissionKind) rt.PermissionResponse
 }
 
 // Each setter moves the state into a new owner. Copies share the same claim.
@@ -72,8 +74,8 @@ func WebviewBuilderFromConfig(config *tauriutils.WindowConfig) (*WebviewBuilder,
 	if config == nil {
 		return nil, rt.InvalidArgumentError{What: "the window config is nil"}
 	}
-	// The pinned runtime conversion currently ignores DataDirectory. Keep
-	// the upstream path preparation separate from its attribute mapping.
+	// Resolve the path now. The manager's Tauri version is available only
+	// when this builder is consumed by a window or a child webview.
 	// Unlike upstream's oversight (leaving an invalid path in place when
 	// resolve_data_dir_res is None), clear DataDirectory so an unsafe or
 	// absolute config value is ignored as logged.
@@ -101,7 +103,10 @@ func WebviewBuilderFromConfig(config *tauriutils.WindowConfig) (*WebviewBuilder,
 		return nil, e
 	}
 	a.DataDirectory = c.DataDirectory
-	return ownWebview(&webviewOptions{label: c.Label, attrs: a}), nil
+	return ownWebview(&webviewOptions{
+		label: c.Label, attrs: a, configuredNewWindow: c.OnNewWindow,
+		configuredDataDirectory: c.DataDirectory != nil,
+	}), nil
 }
 func (b *WebviewBuilder) take() *webviewOptions {
 	if b == nil || b.state == nil {
@@ -144,7 +149,10 @@ func (b *WebviewBuilder) InitializationScriptForAllFrames(script string) *Webvie
 	return b.change(func(o *webviewOptions) { o.attrs = o.attrs.WithInitializationScriptOnAllFrames(script) })
 }
 func (b *WebviewBuilder) DataDirectory(dataDirectory string) *WebviewBuilder {
-	return b.change(func(o *webviewOptions) { o.attrs = o.attrs.WithDataDirectory(dataDirectory) })
+	return b.change(func(o *webviewOptions) {
+		o.configuredDataDirectory = false
+		o.attrs = o.attrs.WithDataDirectory(dataDirectory)
+	})
 }
 func (b *WebviewBuilder) DisableDragDropHandler() *WebviewBuilder {
 	return b.change(func(o *webviewOptions) { o.attrs = o.attrs.DisableDragDropHandler() })
@@ -179,6 +187,9 @@ func (b *WebviewBuilder) ZoomHotkeysEnabled(enabled bool) *WebviewBuilder {
 func (b *WebviewBuilder) BrowserExtensionsEnabled(enabled bool) *WebviewBuilder {
 	return b.change(func(o *webviewOptions) { o.attrs = o.attrs.WithBrowserExtensionsEnabled(enabled) })
 }
+func (b *WebviewBuilder) BrowserAcceleratorKeys(enabled bool) *WebviewBuilder {
+	return b.change(func(o *webviewOptions) { o.attrs = o.attrs.WithBrowserAcceleratorKeys(enabled) })
+}
 func (b *WebviewBuilder) UseHTTPSScheme(enabled bool) *WebviewBuilder {
 	return b.change(func(o *webviewOptions) { o.attrs = o.attrs.WithUseHTTPSScheme(enabled) })
 }
@@ -209,6 +220,9 @@ func (b *WebviewBuilder) ExtensionsPath(v string) *WebviewBuilder {
 func (b *WebviewBuilder) DataStoreIdentifier(v [16]byte) *WebviewBuilder {
 	return b.change(func(o *webviewOptions) { o.attrs.DataStoreIdentifier = &v })
 }
+func (b *WebviewBuilder) ProfileIdentifier(v [16]byte) *WebviewBuilder {
+	return b.change(func(o *webviewOptions) { o.attrs.ProfileIdentifier = &v })
+}
 func (b *WebviewBuilder) DisableJavaScript() *WebviewBuilder {
 	return b.change(func(o *webviewOptions) { o.attrs.JavaScriptDisabled = true })
 }
@@ -231,7 +245,7 @@ func (b *WebviewBuilder) OnWebResourceRequest(f rt.WebResourceRequestHandler) *W
 	return b.change(func(o *webviewOptions) { o.resource = f })
 }
 func (b *WebviewBuilder) OnNewWindow(f func(*url.URL, rt.NewWindowFeatures) NewWindowResponse) *WebviewBuilder {
-	return b.change(func(o *webviewOptions) { o.newWindow = f })
+	return b.change(func(o *webviewOptions) { o.newWindow = f; o.configuredNewWindow = tauriutils.OnNewWindow{} })
 }
 func (b *WebviewBuilder) OnDocumentTitleChanged(f func(*Webview, string)) *WebviewBuilder {
 	return b.change(func(o *webviewOptions) { o.title = f })
@@ -255,6 +269,15 @@ func (b *WebviewBuilder) pendingFor(m Manager, identity *viewIdentity) (*rt.Pend
 	o := b.take()
 	if o == nil {
 		return nil, errors.New("webview builder already consumed")
+	}
+	// Before 2.13 the Rust WindowConfig conversion omitted data_directory.
+	// Selecting a different profile here would hide existing web storage.
+	// An explicit builder override takes effect on both versions. Keep the
+	// configured profile for native Gouri apps without a pinned Tauri version.
+	if o.configuredDataDirectory {
+		if ctx := m.manager().context; ctx != nil && ctx.TauriCrateVersion != "" && !coreAtLeast13(ctx.TauriCrateVersion) {
+			o.attrs.DataDirectory = nil
+		}
 	}
 	p, e := rt.NewPendingWebview(o.attrs, o.label)
 	if e != nil {
@@ -283,6 +306,12 @@ func (b *WebviewBuilder) pendingFor(m Manager, identity *viewIdentity) (*rt.Pend
 				}
 			}
 			return rt.NewWindowResponseDeny{}
+		}
+	} else if o.configuredNewWindow.Action != "" {
+		p.NewWindowHandler, e = configNewWindowHandler(m.AppHandle(), label, o.configuredNewWindow)
+		if e != nil {
+			p.Close()
+			return nil, e
 		}
 	}
 	if f := o.title; f != nil {
@@ -586,19 +615,15 @@ func (w *Webview) Dispatch(checked ipc.AuthorizedInvoke, respond func(ipc.Protoc
 	if !ok {
 		return false
 	}
-	w.invoke(req, entries, func(_ ipc.Webview, _ string, r ipc.InvokeResponse, _, _ ipc.CallbackFn) {
-		b := ipc.ProtocolBody{Data: []byte(r.Ok.JSON)}
-		if r.IsErr {
-			b.Data = r.Err.Value
-		} else if r.Ok.Kind == ipc.InvokeResponseBodyRaw {
-			b = ipc.ProtocolBody{Raw: true, Data: r.Ok.Raw}
-		}
-		respond(ipc.ProtocolReply{IsErr: r.IsErr, Body: b})
-	})
+	w.invokeResolved(req, entries, ipc.NewProtocolResolver(w, req, respond))
 	return true
 }
+
 func (w *Webview) invoke(req ipc.InvokeRequest, entries []acl.ResolvedCommand, reply ipc.OwnedInvokeResponder) {
-	resolver := ipc.NewInvokeResolver(w, reply, req.Command, ipc.CallbackFn(req.Callback), ipc.CallbackFn(req.Error))
+	w.invokeResolved(req, entries, ipc.NewInvokeResolver(w, reply, req.Command, ipc.CallbackFn(req.Callback), ipc.CallbackFn(req.Error)))
+}
+
+func (w *Webview) invokeResolved(req ipc.InvokeRequest, entries []acl.ResolvedCommand, resolver ipc.InvokeResolver) {
 	// A synchronous Go panic must not unwind through the native callback.
 	// The resolver consumes its first response, even if the handler then panics.
 	defer func() {
@@ -606,17 +631,12 @@ func (w *Webview) invoke(req ipc.InvokeRequest, entries []acl.ResolvedCommand, r
 			_ = resolver.Reject("Command handler panicked")
 		}
 	}()
-	body := ipc.InvokeBody{JSON: req.Body.Data}
-	if req.Body.Raw {
-		body = ipc.InvokeBody{Kind: ipc.InvokeBodyRaw, Raw: req.Body.Data}
-	}
-	headers := make(http.Header)
-	for _, h := range req.Headers.Iter() {
-		headers.Add(h.Name.String(), string(h.Value.Bytes()))
-	}
 	cmd := req.Command
 	raw, isPlugin := strings.CutPrefix(cmd, "plugin:")
 	host := w.manager().context.DesktopIPC
+	if host != nil && req.Context != nil {
+		req.Context = ipc.WithResolvedScopes(req.Context, entries)
+	}
 	var plugin string
 	if isPlugin {
 		var more bool
@@ -631,8 +651,20 @@ func (w *Webview) invoke(req ipc.InvokeRequest, entries []acl.ResolvedCommand, r
 			}
 			return
 		}
+	} else if host != nil && host.Invoke(w, req, resolver, nil) {
+		// A desktop command handles the authorized request directly.
+		// Build a separate InvokeMessage only for the fallback handler.
+		return
 	}
-	call := ipc.Invoke{Context: req.Context, Message: ipc.NewInvokeMessage(w, cmd, body, headers), Resolver: resolver, ACL: entries, HasACL: entries != nil}
+	body := ipc.InvokeBody{JSON: req.Body.Data}
+	if req.Body.Raw {
+		body = ipc.InvokeBody{Kind: ipc.InvokeBodyRaw, Raw: req.Body.Data}
+	}
+	headers := make(http.Header, req.Headers.KeysLen())
+	for name, value := range req.Headers.All() {
+		headers.Add(name.String(), value.RawString())
+	}
+	call := ipc.Invoke{Context: req.Context, DocumentCurrent: req.Sender.IsCurrent, Message: ipc.NewInvokeMessage(w, cmd, body, headers), Resolver: resolver, ACL: entries, HasACL: entries != nil}
 	var next func([]byte, ipc.InvokeResolver) bool
 	if isPlugin && w.manager().HasPlugin(plugin) {
 		next = func(args []byte, resolver ipc.InvokeResolver) bool {
@@ -644,7 +676,7 @@ func (w *Webview) invoke(req ipc.InvokeRequest, entries []acl.ResolvedCommand, r
 			return w.manager().ExtendAPI(plugin, call)
 		}
 	}
-	if host != nil && host.Invoke(w, req, resolver, next) {
+	if isPlugin && host != nil && host.Invoke(w, req, resolver, next) {
 		return
 	}
 	if isPlugin {

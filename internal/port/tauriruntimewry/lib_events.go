@@ -140,7 +140,14 @@ func (c *Context) handleQueuedMessage(message Message, eventLoop *tao.EventLoopW
 			return
 		}
 	case MessageRequestExit:
-		if !exitPrevented(callback, &m.Code) {
+		if exitPrevented(callback, &m.Code) {
+			return
+		}
+		// In 2.11.4 and earlier only the callback receives the requested
+		// code. It can still prevent an exit or recognize a restart.
+		if c.zeroExitStatus {
+			*controlFlow = tao.ControlFlowExit
+		} else {
 			*controlFlow = tao.ControlFlowExitWithCode{Code: m.Code}
 		}
 		return
@@ -216,21 +223,27 @@ func (c *Context) handleWindowEvent(id tauriruntime.WindowID, event tao.WindowEv
 		if w == nil || w.inner == nil {
 			return
 		}
-		size := orZero(event.Size.ToLogicalF32(w.inner.ScaleFactor()))
-		webviews := w.cloneWebviews()
-		defer dropWebviews(webviews)
-		for _, webview := range webviews {
-			b := webview.bounds
-			if b == nil {
-				continue
-			}
-			err := webview.SetBounds(rectToWry(tauriruntime.Rect{
-				Position: dpi.LogicalPosition{X: float64(size.Width * b.xRate), Y: float64(size.Height * b.yRate)},
-				Size:     dpi.LogicalSize{Width: float64(size.Width * b.widthRate), Height: float64(size.Height * b.heightRate)},
-			}))
-			if err != nil {
-				slog.Error("failed to autoresize webview", "err", err)
-			}
+		if w.inner.gtkRoom == nil {
+			w.sizeToRoom(orZero(event.Size.ToLogicalF32(w.inner.ScaleFactor())))
+		}
+	}
+}
+
+// A fixed GTK container can change size even when its window does not.
+func (w *windowWrapper) sizeToRoom(size dpi.LogicalSizeF32) {
+	webviews := w.cloneWebviews()
+	defer dropWebviews(webviews)
+	for _, webview := range webviews {
+		b := webview.bounds
+		if b == nil {
+			continue
+		}
+		err := webview.SetBounds(rectToWry(tauriruntime.Rect{
+			Position: dpi.LogicalPosition{X: float64(size.Width * b.xRate), Y: float64(size.Height * b.yRate)},
+			Size:     dpi.LogicalSize{Width: float64(size.Width * b.widthRate), Height: float64(size.Height * b.heightRate)},
+		}))
+		if err != nil {
+			slog.Error("failed to autoresize webview", "err", err)
 		}
 	}
 }

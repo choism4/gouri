@@ -9,11 +9,15 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/choism4/gouri/internal/port/notify"
 )
 
 func TestStartBuiltinDevServerServesAndBlocksTraversal(t *testing.T) {
@@ -149,11 +153,48 @@ func TestBuiltinDevServerReloadWebSocket(t *testing.T) {
 	}
 
 	// Allowed origin upgrades to 101 and receives {"reload": true} on NotifyReload.
+	_, br := connectReload(t, srv)
+	srv.NotifyReload()
+	expectReload(t, br)
+
+	// Verify isAllowedOrigin accepts tauri:// and tauri.localhost.
+	if !isAllowedOrigin("tauri://localhost", "127.0.0.1", 1430) {
+		t.Fatal("expected tauri://localhost origin allowed")
+	}
+	if !isAllowedOrigin("http://tauri.localhost", "127.0.0.1", 1430) {
+		t.Fatal("expected http://tauri.localhost origin allowed")
+	}
+}
+
+func TestBuiltinDevServerParsesHostHeader(t *testing.T) {
+	for _, tc := range []struct {
+		raw, uri, host string
+		port           int
+	}{
+		{"127.0.0.1:1430", "/", "127.0.0.1", 1430},
+		{"[::1]:1430", "/", "::1", 1430},
+		{"LocalHost", "/", "localhost", 0},
+		{"", "/", "", 0},
+		{"", "http://127.0.0.1:1430/", "127.0.0.1", 1430},
+	} {
+		u, err := url.Parse(tc.uri)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, port := requestHostAndPort(&http.Request{Host: tc.raw, URL: u})
+		if got != tc.host || port != tc.port {
+			t.Errorf("requestHostAndPort(%q, %q) = (%q, %d), want (%q, %d)", tc.raw, tc.uri, got, port, tc.host, tc.port)
+		}
+	}
+}
+
+func connectReload(t *testing.T, srv *BuiltinDevServer) (net.Conn, *bufio.Reader) {
+	t.Helper()
 	conn, err := net.DialTimeout("tcp", srv.Addr.String(), 2*time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer conn.Close()
+	t.Cleanup(func() { _ = conn.Close() })
 	_ = conn.SetDeadline(time.Now().Add(3 * time.Second))
 	fmt.Fprintf(conn, "GET /__tauri_cli HTTP/1.1\r\nHost: %s\r\nOrigin: http://%s\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n", srv.Addr.String(), srv.Addr.String())
 	br := bufio.NewReader(conn)
@@ -171,13 +212,20 @@ func TestBuiltinDevServerReloadWebSocket(t *testing.T) {
 		srv.mu.Lock()
 		n := len(srv.clients)
 		srv.mu.Unlock()
-		if n == 1 || time.Now().After(deadline) {
+		if n == 1 {
 			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("reload client not registered")
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
-	srv.NotifyReload()
 
+	return conn, br
+}
+
+func expectReload(t *testing.T, br *bufio.Reader) {
+	t.Helper()
 	var hdr [2]byte
 	if _, err := io.ReadFull(br, hdr[:]); err != nil {
 		t.Fatalf("read WS frame header: %v", err)
@@ -193,11 +241,103 @@ func TestBuiltinDevServerReloadWebSocket(t *testing.T) {
 		t.Fatalf("WS reload payload = %q, want %q", string(payload), `{"reload": true}`)
 	}
 
-	// Verify isAllowedOrigin accepts tauri:// and tauri.localhost.
-	if !isAllowedOrigin("tauri://localhost", "127.0.0.1", 1430) {
-		t.Fatal("expected tauri://localhost origin allowed")
+}
+
+// FSEvents may deliver changes from immediately before subscription.
+// Opening the file can send Created before WriteFile writes the first
+// byte. On macOS wait for the content change on a separate watch so that
+// the dev server cannot mistake that write for a later reload.
+func writeInitialAsset(t *testing.T, path string) {
+	t.Helper()
+	ready := make(chan struct{}, 1)
+	w, err := notify.New(func(e notify.Event, _ error) {
+		written := e.Kind.Type == "create"
+		if runtime.GOOS == "darwin" {
+			written = e.Kind == notify.DataContent
+		}
+		if written && len(e.Paths) == 1 && filepath.Base(e.Paths[0]) == filepath.Base(path) {
+			select {
+			case ready <- struct{}{}:
+			default:
+			}
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
-	if !isAllowedOrigin("http://tauri.localhost", "127.0.0.1", 1430) {
-		t.Fatal("expected http://tauri.localhost origin allowed")
+	defer w.Close()
+	if err := w.Watch(filepath.Dir(path), false); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("first"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-ready:
+	case <-time.After(6 * time.Second):
+		t.Fatal("did not observe the initial asset write")
+	}
+}
+
+func TestBuiltinDevServerReloadsNestedChanges(t *testing.T) {
+	dist := t.TempDir()
+	nested := filepath.Join(dist, "scripts", "src")
+	if err := os.MkdirAll(nested, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(nested, "app.js")
+	writeInitialAsset(t, file)
+	// Enumerate the new directories before watching. On Windows their
+	// first lookup after creation can report Modify(Any) for both of
+	// them, even in the Rust watcher and without reading app.js.
+	for _, dir := range []string{filepath.Dir(nested), nested} {
+		if _, err := os.ReadDir(dir); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var zero uint16
+	srv, err := StartBuiltinDevServer(dist, nil, &zero)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer srv.Close()
+	conn, br := connectReload(t, srv)
+	// A normal page serving its own assets must never trigger a reload loop.
+	resp, err := http.Get(srv.URL() + "/scripts/src/app.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if err != nil || resp.StatusCode != http.StatusOK || string(body) != "first" {
+		t.Fatalf("serve nested asset: status %d, body %q, error %v", resp.StatusCode, body, err)
+	}
+	if err := conn.SetReadDeadline(time.Now().Add(1600 * time.Millisecond)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := br.Peek(1); !os.IsTimeout(err) {
+		t.Fatalf("read triggered reload or lost connection: %v", err)
+	}
+	if err := conn.SetReadDeadline(time.Now().Add(6 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	// Save through a temporary file as an editor does. The Tauri CLI
+	// checks the first event in the batch, which on Linux can be Open
+	// for writes performed in place.
+	saved := filepath.Join(nested, ".save.js")
+	for _, v := range []string{"second", "third"} {
+		if err := os.WriteFile(saved, []byte(v), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Rename(saved, file); err != nil {
+		t.Fatal(err)
+	}
+	expectReload(t, br)
+	if err := conn.SetReadDeadline(time.Now().Add(600 * time.Millisecond)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := br.Peek(1); !os.IsTimeout(err) {
+		t.Fatalf("another notification for the same burst: %v", err)
 	}
 }

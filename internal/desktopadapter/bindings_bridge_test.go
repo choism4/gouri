@@ -58,6 +58,7 @@ func TestPluginBridgePrecedenceACLAndFallback(t *testing.T) {
 				"plugin:custom|ping",
 				"plugin:custom|not_found",
 				"plugin:nobody|ping",
+				"absent",
 			},
 		}},
 	}
@@ -179,6 +180,10 @@ func TestPluginBridgePrecedenceACLAndFallback(t *testing.T) {
 		t.Fatalf("custom|ping: isErr=%v body=%q routerDelta=%d", isErr, body, routerCalls.Load()-beforeR)
 	}
 
+	if isErr, body = call("absent"); !isErr || body != `"Command absent not found"` {
+		t.Errorf("unknown Tauri command: isErr=%v body=%q", isErr, body)
+	}
+
 	// 4. Plugin unknown to both manager and router returns upstream "plugin <name> not found".
 	isErr, body = call("plugin:nobody|ping")
 	if !isErr || body != `"plugin nobody not found"` {
@@ -194,6 +199,9 @@ func TestPluginBridgePrecedenceACLAndFallback(t *testing.T) {
 	// 6. window.__GOURI__ says that it wants the contract of pkg/plugin, so the router comes first. What the router
 	// does not know goes to the manager.
 	headers.Insert(http.MustParseHeaderName("X-Gouri-Contract"), http.MustHeaderValue("1"))
+	if isErr, body = call("absent"); !isErr || !strings.Contains(body, ipc.ErrCodeUnknownCommand) {
+		t.Errorf("unknown Gouri command: isErr=%v body=%q", isErr, body)
+	}
 	for _, plain = range []bool{false, true} {
 		for cmd, want := range map[string]string{
 			"plugin:translated|ping":  `"from-router"`,

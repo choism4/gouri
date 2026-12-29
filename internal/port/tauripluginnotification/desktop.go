@@ -116,6 +116,7 @@ func performedPayload(actionID string, notification any) map[string]any {
 
 // Notification mirrors crate::desktop::Notification.
 type Notification struct {
+	notificationAPI
 	app    *tauri.AppHandle
 	shared *shared
 }
@@ -130,9 +131,10 @@ func initDesktop(app *tauri.AppHandle) *Notification {
 // Builder mirrors Notification::builder.
 func (n *Notification) Builder() *NotificationBuilder {
 	return &NotificationBuilder{
-		app:    n.app,
-		shared: n.shared,
-		data:   DefaultNotificationData(),
+		notificationAPI: n.notificationAPI,
+		app:             n.app,
+		shared:          n.shared,
+		data:            DefaultNotificationData(),
 	}
 }
 
@@ -209,6 +211,7 @@ func (n *Notification) removeWindowListeners(windowLabel string) {
 
 // NotificationBuilder mirrors crate::NotificationBuilder.
 type NotificationBuilder struct {
+	notificationAPI
 	app     *tauri.AppHandle
 	shared  *shared
 	data    NotificationData
@@ -367,6 +370,9 @@ func (b *NotificationBuilder) prepare() impNotification {
 			}
 		}
 	}
+	if b.ignoreSound {
+		imp.sound = nil
+	}
 	imp.report = b.shared.hasListeners()
 	if imp.report && b.data.ActionTypeID != nil {
 		b.shared.mu.Lock()
@@ -378,6 +384,11 @@ func (b *NotificationBuilder) prepare() impNotification {
 	}
 	// A notification without a JSON form, with a date before the year 0, is null.
 	imp.data, _ = toValue(&b.data)
+	if data, ok := imp.data.(map[string]any); ok && b.beforeChronometer {
+		delete(data, "when")
+		delete(data, "usesChronometer")
+		delete(data, "chronometerCountDown")
+	}
 	return imp
 }
 

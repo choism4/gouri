@@ -23,6 +23,42 @@ import (
 // RouterFunc takes a raw IPC message of a page and returns the JavaScript that answers it.
 type RouterFunc func(ctx context.Context, raw []byte) (evalJS string, err error)
 
+// WithState adds a Builder.manage call before plugin setup and startup.
+func WithState[T any](value T) Option {
+	return func(a *App) {
+		a.set.states = append(a.set.states, func(b *tauri.Builder) (*tauri.Builder, error) {
+			return tauri.BuilderManage(b, value)
+		})
+	}
+}
+
+// WithURISchemeProtocol keeps native handlers independent of the primary
+// content provider and the single-value SchemeHandler interface.
+func WithURISchemeProtocol(name string, fn tauri.AsyncProtocol) Option {
+	return func(a *App) {
+		if a.set.uriSchemes == nil {
+			a.set.uriSchemes = make(map[string]tauri.AsyncProtocol)
+		}
+		a.set.uriSchemes[name] = fn
+	}
+}
+
+// WithRunEvent sets the callback passed to the native event loop.
+func WithRunEvent(fn tauri.RunCallback) Option {
+	return func(a *App) { a.set.runEvent = fn }
+}
+
+// WithSetup runs fn once on the owner thread after the configured windows
+// and assets are ready and before the Ready event.
+func WithSetup(fn func(core.App) error) Option {
+	return func(a *App) {
+		a.set.setup = nil
+		if fn != nil {
+			a.set.setup = func() error { return fn(a) }
+		}
+	}
+}
+
 // WithLogger sets the logger. The default writes JSON to stderr.
 func WithLogger(l *slog.Logger) Option {
 	return func(a *App) {
@@ -53,11 +89,25 @@ func WithMainThreadCommands(names ...string) Option {
 	return func(a *App) {
 		if a.set.mainThread == nil {
 			a.set.mainThread = map[string]bool{}
+			a.set.exactMain = map[string]bool{}
 		}
 		for _, name := range names {
 			a.set.mainThread[ipc.CanonicalCommand(name)] = true
+			a.set.exactMain[name] = true
 		}
 	}
+}
+
+func (s *settings) async(name string, exact bool) bool {
+	if exact {
+		return !s.exactMain[name]
+	}
+	return !s.mainThread[name]
+}
+
+// WithTauriRequestCommands identifies the generated request bindings.
+func WithTauriRequestCommands(names ...string) Option {
+	return func(a *App) { a.set.requests = append(a.set.requests, names...) }
 }
 
 // WithDirectIPCHandler is WithRouter without the envelope of JSON.
@@ -103,7 +153,7 @@ func WithDevMode(enabled bool) Option {
 // WithMenu sets the menu bar, see App.SetMenu. Without it an application has the menu bar that Tauri gives it: a
 // standard one on macOS and none elsewhere.
 func WithMenu(items []core.MenuItem) Option {
-	return func(a *App) { a.menuItems = cloneMenu(items) }
+	return func(a *App) { a.menuItems = desktopadapter.CloneMenuItems(items) }
 }
 
 // WithMenuHandler sets the function that gets the ID of a clicked menu item. It does not run on the main thread.
@@ -152,11 +202,51 @@ func WithIPCPolicy(policy *ipc.IPCPolicy) Option {
 func WithTauriPlugins(plugins ...tauripluginref.Plugin) Option {
 	return func(a *App) {
 		for _, p := range plugins {
-			if port, ok := p.Port.(*tauri.Plugin); ok && port != nil {
-				a.set.plugins = append(a.set.plugins, port)
-			} else {
-				a.set.fail(fmt.Errorf("runtime: %q is not a plugin of pkg/tauriplugin", p.Name))
+			guest, only := p.Port.(tauripluginref.Guest)
+			if only {
+				p.Port = guest.Port
 			}
+			port, ok := p.Port.(*tauri.Plugin)
+			if !ok || port == nil {
+				a.set.fail(fmt.Errorf("runtime: %q is not a plugin of pkg/tauriplugin", p.Name))
+				continue
+			}
+			// A guest API is compiled once even when a later option
+			// registers the backend. Most scripts define a read-only property.
+			if port.GlobalAPI != "" && !slices.Contains(a.set.globalAPIs, port.GlobalAPI) {
+				a.set.globalAPIs = append(a.set.globalAPIs, port.GlobalAPI)
+			}
+			if only {
+				a.set.guestOnly = append(a.set.guestOnly, port.Name)
+			} else {
+				a.set.plugins = append(a.set.plugins, port)
+			}
+		}
+	}
+}
+
+// WithOnWindowEvent adds a handler after the manager has emitted the
+// page event. Use the window supplied by the dispatcher, even for Destroyed.
+func WithOnWindowEvent(fn func(*tauri.Window, tauri.WindowEvent)) Option {
+	return func(a *App) {
+		if fn != nil {
+			a.hooks.Change(func(c *desktopadapter.Callbacks) { c.WindowEvents = append(c.WindowEvents, fn) })
+		}
+	}
+}
+
+// WithOnWebviewPageLoad sets the Tauri application-level load callback.
+func WithOnWebviewPageLoad(fn func(*tauri.Webview, core.PageLoadEvent)) Option {
+	return func(a *App) {
+		a.hooks.Change(func(c *desktopadapter.Callbacks) { c.OnWebviewPageLoad = fn })
+	}
+}
+
+// WithOnWebviewEvent registers a native handler for all webviews.
+func WithOnWebviewEvent(fn func(*tauri.Webview, tauri.WebviewEvent)) Option {
+	return func(a *App) {
+		if fn != nil {
+			a.hooks.Change(func(c *desktopadapter.Callbacks) { c.WebviewEvents = append(c.WebviewEvents, fn) })
 		}
 	}
 }
@@ -254,6 +344,16 @@ func WithOnWindowResized(fn func(label string, width, height int)) Option {
 // SetOnWindowResized is WithOnWindowResized at any time.
 func (a *App) SetOnWindowResized(fn func(label string, width, height int)) {
 	a.hooks.Change(func(c *desktopadapter.Callbacks) { c.OnResized = fn })
+}
+
+// WithOnWindowMoved reports a window's new outer position in physical pixels.
+func WithOnWindowMoved(fn func(label string, x, y int)) Option {
+	return func(a *App) { a.SetOnWindowMoved(fn) }
+}
+
+// SetOnWindowMoved is WithOnWindowMoved at any time.
+func (a *App) SetOnWindowMoved(fn func(label string, x, y int)) {
+	a.hooks.Change(func(c *desktopadapter.Callbacks) { c.OnMoved = fn })
 }
 
 // WithOnWindowDestroyed sets the function that hears once of the end of each window.

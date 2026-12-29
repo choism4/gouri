@@ -45,6 +45,7 @@ var (
 	_ = desktop.WithOnWindowFocusChanged
 	_ = desktop.WithOnWindowLiveResize
 	_ = desktop.WithOnWindowResized
+	_ = desktop.WithOnWindowMoved
 	_ = desktop.WithRawIPCHandler
 	_ = desktop.WithRouter
 	_ = desktop.WithSchemeHandler

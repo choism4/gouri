@@ -20,6 +20,7 @@ const (
 	BundleTypeDeb      BundleType = "deb"
 	BundleTypeRpm      BundleType = "rpm"
 	BundleTypeAppImage BundleType = "appimage"
+	BundleTypePacman   BundleType = "pacman"
 	BundleTypeMsi      BundleType = "msi"
 	BundleTypeNsis     BundleType = "nsis"
 	BundleTypeApp      BundleType = "app"
@@ -31,6 +32,7 @@ func allBundleTypes() []BundleType {
 		BundleTypeDeb,
 		BundleTypeRpm,
 		BundleTypeAppImage,
+		BundleTypePacman,
 		BundleTypeMsi,
 		BundleTypeNsis,
 		BundleTypeApp,
@@ -52,6 +54,8 @@ func decodeBundleType(v any) (BundleType, error) {
 		return BundleTypeRpm, nil
 	case "appimage":
 		return BundleTypeAppImage, nil
+	case "pacman":
+		return BundleTypePacman, nil
 	case "msi":
 		return BundleTypeMsi, nil
 	case "nsis":
@@ -100,13 +104,20 @@ func (b BundleTarget) ToVec() []BundleType {
 	}
 }
 
-func decodeBundleTarget(v any) (BundleTarget, error) {
+// CheckBundleTarget uses the source release's list in errors as well as
+// when accepting individual targets or arrays of targets.
+func (s ConfigSchema) CheckBundleTarget(v any) error {
+	_, err := decodeBundleTarget(v, s.Minor >= 11)
+	return err
+}
+
+func decodeBundleTarget(v any, pacman bool) (BundleTarget, error) {
 	// BundleTargetInner untagged order: List(Vec<BundleType>), One(BundleType), All(String).
 	if arr, ok := v.([]any); ok {
 		list := make([]BundleType, len(arr))
 		for i, item := range arr {
 			bt, err := decodeBundleType(item)
-			if err != nil {
+			if err != nil || !pacman && bt == BundleTypePacman {
 				return BundleTarget{}, fmt.Errorf("data did not match any variant of untagged enum BundleTargetInner")
 			}
 			list[i] = bt
@@ -114,16 +125,18 @@ func decodeBundleTarget(v any) (BundleTarget, error) {
 		return BundleTarget{Kind: BundleTargetList, List: list}, nil
 	}
 	if s, ok := v.(string); ok {
-		if bt, err := decodeBundleType(s); err == nil {
+		if bt, err := decodeBundleType(s); err == nil && (pacman || bt != BundleTypePacman) {
 			return BundleTarget{Kind: BundleTargetOne, One: bt}, nil
 		}
 		if strings.ToLower(s) == "all" {
 			return BundleTarget{Kind: BundleTargetAll}, nil
 		}
 		parts := allBundleTypes()
-		formatted := make([]string, len(parts))
-		for i, b := range parts {
-			formatted[i] = "`" + string(b) + "`"
+		formatted := make([]string, 0, len(parts))
+		for _, b := range parts {
+			if pacman || b != BundleTypePacman {
+				formatted = append(formatted, "`"+string(b)+"`")
+			}
 		}
 		return BundleTarget{}, fmt.Errorf("invalid bundle type %s, expected one of `all`, %s", s, strings.Join(formatted, ", "))
 	}
@@ -200,8 +213,13 @@ func (c AppImageConfig) writeJSON(j *jsonBuf) {
 	j.writeByte('}')
 }
 
+// DebCompression has the same tagged variants and integer types as
+// RpmCompression in tauri-utils 2.11.1.
+type DebCompression = RpmCompression
+
 // DebConfig mirrors DebConfig in config.rs (#[skip_serializing_none]).
 type DebConfig struct {
+	Compression       *DebCompression
 	Depends           *[]string
 	Recommends        *[]string
 	Provides          *[]string
@@ -223,6 +241,7 @@ func defaultDebConfig() DebConfig {
 }
 
 var debKeys = map[string]string{
+	"compression":         "compression",
 	"depends":             "depends",
 	"recommends":          "recommends",
 	"provides":            "provides",
@@ -249,7 +268,7 @@ func decodeDebConfig(v any) (DebConfig, error) {
 	if err != nil {
 		return DebConfig{}, err
 	}
-	fm, err := serdeMatchFields(m, debKeys, "`depends`, `recommends`, `provides`, `conflicts`, `replaces`, `files`, `section`, `priority`, `changelog`, `desktopTemplate`, `preInstallScript`, `postInstallScript`, `preRemoveScript`, `postRemoveScript`", true)
+	fm, err := serdeMatchFields(m, debKeys, "`depends`, `recommends`, `provides`, `conflicts`, `replaces`, `files`, `section`, `priority`, `changelog`, `desktopTemplate`, `preInstallScript`, `postInstallScript`, `preRemoveScript`, `postRemoveScript`, `compression`", true)
 	if err != nil {
 		return DebConfig{}, err
 	}
@@ -324,6 +343,13 @@ func decodeDebConfig(v any) (DebConfig, error) {
 			return DebConfig{}, err
 		}
 	}
+	if val, ok := fm["compression"]; ok && val != nil {
+		comp, err := decodeRpmCompression(val)
+		if err != nil {
+			return DebConfig{}, err
+		}
+		out.Compression = &comp
+	}
 	return out, nil
 }
 
@@ -345,6 +371,10 @@ func (c DebConfig) writeJSON(j *jsonBuf) {
 	j.writeOptString(&first, "postInstallScript", c.PostInstallScript, true)
 	j.writeOptString(&first, "preRemoveScript", c.PreRemoveScript, true)
 	j.writeOptString(&first, "postRemoveScript", c.PostRemoveScript, true)
+	if c.Compression != nil {
+		j.writeFieldPrefix(&first, "compression")
+		c.Compression.writeJSON(j)
+	}
 	j.writeByte('}')
 }
 
@@ -353,6 +383,9 @@ type LinuxConfig struct {
 	AppImage AppImageConfig
 	Deb      DebConfig
 	Rpm      RpmConfig
+	// Keep the serialized defaults of older projects when this 2.13
+	// field is absent.
+	Pacman *PacmanConfig
 }
 
 func defaultLinuxConfig() LinuxConfig {
@@ -367,6 +400,7 @@ var linuxKeys = map[string]string{
 	"appimage": "appimage",
 	"deb":      "deb",
 	"rpm":      "rpm",
+	"pacman":   "pacman",
 }
 
 func decodeLinuxConfig(v any) (LinuxConfig, error) {
@@ -374,7 +408,7 @@ func decodeLinuxConfig(v any) (LinuxConfig, error) {
 	if err != nil {
 		return LinuxConfig{}, err
 	}
-	fm, err := serdeMatchFields(m, linuxKeys, "`appimage`, `deb`, `rpm`", true)
+	fm, err := serdeMatchFields(m, linuxKeys, "`appimage`, `deb`, `rpm`, `pacman`", true)
 	if err != nil {
 		return LinuxConfig{}, err
 	}
@@ -394,6 +428,11 @@ func decodeLinuxConfig(v any) (LinuxConfig, error) {
 			return LinuxConfig{}, err
 		}
 	}
+	if val, ok := fm["pacman"]; ok {
+		if out.Pacman, err = decodePacmanConfig(val); err != nil {
+			return LinuxConfig{}, err
+		}
+	}
 	return out, nil
 }
 
@@ -404,6 +443,10 @@ func (c LinuxConfig) writeJSON(j *jsonBuf) {
 	c.Deb.writeJSON(j)
 	j.writeRaw(`,"rpm":`)
 	c.Rpm.writeJSON(j)
+	if c.Pacman != nil {
+		j.writeRaw(`,"pacman":`)
+		c.Pacman.writeJSON(j)
+	}
 	j.writeByte('}')
 }
 
@@ -792,6 +835,23 @@ var dmgKeys = map[string]string{
 	"app-position":                "appPosition",
 	"applicationFolderPosition":   "applicationFolderPosition",
 	"application-folder-position": "applicationFolderPosition",
+}
+
+// UnmarshalDmgConfigJSON reads the dmg section using the same defaults and
+// validation as the complete Tauri config.
+func UnmarshalDmgConfigJSON(data []byte) (DmgConfig, error) {
+	v, err := decodeStrictJSONRaw(data)
+	if err != nil {
+		return DmgConfig{}, err
+	}
+	return decodeDmgConfig(v)
+}
+
+// MarshalJSON writes the Tauri representation, including default positions.
+func (c DmgConfig) MarshalJSON() ([]byte, error) {
+	var j jsonBuf
+	c.writeJSON(&j)
+	return []byte(j.b.String()), nil
 }
 
 func decodeDmgConfig(v any) (DmgConfig, error) {
@@ -1279,8 +1339,10 @@ func (c WixConfig) writeJSON(j *jsonBuf) {
 	j.writeBool(c.EnableElevatedUpdateTask)
 	j.writeOptString(&first, "bannerPath", c.BannerPath, false)
 	j.writeOptString(&first, "dialogImagePath", c.DialogImagePath, false)
-	j.writeFieldPrefix(&first, "fipsCompliant")
-	j.writeBool(c.FipsCompliant)
+	if j.contextSince(7) {
+		j.writeFieldPrefix(&first, "fipsCompliant")
+		j.writeBool(c.FipsCompliant)
+	}
 	j.writeByte('}')
 }
 
@@ -1305,6 +1367,7 @@ const (
 
 // NsisConfig mirrors NsisConfig in config.rs (no skip_serializing_none).
 type NsisConfig struct {
+	InstallerTarget         string
 	Template                *string
 	HeaderImage             *string
 	SidebarImage            *string
@@ -1329,6 +1392,7 @@ func defaultNsisConfig() NsisConfig {
 }
 
 var nsisKeys = map[string]string{
+	"installerTarget": "installerTarget", "installer-target": "installerTarget",
 	"template":                  "template",
 	"headerImage":               "headerImage",
 	"header-image":              "headerImage",
@@ -1365,6 +1429,17 @@ func decodeNsisConfig(v any) (NsisConfig, error) {
 		return NsisConfig{}, err
 	}
 	out := defaultNsisConfig()
+	if val, ok := fm["installerTarget"]; ok {
+		out.InstallerTarget, err = serdeExpectString(val)
+		if err != nil {
+			return NsisConfig{}, err
+		}
+		switch out.InstallerTarget {
+		case "x86-unicode", "x86-ansi", "amd64-unicode":
+		default:
+			return NsisConfig{}, serdeUnknownVariant(out.InstallerTarget, "`x86-unicode`, `x86-ansi`, `amd64-unicode`")
+		}
+	}
 	if val, ok := fm["template"]; ok {
 		if out.Template, err = serdeExpectOptString(val); err != nil {
 			return NsisConfig{}, err
@@ -1458,11 +1533,21 @@ func (c NsisConfig) writeJSON(j *jsonBuf) {
 	j.writeByte('{')
 	first := true
 	j.writeOptString(&first, "template", c.Template, false)
+	if c.InstallerTarget != "" || j.context != nil && j.contextSince(11) {
+		target := c.InstallerTarget
+		if target == "" {
+			target = "x86-unicode"
+		}
+		j.writeFieldPrefix(&first, "installerTarget")
+		j.writeString(target)
+	}
 	j.writeOptString(&first, "headerImage", c.HeaderImage, false)
 	j.writeOptString(&first, "sidebarImage", c.SidebarImage, false)
 	j.writeOptString(&first, "installerIcon", c.InstallerIcon, false)
-	j.writeOptString(&first, "uninstallerIcon", c.UninstallerIcon, false)
-	j.writeOptString(&first, "uninstallerHeaderImage", c.UninstallerHeaderImage, false)
+	if j.contextSince(9) {
+		j.writeOptString(&first, "uninstallerIcon", c.UninstallerIcon, false)
+		j.writeOptString(&first, "uninstallerHeaderImage", c.UninstallerHeaderImage, false)
+	}
 	j.writeFieldPrefix(&first, "installMode")
 	j.writeString(string(c.InstallMode))
 	j.writeOptStringSlice(&first, "languages", c.Languages, false)
@@ -1487,6 +1572,16 @@ type WebviewInstallMode struct {
 // DefaultWebviewInstallMode returns DownloadBootstrapper { silent: true }.
 func DefaultWebviewInstallMode() WebviewInstallMode {
 	return WebviewInstallMode{Type: "downloadBootstrapper", Silent: true}
+}
+
+// UnmarshalWebviewInstallModeJSON uses the tagged variants from WindowsConfig
+// when the configuration translator reads the field on its own.
+func UnmarshalWebviewInstallModeJSON(data []byte) (WebviewInstallMode, error) {
+	v, err := decodeStrictJSONRaw(data)
+	if err != nil {
+		return WebviewInstallMode{}, err
+	}
+	return decodeWebviewInstallMode(v)
 }
 
 func decodeWebviewInstallMode(v any) (WebviewInstallMode, error) {
@@ -1562,6 +1657,23 @@ type CustomSignCommandConfig struct {
 	Command  string
 	Cmd      string
 	Args     []string
+}
+
+// UnmarshalSignCommandJSON accepts either the Tauri CLI command string or
+// an object with a command and a list of arguments.
+func UnmarshalSignCommandJSON(data []byte) (*CustomSignCommandConfig, error) {
+	if len(data) == 0 {
+		return nil, nil
+	}
+	v, err := decodeStrictJSONRaw(data)
+	if err != nil || v == nil {
+		return nil, err
+	}
+	c, err := decodeCustomSignCommandConfig(v)
+	if err != nil {
+		return nil, err
+	}
+	return &c, nil
 }
 
 func decodeCustomSignCommandConfig(v any) (CustomSignCommandConfig, error) {
@@ -1729,7 +1841,9 @@ func (c WindowsConfig) writeJSON(j *jsonBuf) {
 	c.WebviewInstallMode.writeJSON(j)
 	j.writeFieldPrefix(&first, "allowDowngrades")
 	j.writeBool(c.AllowDowngrades)
-	j.writeOptString(&first, "minimumWebview2Version", c.MinimumWebview2Version, false)
+	if j.contextSince(9) {
+		j.writeOptString(&first, "minimumWebview2Version", c.MinimumWebview2Version, false)
+	}
 	j.writeFieldPrefix(&first, "wix")
 	if c.Wix == nil {
 		j.writeRaw("null")
@@ -1748,8 +1862,10 @@ func (c WindowsConfig) writeJSON(j *jsonBuf) {
 	} else {
 		c.SignCommand.writeJSON(j)
 	}
-	j.writeFieldPrefix(&first, "bundleVCRuntime")
-	j.writeBool(c.BundleVCRuntime)
+	if j.contextSince(10) {
+		j.writeFieldPrefix(&first, "bundleVCRuntime")
+		j.writeBool(c.BundleVCRuntime)
+	}
 	j.writeByte('}')
 }
 
@@ -1893,6 +2009,33 @@ var fileAssocKeys = map[string]string{
 	"android-intent-action-filters": "androidIntentActionFilters",
 }
 
+// UnmarshalFileAssociationsJSON shares BundleConfig's defaults and validation
+// with the desktop runtime and the platform installer templates.
+func UnmarshalFileAssociationsJSON(data []byte) (*[]FileAssociation, error) {
+	return unmarshalOptional(data, decodeFileAssociations)
+}
+
+func decodeFileAssociations(v any) ([]FileAssociation, error) {
+	items, err := serdeExpectArray(v)
+	if err != nil {
+		return nil, err
+	}
+	list := make([]FileAssociation, len(items))
+	for i, item := range items {
+		if list[i], err = decodeFileAssociation(item); err != nil {
+			return nil, fmt.Errorf("fileAssociations[%d]: %w", i, err)
+		}
+	}
+	return list, nil
+}
+
+// MarshalJSON supplies the same field names as serde when rendering templates.
+func (f FileAssociation) MarshalJSON() ([]byte, error) {
+	var j jsonBuf
+	f.writeJSON(&j)
+	return j.b.Bytes(), nil
+}
+
 func decodeFileAssociation(v any) (FileAssociation, error) {
 	m, err := serdeExpectObject(v)
 	if err != nil {
@@ -1995,32 +2138,40 @@ func (f FileAssociation) writeJSON(j *jsonBuf) {
 		j.writeString(string(e))
 	}
 	j.writeByte(']')
-	j.writeOptStringSlice(&first, "contentTypes", f.ContentTypes, false)
+	if j.contextSince(8) {
+		j.writeOptStringSlice(&first, "contentTypes", f.ContentTypes, false)
+	}
 	j.writeOptString(&first, "name", f.Name, false)
 	j.writeOptString(&first, "description", f.Description, false)
 	j.writeFieldPrefix(&first, "role")
 	j.writeString(string(f.Role))
 	j.writeOptString(&first, "mimeType", f.MimeType, false)
-	j.writeFieldPrefix(&first, "rank")
-	j.writeString(string(f.Rank))
-	j.writeFieldPrefix(&first, "exportedType")
-	if f.ExportedType == nil {
-		j.writeRaw("null")
-	} else {
-		f.ExportedType.writeJSON(j)
+	if j.contextSince(4) {
+		j.writeFieldPrefix(&first, "rank")
+		j.writeString(string(f.Rank))
 	}
-	j.writeFieldPrefix(&first, "androidIntentActionFilters")
-	if f.AndroidIntentActionFilters == nil {
-		j.writeRaw("null")
-	} else {
-		j.writeByte('[')
-		for i, a := range *f.AndroidIntentActionFilters {
-			if i > 0 {
-				j.writeByte(',')
-			}
-			j.writeString(string(a))
+	if j.contextSince(8) {
+		j.writeFieldPrefix(&first, "exportedType")
+		if f.ExportedType == nil {
+			j.writeRaw("null")
+		} else {
+			f.ExportedType.writeJSON(j)
 		}
-		j.writeByte(']')
+	}
+	if j.contextSince(9) {
+		j.writeFieldPrefix(&first, "androidIntentActionFilters")
+		if f.AndroidIntentActionFilters == nil {
+			j.writeRaw("null")
+		} else {
+			j.writeByte('[')
+			for i, a := range *f.AndroidIntentActionFilters {
+				if i > 0 {
+					j.writeByte(',')
+				}
+				j.writeString(string(a))
+			}
+			j.writeByte(']')
+		}
 	}
 	j.writeByte('}')
 }
@@ -2349,6 +2500,27 @@ var iosKeys = map[string]string{
 	"info-plist":             "infoPlist",
 }
 
+// UnmarshalJSON accepts Tauri's field aliases, validates the input and applies defaults.
+func (c *IosConfig) UnmarshalJSON(data []byte) error {
+	v, err := decodeStrictJSONRaw(data)
+	if err != nil {
+		return err
+	}
+	out, err := decodeIosConfig(v)
+	if err != nil {
+		return err
+	}
+	*c = out
+	return nil
+}
+
+// MarshalJSON writes the canonical Tauri configuration.
+func (c IosConfig) MarshalJSON() ([]byte, error) {
+	var j jsonBuf
+	c.writeJSON(&j)
+	return []byte(j.b.String()), nil
+}
+
 func decodeIosConfig(v any) (IosConfig, error) {
 	m, err := serdeExpectObject(v)
 	if err != nil {
@@ -2429,6 +2601,27 @@ var androidKeys = map[string]string{
 	"debug-application-id-suffix": "debugApplicationIdSuffix",
 }
 
+// UnmarshalJSON accepts Tauri's field aliases, validates the input and applies defaults.
+func (c *AndroidConfig) UnmarshalJSON(data []byte) error {
+	v, err := decodeStrictJSONRaw(data)
+	if err != nil {
+		return err
+	}
+	out, err := decodeAndroidConfig(v)
+	if err != nil {
+		return err
+	}
+	*c = out
+	return nil
+}
+
+// MarshalJSON writes the canonical Tauri configuration.
+func (c AndroidConfig) MarshalJSON() ([]byte, error) {
+	var j jsonBuf
+	c.writeJSON(&j)
+	return []byte(j.b.String()), nil
+}
+
 func decodeAndroidConfig(v any) (AndroidConfig, error) {
 	m, err := serdeExpectObject(v)
 	if err != nil {
@@ -2468,8 +2661,10 @@ func (c AndroidConfig) writeJSON(j *jsonBuf) {
 	j.writeFieldPrefix(&first, "minSdkVersion")
 	j.writeUint64(uint64(c.MinSDKVersion))
 	j.writeOptU32(&first, "versionCode", c.VersionCode, true)
-	j.writeFieldPrefix(&first, "autoIncrementVersionCode")
-	j.writeBool(c.AutoIncrementVersionCode)
+	if j.contextSince(8) {
+		j.writeFieldPrefix(&first, "autoIncrementVersionCode")
+		j.writeBool(c.AutoIncrementVersionCode)
+	}
 	j.writeOptString(&first, "debugApplicationIdSuffix", c.DebugApplicationIDSuffix, true)
 	j.writeByte('}')
 }
@@ -2560,7 +2755,7 @@ func decodeBundleConfig(v any) (BundleConfig, error) {
 		}
 	}
 	if val, ok := fm["targets"]; ok {
-		if out.Targets, err = decodeBundleTarget(val); err != nil {
+		if out.Targets, err = decodeBundleTarget(val, true); err != nil {
 			return BundleConfig{}, err
 		}
 	}
@@ -2612,17 +2807,9 @@ func decodeBundleConfig(v any) (BundleConfig, error) {
 		}
 	}
 	if val, ok := fm["fileAssociations"]; ok && val != nil {
-		arr, err := serdeExpectArray(val)
+		list, err := decodeFileAssociations(val)
 		if err != nil {
 			return BundleConfig{}, err
-		}
-		list := make([]FileAssociation, len(arr))
-		for i, item := range arr {
-			fa, err := decodeFileAssociation(item)
-			if err != nil {
-				return BundleConfig{}, err
-			}
-			list[i] = fa
 		}
 		out.FileAssociations = &list
 	}

@@ -21,11 +21,32 @@ type StaticEvent struct {
 	Event tao.Event
 	// window is the closed window of a Destroyed. Its address is the id in the event, so no other window
 	// can get the id before the application has the event.
-	window *ownedRef
+	window *closedWindow
 }
 
-// Close releases the window. It is for the main thread.
-func (e StaticEvent) Close() { sys.Release(e.window.take()) }
+type closedWindow struct {
+	ref           ownedRef
+	detachContent bool
+}
+
+// detachViews lets native children observe viewWillMoveToWindow:nil
+// before the application sees Destroyed. Keep the event's window reference
+// until that callback returns, even if detaching the view reenters AppKit.
+func (e StaticEvent) detachViews() {
+	if w := e.window; w != nil && w.detachContent {
+		w.detachContent = false
+		sys.WindowSetContentView(w.ref.get(), 0)
+	}
+}
+
+// Close releases the window even when the loop discarded the event.
+// It is for the main thread.
+func (e StaticEvent) Close() {
+	if e.window != nil {
+		e.detachViews()
+		sys.Release(e.window.ref.take())
+	}
+}
 
 // DpiChangedProxy is EventProxy::DpiChangedProxy. It is not an event yet, as the
 // application may answer it with another size.
@@ -179,6 +200,7 @@ func (s *loopState) deliver(w EventWrapper) {
 	defer w.Close()
 	switch e := w.(type) {
 	case StaticEvent:
+		e.detachViews()
 		s.dispatch(e.Event)
 	case *DpiChangedProxy:
 		window := e.NsWindow()

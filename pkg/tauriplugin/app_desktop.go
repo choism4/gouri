@@ -9,39 +9,136 @@ import (
 	"math"
 	"os"
 	"reflect"
+	"strings"
 
 	"github.com/choism4/gouri/internal/port/autolaunch"
 	"github.com/choism4/gouri/internal/port/globalhotkey"
 	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/internal/port/sqlx"
 	"github.com/choism4/gouri/internal/port/tauri"
+	"github.com/choism4/gouri/internal/port/tauri/scope"
 	"github.com/choism4/gouri/internal/port/tauriplugincli"
 	"github.com/choism4/gouri/internal/port/tauriplugindeeplink"
+	"github.com/choism4/gouri/internal/port/tauripluginfs"
 	"github.com/choism4/gouri/internal/port/tauripluginglobalshortcut"
 	"github.com/choism4/gouri/internal/port/tauripluginpositioner"
 	"github.com/choism4/gouri/internal/port/tauripluginsql"
 	"github.com/choism4/gouri/internal/port/tauripluginstore"
-	"github.com/choism4/gouri/pkg/core"
+	"github.com/choism4/gouri/internal/port/tauripluginwindowstate"
 )
 
-// find returns what the plugin has left with the application.
-func find[T any](app core.App, plugin string) (state T, handle *tauri.AppHandle, err error) {
-	a, ok := app.(interface{ TauriHandle() any })
-	if !ok {
-		return state, nil, fmt.Errorf("tauriplugin: %T is not an application of runtime.NewApp", app)
+func applicationHandle(app Manager) (*tauri.AppHandle, error) {
+	if app == nil || (reflect.ValueOf(app).Kind() == reflect.Pointer && reflect.ValueOf(app).IsNil()) {
+		return nil, ErrNotBuilt
 	}
-	if handle, ok = a.TauriHandle().(*tauri.AppHandle); !ok {
-		return state, nil, ErrNotBuilt
+	var handle *tauri.AppHandle
+	switch v := app.(type) {
+	case interface{ TauriHandle() any }:
+		handle, _ = v.TauriHandle().(*tauri.AppHandle)
+	case interface{ AppHandle() *tauri.AppHandle }:
+		handle = v.AppHandle()
+	default:
+		return nil, fmt.Errorf("tauriplugin: %T is not a desktop application or native handle", app)
+	}
+	if handle == nil {
+		return nil, ErrNotBuilt
+	}
+	return handle, nil
+}
+
+// find returns what the plugin has left with the application.
+func find[T any](app Manager, plugin string) (state T, handle *tauri.AppHandle, err error) {
+	handle, err = applicationHandle(app)
+	if err != nil {
+		return state, nil, err
 	}
 	s, ok := tauri.TryState[T](handle)
 	if !ok {
-		return state, nil, fmt.Errorf("tauriplugin: the application does not have the plugin %s; add it with runtime.WithTauriPlugins", plugin)
+		return state, nil, missingPlugin(plugin)
 	}
 	return *s.Inner(), handle, nil
 }
 
+func missingPlugin(plugin string) error {
+	return fmt.Errorf("tauriplugin: the application does not have the plugin %s; add it with runtime.WithTauriPlugins", plugin)
+}
+
+// FSScope returns the scope used by the fs plugin (Rust FsExt::fs_scope).
+// The invoking page must still have permission to call the fs command.
+func FSScope(app Manager) (FileScope, error) {
+	h, err := applicationHandle(app)
+	if err != nil {
+		return nil, err
+	}
+	s := tauripluginfs.Scope(h)
+	if s == nil {
+		return nil, missingPlugin("fs")
+	}
+	return fileScope{s}, nil
+}
+
+// AssetProtocolScope returns the scope used by asset:// (Rust Manager::asset_protocol_scope).
+// It is available when app.security.assetProtocol.enable is true.
+func AssetProtocolScope(app Manager) (FileScope, error) {
+	h, err := applicationHandle(app)
+	if err != nil {
+		return nil, err
+	}
+	s, ok := h.AssetProtocolScope().(interface{ FsScope() *scope.Scope })
+	if !ok || s.FsScope() == nil {
+		return nil, errors.New("tauriplugin: AssetProtocolScope requires app.security.assetProtocol.enable")
+	}
+	return fileScope{s.FsScope()}, nil
+}
+
+type fileScope struct{ *scope.Scope }
+
+func (s fileScope) AllowedPatterns() []string   { return s.AllowedPatternStrings() }
+func (s fileScope) ForbiddenPatterns() []string { return s.ForbiddenPatternStrings() }
+
+func scopeListener(f func(ScopeEvent)) func(scope.Event) {
+	return func(ev scope.Event) {
+		f(ScopeEvent{Kind: ScopeEventKind(ev.Kind), Path: ev.Path})
+	}
+}
+
+func (s fileScope) Listen(f func(ScopeEvent)) uint32 { return s.Scope.Listen(scopeListener(f)) }
+func (s fileScope) Once(f func(ScopeEvent)) uint32   { return s.Scope.Once(scopeListener(f)) }
+
+// SaveWindowState writes the selected properties of the open windows to the
+// WindowState file. Use this before hiding a window to persist its visible
+// position. The call uses flags even if the plugin has a different SaveOnly
+// selection for automatic saves.
+func SaveWindowState(app Manager, flags StateFlags) error {
+	s, handle, err := find[*tauripluginwindowstate.States](app, "window-state")
+	if err != nil {
+		return err
+	}
+	return s.Save(handle, uint32(flags))
+}
+
+// RestoreWindowState applies the selected properties from the WindowState
+// plugin's cache to an open window. The label is the window's own label,
+// including when the plugin uses MapLabel to share its stored position.
+func RestoreWindowState(app Manager, label string, flags StateFlags) error {
+	s, handle, err := find[*tauripluginwindowstate.States](app, "window-state")
+	if err != nil {
+		return err
+	}
+	return s.Restore(handle, label, uint32(flags))
+}
+
+// WindowStateFilename returns the configured filename, by default ".window-state.json".
+func WindowStateFilename(app Manager) (string, error) {
+	s, _, err := find[*tauripluginwindowstate.States](app, "window-state")
+	if err != nil {
+		return "", err
+	}
+	return s.Filename(), nil
+}
+
 // SetAutostart says with the plugin Autostart whether the application starts when the person logs in.
-func SetAutostart(app core.App, on bool) error {
+func SetAutostart(app Manager, on bool) error {
 	a, _, err := find[*autolaunch.AutoLaunch](app, "autostart")
 	switch {
 	case err != nil:
@@ -53,7 +150,7 @@ func SetAutostart(app core.App, on bool) error {
 }
 
 // AutostartEnabled reports whether the application starts when the person logs in.
-func AutostartEnabled(app core.App) (bool, error) {
+func AutostartEnabled(app Manager) (bool, error) {
 	a, _, err := find[*autolaunch.AutoLaunch](app, "autostart")
 	if err != nil {
 		return false, err
@@ -63,10 +160,10 @@ func AutostartEnabled(app core.App) (bool, error) {
 
 // CommandLine returns the arguments that the application was started with, as the plugin CLI knows them. An error has the
 // text for the person who has written them.
-func CommandLine(app core.App) (Arguments, error) { return ParseCommandLine(app, os.Args) }
+func CommandLine(app Manager) (Arguments, error) { return ParseCommandLine(app, os.Args) }
 
 // ParseCommandLine is CommandLine for other arguments, for example those of a second instance. The first is the program.
-func ParseCommandLine(app core.App, args []string) (Arguments, error) {
+func ParseCommandLine(app Manager, args []string) (Arguments, error) {
 	c, _, err := find[*tauriplugincli.CLI](app, "cli")
 	if err != nil {
 		return Arguments{}, err
@@ -90,7 +187,7 @@ func arguments(m tauriplugincli.Matches) Arguments {
 }
 
 // OpenedURLs returns the URLs that the application was last opened with, as the plugin DeepLink knows them, or nil.
-func OpenedURLs(app core.App) ([]string, error) {
+func OpenedURLs(app Manager) ([]string, error) {
 	d, _, err := find[*tauriplugindeeplink.DeepLink](app, "deep-link")
 	if err != nil {
 		return nil, err
@@ -100,7 +197,7 @@ func OpenedURLs(app core.App) ([]string, error) {
 
 // OnOpenURLs calls opened each time that the running application is asked to open URLs of its schemes. A URL that has
 // started the application is in OpenedURLs.
-func OnOpenURLs(app core.App, opened func(urls []string)) error {
+func OnOpenURLs(app Manager, opened func(urls []string)) error {
 	d, _, err := find[*tauriplugindeeplink.DeepLink](app, "deep-link")
 	if err != nil {
 		return err
@@ -108,9 +205,24 @@ func OnOpenURLs(app core.App, opened func(urls []string)) error {
 	return d.OnOpenURL(opened)
 }
 
+// ListenOpenURLs returns the ID of this subscription to running-app
+// launches. The initial URL, if any, is available from OpenedURLs.
+func ListenOpenURLs(app Manager, opened func(OpenURLEvent)) (uint32, error) {
+	d, _, err := find[*tauriplugindeeplink.DeepLink](app, "deep-link")
+	if err != nil {
+		return 0, err
+	}
+	if opened == nil {
+		return 0, errors.New("tauriplugin: missing URL handler")
+	}
+	return d.ListenOpenURL(func(id uint32, urls []string) {
+		opened(OpenURLEvent{ID: id, URLs: urls})
+	})
+}
+
 // RegisterScheme makes the application the one that opens URLs of the scheme, which is a name without "://". It is an
 // error on macOS, where the schemes of the configuration are in the bundle.
-func RegisterScheme(app core.App, scheme string) error {
+func RegisterScheme(app Manager, scheme string) error {
 	d, _, err := find[*tauriplugindeeplink.DeepLink](app, "deep-link")
 	if err != nil {
 		return err
@@ -119,7 +231,7 @@ func RegisterScheme(app core.App, scheme string) error {
 }
 
 // RegisterSchemes registers all schemes of the configuration, for an application that no installer has registered.
-func RegisterSchemes(app core.App) error {
+func RegisterSchemes(app Manager) error {
 	d, _, err := find[*tauriplugindeeplink.DeepLink](app, "deep-link")
 	if err != nil {
 		return err
@@ -128,7 +240,7 @@ func RegisterSchemes(app core.App) error {
 }
 
 // UnregisterScheme undoes RegisterScheme.
-func UnregisterScheme(app core.App, scheme string) error {
+func UnregisterScheme(app Manager, scheme string) error {
 	d, _, err := find[*tauriplugindeeplink.DeepLink](app, "deep-link")
 	if err != nil {
 		return err
@@ -137,7 +249,7 @@ func UnregisterScheme(app core.App, scheme string) error {
 }
 
 // SchemeRegistered reports whether the application is the one that opens URLs of the scheme.
-func SchemeRegistered(app core.App, scheme string) (bool, error) {
+func SchemeRegistered(app Manager, scheme string) (bool, error) {
 	d, _, err := find[*tauriplugindeeplink.DeepLink](app, "deep-link")
 	if err != nil {
 		return false, err
@@ -146,7 +258,7 @@ func SchemeRegistered(app core.App, scheme string) (bool, error) {
 }
 
 // OpenSQL returns a database of the plugin SQL. It loads it, as Database.load of a page does, if that is not done yet.
-func OpenSQL(app core.App, db string) (SQLDatabase, error) {
+func OpenSQL(app Manager, db string) (SQLDatabase, error) {
 	s, _, err := find[*tauripluginsql.Instances](app, "sql")
 	if err != nil {
 		return nil, err
@@ -177,28 +289,28 @@ type sqlDatabase struct {
 func (sqlDatabase) sealed() {}
 
 func (d sqlDatabase) Execute(query string, values ...any) (SQLResult, error) {
-	values, err := sqlValues(values)
+	values, err := d.sqlValues(values)
 	if err != nil {
 		return SQLResult{}, err
 	}
-	r, err := d.instances.Execute(d.name, query, values...)
+	r, err := d.instances.Run(d.name, sqlx.Query{SQL: query, Args: values, AsyncDrop: true})
 	return SQLResult{int64(r.RowsAffected), r.LastInsertID}, err //nolint:gosec // SQLite counts with an int
 }
 
 func (d sqlDatabase) Select(query string, values ...any) ([]map[string]any, error) {
-	values, err := sqlValues(values)
+	values, err := d.sqlValues(values)
 	if err != nil {
 		return nil, err
 	}
 	rows := []map[string]any{}
-	err = d.instances.Select(d.name, query, values, func(r *sqlx.Row) error {
+	_, err = d.instances.Run(d.name, sqlx.Query{SQL: query, Args: values, AsyncDrop: true, Row: func(r *sqlx.Row) error {
 		row := make(map[string]any, len(r.Columns()))
 		for i, name := range r.Columns() {
 			row[name] = r.Value(i)
 		}
 		rows = append(rows, row)
 		return nil
-	})
+	}})
 	if err != nil {
 		return nil, err
 	}
@@ -206,7 +318,8 @@ func (d sqlDatabase) Select(query string, values ...any) ([]map[string]any, erro
 }
 
 // sqlValues makes the types that sqlx.Pool knows.
-func sqlValues(values []any) ([]any, error) {
+func (d sqlDatabase) sqlValues(values []any) ([]any, error) {
+	scheme, _, _ := strings.Cut(d.name, ":")
 	out := make([]any, len(values))
 	for i, value := range values {
 		if value == nil {
@@ -214,6 +327,8 @@ func sqlValues(values []any) ([]any, error) {
 		}
 		v := reflect.ValueOf(value)
 		switch {
+		case v.Kind() == reflect.Bool && scheme == "postgres":
+			out[i] = v.Bool()
 		case v.Kind() == reflect.Bool:
 			n := int64(0)
 			if v.Bool() {
@@ -222,6 +337,8 @@ func sqlValues(values []any) ([]any, error) {
 			out[i] = n
 		case v.CanInt():
 			out[i] = v.Int()
+		case v.CanUint() && scheme == "mysql":
+			out[i] = v.Uint()
 		case v.CanUint() && v.Uint() <= math.MaxInt64:
 			out[i] = int64(v.Uint())
 		case v.CanFloat():
@@ -231,27 +348,96 @@ func sqlValues(values []any) ([]any, error) {
 		case v.Kind() == reflect.Slice && v.Type().Elem().Kind() == reflect.Uint8:
 			out[i] = v.Bytes()
 		default:
-			return nil, fmt.Errorf("tauriplugin: SQLite has no type for value %d, %T", i+1, value)
+			name := map[string]string{"sqlite": "SQLite", "mysql": "MySQL", "postgres": "PostgreSQL"}[scheme]
+			return nil, fmt.Errorf("tauriplugin: %s has no type for value %d, %T", name, i+1, value)
 		}
 	}
 	return out, nil
 }
 
+// StoreWithCodecs installs the Store plugin with application-defined file
+// formats. Existing JavaScript load options select the registered names.
+func StoreWithCodecs(c StoreCodecs) Plugin {
+	b := tauripluginstore.NewBuilder()
+	if c.DefaultSerialize != nil {
+		b.DefaultSerializeFn(storeSerializeFn(c.DefaultSerialize))
+	}
+	if c.DefaultDeserialize != nil {
+		b.DefaultDeserializeFn(storeDeserializeFn(c.DefaultDeserialize, b.ValuesFromGo))
+	}
+	for name, fn := range c.Serialize {
+		if fn != nil {
+			b.RegisterSerializeFn(name, storeSerializeFn(fn))
+		}
+	}
+	for name, fn := range c.Deserialize {
+		if fn != nil {
+			b.RegisterDeserializeFn(name, storeDeserializeFn(fn, b.ValuesFromGo))
+		}
+	}
+	return plugin(b.Build())
+}
+
+// Rust passes an immutable map to a serializer and takes ownership of
+// deserialized values. Keep Go callbacks isolated on both sides.
+func storeSerializeFn(fn StoreSerializer) tauripluginstore.SerializeFn {
+	return func(data map[string]any) ([]byte, error) {
+		return fn(cloneStoreValue(data).(map[string]any))
+	}
+}
+
+func storeDeserializeFn(fn StoreDeserializer, own func(map[string]any) (map[string]any, error)) tauripluginstore.DeserializeFn {
+	return func(data []byte) (map[string]any, error) {
+		values, err := fn(data)
+		if err != nil {
+			return nil, err
+		}
+		return own(values)
+	}
+}
+
+// GetStore returns the store already opened by a page or by OpenStore.
+// It returns (nil, nil) when there is no open store, even if the file exists.
+// An error means the application or the Store plugin is unavailable.
+func GetStore(app Manager, path string) (StoreFile, error) {
+	stores, _, err := find[*tauripluginstore.Stores](app, "store")
+	if err != nil {
+		return nil, err
+	}
+	s := stores.GetStore(path)
+	if s == nil {
+		return nil, nil
+	}
+	return storeFile{s}, nil
+}
+
 // OpenStore opens a store of the plugin Store. A path that is not absolute is in the data folder of the application. A
-// store that a page or Go code has opened before is returned as it is, without the options.
-func OpenStore(app core.App, path string, opts ...StoreOption) (StoreFile, error) {
+// store that a page or Go code has opened before is returned as it is unless StoreCreateNew is set.
+func OpenStore(app Manager, path string, opts ...StoreOption) (StoreFile, error) {
 	stores, _, err := find[*tauripluginstore.Stores](app, "store")
 	if err != nil {
 		return nil, err
 	}
 	o := collect(opts)
 	b := stores.Builder(path)
+	if o.serialize != nil {
+		b.Serialize(storeSerializeFn(o.serialize))
+	}
+	if o.deserialize != nil {
+		b.Deserialize(storeDeserializeFn(o.deserialize, b.ValuesFromGo))
+	}
+	if o.createNew {
+		b.CreateNew()
+	}
+	if o.overrideDefaults {
+		b.OverrideDefaults()
+	}
 	if o.defaults != nil {
-		defaults, err := toJSON(o.defaults)
+		defaults, err := b.ValuesFromGo(o.defaults)
 		if err != nil {
 			return nil, err
 		}
-		b.Defaults(defaults.(map[string]any))
+		b.Defaults(defaults)
 	}
 	switch {
 	case o.manual:
@@ -274,40 +460,76 @@ func (s storeFile) Close() { s.Store.CloseResource() }
 
 func (s storeFile) Reload() error { return s.Store.Reload(false) }
 
+func (s storeFile) ReloadIgnoreDefaults() error { return s.Store.Reload(true) }
+
+func (s storeFile) IsEmpty() bool { return s.Length() == 0 }
+
+func (s storeFile) Has(key string) bool {
+	_, ok := s.Store.Get(key)
+	return ok
+}
+
+func (s storeFile) Entries() []StoreEntry {
+	entries := s.Store.Entries()
+	out := make([]StoreEntry, len(entries))
+	for i, e := range entries {
+		out[i] = StoreEntry{Key: e[0].(string), Value: cloneStoreValue(e[1])}
+	}
+	return out
+}
+
+func (s storeFile) Values() []any {
+	entries := s.Store.Entries()
+	out := make([]any, len(entries))
+	for i, e := range entries {
+		out[i] = cloneStoreValue(e[1])
+	}
+	return out
+}
+
+// Pages and Go code share the same store. Rust clones each JsonValue before
+// handing it to a caller, including nested arrays and objects.
+func cloneStoreValue(value any) any {
+	switch x := value.(type) {
+	case *serdejson.Object, serdejson.Number:
+		return serdejson.Generic(x)
+	case map[string]any:
+		out := make(map[string]any, len(x))
+		for k, v := range x {
+			out[k] = cloneStoreValue(v)
+		}
+		return out
+	case []any:
+		out := make([]any, len(x))
+		for i, v := range x {
+			out[i] = cloneStoreValue(v)
+		}
+		return out
+	default:
+		return x
+	}
+}
+
 func (s storeFile) Get(key string, into any) (bool, error) {
-	v, ok := s.Store.Get(key)
-	if !ok {
-		return false, nil
+	data, ok, err := s.Store.GetJSON(key)
+	if !ok || err != nil {
+		return ok, err
 	}
-	text, err := serdejson.Marshal(v)
-	if err != nil {
-		return true, err
-	}
-	return true, json.Unmarshal([]byte(text), into)
+	return true, json.Unmarshal(data, into)
 }
 
 func (s storeFile) Set(key string, value any) error {
-	v, err := toJSON(value)
-	if err == nil {
-		s.Store.Set(key, v)
-	}
-	return err
-}
-
-// toJSON makes the value that a page would have sent.
-func toJSON(value any) (any, error) {
 	data, err := json.Marshal(value)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	v, err := serdejson.Parse(data)
-	return serdejson.Generic(v), err
+	return s.Store.SetJSON(key, data)
 }
 
 // RegisterShortcut takes a shortcut from the system, for example "CommandOrControl+Shift+K", with the plugin
 // GlobalShortcut. fn is called when it is pressed and when it is released, before the function of OnShortcut. It may be
 // nil. It should return soon: on macOS and Windows it runs on the main thread.
-func RegisterShortcut(app core.App, name string, fn func(pressed bool)) error {
+func RegisterShortcut(app Manager, name string, fn func(pressed bool)) error {
 	plugin, _, err := find[*tauripluginglobalshortcut.GlobalShortcut](app, "global-shortcut")
 	if err != nil {
 		return err
@@ -326,7 +548,7 @@ func RegisterShortcut(app core.App, name string, fn func(pressed bool)) error {
 }
 
 // UnregisterShortcut gives a shortcut back to the system, also one that a page has registered.
-func UnregisterShortcut(app core.App, name string) error {
+func UnregisterShortcut(app Manager, name string) error {
 	plugin, _, err := find[*tauripluginglobalshortcut.GlobalShortcut](app, "global-shortcut")
 	if err != nil {
 		return err
@@ -340,7 +562,7 @@ func UnregisterShortcut(app core.App, name string) error {
 
 // TrayIconAt tells the plugin Positioner where the icon in the tray is, in physical pixels. Call it with the Rect of
 // each event of the icon.
-func TrayIconAt(app core.App, x, y, width, height float64) error {
+func TrayIconAt(app Manager, x, y, width, height float64) error {
 	tray, _, err := find[*tauripluginpositioner.Tray](app, "positioner")
 	if err == nil {
 		tray.Set(tauripluginpositioner.PhysicalPosition{X: x, Y: y}, tauripluginpositioner.PhysicalSize{Width: width, Height: height})
@@ -350,16 +572,16 @@ func TrayIconAt(app core.App, x, y, width, height float64) error {
 
 // MoveWindow moves a window with the plugin Positioner. A position beside the tray needs TrayIconAt, or handleIconState
 // of a page, before.
-func MoveWindow(app core.App, label string, to Position) error {
+func MoveWindow(app Manager, label string, to Position) error {
 	return moveWindow(app, label, to, false)
 }
 
 // MoveWindowConstrained is MoveWindow, but keeps a window beside the tray on the screen that has the icon.
-func MoveWindowConstrained(app core.App, label string, to Position) error {
+func MoveWindowConstrained(app Manager, label string, to Position) error {
 	return moveWindow(app, label, to, true)
 }
 
-func moveWindow(app core.App, label string, to Position, constrained bool) error {
+func moveWindow(app Manager, label string, to Position, constrained bool) error {
 	tray, handle, err := find[*tauripluginpositioner.Tray](app, "positioner")
 	if err != nil {
 		return err

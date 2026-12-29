@@ -15,6 +15,7 @@ import (
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/internal/port/tauriutils/acl"
 	"github.com/choism4/gouri/internal/port/url"
+	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
 )
 
@@ -109,6 +110,31 @@ func TestBuildRuntimeAuthorityFromCapabilities(t *testing.T) {
 	// Foreign origin is refused even for allowed commands.
 	if got := auth.ResolveAccess("plugin:event|listen", "main", "main", port.RemoteOrigin("https://evil.example/")); got != nil {
 		t.Fatalf("foreign origin allowed: %+v", got)
+	}
+}
+
+func TestAuthorityChecksPatternsOnlyForResolvedCommands(t *testing.T) {
+	cfg := core.Config{}
+	cfg.App.TauriWindowDefaults = true
+	cfg.Build.TauriFeatures = &core.TauriFeatures{}
+	for _, rule := range []string{
+		`{"identifier":"empty","windows":["["],"permissions":[]}`,
+		`{"identifier":"empty","remote":{"urls":["not a url"]},"permissions":[]}`,
+		`{"identifier":"empty","webviews":["["],"permissions":["core:default"],"local":false}`,
+	} {
+		files := fstest.MapFS{"capabilities/empty.json": {Data: []byte(rule)}}
+		policy, err := ipc.LoadProjectCapabilitiesForTarget(files, "capabilities", cfg, "linux", "arm64")
+		if err != nil {
+			t.Fatal(err)
+		}
+		auth, err := BuildRuntimeAuthority(policy, "linux")
+		if err != nil {
+			t.Errorf("%s: %v", rule, err)
+			continue
+		}
+		if auth.ResolveAccess("plugin:app|name", "main", "main", port.LocalOrigin()) != nil {
+			t.Error("an empty capability granted a command")
+		}
 	}
 }
 
@@ -250,6 +276,28 @@ func TestBuildRuntimeAuthorityRemoteOriginAndWindowScopedDeny(t *testing.T) {
 }
 
 // The commands of the compatibility shims go with the upstream command whose permission a capability names.
+func TestBuildRuntimeAuthorityDialogQuestions(t *testing.T) {
+	var cfg core.Config
+	cfg.Build.TauriPluginVersions = map[string]string{"dialog": "2.6.0"}
+	for _, grant := range []string{"message", "confirm", "ask"} {
+		body := `{"identifier":"main","windows":["main"],"permissions":["dialog:allow-` + grant + `"]}`
+		p, err := ipc.LoadProjectCapabilities(fstest.MapFS{"main.json": {Data: []byte(body)}}, ".", cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		auth, err := BuildRuntimeAuthority(p.Clone(), "linux")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, cmd := range []string{"message", "confirm", "ask"} {
+			allowed := auth.ResolveAccess("plugin:dialog|"+cmd, "main", "main", port.LocalOrigin()) != nil
+			if allowed != (cmd == grant) {
+				t.Errorf("allow-%s: %s allowed %t", grant, cmd, allowed)
+			}
+		}
+	}
+}
+
 func TestBuildRuntimeAuthorityOfTheCompatCommands(t *testing.T) {
 	const own, gate = "plugin:process|relaunch", "plugin:process|restart"
 	rule := ipc.CapabilityRule{ID: "main", Windows: []string{"*"}, Local: true, AllowedCommands: []string{gate}}
@@ -359,5 +407,180 @@ func TestPublicWildcardOriginBuilds(t *testing.T) {
 	p.Rules[0].AllowedOrigins = []string{"no scheme"}
 	if _, err := BuildRuntimeAuthority(p, "darwin"); err == nil {
 		t.Fatal("relative origin accepted")
+	}
+}
+
+func TestCapabilityWebviewTargets(t *testing.T) {
+	files := fstest.MapFS{"editor.json": {Data: []byte(`{"identifier":"edit","windows":["desk-*"],"webviews":["pane[1-3]"],"permissions":["core:window:allow-set-title"]}`)}}
+	pol, err := ipc.ParseTauriCapabilitiesFS(files, ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	auth, err := BuildRuntimeAuthority(pol, "linux")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const cmd = "plugin:window|set_title"
+	guard := ipc.RuntimeGuard{Policy: pol}
+	committed := &ipc.PageCall{Window: "desk-a", Webview: "pane2", Origin: "gouri://localhost"}
+	for _, tt := range []struct {
+		window, view string
+		want         bool
+	}{
+		{"desk-a", "pane2", true}, {"main", "pane2", true}, {"desk-a", "tools", true},
+		{"main", "tools", false}, {"pane2", "main", false}, {"main", "desk-a", false},
+	} {
+		page := pageInWindow(committed, tt.window, tt.view)
+		if err := guard.Authorize(*page, cmd); (err == nil) != tt.want {
+			t.Errorf("policy %s/%s: %v", tt.window, tt.view, err)
+		}
+		rules := auth.ResolveAccess(cmd, tt.window, tt.view, port.LocalOrigin())
+		if (len(rules) > 0) != tt.want {
+			t.Errorf("authority %s/%s: %+v", tt.window, tt.view, rules)
+		}
+	}
+	if pageInWindow(nil, "main", "pane") != nil || committed.Window != "desk-a" || committed.Webview != "pane2" {
+		t.Fatal("changed the committed page")
+	}
+}
+
+func TestExplicitEmptyTauriTargets(t *testing.T) {
+	for _, target := range []string{"windows", "webviews"} {
+		files := fstest.MapFS{"access.json": {Data: []byte(`{"identifier":"access","` + target + `":[""," main "],"permissions":["core:window:allow-title"]}`)}}
+		pol, err := ipc.ParseTauriCapabilitiesFS(files, ".")
+		if err != nil {
+			t.Fatal(err)
+		}
+		auth, err := BuildRuntimeAuthority(pol, "linux")
+		if err != nil {
+			t.Fatal(err)
+		}
+		const cmd = "plugin:window|title"
+		guard := ipc.RuntimeGuard{Policy: pol}
+		for _, w := range []string{"", "main"} {
+			for _, v := range []string{"", "main"} {
+				want := target == "windows" && w == "" || target == "webviews" && v == ""
+				page := ipc.PageCall{Window: w, Webview: v, ExactLabels: true, Origin: "gouri://localhost"}
+				err := guard.Authorize(page, cmd)
+				entries := auth.ResolveAccess(cmd, w, v, port.LocalOrigin())
+				if (err == nil) != want || (len(entries) > 0) != want {
+					t.Errorf("%s window %q view %q: guard=%v, entries=%d, want allowed=%t", target, w, v, err, len(entries), want)
+				}
+			}
+		}
+	}
+	d := &documentPolicy{IPCOptions: IPCOptions{Policy: ipc.AllowAll()}}
+	if _, _, err := d.Authorize("", "", "gouri://localhost/", "who"); err == nil {
+		t.Fatal("accepted missing identity without a registered view")
+	}
+}
+
+// Before fs 2.5.2 these are literal command names. The plugin will
+// report "not found" after authorization. Later manifests use scopes.
+func TestSourceCommandWireNames(t *testing.T) {
+	fs := fstest.MapFS{"main.json": {Data: []byte(`{"identifier":"main","windows":["main"],"permissions":["fs:default"]}`)}}
+	for _, version := range []string{"2.5.1", "2.5.2"} {
+		var cfg core.Config
+		cfg.App.TauriWindowDefaults = true
+		cfg.Build.TauriPluginVersions = map[string]string{"fs": version}
+		policy, err := ipc.LoadProjectCapabilities(fs, ".", cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p, view, r := policyFixture(t, IPCOptions{Policy: policy})
+		p.Authority, err = BuildRuntimeAuthority(policy, "linux")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, cmd := range []string{"scope-app-index", "scope-app-recursive", "scope_app_index", "scopeAppRecursive"} {
+			r.Command = "plugin:fs|" + cmd
+			answer, why := p.Authorize(view, r)
+			req, _, ok := answer.For(view)
+			want := version == "2.5.1" && strings.Contains(cmd, "-")
+			if ok != want || ok && req.Command != r.Command || !ok && why == "" {
+				t.Errorf("%s %s: allowed %t, got %q, reason %q", version, r.Command, ok, req.Command, why)
+			}
+		}
+	}
+}
+
+func TestInlinedCommandsKeepDistinctScopes(t *testing.T) {
+	fs := fstest.MapFS{"main.json": {Data: []byte(`{"identifier":"main","windows":["main"],"permissions":[
+ {"identifier":"reader:one","allow":["first"]},{"identifier":"reader:two","allow":["second"]}]}`)}}
+	var cfg core.Config
+	cfg.App.TauriWindowDefaults = true
+	cfg.App.Security.InlinedPlugins = map[string]json.RawMessage{"reader": json.RawMessage(`{"permissions":{
+   "one":{"identifier":"one","commands":{"allow":["listEntries"]}},
+   "two":{"identifier":"two","commands":{"allow":["list_entries"]}}
+ }}`)}
+	policy, err := ipc.LoadProjectCapabilities(fs, ".", cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, view, r := policyFixture(t, IPCOptions{Policy: policy})
+	p.Authority, err = BuildRuntimeAuthority(policy, "linux")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for cmd, want := range map[string]string{"listEntries": "first", "list_entries": "second", "list-entries": ""} {
+		r.Command = "plugin:reader|" + cmd
+		answer, why := p.Authorize(view, r)
+		_, entries, ok := answer.For(view)
+		if want == "" {
+			if ok || why == "" {
+				t.Fatalf("unexpected name %s accepted", cmd)
+			}
+			continue
+		}
+		if !ok || len(entries) != 1 {
+			t.Errorf("%s got %d matches: %s", cmd, len(entries), why)
+			continue
+		}
+		scope, err := port.ResolveCommandScope(p.Authority, entries, func(v acl.Value) (string, error) {
+			if v.Kind != acl.ValueString {
+				return "", errors.New("expected a string scope")
+			}
+			return v.String, nil
+		})
+		if err != nil || len(scope.Allows()) != 1 || *scope.Allows()[0] != want {
+			t.Errorf("%s: wanted just %q, got %d entries, error %v", cmd, want, len(scope.Allows()), err)
+		}
+	}
+	// An explicit host denial still applies to all spellings.
+	denied := policy.Clone()
+	denied.Rules[0].DeniedCommands = []string{"plugin:reader|list_entries"}
+	p, view, r = policyFixture(t, IPCOptions{Policy: denied})
+	p.Authority, err = BuildRuntimeAuthority(denied, "linux")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, cmd := range []string{"list_entries", "listEntries"} {
+		r.Command = "plugin:reader|" + cmd
+		answer, why := p.Authorize(view, r)
+		if _, _, ok := answer.For(view); ok || why == "" {
+			t.Errorf("expected explicit denial for %s", cmd)
+		}
+	}
+}
+
+func TestTauriSchedulingUsesCommandSpelling(t *testing.T) {
+	const camel = "plugin:reader|listEntries"
+	const snake = "plugin:reader|list_entries"
+	var cfg core.Config
+	cfg.App.TauriWindowDefaults = true
+	cfg.App.Security.InlinedPlugins = map[string]json.RawMessage{"reader": json.RawMessage(`{"permissions":{
+ "all":{"identifier":"all","commands":{"allow":["list_entries","listEntries"]}}
+ }}`)}
+	fs := fstest.MapFS{"main.json": {Data: []byte(`{"identifier":"main","windows":["main"],"permissions":["reader:all"]}`)}}
+	policy, err := ipc.LoadProjectCapabilities(fs, ".", cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := fixture8(t, BindingOptions{Async: func(cmd string, exact bool) bool { return exact && cmd == camel }})
+	if err := f.policy.replace(policy); err != nil {
+		t.Fatal(err)
+	}
+	if !f.beside(camel) || f.beside(snake) {
+		t.Fatalf("camelCase beside %v, snake_case beside %v", f.beside(camel), f.beside(snake))
 	}
 }

@@ -3,7 +3,6 @@ package main
 import (
 	"archive/tar"
 	"bytes"
-	"compress/gzip"
 	"crypto/md5"
 	"crypto/sha256"
 	"encoding/hex"
@@ -26,12 +25,13 @@ import (
 )
 
 // linuxTreeFile is one entry of the installed Linux tree (relative to /, slash-separated).
-// Exactly one of src, data or link is set.
+// A non-directory has exactly one of src, data or link set.
 type linuxTreeFile struct {
 	rel  string
 	src  string
 	data []byte
 	link string
+	dir  bool
 	mode int64
 }
 
@@ -152,15 +152,6 @@ func linuxDesktopFileRel(cfg core.Config) string {
 	return "usr/share/applications/" + cfg.ProductName + ".desktop"
 }
 
-// debDesktopTemplate is bundle.linux.deb.desktopTemplate; tauri-bundler builds the AppImage
-// from the .deb tree, so it applies to both.
-func debDesktopTemplate(cfg core.Config) string {
-	if cfg.Bundle.Linux != nil && cfg.Bundle.Linux.Deb != nil {
-		return cfg.Bundle.Linux.Deb.DesktopTemplate
-	}
-	return ""
-}
-
 func (f linuxTreeFile) open() (io.ReadCloser, int64, error) {
 	if f.data != nil {
 		return io.NopCloser(bytes.NewReader(f.data)), int64(len(f.data)), nil
@@ -214,25 +205,70 @@ func debPackageName(productName string) string {
 	return b.String()
 }
 
+// linuxTrayLibrary matches the tray selected by tauri-cli. A Go build
+// can use runtime libraries without the corresponding development files,
+// so also check the loader paths when neither pkg-config module exists.
+func linuxTrayLibrary(cfg core.Config, goarch string) string {
+	if _, tray := cfg.Build.TauriForArch(goarch); !tray && cfg.App.TrayIcon == nil {
+		return ""
+	}
+	const modern, legacy = "libayatana-appindicator3", "libappindicator3"
+	if v, ok := os.LookupEnv("TAURI_LINUX_AYATANA_APPINDICATOR"); ok {
+		if v == "true" || v == "1" {
+			return modern
+		}
+		return legacy
+	}
+	for _, lib := range []string{modern, legacy} {
+		module := strings.TrimPrefix(lib, "lib") + "-0.1"
+		if exec.Command("pkg-config", "--exists", module).Run() == nil {
+			return lib
+		}
+	}
+	if h, err := newHostLibs("/", goarch); err == nil {
+		for _, lib := range []string{modern, legacy} {
+			if _, err := h.find(lib+".so.1", "", nil); err == nil {
+				return lib
+			}
+		}
+	}
+	// A cross build need not have either library installed locally.
+	return modern
+}
+
+// Imported projects follow tauri-cli's ordering. Preserve the order of
+// existing Gouri projects without changing the caller's configuration.
+func linuxDependencies(cfg core.Config, configured, defaults []string) []string {
+	if cfg.Build.CargoPackageName != "" {
+		return append(append([]string{}, configured...), defaults...)
+	}
+	return append(append([]string{}, defaults...), configured...)
+}
+
 // defaultDebDepends are the runtime libraries Gouri's Linux backend loads (GTK 3 and
 // WebKitGTK 4.1), the same packages tauri-cli adds to every .deb.
 var defaultDebDepends = []string{"libwebkit2gtk-4.1-0", "libgtk-3-0"}
 
-func renderDebControl(cfg core.Config, arch string, installedKiB int64) (string, error) {
+func renderDebControl(cfg core.Config, goarch string, installedKiB int64) (string, error) {
+	arch, err := debArch(goarch)
+	if err != nil {
+		return "", err
+	}
 	pkg := debPackageName(cfg.ProductName)
 	if len(pkg) < 2 {
 		return "", fmt.Errorf("productName %q gives the Debian package name %q; it needs at least two letters or digits", cfg.ProductName, pkg)
 	}
-	var deb core.DebConfig
-	if cfg.Bundle.Linux != nil && cfg.Bundle.Linux.Deb != nil {
-		deb = *cfg.Bundle.Linux.Deb
-	}
+	deb := debConfig(cfg)
 	var b strings.Builder
 	fmt.Fprintf(&b, "Package: %s\n", pkg)
 	fmt.Fprintf(&b, "Version: %s\n", cfg.Version)
 	fmt.Fprintf(&b, "Architecture: %s\n", arch)
 	fmt.Fprintf(&b, "Installed-Size: %d\n", installedKiB)
-	fmt.Fprintf(&b, "Maintainer: %s\n", oneLine(installerManufacturer(cfg)))
+	maintainer := installerManufacturer(cfg)
+	if len(cfg.Build.CargoAuthors) > 0 {
+		maintainer = strings.Join(cfg.Build.CargoAuthors, ", ")
+	}
+	fmt.Fprintf(&b, "Maintainer: %s\n", oneLine(maintainer))
 	if deb.Section != "" {
 		fmt.Fprintf(&b, "Section: %s\n", oneLine(deb.Section))
 	}
@@ -244,10 +280,18 @@ func renderDebControl(cfg core.Config, arch string, installedKiB int64) (string,
 	if h := strings.TrimSpace(cfg.Bundle.Homepage); h != "" {
 		fmt.Fprintf(&b, "Homepage: %s\n", oneLine(h))
 	}
-	depends := append(append([]string{}, defaultDebDepends...), deb.Depends...)
-	fmt.Fprintf(&b, "Depends: %s\n", strings.Join(dedupe(depends), ", "))
-	if len(deb.Recommends) > 0 {
-		fmt.Fprintf(&b, "Recommends: %s\n", strings.Join(deb.Recommends, ", "))
+	defaults := defaultDebDepends
+	if lib := linuxTrayLibrary(cfg, goarch); lib != "" {
+		defaults = append([]string{lib + "-1"}, defaults...)
+	}
+	deb.Depends = linuxDependencies(cfg, deb.Depends, defaults)
+	if cfg.Build.CargoPackageName == "" {
+		deb.Depends = dedupe(deb.Depends)
+	}
+	for _, field := range debRelations(deb) {
+		if len(field.values) > 0 {
+			fmt.Fprintf(&b, "%s: %s\n", field.key, strings.Join(field.values, ", "))
+		}
 	}
 	short := oneLine(cfg.Bundle.ShortDescription)
 	if short == "" {
@@ -292,11 +336,10 @@ func sourceDateEpoch() time.Time {
 	return time.Now().UTC().Truncate(time.Second)
 }
 
-// writeTarGz writes files (plus their parent directories) as ./-prefixed, root-owned
-// entries, the layout dpkg-deb produces.
-func writeTarGz(w io.Writer, files []linuxTreeFile, mtime time.Time) error {
-	gz := gzip.NewWriter(w)
-	tw := tar.NewWriter(gz)
+// writeLinuxTar writes files (plus their parent directories) as root-owned
+// entries under the root expected by dpkg or makepkg.
+func writeLinuxTar(w io.Writer, files []linuxTreeFile, mtime time.Time, root string) error {
+	tw := tar.NewWriter(w)
 	dirs := map[string]bool{}
 	var addDir func(d string) error
 	addDir = func(d string) error {
@@ -307,17 +350,23 @@ func writeTarGz(w io.Writer, files []linuxTreeFile, mtime time.Time) error {
 			return err
 		}
 		dirs[d] = true
-		return tw.WriteHeader(&tar.Header{Typeflag: tar.TypeDir, Name: "./" + d + "/", Mode: 0o755, ModTime: mtime, Uname: "root", Gname: "root", Format: tar.FormatGNU})
+		return tw.WriteHeader(&tar.Header{Typeflag: tar.TypeDir, Name: root + "/" + d + "/", Mode: 0o755, ModTime: mtime, Uname: "root", Gname: "root", Format: tar.FormatGNU})
 	}
-	if err := tw.WriteHeader(&tar.Header{Typeflag: tar.TypeDir, Name: "./", Mode: 0o755, ModTime: mtime, Uname: "root", Gname: "root", Format: tar.FormatGNU}); err != nil {
+	if err := tw.WriteHeader(&tar.Header{Typeflag: tar.TypeDir, Name: root + "/", Mode: 0o755, ModTime: mtime, Uname: "root", Gname: "root", Format: tar.FormatGNU}); err != nil {
 		return err
 	}
 	for _, f := range files {
+		if f.dir {
+			if err := addDir(f.rel); err != nil {
+				return err
+			}
+			continue
+		}
 		if err := addDir(path.Dir(f.rel)); err != nil {
 			return err
 		}
 		if f.link != "" {
-			if err := tw.WriteHeader(&tar.Header{Typeflag: tar.TypeSymlink, Name: "./" + f.rel, Linkname: f.link, Mode: 0o777, ModTime: mtime, Uname: "root", Gname: "root", Format: tar.FormatGNU}); err != nil {
+			if err := tw.WriteHeader(&tar.Header{Typeflag: tar.TypeSymlink, Name: root + "/" + f.rel, Linkname: f.link, Mode: 0o777, ModTime: mtime, Uname: "root", Gname: "root", Format: tar.FormatGNU}); err != nil {
 				return err
 			}
 			continue
@@ -326,7 +375,7 @@ func writeTarGz(w io.Writer, files []linuxTreeFile, mtime time.Time) error {
 		if err != nil {
 			return err
 		}
-		err = tw.WriteHeader(&tar.Header{Typeflag: tar.TypeReg, Name: "./" + f.rel, Size: size, Mode: f.mode, ModTime: mtime, Uname: "root", Gname: "root", Format: tar.FormatGNU})
+		err = tw.WriteHeader(&tar.Header{Typeflag: tar.TypeReg, Name: root + "/" + f.rel, Size: size, Mode: f.mode, ModTime: mtime, Uname: "root", Gname: "root", Format: tar.FormatGNU})
 		if err == nil {
 			_, err = io.CopyN(tw, rc, size)
 		}
@@ -335,10 +384,7 @@ func writeTarGz(w io.Writer, files []linuxTreeFile, mtime time.Time) error {
 			return fmt.Errorf("archive %s: %w", f.rel, err)
 		}
 	}
-	if err := tw.Close(); err != nil {
-		return err
-	}
-	return gz.Close()
+	return tw.Close()
 }
 
 // writeArMember appends one member to a Debian ar archive.
@@ -357,13 +403,25 @@ func writeArMember(w io.Writer, name string, data []byte, mtime time.Time) error
 }
 
 // buildDeb writes <productName>_<version>_<arch>.deb into outDir: debian-binary, a
-// control.tar.gz with control and md5sums, and a data.tar.gz with the install tree.
+// control archive with control and md5sums, and a data archive with the install tree.
 func buildDeb(appDir, outDir string, cfg core.Config, app builtApp, goarch string) (string, error) {
+	kind, level, ext, err := debCompression(debConfig(cfg).Compression)
+	if err != nil {
+		return "", err
+	}
 	arch, err := debArch(goarch)
 	if err != nil {
 		return "", err
 	}
-	files, err := linuxInstallTree(appDir, cfg, app, debDesktopTemplate(cfg))
+	files, err := debInstallTree(appDir, cfg, app, true)
+	if err != nil {
+		return "", err
+	}
+	plugin, err := linuxAssetPlugin(appDir, app.dir, cfg, goarch)
+	if err != nil {
+		return "", err
+	}
+	files, err = addLinuxAssetPlugin(files, cfg.ProductName, plugin, 0o644)
 	if err != nil {
 		return "", err
 	}
@@ -372,6 +430,9 @@ func buildDeb(appDir, outDir string, cfg core.Config, app builtApp, goarch strin
 	var md5sums strings.Builder
 	var total int64
 	for _, f := range files {
+		if f.dir {
+			continue
+		}
 		rc, size, err := f.open()
 		if err != nil {
 			return "", err
@@ -385,19 +446,29 @@ func buildDeb(appDir, outDir string, cfg core.Config, app builtApp, goarch strin
 		total += size
 		fmt.Fprintf(&md5sums, "%s  %s\n", hex.EncodeToString(h.Sum(nil)), f.rel)
 	}
-	control, err := renderDebControl(cfg, arch, (total+1023)/1024)
+	control, err := renderDebControl(cfg, goarch, (total+1023)/1024)
 	if err != nil {
 		return "", err
 	}
 	var controlTar, dataTar bytes.Buffer
-	if err := writeTarGz(&controlTar, []linuxTreeFile{
+	scripts, err := debScripts(appDir, debConfig(cfg))
+	if err != nil {
+		return "", err
+	}
+	controlFiles := []linuxTreeFile{
 		{rel: "control", data: []byte(control), mode: 0o644},
 		{rel: "md5sums", data: []byte(md5sums.String()), mode: 0o644},
-	}, mtime); err != nil {
-		return "", fmt.Errorf("write control.tar.gz: %w", err)
 	}
-	if err := writeTarGz(&dataTar, files, mtime); err != nil {
-		return "", fmt.Errorf("write data.tar.gz: %w", err)
+	writeMember := func(w io.Writer, files []linuxTreeFile) error {
+		return writeCompressedArchive(w, "deb", kind, level, func(tar io.Writer) error {
+			return writeLinuxTar(tar, files, mtime, ".")
+		})
+	}
+	if err := writeMember(&controlTar, append(controlFiles, scripts...)); err != nil {
+		return "", fmt.Errorf("write control.tar%s: %w", ext, err)
+	}
+	if err := writeMember(&dataTar, files); err != nil {
+		return "", fmt.Errorf("write data.tar%s: %w", ext, err)
 	}
 
 	debPath := filepath.Join(outDir, fmt.Sprintf("%s_%s_%s.deb", cfg.ProductName, cfg.Version, arch))
@@ -406,7 +477,7 @@ func buildDeb(appDir, outDir string, cfg core.Config, app builtApp, goarch strin
 	for _, m := range []struct {
 		name string
 		data []byte
-	}{{"debian-binary", []byte("2.0\n")}, {"control.tar.gz", controlTar.Bytes()}, {"data.tar.gz", dataTar.Bytes()}} {
+	}{{"debian-binary", []byte("2.0\n")}, {"control.tar" + ext, controlTar.Bytes()}, {"data.tar" + ext, dataTar.Bytes()}} {
 		if err := writeArMember(&out, m.name, m.data, mtime); err != nil {
 			return "", err
 		}
@@ -444,7 +515,7 @@ func appImageRuntimeName(goarch string) (string, error) {
 
 // appImageRuntime returns the type2 runtime bytes for goarch, from GOURI_APPIMAGE_RUNTIME,
 // the user cache, or a verified download.
-func appImageRuntime(goarch string) ([]byte, error) {
+func appImageRuntime(goarch, tools string) ([]byte, error) {
 	if p := strings.TrimSpace(os.Getenv("GOURI_APPIMAGE_RUNTIME")); p != "" {
 		data, err := os.ReadFile(p)
 		if err != nil {
@@ -461,13 +532,9 @@ func appImageRuntime(goarch string) ([]byte, error) {
 		sum := sha256.Sum256(data)
 		return hex.EncodeToString(sum[:]) == want
 	}
-	cacheDir, cacheErr := os.UserCacheDir()
-	var cached string
-	if cacheErr == nil {
-		cached = filepath.Join(cacheDir, "gouri", "appimage", "runtime-"+appImageRuntimeRelease+"-"+name)
-		if data, err := os.ReadFile(cached); err == nil && check(data) {
-			return data, nil
-		}
+	cached := filepath.Join(tools, "runtime-"+appImageRuntimeRelease+"-"+name)
+	if data, err := os.ReadFile(cached); err == nil && check(data) {
+		return data, nil
 	}
 	url := "https://github.com/AppImage/type2-runtime/releases/download/" + appImageRuntimeRelease + "/runtime-" + name
 	client := &http.Client{Timeout: 2 * time.Minute}
@@ -486,11 +553,7 @@ func appImageRuntime(goarch string) ([]byte, error) {
 	if !check(data) {
 		return nil, fmt.Errorf("the AppImage runtime from %s does not match its pinned SHA-256 %s", url, want)
 	}
-	if cached != "" {
-		if err := os.MkdirAll(filepath.Dir(cached), 0o755); err == nil {
-			_ = os.WriteFile(cached, data, 0o644) // a cache miss next time only costs a download
-		}
-	}
+	_ = saveInstallerTool(cached, data)
 	return data, nil
 }
 
@@ -506,11 +569,15 @@ func buildAppImage(appDir, outDir string, cfg core.Config, app builtApp, goarch 
 	if err != nil {
 		return "", errors.New("building an AppImage needs mksquashfs (install squashfs-tools)")
 	}
-	files, err := linuxInstallTree(appDir, cfg, app, debDesktopTemplate(cfg))
+	files, err := debInstallTree(appDir, cfg, app, false)
 	if err != nil {
 		return "", err
 	}
-	runtimeBytes, err := appImageRuntime(goarch)
+	tools, err := installerToolsDir(appDir, app.dir, cfg.Bundle)
+	if err != nil {
+		return "", err
+	}
+	runtimeBytes, err := appImageRuntime(goarch, tools)
 	if err != nil {
 		return "", err
 	}
@@ -562,6 +629,7 @@ func buildAppImage(appDir, outDir string, cfg core.Config, app builtApp, goarch 
 		}
 	}
 	var opts appImageBundleOptions
+	opts.trayLibrary = linuxTrayLibrary(cfg, goarch)
 	if cfg.Bundle.Linux != nil && cfg.Bundle.Linux.AppImage != nil {
 		ai := cfg.Bundle.Linux.AppImage
 		opts.mediaFramework = ai.BundleMediaFramework
@@ -573,10 +641,24 @@ func buildAppImage(appDir, outDir string, cfg core.Config, app builtApp, goarch 
 	if err != nil {
 		return "", fmt.Errorf("bundle GTK and WebKitGTK into the AppImage: %w", err)
 	}
+	if opts.mediaFramework {
+		plugin, err := linuxAssetPlugin(appDir, app.dir, cfg, goarch)
+		if err != nil {
+			return "", err
+		}
+		if len(plugin) != 0 {
+			if err := saveInstallerTool(filepath.Join(appDirRoot, "usr", "lib", "gstreamer-1.0", gstAssetName), plugin); err != nil {
+				return "", err
+			}
+		}
+	}
 	if err := os.WriteFile(filepath.Join(appDirRoot, "AppRun"), []byte(appImageAppRun(hook, app.binaryName)), 0o755); err != nil {
 		return "", err
 	}
 
+	if err := appImageFileModes(appDirRoot); err != nil {
+		return "", fmt.Errorf("prepare AppImage permissions: %w", err)
+	}
 	squash := filepath.Join(work, "payload.squashfs")
 	cmd := exec.Command(mksquashfs, appDirRoot, squash, "-root-owned", "-noappend", "-no-xattrs", "-comp", "zstd")
 	if out, err := cmd.CombinedOutput(); err != nil {

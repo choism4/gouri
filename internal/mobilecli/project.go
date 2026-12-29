@@ -53,9 +53,11 @@ type project struct {
 	Identifier, ProductName string
 	Version                 *string
 	Bundle                  struct {
-		Android   android.AndroidBundleConfig
-		IOS       ios.IOSBundleConfig
-		Resources json.RawMessage
+		Android          tauriutils.AndroidConfig `json:"android"`
+		IOS              tauriutils.IosConfig     `json:"iOS"`
+		IOSPlistDir      string
+		FileAssociations json.RawMessage
+		Resources        json.RawMessage
 	}
 	Build struct {
 		Features           []string
@@ -216,7 +218,8 @@ func loadResolved(root, target string, resolvedOverlays []string) (*project, err
 		return nil, err
 	}
 	p := &project{root: root, target: target, raw: data}
-	p.Bundle.Android.MinSDKVersion = 24
+	p.Bundle.Android = tauriutils.DefaultAndroidConfig()
+	p.Bundle.IOS = tauriutils.DefaultIosConfig()
 	if err = json.Unmarshal(data, p); err != nil {
 		return nil, err
 	}
@@ -464,10 +467,20 @@ func Run(target string, args []string, root string, out, diagnostics io.Writer) 
 }
 
 func (p *project) appleConfig() ios.TauriConfig {
-	return ios.TauriConfig{Version: p.Version, Bundle: ios.BundleConfig{IOS: p.Bundle.IOS, Resources: p.resources.toIOS()}}
+	cfg := p.Bundle.IOS
+	iosBundle := ios.IOSBundleConfig{
+		BundleVersion:        cfg.BundleVersion,
+		DevelopmentTeam:      cfg.DevelopmentTeam,
+		MinimumSystemVersion: &cfg.MinimumSystemVersion,
+		Template:             p.iosPath(cfg.Template),
+	}
+	if cfg.Frameworks != nil {
+		iosBundle.Frameworks = *cfg.Frameworks
+	}
+	return ios.TauriConfig{Version: p.Version, Bundle: ios.BundleConfig{IOS: iosBundle, Resources: p.resources.toIOS()}}
 }
 func (p *project) androidConfig() android.TauriConfig {
-	return android.TauriConfig{Version: p.Version, Bundle: android.BundleConfig{Android: p.Bundle.Android, Resources: p.resources.toAndroid()}}
+	return android.TauriConfig{Version: p.Version, Bundle: android.BundleConfig{Android: android.AndroidBundleConfig(p.Bundle.Android), Resources: p.resources.toAndroid()}}
 }
 
 func (p *project) initAndroid(out, diagnostics io.Writer) error {

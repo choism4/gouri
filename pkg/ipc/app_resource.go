@@ -11,7 +11,7 @@ import (
 // of CheckAppResource, and the window may use IPC.
 func CheckBinaryRequest(ctx context.Context, reqHeaders map[string]string) error {
 	rc := runtimeCallFrom(ctx)
-	if window := WindowLabelFromContext(ctx); rc.ipcDisabled || (rc.policy != nil && window != "" && !rc.policy.ShouldInjectBridge(window)) {
+	if window := WindowLabelFromContext(ctx); rc.ipcDisabled || (rc.policy != nil && window != "" && !rc.policy.ShouldInjectBridgeForWebview(window, rc.webview)) {
 		return fmt.Errorf("%s: ipc is disabled for window %q", ErrCodePermissionDenied, window)
 	}
 	return CheckAppResource(ctx, reqHeaders)

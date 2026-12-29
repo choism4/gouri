@@ -578,3 +578,20 @@ func TestSchemeDocument(t *testing.T) {
 		t.Error("allowed without documents")
 	}
 }
+
+func TestSchemeSenderEmptyViewLabel(t *testing.T) {
+	const page = "tauri://localhost/"
+	d := NewDocuments("")
+	defer d.Close()
+	d.commit(t, page)
+	d.Announce(CommittedSender{URL: page, MainFrame: true}, d.Prefix()+value(1)+":"+page)
+	var sender CommittedSender
+	d.Sender(value(1), func(s CommittedSender) { sender = s })
+	if !IsSchemeSender(sender, "") || IsSchemeSender(sender, "main") || IsSchemeSender(CommittedSender{}, "") {
+		t.Fatal("scheme sender must match the actual view, including an empty label")
+	}
+	d.commit(t, "tauri://localhost/next")
+	if IsSchemeSender(sender, "") {
+		t.Fatal("stale document still accepted")
+	}
+}

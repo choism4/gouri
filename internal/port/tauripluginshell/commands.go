@@ -7,8 +7,8 @@
 package tauripluginshell
 
 import (
-	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strconv"
@@ -16,6 +16,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/choism4/gouri/internal/port/rustio"
+	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
 )
@@ -43,23 +45,20 @@ func (b Buffer) MarshalJSON() ([]byte, error) {
 }
 
 func (b *Buffer) UnmarshalJSON(data []byte) error {
-	trimmed := bytes.TrimSpace(data)
-	var s string
-	if err := json.Unmarshal(trimmed, &s); err == nil {
-		*b = Buffer{IsRaw: false, Text: s}
+	v, err := serdejson.Parse(data)
+	if err != nil {
+		return err
+	}
+	if s, ok := v.(string); ok {
+		*b = Buffer{Text: s}
 		return nil
 	}
 	var raw []byte
-	if err := json.Unmarshal(trimmed, &raw); err == nil {
+	if ipc.DecodeValue(v, &raw) == nil {
 		*b = Buffer{IsRaw: true, Raw: raw}
 		return nil
 	}
-	var nums []uint8
-	if err := json.Unmarshal(trimmed, &nums); err == nil {
-		*b = Buffer{IsRaw: true, Raw: nums}
-		return nil
-	}
-	return fmt.Errorf("invalid buffer: %s", string(trimmed))
+	return errors.New("data did not match any variant of untagged enum Buffer")
 }
 
 // JSCommandEvent mirrors commands::JSCommandEvent.
@@ -69,17 +68,46 @@ type JSCommandEvent struct {
 }
 
 type encodingWrapper struct {
-	raw bool
+	raw    bool
+	decode func([]byte) (string, error)
 }
 
 func decodeEventBuffer(line []byte, enc encodingWrapper) (Buffer, error) {
 	if enc.raw {
 		return Buffer{IsRaw: true, Raw: line}, nil
 	}
+	if enc.decode != nil {
+		s, err := enc.decode(line)
+		return Buffer{Text: s}, err
+	}
 	if !utf8.Valid(line) {
-		return Buffer{}, fmt.Errorf("invalid utf-8 sequence")
+		return Buffer{}, rustio.CheckUTF8(line)
 	}
 	return Buffer{IsRaw: false, Text: string(line)}, nil
+}
+
+// An explicit UTF-8 label strips a leading BOM and replaces each malformed
+// subsequence. With no label, Rust expects a valid String and reports errors.
+func decodeUTF8(data []byte) (string, error) {
+	if len(data) >= 3 && string(data[:3]) == "\xef\xbb\xbf" {
+		data = data[3:]
+	}
+	if utf8.Valid(data) {
+		return string(data), nil
+	}
+	var b strings.Builder
+	for len(data) > 0 {
+		r, n := utf8.DecodeRune(data)
+		if r == utf8.RuneError && n == 1 {
+			// Consume only the longest prefix of one malformed sequence.
+			for n < len(data) && !utf8.FullRune(data[:n+1]) {
+				n++
+			}
+		}
+		b.WriteRune(r)
+		data = data[n:]
+	}
+	return b.String(), nil
 }
 
 func newJSCommandEvent(ev CommandEvent, enc encodingWrapper) JSCommandEvent {
@@ -116,45 +144,77 @@ type CommandOptions struct {
 	ProcessGroup bool    `json:"processGroup"`
 }
 
+// optionsBefore25 is the wire type before the processGroup field existed.
+type optionsBefore25 CommandOptions
+
+func (o *optionsBefore25) UnmarshalJSON(data []byte) error {
+	return (*CommandOptions)(o).decode(data, 4)
+}
+
 func (o *CommandOptions) UnmarshalJSON(data []byte) error {
-	var raw map[string]json.RawMessage
-	if err := json.Unmarshal(data, &raw); err != nil {
+	return o.decode(data, 5)
+}
+
+// Serde accepts an object or the positional representation of the struct.
+// The default for env is an empty map. An explicit null clears the environment.
+func (o *CommandOptions) decode(data []byte, count int) error {
+	v, err := serdejson.Parse(data)
+	if err != nil {
 		return err
 	}
-	if v, ok := raw["sidecar"]; ok {
-		if err := json.Unmarshal(v, &o.Sidecar); err != nil {
-			return err
+	var next CommandOptions
+	field := func(key string, value any) error {
+		switch key {
+		case "sidecar":
+			return ipc.DecodeValue(value, &next.Sidecar)
+		case "cwd":
+			if value != nil {
+				path, ok := value.(string)
+				if !ok {
+					return ipc.InvalidType(value, "path string")
+				}
+				next.Cwd = &path
+			}
+		case "env":
+			next.hasEnv = true
+			next.envIsNull = value == nil
+			if value != nil {
+				return ipc.DecodeValue(value, &next.Env)
+			}
+		case "encoding":
+			return ipc.DecodeValue(value, &next.Encoding)
+		case "processGroup":
+			if count == 5 {
+				return ipc.DecodeValue(value, &next.ProcessGroup)
+			}
 		}
+		return nil
 	}
-	if v, ok := raw["cwd"]; ok && string(bytes.TrimSpace(v)) != "null" {
-		var s string
-		if err := json.Unmarshal(v, &s); err != nil {
-			return err
-		}
-		o.Cwd = &s
-	}
-	if v, ok := raw["env"]; ok {
-		o.hasEnv = true
-		if bytes.Equal(bytes.TrimSpace(v), []byte("null")) {
-			o.envIsNull = true
-		} else {
-			if err := json.Unmarshal(v, &o.Env); err != nil {
+	switch x := v.(type) {
+	case *serdejson.Object:
+		for _, p := range x.Pairs {
+			if err := field(p.Key, p.Val); err != nil {
 				return err
 			}
 		}
-	}
-	if v, ok := raw["encoding"]; ok && string(bytes.TrimSpace(v)) != "null" {
-		var s string
-		if err := json.Unmarshal(v, &s); err != nil {
-			return err
+	case []any:
+		keys := []string{"sidecar", "cwd", "env", "encoding", "processGroup"}
+		for i, key := range keys[:count] {
+			if i < len(x) {
+				if err := field(key, x[i]); err != nil {
+					return err
+				}
+			} else if key == "cwd" || key == "encoding" {
+				return fmt.Errorf("invalid length %d, expected struct CommandOptions with %d elements", i, count)
+			}
 		}
-		o.Encoding = &s
-	}
-	if v, ok := raw["processGroup"]; ok {
-		if err := json.Unmarshal(v, &o.ProcessGroup); err != nil {
-			return err
+		if len(x) > count {
+			return fmt.Errorf("invalid length %d, expected fewer elements in array", len(x))
 		}
+	default:
+		return ipc.InvalidType(v, "struct CommandOptions")
 	}
+	*o = next
 	return nil
 }
 
@@ -200,6 +260,7 @@ func prepareCmd(
 	args ExecuteArgs,
 	options CommandOptions,
 	scope ShellScope,
+	lookup EncodingLookup,
 ) (*Command, encodingWrapper, error) {
 	var command *Command
 	if options.Sidecar {
@@ -245,14 +306,22 @@ func prepareCmd(
 	}
 	enc := encodingWrapper{}
 	if options.Encoding != nil {
-		switch strings.ToLower(*options.Encoding) {
-		case "raw":
+		label := *options.Encoding
+		if label == "raw" {
 			command = command.SetRawOut(true)
 			enc.raw = true
-		case "utf-8", "utf8":
-			// Supported directly as UTF-8.
-		default:
-			return nil, encodingWrapper{}, errUnknownEncoding(*options.Encoding)
+		} else {
+			if lookup != nil {
+				enc.decode = lookup(label)
+			} else {
+				switch strings.ToLower(strings.Trim(label, " \t\n\r\f")) {
+				case "utf-8", "utf8", "unicode-1-1-utf-8", "unicode11utf8", "unicode20utf8", "x-unicode20utf8":
+					enc.decode = decodeUTF8
+				}
+			}
+			if enc.decode == nil {
+				return nil, encodingWrapper{}, errUnknownEncoding(label)
+			}
 		}
 	}
 	return command, enc, nil
@@ -261,13 +330,13 @@ func prepareCmd(
 func (s *Shell) extendAPI() tauri.InvokeHandler {
 	return func(i ipc.Invoke) bool {
 		cmd := i.Message.Command()
-		switch cmd {
-		case "execute", "kill", "open":
+		switch {
+		case cmd == "execute" || cmd == "kill" && !s.before25 || cmd == "open" && !s.syncOpen:
 			i.Resolver.RespondAsyncSerialized(func() (ipc.InvokeResponseBody, *ipc.InvokeError) {
 				return s.dispatch(cmd, i)
 			})
 			return true
-		case "spawn", "stdin_write":
+		case cmd == "spawn" || cmd == "stdin_write" || cmd == "kill" || cmd == "open":
 			body, err := s.dispatch(cmd, i)
 			if err != nil {
 				_ = i.Resolver.InvokeError(*err)
@@ -311,7 +380,7 @@ func (s *Shell) dispatch(cmd string, i ipc.Invoke) (ipc.InvokeResponseBody, *ipc
 		return ipc.CommandArgFromJSON(item, dst)
 	}
 	fail := func(err error) (ipc.InvokeResponseBody, *ipc.InvokeError) {
-		e := ipc.InvokeErrorFromString(err.Error())
+		e := ipc.InvokeErrorFromString(rustio.Error(err).Error())
 		return ipc.InvokeResponseBody{}, &e
 	}
 	okBody := func(v any) (ipc.InvokeResponseBody, *ipc.InvokeError) {
@@ -320,6 +389,13 @@ func (s *Shell) dispatch(cmd string, i ipc.Invoke) (ipc.InvokeResponseBody, *ipc
 			return fail(err)
 		}
 		return b, nil
+	}
+
+	optionsArg := func(dst *CommandOptions) *ipc.InvokeError {
+		if s.before25 {
+			return arg("options", (*optionsBefore25)(dst))
+		}
+		return arg("options", dst)
 	}
 
 	switch cmd {
@@ -333,34 +409,28 @@ func (s *Shell) dispatch(cmd string, i ipc.Invoke) (ipc.InvokeResponseBody, *ipc
 			return ipc.InvokeResponseBody{}, err
 		}
 		var options CommandOptions
-		if err := arg("options", &options); err != nil {
+		if err := optionsArg(&options); err != nil {
 			return ipc.InvokeResponseBody{}, err
 		}
 		scope, err := resolveShellScope(app, i)
 		if err != nil {
 			return fail(err)
 		}
-		command, enc, err := prepareCmd(app, program, args, options, scope)
+		command, enc, err := prepareCmd(app, program, args, options, scope, s.lookup)
 		if err != nil {
 			return fail(err)
 		}
-		stdoutBytes, stderrBytes, code, signal, err := command.Output()
+		stdoutBytes, stderrBytes, code, signal, err := command.execute()
 		if err != nil {
 			return fail(err)
 		}
-		var stdout, stderr any
-		if enc.raw {
-			stdout = Buffer{IsRaw: true, Raw: stdoutBytes}
-			stderr = Buffer{IsRaw: true, Raw: stderrBytes}
-		} else {
-			if !utf8.Valid(stdoutBytes) {
-				return fail(fmt.Errorf("invalid utf-8 sequence"))
-			}
-			if !utf8.Valid(stderrBytes) {
-				return fail(fmt.Errorf("invalid utf-8 sequence"))
-			}
-			stdout = string(stdoutBytes)
-			stderr = string(stderrBytes)
+		stdout, err := decodeEventBuffer(stdoutBytes, enc)
+		if err != nil {
+			return fail(err)
+		}
+		stderr, err := decodeEventBuffer(stderrBytes, enc)
+		if err != nil {
+			return fail(err)
 		}
 		return okBody(ChildProcessReturn{Code: code, Signal: signal, Stdout: stdout, Stderr: stderr})
 
@@ -379,14 +449,14 @@ func (s *Shell) dispatch(cmd string, i ipc.Invoke) (ipc.InvokeResponseBody, *ipc
 			return ipc.InvokeResponseBody{}, cerr
 		}
 		var options CommandOptions
-		if err := arg("options", &options); err != nil {
+		if err := optionsArg(&options); err != nil {
 			return ipc.InvokeResponseBody{}, err
 		}
 		scope, err := resolveShellScope(app, i)
 		if err != nil {
 			return fail(err)
 		}
-		command, enc, err := prepareCmd(app, program, args, options, scope)
+		command, enc, err := prepareCmd(app, program, args, options, scope, s.lookup)
 		if err != nil {
 			return fail(err)
 		}

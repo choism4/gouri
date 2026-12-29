@@ -161,7 +161,11 @@ var matcherMap = []matcherEntry{
 
 // Get returns the detected file Type for buf, matching infer::get.
 func Get(buf []byte) (Type, bool) {
-	for _, entry := range matcherMap {
+	return detect(matcherMap, buf)
+}
+
+func detect(entries []matcherEntry, buf []byte) (Type, bool) {
+	for _, entry := range entries {
 		if entry.matcher(buf) {
 			return entry.typ, true
 		}

@@ -15,6 +15,7 @@ import (
 	"github.com/choism4/gouri/internal/port/notifydebouncerfull"
 	"github.com/choism4/gouri/internal/port/plugincommand"
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
+	fsfile "github.com/choism4/gouri/internal/port/tauripluginfs/filepath"
 )
 
 type watchOptions struct {
@@ -32,7 +33,8 @@ func (o *watchOptions) UnmarshalJSON(data []byte) error {
 
 // watcher is WatcherKind.
 type watcher struct {
-	files interface {
+	debounce08 bool
+	files      interface {
 		Watch(path string, recursive bool) error
 		Close()
 	}
@@ -49,9 +51,9 @@ func (w *watcher) Close() {
 }
 
 func (p *plugin) watch(c *call) (_ any, err error) {
-	var names []safeFilePath
+	var names []fsfile.SafeFilePath
 	var o watchOptions
-	w := &watcher{}
+	w := &watcher{debounce08: p.debounce08}
 	defer func() {
 		if err != nil {
 			w.Close()
@@ -82,7 +84,11 @@ func (w *watcher) start(paths []string, o watchOptions) error {
 	}
 	if o.delayMs != nil {
 		delay := time.Duration(min(*o.delayMs, math.MaxInt64/uint64(time.Millisecond))) * time.Millisecond //nolint:gosec // is small enough
-		d, err := notifydebouncerfull.New(delay, func(events []notifydebouncerfull.Event, errs []error) {
+		create := notifydebouncerfull.New
+		if w.debounce08 {
+			create = notifydebouncerfull.New08
+		}
+		d, err := create(delay, func(events []notifydebouncerfull.Event, errs []error) {
 			for _, e := range events {
 				send(e.Event, nil)
 			}

@@ -1,0 +1,5 @@
+line	os	kind	id	hash	status	evidence	checker	go	note
+37	macos,windows,linux,ios,android	trait-fn	trait HapticsExt::haptics	f4253fb66b3a	not-applicable	read:macos,windows,linux			Rust manager extension for a stateless plugin. Desktop commands need no app handle.
+40	macos,windows,linux,ios,android	impl	<T as crate::HapticsExt<R>>	104d2ac11b52	not-applicable	read:macos,windows,linux			Rust manager extension for a stateless plugin. Desktop commands need no app handle.
+41	macos,windows,linux,ios,android	method	<T as crate::HapticsExt<R>>::haptics	922feab26783	not-applicable	read:macos,windows,linux			Rust manager extension for a stateless plugin. Desktop commands need no app handle.
+47	macos,windows,linux,ios,android	fn	init	31aa201400ad	translated	unit:macos,windows,linux		internal/port/tauripluginhaptics/lib.go#Init	Registers the desktop command handler and the published global API. There is no device state to initialize.

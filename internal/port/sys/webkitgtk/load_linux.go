@@ -121,8 +121,8 @@ type functions struct {
 	dateTimeUnix  func(ID) int64
 	dateTimeUnref func(ID)
 	// GIO
-	memoryStream func(bytes ID) ID
-	streamRead   func(stream ID, p unsafe.Pointer, n uintptr, cancellable uintptr, e **gError) int
+	memoryStream  func(bytes ID) ID
+	streamReadAll gobject.Symbol
 	// GTK
 	mainIteration                              func() int32
 	containerType, appWindowType               func() uintptr
@@ -137,7 +137,10 @@ type functions struct {
 	setWindow                                  func(w, window ID)
 	boxNew                                     func(orientation, spacing int32) ID
 	packStart                                  func(box, child ID, expand, fill int32, padding uint32)
-	fixedPut                                   func(fixed, child ID, x, y int32)
+	fixedPut, fixedMove                        func(fixed, child ID, x, y int32)
+	childProperty                              func(fixed, child ID, name string, value *gValue)
+	valueInt                                   func(*gValue) int32
+	getSizeRequest                             func(w ID, width, height *int32)
 	add, remove                                func(container, child ID)
 	appWindowNew                               func(app ID) ID
 	appWindowID                                func(ID) uint32
@@ -159,9 +162,9 @@ type functions struct {
 	// libsoup
 	headersNew     func(kind int32) ID
 	headersUnref   func(ID)
-	headersAppend  func(headers ID, name, value string)
+	headersAppend  gobject.Symbol
 	iterInit       func(iter *soupIter, headers ID)
-	iterNext       func(iter *soupIter, name, value **byte) int32
+	iterNext       gobject.Symbol
 	cookieNew      func(name, value, domain, path string, maxAge int32) ID
 	cookieFree     func(ID)
 	cookieName     func(ID) *byte
@@ -291,6 +294,7 @@ func (f *functions) libraries() []library {
 			"g_value_set_string":           &f.valueString,
 			"g_value_set_enum":             &f.valueEnum,
 			"g_value_get_boolean":          &f.valueGetBool,
+			"g_value_get_int":              &f.valueInt,
 			"g_object_get_property":        &f.getProperty,
 		}},
 		{"libglib-2.0.so.0", "GLib", map[string]any{
@@ -309,7 +313,7 @@ func (f *functions) libraries() []library {
 		}},
 		{"libgio-2.0.so.0", "GIO", map[string]any{
 			"g_memory_input_stream_new_from_bytes": &f.memoryStream,
-			"g_input_stream_read":                  &f.streamRead,
+			"g_input_stream_read_all":              &f.streamReadAll,
 		}},
 		{"libgtk-3.so.0", "GTK 3", map[string]any{
 			"gtk_main_iteration":              &f.mainIteration,
@@ -344,6 +348,10 @@ func (f *functions) libraries() []library {
 			"gtk_window_close":                &f.windowClose,
 			"gtk_window_move":                 &f.windowMove,
 			"gtk_selection_data_get_uris":     &f.selectionURIs,
+
+			"gtk_fixed_move":                   &f.fixedMove,
+			"gtk_container_child_get_property": &f.childProperty,
+			"gtk_widget_get_size_request":      &f.getSizeRequest,
 		}},
 		{"libgdk-3.so.0", "GDK 3", map[string]any{
 			"gdk_window_focus":          &f.focusWindow,

@@ -32,13 +32,16 @@ func runLinuxBuild(absDir, resolvedOut string, cfg core.Config, opts platformBui
 	if err != nil {
 		return fmt.Errorf("sync frontendDist: %w", err)
 	}
-	if err := runGoBuild(absDir, binaryPath, true, stderr); err != nil {
+	if err := runConfiguredGoBuild(absDir, binaryPath, true, stderr, cfg, opts.inputs, nil); err != nil {
 		return err
 	}
 	if err := os.Chmod(binaryPath, 0o755); err != nil {
 		return fmt.Errorf("chmod binary: %w", err)
 	}
 
+	if err := opts.inputs.runBeforeBundle(absDir, cfg, len(opts.installers) > 0, stderr); err != nil {
+		return err
+	}
 	iconBundled, iconFile, err := bundleLinuxIcon(absDir, cfg, bundlePath, binaryName)
 	if err != nil {
 		return fmt.Errorf("bundle app icon: %w", err)
@@ -316,7 +319,8 @@ func renderLinuxDesktopEntry(cfg core.Config, binaryPath, iconPath string) strin
 		fmt.Fprintf(&b, "Icon=%s\n", desktopEscapeString(iconPath))
 	}
 	b.WriteString("Terminal=false\n")
-	b.WriteString("Categories=Utility;\n")
+	category, _ := categoryFor(cfg) // validated before the build
+	fmt.Fprintf(&b, "Categories=%s\n", category.desktop)
 	return b.String()
 }
 

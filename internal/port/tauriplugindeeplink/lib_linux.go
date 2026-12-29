@@ -11,6 +11,7 @@ func (d *DeepLink) desktop() (x xdg, err error) {
 	if x.exe, err = tauriutils.CurrentExe(); err != nil {
 		return x, rustio.Error(err)
 	}
+	x.linkAPI = d.linkAPI
 	x.appImage, x.productName = d.app.Env().AppImage, d.app.Config().ProductName
 	x.dataDir, x.configDir = d.app.Path().DataDir, d.app.Path().ConfigDir
 	return x, nil

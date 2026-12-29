@@ -46,6 +46,9 @@ func TestScenarioShards(t *testing.T) {
 		for i, s := range scenarios() {
 			for _, count := range []int{1, 2, 3, 4} {
 				want := i%count + 1
+				if count == 3 && s.name == "drag-command" {
+					want = 3
+				}
 				if goos == "darwin" && count == 3 && s.name == "dialog" {
 					want = 1
 				}
@@ -63,6 +66,66 @@ func TestScenarioShards(t *testing.T) {
 			}
 		}
 	})
+}
+
+func TestFullDragFitsMacWorkArea(t *testing.T) {
+	onEveryOS(func(goos string) {
+		if goos != "darwin" {
+			return
+		}
+		const top = 31
+		const right = 1024
+		const bottom = top + 677
+		p := startPosition()
+		if p[1] < top {
+			t.Errorf("placement above work area: %d", p[1])
+		}
+		for _, s := range scenarios() {
+			if s.name != "drag-region" && s.name != "drag-command" {
+				continue
+			}
+			w := s.configured()[0]
+			width, height := w["width"].(int), w["height"].(int)
+			if width < 760 || height < 530 {
+				t.Errorf("%s: handle clipped at %dx%d", s.name, width, height)
+			}
+			if p[0]+width+80 > right || p[1]+height+60+28 > bottom {
+				t.Errorf("%s: drag hits work area boundary", s.name)
+			}
+		}
+	})
+}
+
+func TestShortCommandDrag(t *testing.T) {
+	for _, goos := range []string{"darwin", "windows"} {
+		t.Run(goos, func(t *testing.T) {
+			rec := recorded(t, goos, "drag-command", 3)
+			args := []string{"-only", "^drag-command$", "-runs", "3"}
+			if code, why := rec.report(args...); code != 0 {
+				t.Fatalf("full gesture: %d: %.250s", code, why)
+			}
+			shorten := func(side string) {
+				for _, x := range rec.traces {
+					if x.Runtime != side {
+						continue
+					}
+					for _, step := range x.Steps {
+						if step.Name == "drag" {
+							step.Facts["page.main.api.window.outerPosition.x"] = 89
+						}
+					}
+				}
+			}
+			shorten("gouri")
+			if code, why := rec.report(args...); code != exitFindings {
+				t.Fatalf("only Gouri stopped short: %d: %.250s", code, why)
+			}
+			shorten("tauri")
+			if code, why := rec.report(args...); code != exitInconclusive {
+				t.Fatalf("reference also stopped short: %d: %.250s", code, why)
+			}
+		})
+	}
 }
 
 // The report must still reject a dialog recording mixed in from another
@@ -614,6 +677,22 @@ func TestOnlyAHostedRunnerOrAnExplicitYesIsDriven(t *testing.T) {
 
 // TestTheRecorderAsksBeforeItTouchesAnything runs the real command line: the
 // refusal must come before the output directory is even created.
+func TestRecordOrder(t *testing.T) {
+	for _, first := range []bool{false, true} {
+		o := options{gouriFirst: first}
+		expected := [2]string{"tauri", "gouri"}
+		if first {
+			expected = [2]string{"gouri", "tauri"}
+		}
+		for n := 1; n <= 8; n++ {
+			if got := o.recordOrder(n); got != expected {
+				t.Fatalf("first=%t, recording %d got %v, want %v", first, n, got, expected)
+			}
+			expected[0], expected[1] = expected[1], expected[0]
+		}
+	}
+}
+
 func TestTheRecorderAsksBeforeItTouchesAnything(t *testing.T) {
 	t.Setenv("GOURI_GUI_TESTS", "1")
 	t.Setenv("GITHUB_ACTIONS", "")

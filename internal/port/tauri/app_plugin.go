@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"github.com/choism4/gouri/internal/bundletype"
 	"runtime"
+	"slices"
 
 	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/internal/port/tauri/image"
@@ -30,18 +31,20 @@ func (u *wireUUID16) UnmarshalJSON(data []byte) error {
 	if !ok {
 		return &wireTypeError{got: describeWireValue(v), want: "an array of length 16"}
 	}
-	if len(seq) > 16 {
-		return fmt.Errorf("invalid length %d, expected fewer elements in array", len(seq))
-	}
-	if len(seq) < 16 {
-		return fmt.Errorf("invalid length %d, expected an array of length 16", len(seq))
-	}
-	for i, elem := range seq {
+	// Serde visits the elements of a fixed-size array in order. A bad
+	// element in the first 16 positions wins over a length error.
+	for i, elem := range seq[:min(len(seq), len(u))] {
 		b, err := decodeWireU8(elem)
 		if err != nil {
 			return err
 		}
 		u[i] = b
+	}
+	if len(seq) > 16 {
+		return fmt.Errorf("invalid length %d, expected fewer elements in array", len(seq))
+	}
+	if len(seq) < 16 {
+		return fmt.Errorf("invalid length %d, expected an array of length 16", len(seq))
 	}
 	return nil
 }
@@ -69,12 +72,6 @@ type wireTypeError struct {
 
 func (e *wireTypeError) Error() string {
 	return "invalid type: " + e.got + ", expected " + e.want
-}
-
-// defaultWindowIconProvider is optionally implemented by an AppHandle or host
-// once window/app stores the default window icon.
-type defaultWindowIconProvider interface {
-	DefaultWindowIcon() *image.Image
 }
 
 type supportsMultipleWindowsProvider interface {
@@ -145,7 +142,8 @@ func appPluginForOS(goos string) (*Plugin, error) {
 		Name: "app",
 		ExtendAPI: func(invoke ipc.Invoke) bool {
 			const plugin = "app"
-			switch invoke.Message.Command() {
+			cmd := invoke.Message.Command()
+			switch cmd {
 			case "version":
 				app, ok := requireAppHandle(invoke)
 				if !ok {
@@ -171,7 +169,13 @@ func appPluginForOS(goos string) (*Plugin, error) {
 				return true
 
 			case "tauri_version":
-				_ = invoke.Resolver.ResolveAny(tauriCrateVersion)
+				version := tauriCrateVersion
+				if app := appHandleFromInvoke(invoke); app != nil && app.manager() != nil {
+					if ctx := app.manager().context; ctx != nil && ctx.TauriCrateVersion != "" {
+						version = ctx.TauriCrateVersion
+					}
+				}
+				_ = invoke.Resolver.ResolveAny(version)
 				return true
 
 			case "identifier":
@@ -235,24 +239,28 @@ func appPluginForOS(goos string) (*Plugin, error) {
 				resolveCommandResult(invoke, nil, err)
 				return true
 
-			case "fetch_data_store_identifiers":
+			case "fetch_data_store_identifiers", "fetch_profile_identifiers":
 				invoke.Resolver.RespondBeside(func() (ipc.IpcResponse, *ipc.InvokeError) {
 					app, err := appHandleOrErr(invoke)
 					if err != nil {
 						return nil, invokeErrPtr(err)
 					}
-					if !isAppleOS(goos) {
+					if !isAppleOS(goos) && !(cmd == "fetch_profile_identifiers" && goos == "windows") {
 						return jsonIpcResp([][16]byte{})
 					}
 					if app.RuntimeHandle() == nil {
-						return nil, invokeErrPtr(MissingSliceError{"app.rs fetch_data_store_identifiers"})
+						return nil, invokeErrPtr(MissingSliceError{"app.rs " + cmd})
 					}
 					type result struct {
 						ids [][16]byte
 						err error
 					}
 					ch := make(chan result, 1)
-					if err := app.FetchDataStoreIdentifiers(func(ids [][16]byte, err error) {
+					fetch := app.FetchDataStoreIdentifiers
+					if cmd == "fetch_profile_identifiers" {
+						fetch = app.FetchProfileIdentifiers
+					}
+					if err := fetch(func(ids [][16]byte, err error) {
 						if ids == nil {
 							ids = [][16]byte{}
 						}
@@ -268,9 +276,13 @@ func appPluginForOS(goos string) (*Plugin, error) {
 				})
 				return true
 
-			case "remove_data_store":
+			case "remove_data_store", "remove_profile":
 				invoke.Resolver.RespondBeside(func() (ipc.IpcResponse, *ipc.InvokeError) {
-					uuid, ie := decodeArgAsync[wireUUID16](invoke, plugin, "uuid")
+					key := "uuid"
+					if cmd == "remove_profile" {
+						key = "profileIdentifier"
+					}
+					uuid, ie := decodeArgAsync[wireUUID16](invoke, plugin, key)
 					if ie != nil {
 						return nil, ie
 					}
@@ -278,20 +290,18 @@ func appPluginForOS(goos string) (*Plugin, error) {
 					if err != nil {
 						return nil, invokeErrPtr(err)
 					}
-					if !isAppleOS(goos) {
+					if !isAppleOS(goos) && !(cmd == "remove_profile" && goos == "windows") {
 						return jsonIpcResp(nil)
 					}
 					if app.RuntimeHandle() == nil {
-						return nil, invokeErrPtr(MissingSliceError{"app.rs remove_data_store"})
+						return nil, invokeErrPtr(MissingSliceError{"app.rs " + cmd})
 					}
 					ch := make(chan error, 1)
-					if err := app.RunOnMainThread(func() {
-						if err := app.RuntimeHandle().RemoveDataStore([16]byte(uuid), func(err error) {
-							ch <- err
-						}); err != nil {
-							ch <- err
-						}
-					}); err != nil {
+					remove := app.RemoveDataStore
+					if cmd == "remove_profile" {
+						remove = app.RemoveProfile
+					}
+					if err := remove([16]byte(uuid), func(err error) { ch <- err }); err != nil {
 						return nil, invokeErrPtr(err)
 					}
 					if err := <-ch; err != nil {
@@ -306,20 +316,7 @@ func appPluginForOS(goos string) (*Plugin, error) {
 				if !ok {
 					return true
 				}
-				var (
-					provider defaultWindowIconProvider
-					hasProv  bool
-				)
-				if p, ok := any(app).(defaultWindowIconProvider); ok {
-					provider, hasProv = p, true
-				} else if p, ok := any(app.manager()).(defaultWindowIconProvider); ok {
-					provider, hasProv = p, true
-				}
-				if !hasProv {
-					_ = invoke.Resolver.Reject(MissingSliceError{"app.rs default_window_icon"})
-					return true
-				}
-				icon := provider.DefaultWindowIcon()
+				icon := app.DefaultWindowIcon()
 				if icon == nil {
 					_ = invoke.Resolver.ResolveAny(nil)
 					return true
@@ -328,7 +325,7 @@ func appPluginForOS(goos string) (*Plugin, error) {
 				if !ok {
 					return true
 				}
-				cloned := image.NewOwned(append([]byte(nil), icon.RGBA()...), icon.Width(), icon.Height())
+				cloned := image.NewOwned(slices.Clone(icon.RGBA), icon.Width, icon.Height)
 				rid := table.Add(&cloned)
 				_ = invoke.Resolver.ResolveAny(rid)
 				return true
@@ -351,8 +348,7 @@ func appPluginForOS(goos string) (*Plugin, error) {
 						val := tauriutils.Theme(*theme)
 						t = &val
 					}
-					// Window menu themes on Windows are not yet updated until menu/window slices land.
-					app.RuntimeHandle().SetTheme(t)
+					app.SetTheme(t)
 					return jsonIpcResp(nil)
 				})
 				return true

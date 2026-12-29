@@ -17,39 +17,115 @@
     },
     "tauriWindowDefaults": true,
     "useTauriOrigin": true,
+    "windowIconData": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAABf0lEQVR42u1XQU7DQAy03V1yKIi2Ekcu/IUrNw5I/AXxF17AlS9w4QF8oapUQCLbxqydFApqlt1GSS/rU6rWmRnbu+Ma0KgQgPj85mVqXfmKZKfMjgEQoecgBb8DBWI36h1wBwFiuKdKPozLkfOiGQakYaTsolzAP8zyzAISMA9HQHouD65AVnCAU+Y1DNF/JSADp08C55XX4D+B0K0a//XT1NOuv9xA/spwbPx3CMlzIe/z42RwHSYQKrWonx0tdC73Uu+JL91xsAqmDViUC/jj5S3MigW4ykS3QwAtrWD+OYGrpweYlxOwuNpJxLS/BVW5gI+Ld39dpB/wuqEcbGE7gSZBlAt4VVF0K6T05JM0d+tdaQT+nIL6foqcBYw/QQQHjkwgE8gEMgET6+ecYMnc+EjMbmeCfu5DXE03xwQ3Us+gJvd7N0g2I1YlYqkbU9rHjuvKtefhxfUzh4zoxL4Nv5BsK5FloueVLByyyez1PwEjl9KuW22+iDKBrvEF/4qYR9EbFSQAAAAASUVORK5CYII=",
     "windows": [
       {
         "height": 640,
         "label": "main",
         "resizable": true,
         "title": "Parity App",
+        "url": "index.html",
         "width": 900
       }
     ],
     "withGlobalTauri": true
   },
   "build": {
-    "frontendDist": "./dist"
+    "cargoBinaryName": "parity-app",
+    "cargoPackageName": "parity-app",
+    "cargoTrayIcon": true,
+    "frontendDist": "dist",
+    "tauriAcl": {
+      "buildVersion": "2.7.6",
+      "plugins": [
+        "autostart",
+        "cli",
+        "clipboard-manager",
+        "deep-link",
+        "dialog",
+        "fs",
+        "global-shortcut",
+        "http",
+        "localhost",
+        "log",
+        "notification",
+        "opener",
+        "os",
+        "persisted-scope",
+        "positioner",
+        "process",
+        "shell",
+        "single-instance",
+        "sql",
+        "store",
+        "updater",
+        "upload",
+        "websocket",
+        "window-state"
+      ]
+    },
+    "tauriConfigSource": {
+      "csp": "default-src 'self' ipc: http://ipc.localhost asset: http://asset.localhost; img-src 'self' asset: http://asset.localhost data:; media-src 'self' asset: http://asset.localhost; connect-src 'self' ipc: http://ipc.localhost asset: http://asset.localhost; style-src 'self' 'unsafe-inline'",
+      "frontendDist": "../dist",
+      "icon": [
+        "icons/32x32.png",
+        "icons/128x128.png",
+        "icons/icon.icns",
+        "icons/icon.ico"
+      ]
+    },
+    "tauriCrateVersion": "2.12.7",
+    "tauriDependencies": {
+      "tauri-plugin-autostart/auto-launch": "0.6.1",
+      "tauri-plugin-http/http": "1.6.0",
+      "tauri-plugin-http/reqwest": "0.12.28",
+      "tauri-plugin-single-instance/zbus": "5.19.0",
+      "tauri-plugin-updater/http": "1.6.0",
+      "tauri-plugin-upload/reqwest/http": "1.6.0",
+      "tauri-plugin-websocket/http": "1.6.0",
+      "tauri/http-range": "0.1.7",
+      "tauri/serde_json": "1.0.157",
+      "tauri/tauri-runtime-wry": "2.12.5",
+      "tauri/tauri-utils": "2.10.4"
+    },
+    "tauriFeatures": {
+      "imagePng": true
+    },
+    "tauriPluginVersions": {
+      "autostart": "2.7.0",
+      "cli": "2.5.0",
+      "clipboard-manager": "2.5.0",
+      "deep-link": "2.6.3",
+      "dialog": "2.8.4",
+      "fs": "2.7.1",
+      "global-shortcut": "2.4.1",
+      "http": "2.9.0",
+      "localhost": "2.4.0",
+      "log": "2.10.2",
+      "notification": "2.8.1",
+      "opener": "2.7.3",
+      "os": "2.4.0",
+      "persisted-scope": "2.4.3",
+      "positioner": "2.4.0",
+      "process": "2.4.0",
+      "shell": "2.6.0",
+      "single-instance": "2.5.5",
+      "sql": "2.6.0",
+      "store": "2.5.1",
+      "updater": "2.14.1",
+      "upload": "2.5.0",
+      "websocket": "2.5.0",
+      "window-state": "2.5.0"
+    }
   },
   "bundle": {
+    "active": true,
     "icon": [
       "src-tauri/icons/32x32.png",
       "src-tauri/icons/128x128.png",
       "src-tauri/icons/icon.icns",
       "src-tauri/icons/icon.ico"
     ],
-    "macOS": {
-      "infoPlist": {
-        "CFBundleURLTypes": [
-          {
-            "CFBundleURLName": "io.github.choism4.gouri.parity",
-            "CFBundleURLSchemes": [
-              "parity-app"
-            ]
-          }
-        ]
-      }
-    },
     "targets": [
       "app"
     ]

@@ -221,7 +221,20 @@ var runnerKeys = map[string]string{
 	"args": "args",
 }
 
-func decodeRunnerConfig(v any) (RunnerConfig, error) {
+// UnmarshalRunnerConfigJSON accepts the string and object forms of build.runner.
+func UnmarshalRunnerConfigJSON(data []byte) (*RunnerConfig, error) {
+	return unmarshalOptional(data, DecodeRunnerConfig)
+}
+
+// MarshalJSON preserves the runner variant and omits null options like serde.
+func (r RunnerConfig) MarshalJSON() ([]byte, error) {
+	var j jsonBuf
+	r.writeJSON(&j)
+	return []byte(j.b.String()), nil
+}
+
+// DecodeRunnerConfig reads the string and object variants of a runner.
+func DecodeRunnerConfig(v any) (RunnerConfig, error) {
 	if s, ok := v.(string); ok {
 		return RunnerConfig{Command: s}, nil
 	}
@@ -280,7 +293,26 @@ var windowsBuildKeys = map[string]string{
 	"staticVcRuntime":   "staticVCRuntime",
 }
 
+// UnmarshalWindowsBuildConfigJSON decodes build.windows using the same defaults
+// and aliases as a full Tauri configuration.
+func UnmarshalWindowsBuildConfigJSON(data []byte) (WindowsBuildConfig, error) {
+	v, err := decodeStrictJSONRaw(data)
+	if err != nil {
+		return WindowsBuildConfig{}, err
+	}
+	return decodeWindowsBuildConfig(v)
+}
+
 func decodeWindowsBuildConfig(v any) (WindowsBuildConfig, error) {
+	// Serde also accepts a positional struct. Its only field has a default.
+	if values, ok := v.([]any); ok {
+		switch len(values) {
+		case 0:
+			return DefaultWindowsBuildConfig(), nil
+		case 1:
+			v = map[string]any{"staticVCRuntime": values[0]}
+		}
+	}
 	m, err := serdeExpectObject(v)
 	if err != nil {
 		return WindowsBuildConfig{}, err
@@ -347,7 +379,8 @@ var buildKeys = map[string]string{
 	"windows":                      "windows",
 }
 
-func decodeBuildConfig(v any) (BuildConfig, error) {
+// DecodeBuildConfig reads a BuildConfig from a parsed configuration value.
+func DecodeBuildConfig(v any) (BuildConfig, error) {
 	m, err := serdeExpectObject(v)
 	if err != nil {
 		return BuildConfig{}, err
@@ -358,7 +391,7 @@ func decodeBuildConfig(v any) (BuildConfig, error) {
 	}
 	out := DefaultBuildConfig()
 	if val, ok := fm["runner"]; ok && val != nil {
-		r, err := decodeRunnerConfig(val)
+		r, err := DecodeRunnerConfig(val)
 		if err != nil {
 			return BuildConfig{}, err
 		}
@@ -451,12 +484,18 @@ func (c BuildConfig) writeJSON(j *jsonBuf) {
 		c.BeforeBundleCommand.writeJSON(j)
 	}
 	j.writeOptStringSlice(&first, "features", c.Features, true)
-	j.writeFieldPrefix(&first, "removeUnusedCommands")
-	j.writeBool(c.RemoveUnusedCommands)
-	j.writeFieldPrefix(&first, "additionalWatchFolders")
-	j.writeStringSlice(c.AdditionalWatchFolders)
-	j.writeFieldPrefix(&first, "windows")
-	c.Windows.writeJSON(j)
+	if j.contextSince(3) {
+		j.writeFieldPrefix(&first, "removeUnusedCommands")
+		j.writeBool(c.RemoveUnusedCommands)
+	}
+	if j.contextSince(7) {
+		j.writeFieldPrefix(&first, "additionalWatchFolders")
+		j.writeStringSlice(c.AdditionalWatchFolders)
+	}
+	if j.contextSince(10) {
+		j.writeFieldPrefix(&first, "windows")
+		c.Windows.writeJSON(j)
+	}
 	j.writeByte('}')
 }
 
@@ -477,7 +516,7 @@ func (p PluginConfig) writeJSON(j *jsonBuf) {
 		j.writeRaw("{}")
 		return
 	}
-	j.writeAnySorted(map[string]any(p))
+	j.writeAny(map[string]any(p), j.pluginOrder)
 }
 
 func decodeVersionString(v any) (*string, error) {
@@ -517,6 +556,11 @@ func decodeVersionString(v any) (*string, error) {
 		}
 		return &norm, nil
 	}
+	return literalVersion(s)
+}
+
+// A command value is data. It never selects a file on the host.
+func literalVersion(s string) (*string, error) {
 	norm, err := parseSemver(s)
 	if err != nil {
 		return nil, fmt.Errorf("`tauri.conf.json > version` must be a semver string")
@@ -563,6 +607,10 @@ var configKeys = map[string]string{
 
 // DecodeConfigValue decodes a generic JSON value into Config matching serde's rules.
 func DecodeConfigValue(v any) (Config, error) {
+	return decodeConfigValue(v, decodeVersionString, decodePluginConfig)
+}
+
+func decodeConfigValue(v any, version func(any) (*string, error), plugins func(any) (PluginConfig, error)) (Config, error) {
 	m, err := serdeExpectObject(v)
 	if err != nil {
 		return Config{}, err
@@ -597,17 +645,17 @@ func DecodeConfigValue(v any) (Config, error) {
 		}
 	}
 	if val, ok := fm["version"]; ok {
-		if out.Version, err = decodeVersionString(val); err != nil {
+		if out.Version, err = version(val); err != nil {
 			return Config{}, err
 		}
 	}
 	if val, ok := fm["app"]; ok {
-		if out.App, err = decodeAppConfig(val); err != nil {
+		if out.App, err = DecodeAppConfig(val); err != nil {
 			return Config{}, err
 		}
 	}
 	if val, ok := fm["build"]; ok {
-		if out.Build, err = decodeBuildConfig(val); err != nil {
+		if out.Build, err = DecodeBuildConfig(val); err != nil {
 			return Config{}, err
 		}
 	}
@@ -617,7 +665,7 @@ func DecodeConfigValue(v any) (Config, error) {
 		}
 	}
 	if val, ok := fm["plugins"]; ok {
-		if out.Plugins, err = decodePluginConfig(val); err != nil {
+		if out.Plugins, err = plugins(val); err != nil {
 			return Config{}, err
 		}
 	}
@@ -631,6 +679,32 @@ func UnmarshalConfigJSON(raw string) (Config, error) {
 		return Config{}, err
 	}
 	return DecodeConfigValue(rawVal)
+}
+
+// UnmarshalAppDirectoriesOverrideJSON reads the optional app setting on its
+// own, using the same string, directory and variable checks as a full config.
+func UnmarshalAppDirectoriesOverrideJSON(data []byte) (*AppDirectoriesOverride, error) {
+	return unmarshalOptional(data, decodeAppDirectoriesOverride)
+}
+
+// UnmarshalHeadersJSON uses the same header names and sources as SecurityConfig.
+func UnmarshalHeadersJSON(data []byte) (*HeaderConfig, error) {
+	return unmarshalOptional(data, decodeHeaderConfig)
+}
+
+func unmarshalOptional[T any](data []byte, decode func(any) (T, error)) (*T, error) {
+	if len(data) == 0 {
+		return nil, nil
+	}
+	v, err := decodeStrictJSONRaw(data)
+	if err != nil || v == nil {
+		return nil, err
+	}
+	value, err := decode(v)
+	if err != nil {
+		return nil, err
+	}
+	return &value, nil
 }
 
 // MarshalConfigJSON serializes Config deterministically matching serde_json::to_string.

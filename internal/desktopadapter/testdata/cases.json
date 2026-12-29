@@ -49,7 +49,7 @@
   {"name": "unknown throttling", "base": {"productName": "Demo", "identifier": "org.example.demo", "app": {"windows": [{"label": "main", "backgroundThrottling": "never"}]}}},
   {"name": "negative width", "base": {"productName": "Demo", "identifier": "org.example.demo", "app": {"windows": [{"label": "main", "width": -1}]}}},
   {"name": "zero size", "base": {"productName": "Demo", "identifier": "org.example.demo", "app": {"windows": [{"label": "main", "width": 0, "height": 0}]}}},
-  {"name": "broken pixel", "base": {"productName": "Demo", "identifier": "org.example.demo", "app": {"windows": [{"label": "main", "width": 800.5}]}}},
+  {"name": "fractional width", "base": {"productName": "Demo", "identifier": "org.example.demo", "app": {"windows": [{"label": "main", "width": 800.5}]}}},
   {"name": "width is text", "base": {"productName": "Demo", "identifier": "org.example.demo", "app": {"windows": [{"label": "main", "width": "800"}]}}},
   {"name": "gouri address", "base": {"productName": "Demo", "identifier": "org.example.demo", "app": {"windows": [{"label": "main", "url": "gouri://localhost/a b"}, {"label": "about", "url": "about:blank"}]}}},
   {"name": "wrong address", "base": {"productName": "Demo", "identifier": "org.example.demo", "app": {"windows": [{"label": "main", "url": "http://"}]}}},
@@ -59,6 +59,6 @@
   {"name": "no identifier", "base": {"productName": "Demo"}},
   {"name": "wrong identifier", "base": {"productName": "Demo", "identifier": "org.example/demo"}},
   {"name": "unknown key", "base": {"productName": "Demo", "identifier": "org.example.demo", "app": {"windows": [{"label": "main", "colour": 1}]}}},
-  {"name": "key only Tauri has", "base": {"productName": "Demo", "identifier": "org.example.demo", "app": {"windows": [{"label": "main", "closable": false}]}}},
+  {"name": "window without a close button", "base": {"productName": "Demo", "identifier": "org.example.demo", "app": {"windows": [{"label": "main", "closable": false}]}}},
   {"name": "key only Gouri has", "base": {"productName": "Demo", "identifier": "org.example.demo", "app": {"windows": [{"label": "main", "disableIpc": true, "vibrancy": "sidebar"}]}}}
 ]

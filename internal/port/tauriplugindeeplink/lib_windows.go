@@ -59,6 +59,9 @@ func write(path string, values [][2]string) error {
 // Unregister is unregister.
 func (d *DeepLink) Unregister(scheme string) error {
 	path := `Software\Classes\` + scheme
+	if d.before(2, 1) {
+		return registry.CurrentUser.RemoveTree(path)
+	}
 	for _, root := range []registry.Key{registry.LocalMachine, registry.CurrentUser} {
 		key, err := root.Open(path, registry.Read)
 		if err != nil {
@@ -75,7 +78,14 @@ func (d *DeepLink) Unregister(scheme string) error {
 
 // IsRegistered is is_registered.
 func (d *DeepLink) IsRegistered(scheme string) (bool, error) {
-	key, err := registry.ClassesRoot.Open(scheme+`\shell\open\command`, registry.Read)
+	root, path := registry.ClassesRoot, scheme+`\shell\open\command`
+	if d.before(2, 1) {
+		root, path = registry.CurrentUser, `Software\Classes\`+path
+	}
+	key, err := root.Open(path, registry.Read)
+	if err != nil && d.before(2, 1) {
+		return false, err
+	}
 	if err != nil {
 		return false, nil //nolint:nilerr // as upstream
 	}

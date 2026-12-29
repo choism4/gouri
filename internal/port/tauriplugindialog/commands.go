@@ -14,7 +14,6 @@ import (
 	"github.com/choism4/gouri/internal/port/plugincommand"
 	"github.com/choism4/gouri/internal/port/rfd"
 	"github.com/choism4/gouri/internal/port/rustpath"
-	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
 	"github.com/choism4/gouri/internal/port/tauripluginfs"
@@ -36,7 +35,7 @@ type OpenDialogOptions struct {
 	Filters              []DialogFilter
 	Multiple             bool
 	Directory            bool
-	DefaultPath          *pathBuf
+	DefaultPath          *plugincommand.PathBuf
 	Recursive            bool
 	CanCreateDirectories *bool
 	PickerMode           *pickerMode
@@ -61,7 +60,7 @@ func (o *OpenDialogOptions) UnmarshalJSON(data []byte) error {
 type SaveDialogOptions struct {
 	Title                *string
 	Filters              []DialogFilter
-	DefaultPath          *pathBuf
+	DefaultPath          *plugincommand.PathBuf
 	CanCreateDirectories *bool
 }
 
@@ -72,22 +71,6 @@ func (o *SaveDialogOptions) UnmarshalJSON(data []byte) error {
 		plugincommand.Option("defaultPath", &o.DefaultPath),
 		plugincommand.Option("canCreateDirectories", &o.CanCreateDirectories),
 	)
-}
-
-// pathBuf is PathBuf.
-type pathBuf string
-
-func (p *pathBuf) UnmarshalJSON(data []byte) error {
-	v, err := serdejson.Parse(data)
-	if err != nil {
-		return err
-	}
-	s, ok := v.(string)
-	if !ok {
-		return ipc.InvalidType(v, "path string")
-	}
-	*p = pathBuf(s)
-	return nil
 }
 
 // pickerMode is PickerMode and fileAccessMode is FileAccessMode, both of src/lib.rs.
@@ -137,7 +120,7 @@ func componentsOf(path string) string {
 
 // fileDialog is what open and save make of the options they share, with From<FileDialogBuilder> for
 // AsyncFileDialog.
-func fileDialog(parent *rfd.RawWindowHandle, title *string, defaultPath *pathBuf, can *bool, filters []DialogFilter) rfd.AsyncFileDialog {
+func fileDialog(parent *rfd.RawWindowHandle, title *string, defaultPath *plugincommand.PathBuf, can *bool, filters []DialogFilter) rfd.AsyncFileDialog {
 	d := rfd.NewAsyncFileDialog(false).SetCanCreateDirectories(can == nil || *can)
 	if parent != nil {
 		d = d.SetParent(*parent)
@@ -199,27 +182,82 @@ func (d *Dialog) saveCommand(window *tauri.Window, options SaveDialogOptions) (a
 	return paths.Simplified(*path), d.allow(*path, false, false)
 }
 
-// messageCommand is message.
-func (d *Dialog) messageCommand(window *tauri.Window, title *string, message string, kind *MessageDialogKind, buttons *MessageDialogButtons) (any, error) {
-	dialog := rfd.NewAsyncMessageDialog().SetTitle(d.app.PackageInfo().Name).SetDescription(message)
-	if title != nil {
-		dialog = dialog.SetTitle(*title)
+// MessageDialogBuilder::show returns whether the positive button was
+// pressed. A custom response carries the actual label, including "".
+func accepted(result rfd.MessageDialogResult, buttons rfd.MessageButtons) bool {
+	switch result.Kind {
+	case rfd.ResultYes, rfd.ResultOk:
+		return true
+	case rfd.ResultCustom:
+		switch buttons.Kind {
+		case rfd.OkCustom, rfd.OkCancelCustom, rfd.YesNoCancelCustom:
+			return result.Label == buttons.Labels[0]
+		}
+		return result.Label == "Ok"
 	}
-	if parent := windowHandle(window); parent != nil {
-		dialog = dialog.SetParent(*parent)
-	}
-	if kind != nil {
-		dialog = dialog.SetLevel(rfd.MessageLevel(*kind))
-	}
-	var set rfd.MessageButtons
-	if buttons != nil {
-		set = rfd.MessageButtons(*buttons)
-	}
-	result, err := d.showMessageDialog(dialog, set)
-	return messageDialogResult(result), err
+	return false
 }
 
-// extendAPI is tauri::generate_handler![open, save, message].
+// messageButtons decodes the keys in the order used by the Rust command.
+// A false result leaves the argument rejection in the invoke resolver.
+func (api dialogAPI) messageButtons(cmd string, arg func(string, any) bool) (rfd.MessageButtons, bool) {
+	var positive, negative *string
+	if cmd == "message" {
+		if api.questions && !arg("okButtonLabel", &positive) {
+			return rfd.MessageButtons{}, false
+		}
+		var buttons *MessageDialogButtons
+		if !api.booleanMessage && !arg("buttons", &buttons) {
+			return rfd.MessageButtons{}, false
+		}
+		if buttons != nil {
+			return rfd.MessageButtons(*buttons), true
+		}
+		if positive != nil {
+			return rfd.ButtonOkCustom(*positive), true
+		}
+		return rfd.MessageButtons{Kind: rfd.Ok}, true
+	}
+	first, second := "okButtonLabel", "cancelButtonLabel"
+	yes, no, kind := "Ok", "Cancel", rfd.OkCancel
+	if cmd == "ask" && !api.askUsesOK {
+		first, second = "yesButtonLabel", "noButtonLabel"
+		yes, no, kind = "Yes", "No", rfd.YesNo
+	}
+	if !arg(first, &positive) || !arg(second, &negative) {
+		return rfd.MessageButtons{}, false
+	}
+	if positive == nil && negative == nil {
+		return rfd.MessageButtons{Kind: kind}, true
+	}
+	if positive != nil {
+		yes = *positive
+	}
+	if negative != nil {
+		no = *negative
+	}
+	return rfd.ButtonOkCancelCustom(yes, no), true
+}
+
+func (d *Dialog) messageCommand(window *tauri.Window, title *string, message string, kind *MessageDialogKind, buttons rfd.MessageButtons, boolean bool) (any, error) {
+	b := d.Message(message).Buttons(MessageDialogButtons(buttons))
+	if title != nil {
+		b = b.Title(*title)
+	}
+	if parent := windowHandle(window); parent != nil {
+		b.spec = b.spec.SetParent(*parent)
+	}
+	if kind != nil {
+		b = b.Kind(*kind)
+	}
+	if boolean {
+		return b.BlockingShow()
+	}
+	result, err := b.BlockingShowWithResult()
+	return result.String(), err
+}
+
+// extendAPI mirrors the command list of each dialog release.
 func (d *Dialog) extendAPI(i ipc.Invoke) bool {
 	cmd := i.Message.Command()
 	var run func(window *tauri.Window, arg func(key string, dst any) bool) (any, error)
@@ -240,16 +278,22 @@ func (d *Dialog) extendAPI(i ipc.Invoke) bool {
 			}
 			return d.saveCommand(window, options)
 		}
-	case "message":
+	case "message", "ask", "confirm":
+		if cmd != "message" && !d.api.questions {
+			return false
+		}
 		run = func(window *tauri.Window, arg func(string, any) bool) (any, error) {
 			var title *string
 			var message string
 			var kind *MessageDialogKind
-			var buttons *MessageDialogButtons
-			if !arg("title", &title) || !arg("message", &message) || !arg("kind", &kind) || !arg("buttons", &buttons) {
+			if !arg("title", &title) || !arg("message", &message) || !arg("kind", &kind) {
 				return nil, nil
 			}
-			return d.messageCommand(window, title, message, kind, buttons)
+			buttons, valid := d.api.messageButtons(cmd, arg)
+			if !valid {
+				return nil, nil
+			}
+			return d.messageCommand(window, title, message, kind, buttons, cmd != "message" || d.api.booleanMessage)
 		}
 	default:
 		return false

@@ -238,19 +238,45 @@ func TestNativeMessageSources(t *testing.T) {
 		strings.ReplaceAll(strings.ReplaceAll(frame, "NAME", "'srcdoc '"), "</script>", `<\/script>`)+"`"+`]]) {
 			const f = document.createElement('iframe'); f[k] = v; document.body.append(f);
 		}
-		history.pushState(null, '', '/pushed#x'); window.ipc.postMessage('pushed');
 	</script>`)
 	s.other = func(_ string, r *wry.RequestAsyncResponder) {
 		r.Respond(response(200, strings.ReplaceAll(frame, "NAME", "'same origin '"), "Content-Type", "text/html"))
 	}
 	w := s.mustOpen(true)
+	s.message(0)
+	// Wry 0.57.4 uses the event's Source, not the last navigation or
+	// location.href. Read the same event independently. Different WebView2
+	// builds have reported the document path or the pushed path here.
+	var source string
+	web := w.WebView()
+	err := web.Get().AddWebMessageReceived(func(args WebMessageReceivedEventArgs) error {
+		body, err := args.TryGetWebMessageAsString()
+		if err == nil && body == "pushed" {
+			source, err = args.Source()
+		}
+		return err
+	})
+	web.Release()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.eval(w, `history.pushState(null, '', '/pushed#x'); window.ipc.postMessage('pushed');`)
 	s.message(1)
 	s.pump(3 * time.Second)
 	var got []string
 	for _, m := range s.messages {
 		got = append(got, m.Body+" from "+m.URI.String())
 	}
-	equal(t, "messages", got, []string{"top from http://app.localhost/", "pushed from http://app.localhost/"})
+	path, _, _ := strings.Cut(source, "#")
+	if path != "http://app.localhost/" && path != "http://app.localhost/pushed" {
+		t.Errorf("unexpected native post-pushState Source %q", source)
+	}
+	t.Logf("native post-pushState Source %q", source)
+	equal(t, "messages", got, []string{"top from http://app.localhost/", "pushed from " + path})
+	sender, ok := porthttp.GetExtension[wry.RequestSender](s.messages[1].Extensions)
+	if !ok || !sender.ThisWebView || !sender.MainFrame || sender.URL != source {
+		t.Errorf("pushed sender %+v, want native source %q", sender, source)
+	}
 	if _, ok := s.requests["/frame"]; !ok {
 		t.Error("no frame")
 	}
@@ -623,6 +649,21 @@ func TestNativeNavigation(t *testing.T) {
 	s.finish(w)
 }
 
+// Watch the actual asynchronous result. Wry starts the first navigation
+// before requesting extension installation, so the content script need
+// not run in that first document.
+type observedExtensions struct {
+	Handlers
+	completed []HRESULT
+}
+
+func (h *observedExtensions) LoadExtensions(webview WebView2, path string) error {
+	return loadExtensions(webview, path, func(code HRESULT) HRESULT {
+		h.completed = append(h.completed, code)
+		return S_OK
+	})
+}
+
 func TestNativeExtension(t *testing.T) {
 	guitest.Require(t)
 	dir := t.TempDir()
@@ -635,19 +676,45 @@ func TestNativeExtension(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	s := newPage(t, `<script>window.ipc.postMessage('x')</script>`)
+	s := newPage(t, `<script>
+    if (!location.search) {
+        window.ipc.postMessage('first');
+    } else {
+        const root = document.documentElement;
+        const report = () => window.ipc.postMessage(root.dataset.extension);
+        const observer = new MutationObserver(() => { observer.disconnect(); report() });
+        if (root.dataset.extension) report();
+        else observer.observe(root, {attributes: true, attributeFilter: ['data-extension']});
+    }
+    </script>`)
 	s.attributes.Context = wry.NewWebContext(ptr(s.dataDirectory()))
 	s.platform.BrowserExtensionsEnabled, s.platform.ExtensionPath = true, &dir
-	w := s.mustOpen(true)
-	for n := 0; ; n++ {
-		s.message(n)
-		if s.eval(w, "document.documentElement.dataset.extension") == `"here"` {
-			break
-		}
-		s.pump(200 * time.Millisecond)
-		_ = w.Reload()
+	extension := &observedExtensions{Handlers: NewHandlers(s.sys)}
+	s.host.Handlers = extension
+	var loads []string
+	s.attributes.OnPageLoadHandler = func(e wry.PageLoadEvent, url string) {
+		loads = append(loads, fmt.Sprint(e, " ", url))
 	}
-	s.finish(w)
+	w := s.mustOpen(true)
+	defer s.finish(w)
+	defer func() {
+		if t.Failed() {
+			url, err := w.URL()
+			t.Logf("extension results %v, loads %v, requests %d, messages %d, current URL %q (%v)", extension.completed, loads, len(s.requests), len(s.messages), url, err)
+		}
+	}()
+	equal(t, "first document", s.message(0), "first")
+	s.until("extension installation", func() bool { return len(extension.completed) > 0 })
+	if len(extension.completed) != 1 || extension.completed[0] != S_OK {
+		t.Fatalf("installing extension: results %v", extension.completed)
+	}
+	const next = "http://app.localhost/?installed"
+	if err := w.LoadURL(next); err != nil {
+		t.Fatal(err)
+	}
+	equal(t, "extension content script", s.message(1), "here")
+	equal(t, "document", s.messages[1].URI.String(), next)
+	equal(t, "extension marker", s.eval(w, "document.documentElement.dataset.extension"), `"here"`)
 }
 
 // dataDirectory is one of its own. The browser can have it open after the test.

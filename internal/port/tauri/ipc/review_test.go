@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/internal/port/tauriutils/acl"
 )
 
@@ -231,6 +232,25 @@ func arg(data string) CommandItem {
 	m := NewInvokeMessage(nil, "test", NewInvokeBodyJSON([]byte(data)), nil)
 	return CommandItem{Name: "test", Key: "a", Message: &m}
 }
+
+func TestCommandItemInteger128(t *testing.T) {
+	for _, tt := range []struct {
+		dst  any
+		name string
+	}{{new(serdejson.Int128), "i128"}, {new(serdejson.Uint128), "u128"}} {
+		for _, body := range []string{`{}`, `{"a":0}`} {
+			err := CommandArgFromJSON(arg(body), tt.dst)
+			if err == nil || !strings.HasSuffix(err.Error(), tt.name+" is not supported") {
+				t.Error(body, err)
+			}
+		}
+	}
+	var dst []serdejson.Int128
+	if err := CommandArgFromJSON(arg(`{"a":[-1,18446744073709551615]}`), &dst); err != nil || len(dst) != 2 || dst[0].String() != "-1" || dst[1].String() != "18446744073709551615" {
+		t.Fatal(dst, err)
+	}
+}
+
 func TestCommandVisitors(t *testing.T) {
 	type args struct {
 		Path string  `json:"path"`
@@ -315,6 +335,34 @@ func TestQueuedBytesAreOwned(t *testing.T) {
 			}
 		}
 		c.Close()
+	}
+}
+
+type borrowedBody []byte
+
+func (b borrowedBody) Body() (InvokeResponseBody, error) {
+	return InvokeResponseBody{Kind: InvokeResponseBodyRaw, Raw: b}, nil
+}
+
+func TestResolverOwnsRawBytes(t *testing.T) {
+	for _, response := range []IpcResponse{
+		InvokeResponseBody{Kind: InvokeResponseBodyRaw, Raw: []byte{1}},
+		NewResponse(NewInvokeResponseBodyRaw([]byte{1})),
+		borrowedBody{1},
+	} {
+		r, done := resolverProbe()
+		if err := r.Resolve(response); err != nil {
+			t.Fatal(err)
+		}
+		got := <-done
+		if got.IsErr || got.Ok.Kind != InvokeResponseBodyRaw || len(got.Ok.Raw) != 1 || got.Ok.Raw[0] != 1 {
+			t.Fatalf("%T: %#v", response, got)
+		}
+		got.Ok.Raw[0]++
+		again, err := response.Body()
+		if err != nil || again.Raw[0] != 1 {
+			t.Fatalf("%T shared application bytes with the responder", response)
+		}
 	}
 }
 

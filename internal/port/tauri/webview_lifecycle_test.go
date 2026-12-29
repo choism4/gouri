@@ -22,14 +22,14 @@ import (
 
 type lifecycleViewDispatch struct {
 	rt.WebviewDispatch
-	mu           sync.Mutex
-	onClose      func()
-	onEvent      func(rt.WebviewEvent)
-	closed       int
-	evalScripts  []string
-	closeErr     error
-	runMainErr   error
-	runMainFn    func(func()) error
+	mu          sync.Mutex
+	onClose     func()
+	onEvent     func(rt.WebviewEvent)
+	closed      int
+	evalScripts []string
+	closeErr    error
+	runMainErr  error
+	runMainFn   func(func()) error
 }
 
 func (d *lifecycleViewDispatch) Close() error {
@@ -446,4 +446,68 @@ func TestWindowAddChildClosingWindowAndLabelFree(t *testing.T) {
 			t.Fatalf("native ref released %d times, want 1", ref2.released)
 		}
 	})
+}
+
+func TestWebviewChildFeature(t *testing.T) {
+	guitest.Headless(t, "The app window dispatcher records child bounds in memory.")
+	h, win, disp, wp := newLifecycleTestEnv(t)
+	main := attachTestChild(t, win, "main", &lifecycleViewDispatch{})
+	command := func(name, body, want string) {
+		t.Helper()
+		handled, result, got := dispatchPlugin(t, wp, main, "plugin:webview|"+name, []byte(body))
+		if !handled || !got || result.IsErr != (want != "") || result.IsErr && result.Err.Error() != want {
+			t.Fatalf("%s(%s) got %+v, expected %q", name, body, result, want)
+		}
+	}
+	const args = `{"windowLabel":"main","options":{"label":"pane","x":3.5,"y":-4,"width":200,"height":110}}`
+	const required = "this feature requires the `unstable` flag on Cargo.toml"
+	command("create_webview", "{}", required)
+	command("create_webview", args, required)
+	command("reparent", `{"window":"absent"}`, "")
+	command("reparent", `{"window":"main"}`, "cannot reparent when using a WebviewWindow")
+	if len(disp.created) != 0 || main.Window() != win {
+		t.Fatal("stable build changed the view hierarchy")
+	}
+	h.core.context.Unstable = true
+	command("create_webview", `{"windowLabel":"missing","options":{}}`, "window not found")
+	command("create_webview", `{"windowLabel":"main","options":{}}`, "missing parameter `options.x`")
+	command("create_webview", `{"windowLabel":"main","options":{"x":1}}`, "missing parameter `options.y`")
+	command("create_webview", args, "")
+	child := h.GetWebview("pane")
+	if child == nil || child.Window() != win || disp.lastBounds == nil || disp.lastBounds.Position != (dpi.LogicalPosition{X: 3.5, Y: -4}) || disp.lastBounds.Size != (dpi.LogicalSize{Width: 200, Height: 110}) {
+		t.Fatalf("child bounds: %+v", disp.lastBounds)
+	}
+	command("create_webview", args, "a webview with label `pane` already exists")
+	if len(disp.created) != 1 || h.GetWebview("pane") != child {
+		t.Fatal("duplicate insertion changed the registered view")
+	}
+	command("webview_close", `{"label":"pane"}`, "")
+	if h.GetWebview("pane") != nil || h.GetWebview("main") != main {
+		t.Fatal("wrong webview closed")
+	}
+
+	// Before 2.6 the label was a separate argument and the builder used
+	// a WebviewConfig with required bounds, even for a missing parent.
+	h.core.context.TauriCrateVersion = "2.5.0"
+	h.core.context.TauriDependencies = map[string]string{"tauri/tauri-utils": "2.4.0"}
+	command("create_webview", args, "invalid args `label` for command `create_webview`: command create_webview missing required key label")
+	command("create_webview", `{"label":"old","windowLabel":"absent","options":{"x":1,"y":2,"width":3}}`,
+		"invalid args `options` for command `create_webview`: missing field `height`")
+	// The runtime consumes the pending attributes during creation.
+	var a rt.WebviewAttributes
+	disp.createFn = func(p *rt.PendingWebview) (rt.DetachedWebview, error) {
+		a = p.WebviewAttributes
+		return rt.DetachedWebview{Label: p.Label, Dispatcher: &lifecycleViewDispatch{}}, nil
+	}
+	command("create_webview", `{"label":"old","windowLabel":"main","options":{"label":"other","x":5,"y":6,"width":90,"height":80,"autoResize":true,"dragDropEnabled":null,"focus":false,"javascriptDisabled":true,"allowLinkPreview":false}}`, "")
+	if h.GetWebview("old") == nil || h.GetWebview("other") != nil || len(disp.created) != 2 {
+		t.Fatal("legacy child did not use the separate label")
+	}
+	if a.AutoResize || !a.DragDropHandlerEnabled || a.Focus || !a.JavaScriptDisabled || a.AllowLinkPreview {
+		t.Fatalf("legacy child attributes: %+v", a)
+	}
+	if disp.lastBounds == nil || disp.lastBounds.Position != (dpi.LogicalPosition{X: 5, Y: 6}) || disp.lastBounds.Size != (dpi.LogicalSize{Width: 90, Height: 80}) {
+		t.Fatalf("legacy child bounds: %+v", disp.lastBounds)
+	}
+	command("webview_close", `{"label":"old"}`, "")
 }

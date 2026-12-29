@@ -16,6 +16,35 @@ import (
 	"testing"
 )
 
+func TestAndroidProtocolHostname(t *testing.T) {
+	const key = "androidTauriProtocolHostname"
+	for _, tc := range []struct{ input, wantErr string }{
+		{"app.example.com", ""},
+		{"a-b.c", ""},
+		{"app.1banana", ""},
+		{"app.0xaf", "must not be an IP address"},
+		{"127.0.0.1", "must not be an IP address"},
+		{"x.test", "special-use top-level domain `.test`"},
+		{"a.localhost", "must not be `localhost` or a subdomain"},
+		{"abc..com", "labels of 1 to 63"},
+		{strings.Repeat("a", 64) + ".net", "labels of 1 to 63"},
+		{strings.Repeat("ab.", 85) + "net", "longer than 253"},
+		{"app.example.com.", "must not end with a dot. Use `app.example.com` instead"},
+		{"한글.com", "Use `xn--bj0bj06e.com` instead"},
+		{"b.-c", "labels starting or ending with a hyphen"},
+		{"", "at least two labels"},
+	} {
+		c, err := UnmarshalConfigJSON(`{"identifier":"org.example.app","app":{"android-tauri-protocol-hostname":"` + tc.input + `"}}`)
+		if tc.wantErr != "" {
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Errorf("%q got %v, want %s", tc.input, err, tc.wantErr)
+			}
+		} else if err != nil || !strings.Contains(MarshalConfigJSON(c), `"`+key+`":"`+tc.input+`"`) {
+			t.Errorf("roundtrip %q: %v", tc.input, err)
+		}
+	}
+}
+
 func TestDefaults(t *testing.T) {
 	app := DefaultAppConfig()
 	if len(app.Windows) != 0 {
@@ -155,11 +184,11 @@ func TestParseHexColor(t *testing.T) {
 }
 
 func TestRunnerConfig(t *testing.T) {
-	r, err := decodeRunnerConfig("cargo")
+	r, err := DecodeRunnerConfig("cargo")
 	if err != nil || r.GetCmd() != "cargo" || r.GetCwd() != nil || r.GetArgs() != nil {
 		t.Fatalf("unexpected runner string: %+v err=%v", r, err)
 	}
-	r2, err := decodeRunnerConfig(map[string]any{
+	r2, err := DecodeRunnerConfig(map[string]any{
 		"cmd":  "my_runner",
 		"cwd":  "/tmp/build",
 		"args": []any{"--quiet", "--verbose"},
@@ -312,5 +341,29 @@ func TestVersionFromPackageJSON(t *testing.T) {
 	}
 	if cfg.Version == nil || *cfg.Version != "2.3.4-beta.1" {
 		t.Fatalf("unexpected version: %v", cfg.Version)
+	}
+}
+
+func TestColorFormats(t *testing.T) {
+	for _, tc := range []struct {
+		format ColorFormat
+		v      any
+		want   Color
+		fail   string
+	}{
+		{TupleColor, []any{uint64(0), uint64(64), uint64(255), uint64(8)}, Color{0, 64, 255, 8}, ""},
+		{TupleColor, []any{uint64(0), uint64(0), uint64(256), uint64(0)}, Color{}, "invalid value: integer `256`, expected u8"},
+		{TupleColor, "#000", Color{}, `invalid type: string "#000", expected tuple struct Color`},
+		{RadixColor, " #0cf ", Color{0, 204, 255, 255}, ""},
+		{RadixColor, " 0cf ", Color{}, "Invalid hex color length"},
+		{RadixColor, "αβγ", Color{}, "invalid digit found in string"},
+		{RadixColor, "+1+f+0", Color{1, 15, 0, 255}, ""},
+		{CurrentColor, " 0cf ", Color{0, 204, 255, 255}, ""},
+		{CurrentColor, "+1+f+0", Color{}, "Invalid hex color, must only contain"},
+	} {
+		got, err := tc.format.Decode(tc.v)
+		if got != tc.want || (err == nil) != (tc.fail == "") || err != nil && !strings.HasPrefix(err.Error(), tc.fail) {
+			t.Errorf("format %d %v: got %+v, %v, want %+v, %q", tc.format, tc.v, got, err, tc.want, tc.fail)
+		}
 	}
 }

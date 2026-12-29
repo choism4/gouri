@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/choism4/gouri/internal/bundletype"
@@ -47,8 +48,10 @@ func claimKindOf(owner string) string {
 
 // builtApp is the portable output of a Windows or Linux build that installers package.
 type builtApp struct {
-	dir        string // folder holding the files below
-	binaryName string // file name of the main executable
+	signer     *windowsSigner
+	signed     map[string]string // staged copies of sidecars and resources
+	dir        string            // folder holding the files below
+	binaryName string            // file name of the main executable
 	claims     outputClaims
 	marked     string // copy of the main executable that names its installer, see markBinary
 }
@@ -99,6 +102,9 @@ func (b builtApp) filesOfKind(kind string) ([]installEntry, error) {
 		info, err := os.Stat(p)
 		if err != nil {
 			return nil, fmt.Errorf("stat bundled file: %w", err)
+		}
+		if signed := b.signed[p]; signed != "" {
+			p = signed
 		}
 		if kind == claimKindBinary && b.marked != "" {
 			p = b.marked
@@ -206,6 +212,17 @@ func uuidV5(namespace [16]byte, name string) string {
 // uuidNamespaceDNS is RFC 4122's DNS namespace (6ba7b810-9dad-11d1-80b4-00c04fd430c8).
 var uuidNamespaceDNS = [16]byte{0x6b, 0xa7, 0xb8, 0x10, 0x9d, 0xad, 0x11, 0xd1, 0x80, 0xb4, 0x00, 0xc0, 0x4f, 0xd4, 0x30, 0xc8}
 
+// bundleDisabled distinguishes a Tauri opt-out and [] from Gouri's
+// legacy default (no installer unless targets are supplied).
+func bundleDisabled(b core.BundleConfig) bool {
+	return (b.Active != nil && !*b.Active) || (b.Targets != nil && len(b.Targets) == 0)
+}
+
+func tauriCLI13(cli string) bool {
+	ver, _, ok := splitVersion("v" + cli)
+	return ok && ver[0] == 2 && !versionBefore("v"+cli, "v2.13.0")
+}
+
 // resolveInstallerTargets applies --bundles / --no-bundle over bundle.targets.
 func resolveInstallerTargets(cfg core.Config, bundlesFlag string, noBundle bool, goos string) ([]string, error) {
 	if noBundle {
@@ -215,6 +232,14 @@ func resolveInstallerTargets(cfg core.Config, bundlesFlag string, noBundle bool,
 		return nil, nil
 	}
 	targets := cfg.Bundle.Targets
+	if bundlesFlag == "" {
+		if bundleDisabled(cfg.Bundle) {
+			return nil, nil
+		}
+		if targets == nil && cfg.Bundle.Active != nil && *cfg.Bundle.Active {
+			targets = core.BundleTargets{"all"}
+		}
+	}
 	if bundlesFlag != "" {
 		parsed, err := core.ParseBundleTargets(strings.Split(bundlesFlag, ","))
 		if err != nil {
@@ -234,6 +259,12 @@ func resolveInstallerTargets(cfg core.Config, bundlesFlag string, noBundle bool,
 		}
 	}
 	resolved := targets.Resolve(goos)
+	// The pre-2.13 CLI and existing Gouri applications use three Linux
+	// formats for "all". An explicit target is always available.
+	if goos == "linux" && hasTarget(targets, "all") && !hasTarget(targets, core.BundleTargetPacman) &&
+		!tauriCLI13(cfg.Build.TauriCLIVersion) && (cfg.Bundle.Linux == nil || cfg.Bundle.Linux.Pacman == nil) {
+		resolved = slices.DeleteFunc(resolved, func(t string) bool { return t == core.BundleTargetPacman })
+	}
 	if err := validateInstallerConfig(cfg, resolved); err != nil {
 		return nil, err
 	}
@@ -250,6 +281,11 @@ func validateInstallerConfig(cfg core.Config, targets []string) error {
 	}
 	if hasTarget(targets, core.BundleTargetMSI) {
 		if _, err := resolveMSIOptions(cfg); err != nil {
+			return err
+		}
+	}
+	if hasTarget(targets, core.BundleTargetPacman) {
+		if _, err := pacmanMetadata(cfg, resolveTargetArch()); err != nil {
 			return err
 		}
 	}
@@ -270,10 +306,18 @@ func validateInstallerConfig(cfg core.Config, targets []string) error {
 	}
 	if hasTarget(targets, core.BundleTargetDeb) && cfg.Bundle.Linux != nil && cfg.Bundle.Linux.Deb != nil {
 		deb := cfg.Bundle.Linux.Deb
-		for field, values := range map[string][]string{"depends": deb.Depends, "recommends": deb.Recommends} {
-			for _, v := range values {
+		for k, src := range deb.Files {
+			if _, err := debFileTarget(k); err != nil {
+				return err
+			}
+			if strings.TrimSpace(src) == "" {
+				return fmt.Errorf("bundle.linux.deb.files source for %q is empty", k)
+			}
+		}
+		for _, field := range debRelations(*deb) {
+			for _, v := range field.values {
 				if strings.ContainsAny(v, "\r\n") {
-					return fmt.Errorf("bundle.linux.deb.%s entry %q contains a line break, which would add fields to the package's control file", field, v)
+					return fmt.Errorf("bundle.linux.deb.%s entry %q contains a line break, which would add fields to the package's control file", strings.ToLower(field.key), v)
 				}
 			}
 		}
@@ -309,6 +353,8 @@ func hasTarget(targets []string, name string) bool {
 
 // platformBuildOpts carries the gouri build options the Windows and Linux builds need.
 type platformBuildOpts struct {
+	inputs     buildInputs
+	noSign     bool
 	jsonOut    bool
 	installers []string
 	updater    updaterFlags
@@ -329,20 +375,38 @@ func buildInstallers(appDir, outDir string, cfg core.Config, app builtApp, goos 
 	}
 	defer os.RemoveAll(marks)
 	portable := app
+	if goos == "windows" && len(opts.installers) > 0 {
+		signer, err := newWindowsSigner(appDir, cfg, opts.noSign)
+		if err != nil {
+			return nil, nil, err
+		}
+		if signer != nil {
+			if err := signer.stage(&portable, marks); err != nil {
+				return nil, nil, err
+			}
+		}
+	}
 	for _, target := range opts.installers {
 		app, err := portable.markBinary(marks, target, stderr)
 		if err != nil {
 			return nil, nil, fmt.Errorf("bundle %s: %w", target, err)
+		}
+		if app.signer != nil {
+			if err := app.signer.signMain(&app, marks, target); err != nil {
+				return nil, nil, err
+			}
 		}
 		var (
 			paths []string
 			p     string
 		)
 		switch target {
+		case core.BundleTargetPacman:
+			paths, err = buildPacman(appDir, outDir, cfg, app, goarch)
 		case core.BundleTargetDeb:
 			p, err = buildDeb(appDir, outDir, cfg, app, goarch)
 		case core.BundleTargetRpm:
-			p, err = buildRpm(appDir, outDir, cfg, app, goarch)
+			p, err = buildRpm(appDir, outDir, cfg, app, goarch, opts.noSign)
 		case core.BundleTargetAppImage:
 			p, err = buildAppImage(appDir, outDir, cfg, app, goarch)
 		case core.BundleTargetNSIS:
@@ -360,8 +424,14 @@ func buildInstallers(appDir, outDir string, cfg core.Config, app builtApp, goos 
 			paths = []string{p}
 		}
 		for i, p := range paths {
+			if app.signer != nil {
+				if err := app.signer.sign(p); err != nil {
+					return nil, nil, err
+				}
+			}
 			built = append(built, p)
-			if cfg.Bundle.CreateUpdaterArtifacts == core.UpdaterArtifactsOff {
+			// The Arch recipe and its sources are not updater downloads.
+			if target == core.BundleTargetPacman || cfg.Bundle.CreateUpdaterArtifacts == core.UpdaterArtifactsOff {
 				continue
 			}
 			// Every installer is signed; latest.json has one entry per installer type, the
@@ -394,7 +464,7 @@ func buildInstallers(appDir, outDir string, cfg core.Config, app builtApp, goos 
 			artifacts = append(artifacts, updaterArtifact{Path: p, Installer: target, unlisted: unlisted})
 		}
 	}
-	if cfg.Bundle.CreateUpdaterArtifacts == core.UpdaterArtifactsOff {
+	if opts.noSign || len(artifacts) == 0 || cfg.Bundle.CreateUpdaterArtifacts == core.UpdaterArtifactsOff {
 		return built, nil, nil
 	}
 	rep, err := produceUpdaterArtifacts(appDir, outDir, cfg, opts.updater, goos, goarch, artifacts, stderr)

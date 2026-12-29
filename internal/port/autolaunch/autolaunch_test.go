@@ -309,3 +309,123 @@ func TestCommandLine(t *testing.T) {
 		t.Error("an argument with NUL")
 	}
 }
+
+func TestDesktopVersions(t *testing.T) {
+	for _, tc := range []struct {
+		version          Version
+		comment, command string
+		needsParent      bool
+	}{
+		{V05, "My Appstartup script", "/opt/My App --volume=75% two words ", true},
+		{V05IgnoreMissing, "My Appstartup script", "/opt/My App --volume=75% two words ", true},
+		{V060, "My App startup script", "/opt/My App --volume=75% two words ", false},
+		{V061, "My App startup script", `"/opt/My App" --volume=75%% "two words" ""`, false},
+	} {
+		a, home := newLaunch(t, "linux")
+		a.Version = tc.version
+		a.Path = "/opt/My App"
+		a.Args = []string{"--volume=75%", "two words", ""}
+		file := filepath.Join(home, ".config/autostart/My App.desktop")
+		if tc.needsParent {
+			if err := a.Enable(); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("%d: missing parent: %v", tc.version, err)
+			}
+			if err := os.Mkdir(filepath.Join(home, ".config"), 0o700); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if got := cycle(t, a, file); !strings.Contains(got, "\nComment="+tc.comment+"\nExec="+tc.command+"\n") {
+			t.Errorf("version %d: %q", tc.version, got)
+		}
+		a.Args = []string{"a\nother=value"}
+		if strings.Contains(a.xdgAutostartData(), "\nother=") {
+			t.Error("multiline argument became a separate key")
+		}
+		if err := os.Mkdir(file, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := a.Disable(); err == nil || !exists(file) {
+			t.Errorf("version %d: a folder replaced the login item, disable returned %v", tc.version, err)
+		}
+	}
+}
+
+func TestEarlierLoginItems(t *testing.T) {
+	a, _ := newLaunch(t, "darwin")
+	a.Path = "/Applications/Reader.app"
+	a.Version = V05
+	if strings.Contains(a.launchAgentPlist(), "AssociatedBundleIdentifiers") {
+		t.Error("0.5 wrote the identifiers of a later LaunchAgent")
+	}
+	a.Version = V060
+	if !strings.Contains(a.launchAgentPlist(), "AssociatedBundleIdentifiers") {
+		t.Error("0.6 is missing the list of identifiers")
+	}
+	a.AppleScript = true
+	out := " Other, Reader Pro, Another\n"
+	a.sys.osascript = func(args ...string) (string, int, error) {
+		if len(args) != 2 || args[0] != "-e" || !strings.Contains(args[1], "get the name of every login item") {
+			t.Fatal(args)
+		}
+		return out, 0, nil
+	}
+	if enabled, err := a.IsEnabled(); enabled || err != nil {
+		t.Error(enabled, err)
+	}
+	out = " Other, Reader, Another\n"
+	if enabled, err := a.IsEnabled(); !enabled || err != nil {
+		t.Error(enabled, err)
+	}
+}
+
+func TestPerUserLoginItems(t *testing.T) {
+	for _, v := range []Version{V05, V05IgnoreMissing} {
+		for _, noManager := range []bool{false, true} {
+			m := &memory{values: map[string]string{}, noManage: noManager}
+			a := &AutoLaunch{Version: v, Name: "Reader", Path: `C:\Reader.exe`, Args: []string{"--open", "a b"}, sys: system{goos: "windows", registry: m}}
+			if err := m.setString(localMachine, runKey, a.Name, "machine"); err != nil {
+				t.Fatal(err)
+			}
+			if on, err := a.IsEnabled(); on || err != nil {
+				t.Errorf("only registered on the machine: %v %v", on, err)
+			}
+			if err := a.Disable(); v == V05 && !errors.Is(err, errNotFound) || v == V05IgnoreMissing && err != nil {
+				t.Fatalf("version %d: missing entry: %v", v, err)
+			}
+			if err := a.Enable(); err != nil {
+				t.Fatal(err)
+			}
+			if got, err := m.bytes(currentUser, runKey, a.Name); err != nil || got != `C:\Reader.exe --open a b` {
+				t.Errorf("user: %q, %v", got, err)
+			}
+			if on, err := a.IsEnabled(); !on || err != nil {
+				t.Errorf("registered: %v %v", on, err)
+			}
+			if !noManager {
+				if err := m.setBytes(currentUser, taskManagerKey, a.Name, "disabled"); err != nil {
+					t.Fatal(err)
+				}
+				if on, err := a.IsEnabled(); on || err != nil {
+					t.Errorf("disabled: %v %v", on, err)
+				}
+			}
+			if err := a.Disable(); err != nil {
+				t.Fatal(err)
+			}
+			if got, err := m.bytes(localMachine, runKey, a.Name); err != nil || got != "machine" {
+				t.Errorf("machine: %q, %v", got, err)
+			}
+		}
+	}
+}
+
+func TestAutoLaunch060(t *testing.T) {
+	m := &memory{values: map[string]string{}}
+	a := &AutoLaunch{Version: V060, Name: "Reader", Path: `C:\My Documents\Reader.exe`, Args: []string{"--open", "a b"}, sys: system{goos: "windows", registry: m}}
+	if err := a.Enable(); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := m.bytes(localMachine, runKey, a.Name); err != nil || got != `"C:\My Documents\Reader.exe" --open a b` {
+		t.Errorf("machine: %q, %v", got, err)
+	}
+}

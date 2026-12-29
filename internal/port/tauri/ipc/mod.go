@@ -319,11 +319,13 @@ func (r Response) Body() (InvokeResponseBody, error) {
 // Invoke mirrors crate::ipc::Invoke<R>.
 type Invoke struct {
 	// Context carries native request identity and scopes for a desktop adapter.
-	Context  context.Context
-	Message  InvokeMessage
-	Resolver InvokeResolver
-	ACL      []acl.ResolvedCommand
-	HasACL   bool
+	Context context.Context
+	// DocumentCurrent keeps Go plugin arguments and channels tied to the invoking page.
+	DocumentCurrent func() bool
+	Message         InvokeMessage
+	Resolver        InvokeResolver
+	ACL             []acl.ResolvedCommand
+	HasACL          bool
 }
 
 // InvokeError mirrors crate::ipc::InvokeError(pub serde_json::Value).
@@ -425,6 +427,14 @@ func InvokeResponseFromResult(okVal IpcResponse, errVal *InvokeError) InvokeResp
 	if okVal == nil {
 		return InvokeResponse{Ok: NewInvokeResponseBodyJSON("null")}
 	}
+	// The built-in bodies already provide a private, normalized snapshot.
+	// Keep taking our own snapshot for user implementations of IpcResponse.
+	switch value := okVal.(type) {
+	case InvokeResponseBody:
+		return InvokeResponse{Ok: value.normalized()}
+	case Response:
+		return InvokeResponse{Ok: value.body.normalized()}
+	}
 	body, err := okVal.Body()
 	if err != nil {
 		return InvokeResponse{IsErr: true, Err: InvokeErrorFromError(err)}
@@ -454,8 +464,22 @@ func InvokeResponseFromError(err InvokeError) InvokeResponse {
 }
 
 type responderSlot struct {
-	mu sync.Mutex
-	fn OwnedInvokeResponder
+	mu       sync.Mutex
+	fn       OwnedInvokeResponder
+	protocol func(ProtocolReply)
+}
+
+// Both transports consume the same slot, even across clones. Take the
+// callbacks out of the lock before replying to a possibly reentrant caller.
+func (s *responderSlot) take() (OwnedInvokeResponder, func(ProtocolReply)) {
+	if s == nil {
+		return nil, nil
+	}
+	s.mu.Lock()
+	fn, protocol := s.fn, s.protocol
+	s.fn, s.protocol = nil, nil
+	s.mu.Unlock()
+	return fn, protocol
 }
 
 // InvokeResolver mirrors crate::ipc::InvokeResolver<R>.
@@ -619,13 +643,11 @@ func ReturnResult(
 	successCallback CallbackFn,
 	errorCallback CallbackFn,
 ) error {
-	if responder == nil {
-		return ErrResolverConsumed
+	fn, protocol := responder.take()
+	if protocol != nil {
+		protocol(response.protocolReply())
+		return nil
 	}
-	responder.mu.Lock()
-	fn := responder.fn
-	responder.fn = nil
-	responder.mu.Unlock()
 	if fn == nil {
 		return ErrResolverConsumed
 	}

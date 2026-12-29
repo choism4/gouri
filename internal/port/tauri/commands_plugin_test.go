@@ -121,6 +121,12 @@ func (m *mockRuntimeHandle) RemoveDataStore(uuid [16]byte, cb func(error)) error
 	cb(nil)
 	return nil
 }
+func (m *mockRuntimeHandle) FetchProfileIdentifiers(_ []string, cb func([][16]byte)) error {
+	return m.FetchDataStoreIdentifiers(cb)
+}
+func (m *mockRuntimeHandle) RemoveProfile(_ []string, id [16]byte, cb func(error)) error {
+	return m.RemoveDataStore(id, cb)
+}
 
 // lateRuntimeHandle models WebKit/main-thread behavior: RunOnMainThread and
 // data-store callbacks only run when the caller drains queue after handling
@@ -152,6 +158,12 @@ func (m *lateRuntimeHandle) RemoveDataStore(uuid [16]byte, cb func(error)) error
 	m.removedUUIDs = append(m.removedUUIDs, uuid)
 	m.answers = append(m.answers, func() { cb(nil) })
 	return nil
+}
+func (m *lateRuntimeHandle) FetchProfileIdentifiers(_ []string, cb func([][16]byte)) error {
+	return m.FetchDataStoreIdentifiers(cb)
+}
+func (m *lateRuntimeHandle) RemoveProfile(_ []string, id [16]byte, cb func(error)) error {
+	return m.RemoveDataStore(id, cb)
 }
 
 // onMainHandle is the runtime for a caller on the main thread, where RunOnMainThread runs f at once.
@@ -423,17 +435,6 @@ func TestCommandsRecordings(t *testing.T) {
 			if tc.Cmd == "plugin:path|resolve" && tc.OK && runtime.GOOS != recGOOS {
 				t.Skip("recorded on " + rec.OS + "; path|resolve uses host os.Getwd and runtime.GOOS")
 			}
-			// Documented deferred items that intentionally reject instead of silently succeeding.
-			if tc.Name == "app_default_window_icon_none" {
-				rest, _ := strings.CutPrefix(tc.Cmd, "plugin:")
-				pluginName, _, _ := strings.Cut(rest, "|")
-				handled, resp, got := dispatchPlugin(t, plugins[pluginName], h.webview, tc.Cmd, tc.Body)
-				if !handled || !got || !resp.IsErr || !strings.Contains(resp.Err.Error(), "is not implemented") {
-					t.Fatalf("deferred %s = (handled=%v got=%v isErr=%v err=%q), want MissingSliceError",
-						tc.Name, handled, got, resp.IsErr, resp.Err.Error())
-				}
-				return
-			}
 			// webview_close_ok closes the caller webview; run on a fresh harness
 			// so subsequent cases in the shared loop keep their webview.
 			targetWV := h.webview
@@ -493,6 +494,8 @@ func TestAsyncDataStoreCommandsDoNotBlockMainThread(t *testing.T) {
 		body string
 	}{
 		{"fetch", "fetch_data_store_identifiers", `{}`},
+		{"fetch profile", "fetch_profile_identifiers", `{}`},
+		{"remove profile", "remove_profile", `{"profileIdentifier":[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]}`},
 		{"remove", "remove_data_store", `{"uuid":[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -530,10 +533,10 @@ func TestAsyncDataStoreCommandsDoNotBlockMainThread(t *testing.T) {
 				if resp.IsErr {
 					t.Fatalf("%s failed: %s", tc.cmd, resp.Err.Error())
 				}
-				if tc.name == "fetch" && !strings.Contains(resp.Ok.JSON, "1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16") {
+				if strings.HasPrefix(tc.name, "fetch") && !strings.Contains(resp.Ok.JSON, "1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16") {
 					t.Fatalf("fetch ids = %s, want %v", resp.Ok.JSON, wantUUID)
 				}
-				if tc.name == "remove" && (len(late.removedUUIDs) != 1 || late.removedUUIDs[0] != wantUUID) {
+				if strings.HasPrefix(tc.name, "remove") && (len(late.removedUUIDs) != 1 || late.removedUUIDs[0] != wantUUID) {
 					t.Fatalf("removedUUIDs = %v, want [%v]", late.removedUUIDs, wantUUID)
 				}
 			case <-time.After(time.Second):
@@ -561,7 +564,7 @@ func TestWebviewSecondTargetAndMutations(t *testing.T) {
 		t.Fatalf("secondary position = (err=%s json=%s), want {\"x\":17,\"y\":42}", resp.Err.Error(), resp.Ok.JSON)
 	}
 	_, resp, _ = dispatchPlugin(t, wp, h.webview, "plugin:webview|webview_size", []byte(`{"label":"secondary"}`))
-	if resp.IsErr || resp.Ok.JSON != `{"height":480,"width":640}` && resp.Ok.JSON != `{"width":640,"height":480}` {
+	if resp.IsErr || resp.Ok.JSON != `{"width":640,"height":480}` {
 		t.Fatalf("secondary size = (err=%s json=%s), want width=640 height=480", resp.Err.Error(), resp.Ok.JSON)
 	}
 	var szMap map[string]uint32
@@ -708,6 +711,108 @@ func TestExactWireErrorWording(t *testing.T) {
 		_, resp, _ := dispatchPlugin(t, pl[tc.plugin], h.webview, "plugin:"+tc.plugin+"|"+tc.cmd, []byte(tc.body))
 		if !resp.IsErr || resp.Err.Error() != tc.want {
 			t.Errorf("%s|%s %s:\ngot:  %q\nwant: %q", tc.plugin, tc.cmd, tc.body, resp.Err.Error(), tc.want)
+		}
+	}
+}
+
+func TestDefaultWindowIconIsAWebviewImage(t *testing.T) {
+	guitest.Headless(t, "fake runtime in memory")
+	h := newTestHarness(runtime.GOOS)
+	plugins := loadAllPlugins(t, runtime.GOOS, true)
+	pixels := []byte{1, 2, 3, 255, 4, 5, 6, 127}
+	h.app.core.context.DefaultIcon = &rt.Icon{RGBA: bytes.Clone(pixels), Width: 2, Height: 1}
+	handled, resp, done := dispatchPlugin(t, plugins["app"], h.webview, "plugin:app|default_window_icon", []byte(`{}`))
+	var rid uint32
+	if !handled || !done || resp.IsErr || resp.Ok.JSON == "null" || json.Unmarshal([]byte(resp.Ok.JSON), &rid) != nil {
+		t.Fatalf("default_window_icon: handled=%v done=%v resp=%+v", handled, done, resp)
+	}
+	h.app.core.context.DefaultIcon.RGBA[0] = 99
+	args := mustJSON(map[string]any{"rid": rid})
+	_, resp, _ = dispatchPlugin(t, plugins["image"], h.webview, "plugin:image|size", args)
+	if resp.IsErr || resp.Ok.JSON != `{"width":2,"height":1}` {
+		t.Fatalf("size: %+v", resp)
+	}
+	_, resp, _ = dispatchPlugin(t, plugins["image"], h.webview, "plugin:image|rgba", args)
+	if resp.IsErr || resp.Ok.Kind != ipc.InvokeResponseBodyRaw || !bytes.Equal(resp.Ok.Raw, pixels) {
+		t.Fatalf("rgba: %+v", resp)
+	}
+	_, resp, _ = dispatchPlugin(t, plugins["resources"], h.webview, "plugin:resources|close", args)
+	if resp.IsErr {
+		t.Fatalf("close: %+v", resp)
+	}
+	_, resp, _ = dispatchPlugin(t, plugins["image"], h.webview, "plugin:image|size", args)
+	if !resp.IsErr {
+		t.Fatal("closed icon still accessible")
+	}
+}
+
+func TestMonitorByTauriVersion(t *testing.T) {
+	guitest.Headless(t, "fake runtime in memory")
+	h := newTestHarness(runtime.GOOS)
+	inv := ipc.Invoke{Message: ipc.NewInvokeMessage(h.webview, "current_monitor", ipc.InvokeBody{}, nil)}
+	m := Monitor{ScaleFactor: 1.5}
+	m.Position.X = -32
+	m.Size.Width = 800
+	m.WorkArea.Size.Width = 760
+	const prefix = `{"name":null,"size":{"width":800,"height":0},"position":{"x":-32,"y":0},`
+	const area = `"workArea":{"position":{"x":0,"y":0},"size":{"width":760,"height":0}},`
+	const suffix = `"scaleFactor":1.5}`
+	const old, current = prefix + suffix, prefix + area + suffix
+	for _, tc := range []struct{ version, want string }{
+		{"2.0.0", old}, {"2.5.1", old}, {"2.6.0", current}, {"2.13.1", current}, {"", current},
+	} {
+		h.app.manager().context.TauriCrateVersion = tc.version
+		for _, sample := range []struct {
+			value any
+			want  string
+		}{
+			{&m, tc.want}, {[]Monitor{m, m}, "[" + tc.want + "," + tc.want + "]"},
+			{[]Monitor{}, "[]"}, {(*Monitor)(nil), "null"},
+		} {
+			got, err := ipc.MarshalIpcResponse(windowCommandValue(inv, sample.value))
+			if err != nil || got.JSON != sample.want {
+				t.Errorf("monitor for %q: got %s (%v), want %s", tc.version, got.JSON, err, sample.want)
+			}
+		}
+	}
+}
+
+func TestImageRGBAByTauriVersion(t *testing.T) {
+	guitest.Headless(t, "fake runtime in memory")
+	h := newTestHarness(runtime.GOOS)
+	plugin := loadAllPlugins(t, runtime.GOOS, true)["image"]
+	for _, sample := range []struct {
+		json string
+		raw  []byte
+	}{
+		{"[]", nil},
+		{"[255,0,3,128]", []byte{255, 0, 3, 128}},
+	} {
+		data := sample.json
+		args := []byte(`{"width":1,"height":1,"rgba":` + data + "}")
+		ok, created, _ := dispatchPlugin(t, plugin, h.webview, "plugin:image|new", args)
+		if !ok || created.IsErr {
+			t.Fatalf("new: %+v", created)
+		}
+		read := []byte(`{"rid":` + string(created.Ok.JSON) + "}")
+		for _, tc := range []struct {
+			version string
+			json    bool
+		}{
+			{"2.0.0", true}, {"2.11.2", true}, {"2.12.0", false}, {"2.13.1", false}, {"", false}, {"unknown", false},
+		} {
+			h.app.manager().context.TauriCrateVersion = tc.version
+			ok, resp, _ := dispatchPlugin(t, plugin, h.webview, "plugin:image|rgba", read)
+			if !ok || resp.IsErr {
+				t.Fatalf("%q: %+v", tc.version, resp)
+			}
+			if tc.json {
+				if resp.Ok.Kind != ipc.InvokeResponseBodyJSON || resp.Ok.JSON != data {
+					t.Errorf("%q: expected JSON %s, got %+v", tc.version, data, resp.Ok)
+				}
+			} else if resp.Ok.Kind != ipc.InvokeResponseBodyRaw || !bytes.Equal(resp.Ok.Raw, sample.raw) {
+				t.Errorf("%q: expected raw %s, got %+v", tc.version, data, resp.Ok)
+			}
 		}
 	}
 }
@@ -905,8 +1010,8 @@ func TestPermissionTableParity(t *testing.T) {
 	expected := map[string][]string{
 		"app": {
 			"app_hide", "app_show", "bundle_type", "default_window_icon",
-			"exit", "fetch_data_store_identifiers", "identifier", "name",
-			"remove_data_store", "set_app_theme", "set_dock_visibility",
+			"exit", "fetch_data_store_identifiers", "fetch_profile_identifiers", "identifier", "name",
+			"remove_data_store", "remove_profile", "set_app_theme", "set_dock_visibility",
 			"supports_multiple_windows", "tauri_version", "version",
 		},
 		"image": {
@@ -914,7 +1019,7 @@ func TestPermissionTableParity(t *testing.T) {
 		},
 		"path": {
 			"basename", "dirname", "extname", "is_absolute",
-			"join", "normalize", "resolve", "resolve_directory",
+			"join", "normalize", "resolve", "resolve_directory", "resolve_external_bin",
 		},
 		"resources": {
 			"close",
@@ -992,5 +1097,186 @@ func TestDroppedStoreFetch(t *testing.T) {
 		}
 	default:
 		t.Fatal("no answer for dropped main thread task")
+	}
+}
+
+func TestPathCommandsByTauriVersion(t *testing.T) {
+	// Before 2.6, join inserted a separator even for an empty element.
+	// 2.12 was the first version to return "." for normalize("").
+	for _, goos := range []string{"linux", "darwin", "windows"} {
+		plugin, err := pathPluginForOS(goos)
+		if err != nil {
+			t.Fatal(err)
+		}
+		root := "/"
+		if goos == "windows" {
+			root = `\`
+		}
+		for _, v := range []struct {
+			crate, empty, leading, single string
+		}{
+			{"2.0.0", "", root + "file", root},
+			{"2.5.1", "", root + "file", root},
+			{"2.6.0", "", "file", "."},
+			{"2.10.3", "", "file", "."},
+			{"2.11.2+build", "", "file", "."},
+			{"2.12.0", ".", "file", "."},
+			{"2.13.1", ".", "file", "."},
+			{"", ".", "file", "."},
+			{"unknown", ".", "file", "."},
+		} {
+			h := newTestHarness(goos)
+			h.app.manager().context.TauriCrateVersion = v.crate
+			for _, tc := range []struct{ cmd, args, want string }{
+				{"normalize", `{"path":""}`, v.empty},
+				{"normalize", `{"path":"."}`, "."},
+				{"normalize", `{"path":".."}`, ".."},
+				{"normalize", `{"path":"a/.."}`, ""},
+				{"join", `{"paths":["","file"]}`, v.leading},
+				{"join", `{"paths":[""]}`, v.single},
+				{"join", `{"paths":[]}`, "."},
+				{"join", `{"paths":["a","","file"]}`, "a" + root + "file"},
+			} {
+				handled, resp, ok := dispatchPlugin(t, plugin, h.webview, "plugin:path|"+tc.cmd, []byte(tc.args))
+				want, _ := json.Marshal(tc.want)
+				if !handled || !ok || resp.IsErr || resp.Ok.JSON != string(want) {
+					t.Errorf("%s %q %s %s: got %q, want %s", goos, v.crate, tc.cmd, tc.args, resp.Ok.JSON, want)
+				}
+			}
+		}
+	}
+}
+
+func TestAppTauriVersionIsPerApplication(t *testing.T) {
+	plugin, err := appPlugin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, source := range []string{"", "2.12.1", "2.11.2", ""} {
+		h := newTestHarness("linux")
+		h.app.manager().context.TauriCrateVersion = source
+		handled, resp, ok := dispatchPlugin(t, plugin, h.webview, "plugin:app|tauri_version", []byte("{}"))
+		want := source
+		if want == "" {
+			want = tauriCrateVersion
+		}
+		if !handled || !ok || resp.IsErr || resp.Ok.JSON != `"`+want+`"` {
+			t.Errorf("source %q, got %q want %q", source, resp.Ok.JSON, want)
+		}
+	}
+}
+
+func TestImageCommandFeatures(t *testing.T) {
+	guitest.Headless(t, "The webview and image resource table are in memory.")
+	h := newTestHarness("linux")
+	ints := make([]int, len(testPNG1x1Red))
+	for i, b := range testPNG1x1Red {
+		ints[i] = int(b)
+	}
+	raw := mustJSON(map[string]any{"bytes": ints})
+	for _, d := range []image.Decoder{image.NoFormats, image.PNGOnly, image.AllFormats} {
+		wp, err := imagePluginWithDecoder(d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		h.app.core.context.ImageDecoder = d
+		for _, command := range []string{"from_path", "from_bytes"} {
+			if d == image.NoFormats {
+				_, result, _ := dispatchPlugin(t, wp, h.webview, "plugin:image|"+command, []byte("{}"))
+				want := command + " is only supported if the `image-ico` or `image-png` Cargo features are enabled"
+				if !result.IsErr || result.Err.Error() != want {
+					t.Errorf("%s result %+v", command, result)
+				}
+			}
+		}
+		_, result, _ := dispatchPlugin(t, wp, h.webview, "plugin:image|from_bytes", raw)
+		if result.IsErr != (d == image.NoFormats) {
+			t.Fatalf("decoder %d got %+v", d, result)
+		}
+		_, result, _ = dispatchPlugin(t, wp, h.webview, "plugin:image|new", []byte(`{"rgba":[1,2,3,4],"width":1,"height":1}`))
+		if result.IsErr {
+			t.Fatal(result.Err)
+		}
+		id, err := image.NewCmd(h.webview.ResourcesTable(), []byte{1, 2, 3, 4}, 1, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, js := range []image.JsImage{
+			{Kind: image.JsImageResource, Resource: id},
+			{Kind: image.JsImageRGBA, RGBA: []byte{4, 3, 2, 1}, Width: 1, Height: 1},
+			{Kind: image.JsImageBytes, Bytes: testPNG1x1Red},
+		} {
+			img, err := h.webview.ResolveImage(js)
+			if d == image.NoFormats && js.Kind == image.JsImageBytes {
+				if err == nil || err.Error() != "expected RGBA image data, found raw bytes" {
+					t.Fatalf("raw bytes: %v", err)
+				}
+			} else if err != nil || img.Width() != 1 || img.Height() != 1 {
+				t.Fatalf("image %d: %v", js.Kind, err)
+			}
+		}
+	}
+}
+
+func TestAppProfilesByPlatform(t *testing.T) {
+	guitest.Headless(t, "in-memory application runtime")
+	const data = `[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]`
+	id := [16]byte{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15}
+	for _, osName := range []string{"windows", "darwin", "ios", "linux", "android"} {
+		t.Run(osName, func(t *testing.T) {
+			h := newTestHarness(osName)
+			h.rtH.fetchedIDs = [][16]byte{id}
+			p, err := appPluginForOS(osName)
+			if err != nil {
+				t.Fatal(err)
+			}
+			invoke := func(cmd, body string) string {
+				t.Helper()
+				ok, resp, got := dispatchPlugin(t, p, h.webview, "plugin:app|"+cmd, []byte(body))
+				if !ok || !got || resp.IsErr {
+					t.Fatalf("%s: %v %v %s", cmd, ok, got, resp.Err.Error())
+				}
+				return resp.Ok.JSON
+			}
+			apple := osName == "darwin" || osName == "ios"
+			for _, tc := range []struct {
+				fetch, remove, key string
+				supported          bool
+			}{
+				{"fetch_profile_identifiers", "remove_profile", "profileIdentifier", apple || osName == "windows"},
+				{"fetch_data_store_identifiers", "remove_data_store", "uuid", apple},
+			} {
+				want := "[]"
+				if tc.supported {
+					want = "[" + data + "]"
+				}
+				if got := invoke(tc.fetch, "{}"); got != want {
+					t.Errorf("%s: %v, want %v", tc.fetch, got, want)
+				}
+				h.rtH.removedUUIDs = nil
+				if got := invoke(tc.remove, `{"`+tc.key+`":`+data+"}"); got != "null" {
+					t.Errorf("remove: %s", got)
+				}
+				ids := h.rtH.removedUUIDs
+				if tc.supported && (len(ids) != 1 || ids[0] != id) || !tc.supported && len(ids) != 0 {
+					t.Errorf("%s: unexpected removals %v", tc.remove, ids)
+				}
+			}
+		})
+	}
+}
+
+func TestProfileIdentifierErrorOrder(t *testing.T) {
+	for _, tc := range []struct{ data, want string }{
+		{`[null]`, "invalid type: null, expected u8"},
+		{`[3,256]`, "invalid value: integer `256`, expected u8"},
+		{`["a",0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]`, `invalid type: string "a", expected u8`},
+		{`[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,null]`, "invalid length 17, expected fewer elements in array"},
+		{`[1,2]`, "invalid length 2, expected an array of length 16"},
+	} {
+		var id wireUUID16
+		if err := id.UnmarshalJSON([]byte(tc.data)); err == nil || err.Error() != tc.want {
+			t.Errorf("%s: %v, want %s", tc.data, err, tc.want)
+		}
 	}
 }

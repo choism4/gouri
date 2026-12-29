@@ -11,6 +11,7 @@ import (
 	"errors"
 	"slices"
 	"strconv"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/choism4/gouri/internal/port/plugincommand"
@@ -51,7 +52,7 @@ func (v *jsonValue) UnmarshalJSON(data []byte) error {
 		if err != nil {
 			return err
 		}
-		v.argument = text
+		v.argument = sqlx.JSON(text)
 	}
 	return nil
 }
@@ -60,6 +61,14 @@ func (s *Instances) commands() map[string]plugincommand.Command {
 	return map[string]plugincommand.Command{
 		"load": func(c *plugincommand.Call) (any, error) {
 			var db string
+			// In 2.0–2.5 load takes only db and always creates a missing
+			// database. Extra properties are ignored by the command macro.
+			if s.loadWithoutOptions {
+				if err := c.Args("db", &db); err != nil {
+					return nil, err
+				}
+				return db, s.Load(db, true)
+			}
 			var options *loadOptions
 			if err := c.Args("db", &db, "options", &options); err != nil {
 				return nil, err
@@ -79,7 +88,14 @@ func (s *Instances) commands() map[string]plugincommand.Command {
 				return nil, err
 			}
 			result, err := s.Execute(db, query, args...)
-			return []any{result.RowsAffected, result.LastInsertID}, err
+			var last any = result.LastInsertID
+			switch scheme, _, _ := strings.Cut(db, ":"); scheme {
+			case "postgres":
+				last = nil
+			case "mysql":
+				last = uint64(result.LastInsertID)
+			}
+			return []any{result.RowsAffected, last}, err
 		},
 		"select": func(c *plugincommand.Call) (any, error) {
 			db, query, args, err := queryArgs(c)
@@ -100,6 +116,9 @@ func queryArgs(c *plugincommand.Call) (db, query string, args []any, err error) 
 	args = make([]any, len(values))
 	for i, v := range values {
 		args[i] = v.argument
+		if text, ok := v.argument.(sqlx.JSON); ok && strings.HasPrefix(db, "sqlite:") {
+			args[i] = string(text)
+		}
 	}
 	return db, query, args, nil
 }
@@ -123,7 +142,7 @@ func (s *Instances) Load(db string, autoCreate bool) error {
 	return nil
 }
 
-func (s *Instances) migrate(db string, pool *sqlx.Pool) error {
+func (s *Instances) migrate(db string, pool sqlx.Database) error {
 	s.migrating.Lock()
 	defer s.migrating.Unlock()
 	migrations, ok := s.migrations[db]
@@ -160,7 +179,7 @@ func (s *Instances) Loaded(db string) bool {
 	return pool != nil && !pool.IsClosed()
 }
 
-func (s *Instances) pool(db string) (*sqlx.Pool, error) {
+func (s *Instances) pool(db string) (sqlx.Database, error) {
 	if pool := s.pools[db]; pool != nil {
 		return pool, nil
 	}
@@ -169,24 +188,24 @@ func (s *Instances) pool(db string) (*sqlx.Pool, error) {
 
 // Execute is the command execute.
 func (s *Instances) Execute(db, query string, args ...any) (sqlx.Result, error) {
+	return s.Run(db, sqlx.Query{SQL: query, Args: args})
+}
+
+// Select calls row for each row that a query gives.
+func (s *Instances) Select(db, query string, args []any, row func(*sqlx.Row) error) error {
+	_, err := s.Run(db, sqlx.Query{SQL: query, Args: args, Row: row})
+	return err
+}
+
+// Run leases a connection from the same pool for pages and Go handlers.
+func (s *Instances) Run(db string, q sqlx.Query) (sqlx.Result, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	pool, err := s.pool(db)
 	if err != nil {
 		return sqlx.Result{}, err
 	}
-	return pool.Execute(query, args...)
-}
-
-// Select calls row for each row that a query gives.
-func (s *Instances) Select(db, query string, args []any, row func(*sqlx.Row) error) error {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	pool, err := s.pool(db)
-	if err != nil {
-		return err
-	}
-	return pool.Select(query, args, row)
+	return pool.Run(q)
 }
 
 // selectJSON is the command select. A row is an object with the columns in their order. Of columns with the same name,
@@ -226,9 +245,17 @@ func (s *Instances) selectJSON(db, query string, args []any) (string, error) {
 	return string(append(json, ']')), err
 }
 
-// appendJSON is to_json. SQLite has no other types for the values themselves, only for columns.
+// appendJSON is to_json. Server drivers also expose unsigned integers, booleans and decoded JSON.
 func appendJSON(json []byte, value any) []byte {
 	switch v := value.(type) {
+	case uint64:
+		return strconv.AppendUint(json, v, 10)
+	case bool:
+		return strconv.AppendBool(json, v)
+	case map[string]any, []any:
+		if text, err := serdejson.Marshal(v); err == nil {
+			return append(json, text...)
+		}
 	case int64:
 		return strconv.AppendInt(json, v, 10)
 	case float64:

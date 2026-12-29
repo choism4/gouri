@@ -4,6 +4,7 @@
 package tauripluginupdater
 
 import (
+	"bufio"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -11,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -20,6 +22,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/choism4/gouri/internal/port/minisignverify"
@@ -48,6 +51,7 @@ func ownTarget() string { return updaterOS(runtime.GOOS) + "-" + updaterArch(run
 
 // page is a webview that calls the commands of the plugin.
 type page struct {
+	api     updaterAPI
 	t       *testing.T
 	builder func() (*UpdaterBuilder, error)
 	table   *resources.ResourceTable
@@ -74,11 +78,19 @@ var _ interface {
 
 func buildApp(t *testing.T, config map[string]any) (*tauri.App, error) {
 	t.Helper()
+	return buildAppVersion(t, config, "")
+}
+
+func buildAppVersion(t *testing.T, config map[string]any, version string) (*tauri.App, error) {
+	t.Helper()
 	builder, err := tauri.AdapterBuilderForTest(&runtimetest.Fake{}).Plugin(Init(nil))
 	if err != nil {
 		t.Fatal(err)
 	}
 	ctx := &tauri.Context{PackageInfo: tauriutils.PackageInfo{Name: "the app", Version: "1.0.0"}}
+	if version != "" {
+		ctx.TauriPluginVersions = map[string]string{"updater": version}
+	}
 	if config != nil {
 		ctx.Config.Plugins = tauriutils.PluginConfig{"updater": config}
 	}
@@ -91,12 +103,17 @@ func buildApp(t *testing.T, config map[string]any) (*tauri.App, error) {
 
 func newPage(t *testing.T, config map[string]any) *page {
 	t.Helper()
-	app, err := buildApp(t, config)
+	return newPageVersion(t, config, "")
+}
+
+func newPageVersion(t *testing.T, config map[string]any, version string) *page {
+	t.Helper()
+	app, err := buildAppVersion(t, config, version)
 	if err != nil {
 		t.Fatal(err)
 	}
 	executable := filepath.Join(t.TempDir(), "app")
-	return &page{t: t, table: resources.NewTable(), builder: func() (*UpdaterBuilder, error) {
+	return &page{t: t, api: tauri.ManagedState[State](app.Handle()).Get().api, table: resources.NewTable(), builder: func() (*UpdaterBuilder, error) {
 		b, err := NewUpdaterBuilder(app.Handle())
 		if err != nil {
 			return nil, err
@@ -210,7 +227,7 @@ func (p *page) invoke(cmd, args string) string {
 	p.t.Helper()
 	got := make(chan ipc.InvokeResponse, 1)
 	resolver := ipc.NewInvokeResolver(nil, func(_ ipc.Webview, _ string, r ipc.InvokeResponse, _, _ ipc.CallbackFn) { got <- r }, cmd, 1, 2)
-	if !extendAPI(p.builder, ipc.Invoke{Message: ipc.NewInvokeMessage(p, cmd, ipc.NewInvokeBodyJSON(json.RawMessage(args)), nil), Resolver: resolver}) {
+	if !extendAPI(p.api, p.builder, ipc.Invoke{Message: ipc.NewInvokeMessage(p, cmd, ipc.NewInvokeBodyJSON(json.RawMessage(args)), nil), Resolver: resolver}) {
 		return "no command"
 	}
 	r := <-got
@@ -323,6 +340,96 @@ func TestCheckAndDownload(t *testing.T) {
 	}
 }
 
+func TestUpdaterAcceptByVersion(t *testing.T) {
+	for _, tc := range []struct {
+		version string
+		replace bool
+	}{{"2.0.2", true}, {"2.6.1", true}, {"2.7.0", true}, {"2.7.1", false}, {"2.14.1", false}, {"", false}} {
+		t.Run(tc.version, func(t *testing.T) {
+			s := newServer(t)
+			p := newPageVersion(t, s.config(), tc.version)
+			response := decode(t, p.invoke("check", `{"headers":[["aCcEpT","text/plain"]]}`))
+			rid := response["rid"]
+			for _, extra := range []string{"", `,"headers":[["ACCEPT","application/custom"]]`} {
+				if got := p.invoke("download", fmt.Sprintf(`{"rid":%v,"onEvent":"__CHANNEL__:3"%s}`, rid, extra)); strings.HasPrefix(got, "error") {
+					t.Fatal(got)
+				}
+			}
+			want := []string{"text/plain", "text/plain", "application/custom"}
+			if tc.replace {
+				want = []string{"application/json", "application/octet-stream", "application/octet-stream"}
+			}
+			if len(s.requests) != len(want) {
+				t.Fatalf("got %d requests", len(s.requests))
+			}
+			for i, r := range s.requests {
+				if got := r.Header.Values("Accept"); !slices.Equal(got, []string{want[i]}) {
+					t.Errorf("request %d: Accept %q, want %q", i, got, want[i])
+				}
+			}
+		})
+	}
+}
+
+func TestCheckByVersion(t *testing.T) {
+	for _, tc := range []struct {
+		version                                     string
+		available, raw, requestOption, configOption bool
+	}{
+		{"2.0.0", true, false, false, false},
+		{"2.4.0", true, true, false, false},
+		{"2.6.1", true, true, false, false},
+		{"2.7.0", false, true, false, false},
+		{"2.8.0", false, true, true, false},
+		{"2.11.0", false, true, true, false},
+		{"2.12.0", false, true, false, true},
+		{"2.14.1", false, true, false, true},
+	} {
+		t.Run(tc.version, func(t *testing.T) {
+			s := newServer(t)
+			p := newPageVersion(t, s.config(), tc.version)
+			info := decode(t, p.invoke("check", `{}`))
+			_, raw := info["rawJson"]
+			available, hasFlag := info["available"]
+			if info["rid"] == nil || info["currentVersion"] != "1.0.0" || info["version"] != "2.0.0" || raw != tc.raw || hasFlag != tc.available || (hasFlag && available != true) {
+				t.Errorf("available: %v", info)
+			}
+			date := "2025-01-01T00:00:00Z"
+			if tc.available {
+				date = "2025-01-01 0:00:00.0 +00:00:00"
+			}
+			if info["date"] != date {
+				t.Errorf("date: got %v want %q", info["date"], date)
+			}
+			if got := s.requests[0].UserAgent(); got != "tauri-plugin-updater/"+tc.version {
+				t.Errorf("agent %q", got)
+			}
+			s.release = s.manifest("0.9.0", signature)
+			empty := decode(t, p.invoke("check", `{}`))
+			if tc.available {
+				value, raw := empty["rawJson"]
+				if empty["available"] != false || empty["currentVersion"] != "" || empty["version"] != "" || empty["rid"] != nil || raw != tc.raw || value != nil {
+					t.Errorf("empty: %v", empty)
+				}
+			} else if empty != nil {
+				t.Errorf("expected null, got %v", empty)
+			}
+			req := decode(t, p.invoke("check", `{"allowDowngrades":true}`))
+			if (req["version"] == "0.9.0") != tc.requestOption {
+				t.Errorf("per-request option: %v", req)
+			}
+			if got := p.invoke("check", `{"allowDowngrades":"yes"}`); strings.Contains(got, "expected a boolean") != tc.requestOption {
+				t.Errorf("option type: %s", got)
+			}
+			p = newPageVersion(t, s.config("allowDowngrades", true), tc.version)
+			cfg := decode(t, p.invoke("check", `{}`))
+			if (cfg["version"] == "0.9.0") != tc.configOption {
+				t.Errorf("config option: %v", cfg)
+			}
+		})
+	}
+}
+
 func TestCheckAnswers(t *testing.T) {
 	s := newServer(t)
 	none := "None of the fallback platforms `[\"" + ownTarget() + "\"]` were found in the response `platforms` object"
@@ -337,6 +444,7 @@ func TestCheckAnswers(t *testing.T) {
 		want    string
 	}{
 		{"no content", 204, "", `{}`, "null"},
+		{"short header", 204, "", `{"headers":[["x"]]}`, "error invalid args `headers` for command `check`: invalid length 1, expected a tuple of size 2"},
 		{"server error", 500, "failed", `{}`, "error Could not fetch a valid release JSON from the remote"},
 		{"the same version", 200, s.manifest("1.0.0", signature), `{}`, "null"},
 		{"an old version for others", 200, `{"version":"0.9.0","platforms":{}}`, `{}`, "null"},
@@ -826,19 +934,43 @@ func TestTimeout(t *testing.T) {
 	if d := milliseconds(1<<64 - 1); *d < 1<<62 {
 		t.Errorf("a long timeout is %v", *d)
 	}
-	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(200)
-		w.(http.Flusher).Flush()
-		<-r.Context().Done()
-	}))
-	t.Cleanup(s.Close)
-	u := &Update{headers: http.Header{}, timeout: milliseconds(50), context: updaterContext{config: Config{}}}
-	if err := decodeURL(s.URL, &u.DownloadURL); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := u.Download(context.Background(), func(int, *uint64) {}, func() { t.Error("finished") }); err == nil || err.Error() != "error decoding response body" {
-		t.Errorf("a server that stops: %v", err)
-	}
+	// Keep the real HTTP transport and timeout, but make sure that the
+	// headers arrive before the clock advances. On a busy runner even
+	// establishing a loopback connection can take the full 50 ms.
+	synctest.Test(t, func(t *testing.T) {
+		u := &Update{headers: http.Header{}, timeout: milliseconds(50), noProxy: true}
+		if err := decodeURL("http://localhost/update", &u.DownloadURL); err != nil {
+			t.Fatal(err)
+		}
+		u.context.configureClient = func(tr *http.Transport) {
+			tr.DialContext = func(context.Context, string, string) (net.Conn, error) {
+				client, server := net.Pipe()
+				go func() {
+					defer server.Close()
+					r, err := http.ReadRequest(bufio.NewReader(server))
+					if err != nil {
+						t.Error(err)
+						return
+					}
+					r.Body.Close()
+					// Send only the first byte. The client must give up
+					// while reading the body and close the connection.
+					if _, err = io.WriteString(server, "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nx"); err != nil {
+						t.Error(err)
+						return
+					}
+					_, _ = io.Copy(io.Discard, server)
+				}()
+				return client, nil
+			}
+		}
+		start := time.Now()
+		read := 0
+		_, err := u.Download(context.Background(), func(n int, _ *uint64) { read += n }, func() { t.Error("finished") })
+		if err == nil || err.Error() != "error decoding response body" || read != 1 || time.Since(start) != 50*time.Millisecond {
+			t.Errorf("a server that stops: %v after %v, %d bytes", err, time.Since(start), read)
+		}
+	})
 }
 
 // TestBundleTypeChoosesTheEntry has a manifest of gouri build, whose plain entry is the first of its installers.

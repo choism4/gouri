@@ -9,7 +9,10 @@
 
 package tauriruntimewry
 
-import "github.com/choism4/gouri/internal/port/dpi"
+import (
+	"github.com/choism4/gouri/internal/port/dpi"
+	"github.com/choism4/gouri/internal/port/tauriruntime"
+)
 
 // NSRectF64 mirrors AppKit NSRect (origin bottom-left, y upward).
 type NSRectF64 struct {
@@ -26,7 +29,14 @@ type NSScreenInfo struct {
 // Pass screen == nil when MonitorHandle::ns_screen() returns None.
 // Falls back to monitor size/position if dpi scale conversion rejects scaleFactor.
 func MonitorWorkAreaMacOS(screen *NSScreenInfo, m MonitorHandle) PhysicalRect {
+	return monitorWorkAreaMacOS(screen, m, tauriruntime.PhysicalWorkArea)
+}
+
+func monitorWorkAreaMacOS(screen *NSScreenInfo, m MonitorHandle, layout MonitorLayout) PhysicalRect {
 	if screen == nil {
+		if layout == tauriruntime.CocoaVisibleOrigin {
+			return PhysicalRect{Size: m.Size()}
+		}
 		return PhysicalRect{
 			Size:     m.Size(),
 			Position: m.Position(),
@@ -37,8 +47,14 @@ func MonitorWorkAreaMacOS(screen *NSScreenInfo, m MonitorHandle) PhysicalRect {
 	if err != nil {
 		return PhysicalRect{Size: m.Size(), Position: m.Position()}
 	}
-	pos.X += screen.VisibleFrame.X - screen.Frame.X
-	pos.Y += (screen.Frame.Y + screen.Frame.Height) - (screen.VisibleFrame.Y + screen.VisibleFrame.Height)
+	if layout == tauriruntime.CocoaVisibleOrigin {
+		pos.X, pos.Y = screen.VisibleFrame.X, screen.VisibleFrame.Y
+	} else {
+		pos.X += screen.VisibleFrame.X - screen.Frame.X
+		if layout != tauriruntime.CocoaMonitorY {
+			pos.Y += (screen.Frame.Y + screen.Frame.Height) - (screen.VisibleFrame.Y + screen.VisibleFrame.Height)
+		}
+	}
 	sz, err := dpi.LogicalSize{Width: screen.VisibleFrame.Width, Height: screen.VisibleFrame.Height}.ToPhysicalU32(sf)
 	if err != nil {
 		return PhysicalRect{Size: m.Size(), Position: m.Position()}
