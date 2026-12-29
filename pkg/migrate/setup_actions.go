@@ -58,6 +58,7 @@ type setupParser struct {
 	plugins     map[string]setupRegistration
 	stores      map[string]string
 	storeValues map[string]string
+	arcVars     map[string]string
 	fsVars      map[string]fsBinding
 	fsWindows   map[string]*setupStep
 	*pluginBuilder
@@ -84,7 +85,11 @@ func (b pluginBuilder) setupWindowCalls(body string, fn pluginFunction) []*setup
 		return nil
 	}
 	p := setupParser{pluginBuilder: &b, app: app, plugins: plugins}
-	if fsSetupCall.MatchString(maskRustLiterals(rest[:end[0]])) {
+	masked := maskRustLiterals(rest[:end[0]])
+	if manageCall.MatchString(masked) {
+		p.arcVars = map[string]string{}
+	}
+	if fsSetupCall.MatchString(masked) {
 		p.fsVars = map[string]fsBinding{}
 	}
 	steps, ok := p.block(rest[:end[0]], map[string]*setupStep{})
@@ -211,6 +216,11 @@ func setupTerminator(masked string) int {
 
 func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*setupStep, bool) {
 	body = strings.TrimSpace(body)
+	if p.arcVars != nil {
+		parent := p.arcVars
+		p.arcVars = maps.Clone(parent)
+		defer func() { p.arcVars = parent }()
+	}
 	if p.fsVars != nil {
 		parent, windows := p.fsVars, p.fsWindows
 		p.fsVars, p.fsWindows = maps.Clone(parent), bindings
@@ -298,7 +308,7 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 				pos += len(guard[0])
 				n := p.condition(body[pos:], guard[1], step, bindings, pending)
 				pending = nil
-				if name == p.app || p.storeBinding(name) || p.fsVars[name].kind != "" || n == 0 {
+				if name == p.app || p.arcVars[name] != "" || p.storeBinding(name) || p.fsVars[name].kind != "" || n == 0 {
 					return nil, false
 				}
 				pos += n
@@ -379,6 +389,26 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 			}
 			steps = append(steps, step)
 			continue
+		}
+		if p.arcVars != nil {
+			if decl := setupLet.FindStringSubmatch(stmt); decl != nil && decl[1] != "_" {
+				name := decl[1]
+				if p.arcVars[name] != "" {
+					return nil, false
+				}
+				if pending == nil && len(menus.locals) == 0 {
+					if expr := p.arcBinding(stmt[len(decl[0]):]); expr != "" {
+						if name == p.app || p.storeBinding(name) || p.fsVars[name].kind != "" || eventHandle(name) != nil || native.builders[name] != "" {
+							return nil, false
+						}
+						local := "sharedState" + strconv.Itoa(step.id)
+						p.arcVars[name] = local
+						step.statement = fmt.Sprintf("%s:=%s\n_ = %s\n", local, expr, local)
+						steps = append(steps, step)
+						continue
+					}
+				}
+			}
 		}
 		if p.fsVars != nil {
 			if decl := setupLet.FindStringSubmatch(stmt); decl != nil && p.fsVars[decl[1]].kind != "" {

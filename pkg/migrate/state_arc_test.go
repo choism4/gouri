@@ -62,3 +62,46 @@ func TestManagedArcRequiresStandardType(t *testing.T) {
 		t.Fatal("unresolved Arc constructor was accepted")
 	}
 }
+
+func TestSharedSetupArc(t *testing.T) {
+	r, main := pluginApp(t, setupActionsConfig, "", `
+ use std::sync::{Arc as Share,Mutex};use tauri::{Manager,State};
+ #[tauri::command]fn inspect(rows:State<'_,Share<Mutex<Vec<String>>>>){}
+ fn main(){tauri::Builder::default().setup(|app|{
+   let records=Share::new(Mutex::new(vec!["first".to_owned()]));
+   let same=Share::clone(&records);
+   if let Some(main)=app.get_webview_window("main"){
+      let alias=same.clone();
+      app.handle().manage(alias);
+   }
+   let _=app.manage(records.clone());
+   Ok(())
+ }).invoke_handler(tauri::generate_handler![inspect]).run(tauri::generate_context!()).unwrap()}
+ `)
+	for _, expected := range []string{`sharedState1 := tauricmd.NewArc(tauricmd.Mutex[[]string]{Value: []string{"first"}})`, `sharedState2 := sharedState1.Clone()`, `sharedState4 := sharedState2.Clone()`, `gourirt.Manage(app, sharedState4)`, `gourirt.Manage(app, sharedState1.Clone())`} {
+		if !strings.Contains(main, expected) {
+			t.Errorf("generated setup missing %s: %v", expected, r.Warnings)
+		}
+	}
+	if strings.Count(main, "tauricmd.NewArc(") != 1 {
+		t.Error("Arc clones must keep a single allocation")
+	}
+	vetGenerated(t, r.OutputDir)
+}
+
+func TestSharedArcUnresolvedSetup(t *testing.T) {
+	for _, stmt := range []string{
+		"let a = Arc::new(4i32); let a = Arc::new(8i32); app.manage(a);",
+		"let a = Arc::new(4i32); app.manage(other::Arc::clone(&a));",
+		"let a = Arc::new(4i32); app.manage(a.clone().into_inner());",
+		"let a = Arc::new(4i32); app.manage(Arc::clone(&mut a));",
+		`if let Some(main)=app.get_webview_window("main"){let a=Arc::new(3i32);} app.manage(a.clone());`,
+		"let a = Arc::new(4i32); let ok = app.manage(a);",
+	} {
+		r, main := pluginApp(t, setupActionsConfig, "", `use std::sync::Arc;use tauri::Manager;
+  fn main(){tauri::Builder::default().setup(|app|{`+stmt+`Ok(())}).run(tauri::generate_context!()).unwrap()}`)
+		if strings.Contains(main, "tauricmd.NewArc(") || strings.Contains(main, "gourirt.Manage(app,") || !strings.Contains(strings.Join(r.Warnings, " "), "port Rust manage calls") {
+			t.Errorf("unexpected handling of %s: %v", stmt, r.Warnings)
+		}
+	}
+}

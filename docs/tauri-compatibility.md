@@ -1799,6 +1799,10 @@ An `Arc<T>` in command state becomes `tauricmd.Arc[T]`. With
 after the app removes its registration. `tauricmd.NewArc` takes a fresh
 value, and `tauricmd.ArcFrom` accepts an existing pointer to avoid copying
 a lock. Go manages the lifetime. Use the inner lock for mutations.
+A setup callback can bind an initialized `Arc` to a local variable and
+register it through `app.manage(rows.clone())` or `app.manage(Arc::clone(&rows))`.
+The generated callback allocates once and preserves the surrounding window
+condition and registration order.
 
 A direct record or tuple constructor
 can supply those fields and static string slices without deriving Serde.

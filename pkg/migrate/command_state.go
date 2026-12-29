@@ -299,6 +299,37 @@ func (b *pluginBuilder) managedValue(expr string) (typ, value string) {
 	return b.managedRecord(expr)
 }
 
+// Only a known Arc binding can turn a Rust clone into a shared Go
+// handle. Keep the allocation at the declaration, including inside an
+// optional window branch, so every registration sees the same lock.
+func (p *setupParser) arcReference(expr string) string {
+	expr = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(expr), ","))
+	if value := p.arcVars[expr]; value != "" {
+		return value
+	}
+	var name string
+	if m := setupClone.FindStringSubmatch(expr); m != nil {
+		name = m[1]
+	} else if path, arg, ok := p.call(expr); ok && (path == "std::sync::Arc::clone" || path == "alloc::sync::Arc::clone") && strings.HasPrefix(arg, "&") {
+		name = strings.TrimSpace(arg[1:])
+	}
+	if value := p.arcVars[name]; value != "" {
+		return value + ".Clone()"
+	}
+	return ""
+}
+
+func (p *setupParser) arcBinding(expr string) string {
+	if v := p.arcReference(expr); v != "" {
+		return v
+	}
+	if path, _, ok := p.call(expr); ok && (path == "std::sync::Arc::new" || path == "alloc::sync::Arc::new") {
+		_, v := p.managedValue(expr)
+		return v
+	}
+	return ""
+}
+
 // Keep setup registration in the original branch and statement order.
 // A bool returned by app.manage can be discarded but not silently consumed
 // if the rest of the Rust callback tests it.
@@ -314,6 +345,9 @@ func (p *setupParser) managedStatement(stmt string) string {
 		return ""
 	}
 	arg := stmt[len(m[0]) : end-1]
+	if value := p.arcReference(arg); value != "" {
+		return value
+	}
 	if value := p.fileState(arg); value != "" {
 		return value
 	}
