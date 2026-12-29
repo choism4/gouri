@@ -27,9 +27,7 @@ func (b *pluginBuilder) startupOption(method, raw, prefix string) string {
 		call = "WithDeviceEventFilter"
 		arg = b.deviceFilter(arg)
 	case "enable_macos_default_menu", "activate_ignoring_other_apps":
-		if !menuBool(arg) {
-			return ""
-		}
+		arg = b.setupLiteral(arg, "bool")
 		call = "WithMacOSDefaultMenu"
 		if method == "activate_ignoring_other_apps" {
 			call = "WithActivateIgnoringOtherApps"
@@ -122,7 +120,8 @@ func macBuilderOptions(body string, at int) bool {
 		name, arg, end := setupNextMethod(body, at)
 		switch name {
 		case "enable_macos_default_menu", "activate_ignoring_other_apps":
-			if !menuBool(arg) {
+			// The value is checked by startupOption on the joined builder.
+			if arg == "" {
 				return false
 			}
 		case "on_web_content_process_terminate":

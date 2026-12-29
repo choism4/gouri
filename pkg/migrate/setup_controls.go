@@ -87,11 +87,11 @@ func (b *pluginBuilder) constraintUnit(expr string) string {
 	}
 	switch name {
 	case "tauri::LogicalUnit::new", "tauri_runtime::dpi::LogicalUnit::new", "dpi::LogicalUnit::new":
-		if v := setupFloat(arg); v != "" && (into || unit == "Logical") {
+		if v := b.setupFloat(arg); v != "" && (into || unit == "Logical") {
 			return "gourirt.LogicalUnit(" + v + ")"
 		}
 	case "tauri::PhysicalUnit::new", "tauri_runtime::dpi::PhysicalUnit::new", "dpi::PhysicalUnit::new":
-		if v := setupPixel(arg, true); v != "" && (into || unit == "Physical") {
+		if v := b.setupPixel(arg, true); v != "" && (into || unit == "Physical") {
 			return "gourirt.PhysicalUnit(" + v + ")"
 		}
 	}
@@ -165,7 +165,7 @@ func (b *pluginBuilder) fullscreenPoint(expr string) string {
 	case "tauri::PhysicalPosition::new", "tauri_runtime::dpi::PhysicalPosition::new", "dpi::PhysicalPosition::new":
 		parts := splitTopLevel(args, ',')
 		if len(parts) == 2 {
-			x, y := setupFloat(parts[0]), setupFloat(parts[1])
+			x, y := b.setupFloat(parts[0]), b.setupFloat(parts[1])
 			if x != "" && y != "" {
 				return "gourirt.PhysicalPositionF64{X:" + x + ",Y:" + y + "}"
 			}

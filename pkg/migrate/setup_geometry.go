@@ -5,8 +5,8 @@ import (
 	"strings"
 )
 
-func setupFloat(token string) string {
-	token = strings.TrimSpace(token)
+func (b *pluginBuilder) setupFloat(token string) string {
+	token = b.setupLiteral(token, "f64")
 	if !setupNumber.MatchString(token) {
 		return ""
 	}
@@ -105,9 +105,9 @@ func (b *pluginBuilder) geometryLiteral(arg, kind string, tagged bool) string {
 	}
 	for i, v := range parts {
 		if unit == "Logical" {
-			parts[i] = setupFloat(v)
+			parts[i] = b.setupFloat(v)
 		} else {
-			parts[i] = setupPixel(v, kind == "Position")
+			parts[i] = b.setupPixel(v, kind == "Position")
 		}
 		if parts[i] == "" {
 			return ""
@@ -131,13 +131,12 @@ func (b *pluginBuilder) geometryLiteral(arg, kind string, tagged bool) string {
 	return "tauricmd." + kind + "{" + unit + ":&tauricmd." + unit + kind + "[" + pixel + "]" + fields + "}"
 }
 
-func setupPixel(token string, signed bool) string {
-	token = strings.TrimSpace(token)
+func (b *pluginBuilder) setupPixel(token string, signed bool) string {
+	typ := "u32"
 	if signed {
-		token = strings.TrimSuffix(token, "i32")
-	} else {
-		token = strings.TrimSuffix(token, "u32")
+		typ = "i32"
 	}
+	token = strings.TrimSuffix(b.setupLiteral(token, typ), typ)
 	token = strings.ReplaceAll(token, "_", "")
 	if !decimalDefault.MatchString(token) {
 		return ""

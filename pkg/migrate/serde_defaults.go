@@ -48,7 +48,7 @@ func collectSerdeStructOptions(s *moduleStruct, attrs []rustAttr) {
 type defaultItem struct {
 	file, include string // source and include_str! expression for an embedded script
 	flags         string // body of a zero-argument window state flags function
-	byteArray     string // expression of a named [u8; 16] profile identifier
+	kind, expr    string // type and original expression for typed setup constants
 	scope         *rustModule
 	name          string
 	constant      bool
@@ -86,9 +86,13 @@ func (m *rustModule) recordDefault(text string, attrs []rustAttr, constant bool,
 	if strings.HasPrefix(expr, "return ") && strings.HasSuffix(expr, ";") {
 		expr = strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(expr, "return "), ";"))
 	}
+	if constant {
+		d.kind, d.expr = typ, expr
+		if strings.HasPrefix(typ, "[") {
+			d.kind = "[u8;16]"
+		}
+	}
 	switch {
-	case constant && strings.HasPrefix(typ, "["):
-		d.byteArray = expr
 	case !constant && lastRustName(typ) == "StateFlags":
 		d.flags = expr
 	case typ == "bool" && (expr == "true" || expr == "false"):

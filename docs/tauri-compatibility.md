@@ -590,7 +590,16 @@ accept a valid literal or string constant parsed with `Url::parse` or
 `.parse()`. Computed addresses keep the full setup in the migration report
 for manual porting. Common setters such as
 `title`, `position`, `inner_size`, `center` and `visible` keep their
-source order. Literal `initialization_script` and
+source order. A window builder can get its size from `f64` constants,
+or a physical size from `u32` constants passed to `set_size`. Physical
+positions use `i32`. Boolean controls accept literal flags, typed
+constants and supported `cfg!(...)` expressions, including negation.
+For example, `.devtools(cfg!(debug_assertions))` follows the original
+Cargo profile. Imported constants and alias chains resolve in the
+declaring module. Review values computed at runtime and definitions
+that have conditional attributes.
+
+Literal `initialization_script` and
 `initialization_script_for_all_frames` calls keep that order too. The
 latter also runs in child frames. Only use it for code suitable for every
 frame. The [startup example](../pkg/migrate/testdata/setupwindows)

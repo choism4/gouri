@@ -692,7 +692,7 @@ func (b *pluginBuilder) windowEdit(method, arg string) string {
 			return ""
 		}
 		for i, part := range parts {
-			parts[i] = setupFloat(part)
+			parts[i] = b.setupFloat(part)
 			if parts[i] == "" {
 				return ""
 			}
@@ -704,7 +704,7 @@ func (b *pluginBuilder) windowEdit(method, arg string) string {
 		"accept_first_mouse", "content_protected", "incognito", "zoom_hotkeys_enabled",
 		"browser_accelerator_keys", "browser_extensions_enabled", "general_autofill_enabled", "devtools", "allow_link_preview",
 		"drag_and_drop", "no_redirection_bitmap", "use_https_scheme", "limit_navigations_to_app_bound_domains":
-		if arg != "true" && arg != "false" {
+		if arg = b.setupLiteral(arg, "bool"); arg == "" {
 			return ""
 		}
 		if method == "use_https_scheme" {
@@ -743,7 +743,7 @@ func (b *pluginBuilder) setupColor(arg string) []string {
 		return nil
 	}
 	for i, c := range channels {
-		v, ok := setupByte(strings.TrimSpace(c))
+		v, ok := setupByte(b.setupLiteral(c, "u8"))
 		if !ok {
 			return nil
 		}
@@ -755,24 +755,7 @@ func (b *pluginBuilder) setupColor(arg string) []string {
 // setupProfile requires a complete literal [u8; 16]. Implicitly filling
 // missing bytes with zero could silently open a different store.
 func (b *pluginBuilder) setupProfile(arg string) string {
-	// Resolve re-exports and aliases in the module that declares the
-	// constant. Conditional or ambiguous IDs must never select a profile.
-	if arg != "" && rustTypePath.FindString(arg) == arg {
-		seen := map[*defaultItem]bool{}
-		scope := b.scope
-		for {
-			item := b.symbols.lookup(scope, arg)
-			if item == nil || !item.constant || item.byteArray == "" || item.scope.conditional || seen[item] {
-				return ""
-			}
-			if item.reference == "" {
-				arg = item.byteArray
-				break
-			}
-			seen[item] = true
-			scope, arg = item.scope, item.reference
-		}
-	}
+	arg = b.setupLiteral(arg, "[u8;16]")
 	if len(arg) < 2 || arg[0] != '[' || arg[len(arg)-1] != ']' {
 		return ""
 	}

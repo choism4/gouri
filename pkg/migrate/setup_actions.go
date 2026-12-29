@@ -569,7 +569,7 @@ func (b *pluginBuilder) windowAction(expr string, bindings map[string]*setupStep
 	case "set_resizable", "set_enabled", "set_decorations", "set_maximizable", "set_minimizable",
 		"set_closable", "set_shadow", "set_always_on_top", "set_always_on_bottom", "set_visible_on_all_workspaces",
 		"set_fullscreen", "set_simple_fullscreen", "set_cursor_grab", "set_skip_taskbar", "set_content_protected", "set_focusable", "set_ignore_cursor_events", "set_cursor_visible":
-		if arg != "true" && arg != "false" {
+		if arg = b.setupLiteral(arg, "bool"); arg == "" {
 			return "", false
 		}
 	case "eval":
@@ -600,7 +600,7 @@ func (b *pluginBuilder) windowAction(expr string, bindings map[string]*setupStep
 			arg = fmt.Sprintf("&gourirt.WindowColor{R:%s,G:%s,B:%s,A:%s}", c[0], c[1], c[2], c[3])
 		}
 	case "set_zoom":
-		arg = setupFloat(arg)
+		arg = b.setupFloat(arg)
 	case "set_size":
 		arg = b.setupGeometry(arg, "Size")
 	case "set_position", "set_cursor_position":

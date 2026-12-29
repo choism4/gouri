@@ -63,10 +63,14 @@ func (p *setupParser) appControl(stmt string) string {
 		}
 		mac, fallible = true, m[2] != ""
 	case "set_dock_visibility":
-		if len(args) != 1 || !menuBool(args[0]) {
+		if len(args) != 1 {
 			return ""
 		}
-		call = "handle.SetDockVisibility(" + args[0] + ")"
+		visible := p.setupLiteral(args[0], "bool")
+		if visible == "" {
+			return ""
+		}
+		call = "handle.SetDockVisibility(" + visible + ")"
 		mac, fallible = true, m[2] != ""
 	case "show", "hide":
 		if len(args) != 0 {
