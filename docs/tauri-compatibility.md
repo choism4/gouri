@@ -1086,6 +1086,20 @@ are separate. Implement `DropResource()` when the Go value also needs to
 release a handle at teardown. This hook runs for a registration still in
 the table at teardown. The caller owns a taken or replaced value.
 
+### Images shared with a webview
+
+Use `gourirt.ResourcesFor(view)` on the invoking webview. A page can pass
+the `rid` of a Tauri `Image` to a Go command. Read it with
+`gourirt.GetResource[*gourirt.Image](table, rid)`. Its `RGBA()` method
+returns a copy of the pixels. Use `TakeResource` to remove the ID while
+keeping the image, or `table.Replace` to update the same ID.
+
+In the other direction, return `table.Add(gourirt.NewImage(rgba, w, h))`
+and pass that number to `new Image(rid)` from `@tauri-apps/api/image`.
+`ImageFromBytes(view, encoded)` and `ImageFromPath(view, path)` use the
+app's Cargo image features. The path is a native backend path.
+`DefaultWindowIcon(view)` returns nil if there is no app icon.
+
 ### Custom protocols and app resources
 
 Keep the frontend's original `convertFileSrc` and `fetch` calls. Pass

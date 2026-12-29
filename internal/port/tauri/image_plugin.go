@@ -84,13 +84,18 @@ func (s *wireBorrowedStr) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+// ImageDecoder returns the feature-selected decoder shared by native
+// consumers and the JavaScript image commands.
+func (r managerRef) ImageDecoder() image.Decoder {
+	if ctx := r.manager().context; ctx != nil {
+		return ctx.ImageDecoder
+	}
+	return image.AllFormats
+}
+
 // ResolveImage applies the app's Cargo image features and this view's resources.
 func (w *Webview) ResolveImage(value image.JsImage) (*image.Image, error) {
-	decoder := image.AllFormats
-	if ctx := w.manager().context; ctx != nil {
-		decoder = ctx.ImageDecoder
-	}
-	return decoder.IntoImg(value, w.ResourcesTable())
+	return w.ImageDecoder().IntoImg(value, w.ResourcesTable())
 }
 
 // imagePlugin mirrors tauri::image::plugin::init.

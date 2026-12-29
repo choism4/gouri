@@ -4,8 +4,10 @@ package runtime
 
 import (
 	"errors"
-	"github.com/choism4/gouri/internal/port/tauri/resources"
 	"reflect"
+
+	"github.com/choism4/gouri/internal/port/tauri/image"
+	"github.com/choism4/gouri/internal/port/tauri/resources"
 )
 
 // ResourceID is the unsigned identifier passed to the JavaScript
@@ -51,7 +53,13 @@ func (r *resourceRegistration) DropResource() {
 	}
 }
 
-func registerResource(r Resource) *resourceRegistration {
+func registerResource(r Resource) resources.Resource {
+	// The native image plugin downcasts the table entry to *image.Image.
+	// Give each registration its own identity while sharing immutable pixels.
+	if img, ok := r.(*Image); ok && img != nil {
+		v := img.native
+		return &v
+	}
 	if r == nil {
 		panic("resources: nil resource")
 	}
@@ -79,7 +87,7 @@ func (t *ResourceTable) Replace(id ResourceID, value Resource) error {
 // Close removes the ID and invokes the close hook exactly once.
 func (t *ResourceTable) Close(id ResourceID) error { return t.table.Close(id) }
 
-// GetResource checks the type of a Go registration without removing it.
+// GetResource reads a Go registration or a native *Image without removing it.
 // An unknown ID and a wrong type have the same error, as in Tauri.
 func GetResource[T Resource](t *ResourceTable, id ResourceID) (T, error) {
 	value, _, err := lookupResource[T](t, id)
@@ -98,16 +106,23 @@ func TakeResource[T Resource](t *ResourceTable, id ResourceID) (T, error) {
 	}
 }
 
-func lookupResource[T Resource](t *ResourceTable, id ResourceID) (T, *resourceRegistration, error) {
+func lookupResource[T Resource](t *ResourceTable, id ResourceID) (T, resources.Resource, error) {
 	var zero T
 	if t == nil || t.table == nil {
 		return zero, nil, &BadResourceIDError{ID: id}
 	}
-	entry, err := resources.Get[*resourceRegistration](t.table, id)
+	entry, err := t.table.GetAny(id)
 	if err != nil {
 		return zero, nil, err
 	}
-	value, ok := entry.Resource.(T)
+	var resource Resource
+	switch item := entry.(type) {
+	case *resourceRegistration:
+		resource = item.Resource
+	case *image.Image:
+		resource = &Image{*item}
+	}
+	value, ok := resource.(T)
 	if !ok {
 		return zero, nil, &BadResourceIDError{ID: id}
 	}
