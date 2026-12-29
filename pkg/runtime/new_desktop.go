@@ -109,6 +109,9 @@ func platformOptions(opts AppOptions) []desktopapp.Option {
 			out = append(out, desktopapp.WithOnWindowEvent(func(w *tauri.Window, e tauri.WindowEvent) { fn(w, e) }))
 		}
 	}
+	if fn := opts.OnWebviewProcessTerminate; fn != nil {
+		out = append(out, desktopapp.WithOnWebviewProcessTerminate(func(v *tauri.Webview) { fn(commandWebview{v}) }))
+	}
 	if fn := opts.OnWebviewPageLoad; fn != nil {
 		out = append(out, desktopapp.WithOnWebviewPageLoad(func(v *tauri.Webview, e core.PageLoadEvent) { fn(commandWebview{v}, e) }))
 	}

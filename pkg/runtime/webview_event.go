@@ -13,6 +13,15 @@ func WithOnWebviewPageLoad(fn WebviewPageLoadHandler) AppOption {
 	return func(o *AppOptions) { o.OnWebviewPageLoad = fn }
 }
 
+// WithOnWebviewProcessTerminate handles the termination of a web content
+// process on macOS. The callback receives the affected webview, including
+// a child view. It replaces the default reload and any earlier registration.
+// Call view.Reload() in the callback to reload the document. The portable
+// WithOnWebContentProcessTerminate window observer remains independent.
+func WithOnWebviewProcessTerminate(fn func(Webview)) AppOption {
+	return func(o *AppOptions) { o.OnWebviewProcessTerminate = fn }
+}
+
 // WebviewEventHandler receives a native event on one document host.
 type WebviewEventHandler func(Webview, WebviewEvent)
 

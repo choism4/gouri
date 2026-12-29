@@ -8,7 +8,7 @@ import (
 
 var (
 	pageParent     = regexp.MustCompile(`^\.\s*window\s*\(\s*\)\s*`)
-	pageCallback   = regexp.MustCompile(`\.\s*(?:on_page_load|on_document_title_changed|on_navigation|on_webview_event|on_new_window|on_permission_request|on_download)\s*\(`)
+	pageCallback   = regexp.MustCompile(`\.\s*(?:on_page_load|on_web_content_process_terminate|on_document_title_changed|on_navigation|on_webview_event|on_new_window|on_permission_request|on_download)\s*\(`)
 	pageIfLet      = regexp.MustCompile(`^if\s+let\s+([\w:]+)\s*=\s*(\w+)\s*\.\s*event\s*\(\s*\)\s*`)
 	pageIfEvent    = regexp.MustCompile(`^if\s+(\w+)\s*\.\s*event\s*\(\s*\)\s*==\s*([\w:]+)\s*`)
 	navigationPart = regexp.MustCompile(`^([a-zA-Z_]\w*)\s*\.\s*(path|scheme|host_str|as_str)\s*\(\s*\)\s*`)
@@ -47,7 +47,25 @@ func (b *pluginBuilder) pageHandler(expr string, window, title bool) string {
 	return b.viewObserver(receiver, arg, body, typ, ","+payload, window, title)
 }
 
-// The plugin ready callbacks have no payload. A native Window has a
+// Even an empty termination handler overrides the default WebKit reload.
+func (b *pluginBuilder) terminationHandler(expr string) string {
+	expr = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(expr), ","))
+	if m := eventClosure.FindStringSubmatch(expr); m != nil && m[2] == "" {
+		body := strings.TrimSpace(expr[len(m[0]):])
+		if matchesOuterDelim(body, '{', '}') {
+			body = strings.TrimSpace(body[1 : len(body)-1])
+			if body == "" {
+				return "func(gourirt.Webview){}"
+			}
+		}
+		if body == "()" {
+			return "func(gourirt.Webview){}"
+		}
+	}
+	return b.readyHandler(expr, false)
+}
+
+// Plugin ready callbacks and termination handlers have no payload. A native Window has a
 // different set of actions from a Webview or a combined WebviewWindow.
 func (b *pluginBuilder) readyHandler(expr string, window bool) string {
 	m := eventClosure.FindStringSubmatch(expr)

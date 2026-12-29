@@ -88,7 +88,7 @@ func joinBuilderStatements(fn pluginFunction, masked string, first, start, pos i
 		if strings.HasPrefix(masked[pos:], "#") {
 			match := desktopAttribute.FindStringIndex(masked[pos:])
 			if match == nil || match[0] != 0 {
-				match = macBuilderGuard.FindStringIndex(fn.body[pos:])
+				match = macBuilderAttribute(fn.body[pos:])
 				macOnly = true
 			}
 			if match == nil {

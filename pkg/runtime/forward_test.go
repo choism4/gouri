@@ -113,6 +113,7 @@ func TestAllAppOptionsForwarded(t *testing.T) {
 		WindowEvents:                 []WindowEventHandler{func(EventWindow, WindowEvent) {}},
 		WebviewEvents:                []WebviewEventHandler{func(Webview, WebviewEvent) {}},
 		OnWebviewPageLoad:            func(Webview, PageLoadEvent) {},
+		OnWebviewProcessTerminate:    collectOptions(WithOnWebviewProcessTerminate(func(Webview) {})).OnWebviewProcessTerminate,
 		OnWindowCloseRequested:       func(string) bool { return true },
 		OnExitRequested:              func() bool { return true },
 		OnOpenURLs:                   func([]string) {},

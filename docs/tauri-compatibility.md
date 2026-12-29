@@ -1409,6 +1409,17 @@ setup as a unit, keeping its original conditions and handlers.
 native started or finished event. A second registration replaces the
 first. It runs before plugin hooks and `WebviewWindowBuilder.OnPageLoad`.
 The separate portable `WithOnPageLoad` observer can also report failures.
+
+On macOS, `WithOnWebviewProcessTerminate(func(view gourirt.Webview) { ... })`
+receives the webview whose content process ended. Registration replaces
+the default reload, even with an empty handler. Use `view.Reload()` to
+request a reload. Only the last registration applies. The portable
+`WithOnWebContentProcessTerminate` observer receives a window label.
+Migration preserves direct `on_web_content_process_terminate` callbacks
+with supported webview actions, including a label check followed by a
+reload. A macOS-only builder assignment can use `target_os = "macos"`,
+`target_vendor = "apple"` or a guard selecting macOS and iOS.
+
 Drag and drop on window content goes to the window handlers. With the
 `unstable` feature, check the webview delivery path even for a window
 with a single view. Migration preserves direct `on_webview_event` handlers

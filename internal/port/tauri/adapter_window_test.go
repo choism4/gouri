@@ -119,11 +119,12 @@ func (g *glass) Reparent(*wry.WebView, *tao.Window) error { return nil }
 // page is a webview.
 type page struct {
 	wry.InnerWebView
-	pane   *pane
-	g      *glass
-	attrs  *wry.WebViewAttributes
-	log    []string
-	closed bool
+	pane       *pane
+	g          *glass
+	attrs      *wry.WebViewAttributes
+	terminated func()
+	log        []string
+	closed     bool
 }
 
 func (p *page) ID() string { return *p.attrs.ID }
@@ -155,11 +156,11 @@ type glassViews struct {
 	g *glass
 }
 
-func (v glassViews) New(_ wry.HasWindowHandle, a *wry.WebViewAttributes, _ *wry.PlatformSpecificWebViewAttributes) (wry.InnerWebView, error) {
+func (v glassViews) New(_ wry.HasWindowHandle, a *wry.WebViewAttributes, platform *wry.PlatformSpecificWebViewAttributes) (wry.InnerWebView, error) {
 	if v.g.pageErr != nil {
 		return nil, v.g.pageErr
 	}
-	p := &page{g: v.g, attrs: a, pane: v.g.panes[len(v.g.panes)-1]}
+	p := &page{g: v.g, attrs: a, pane: v.g.panes[len(v.g.panes)-1], terminated: platform.OnWebContentProcessTerminateHandler}
 	v.g.pages = append(v.g.pages, p)
 	if v.g.onPage != nil {
 		v.g.onPage(p)

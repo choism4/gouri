@@ -838,6 +838,9 @@ func (s desktopSetup) option() string {
 	if s.runHandler != "" {
 		fmt.Fprintf(&code, "\nopts=append(opts,gourirt.WithRunEvent(%s))\n", s.runHandler)
 	}
+	if s.processTerminate != "" {
+		fmt.Fprintf(&code, "\nopts=append(opts,gourirt.WithOnWebviewProcessTerminate(%s))\n", s.processTerminate)
+	}
 	if s.pageLoad != "" {
 		fmt.Fprintf(&code, "\nopts=append(opts,gourirt.WithOnWebviewPageLoad(%s))\n", s.pageLoad)
 	}

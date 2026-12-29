@@ -490,6 +490,57 @@ func TestAdapterPageLoad(t *testing.T) {
 	})
 }
 
+func TestAdapterWebviewProcessTerminate(t *testing.T) {
+	guitest.Headless(t, "send WebKit's notification through the in-memory webview delegate")
+	onGlass(t, func(d *desk, o *desktopadapter.Options) {
+		switch d.system.os {
+		case wryrt.OSMacOS:
+			o.Settings.GOOS = "darwin"
+		case wryrt.OSWindows:
+			o.Settings.GOOS = "windows"
+		default:
+			o.Settings.GOOS = "linux"
+		}
+		d.hooks.OnWebviewProcessTerminate = func(view *tauri.Webview) {
+			d.note("view %s", view.Label())
+			if err := view.Reload(); err != nil {
+				t.Error(err)
+			}
+		}
+		d.hooks.OnWebContentProcessTerminate = func(label string) { d.note("window %s", label) }
+	}, func(d *desk, g *glass) {
+		first := d.create("editor")
+		d.create("other")
+		d.inLoop(func() {
+			old := g.pages[0]
+			if d.system.os != wryrt.OSMacOS {
+				d.on(func() { old.attrs.Extension.ProcessTerminated() })
+				d.want("window editor")
+				return
+			}
+			if old.terminated == nil {
+				t.Error("missing macOS handler")
+				return
+			}
+			d.on(old.terminated)
+			d.want("view editor", "window editor")
+			if !slices.Contains(old.log, "reload") || slices.Contains(g.pages[1].log, "reload") {
+				t.Error("wrong target", old.log, g.pages[1].log)
+			}
+			first.Close()
+			d.create("editor")
+			d.on(old.terminated)
+			d.want("destroyed editor")
+			current := g.pages[len(g.pages)-1]
+			if slices.Contains(current.log, "reload") {
+				t.Error("old delegate reloaded a new view")
+			}
+			d.on(current.terminated)
+			d.want("view editor", "window editor")
+		})
+	})
+}
+
 func TestAdapterDownloads(t *testing.T) {
 	guitest.Headless(t, "tauriruntimewry on an event loop and windows in memory")
 	var answer core.DownloadDecision

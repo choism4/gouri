@@ -19,6 +19,7 @@ type desktopSetup struct {
 	runReturn        bool
 	manualRun        bool
 	pageLoad         string
+	processTerminate string
 	pageCallbacks    bool
 	manualPage       bool
 	managed          []string
@@ -162,7 +163,7 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 	}
 	plan.resourceRequests = resourceRequests > plan.setupResources
 	plan.pageCallbacks = pages > 0
-	plan.manualPage = plan.manualPage || pages > 0 && plan.pageLoad == "" && len(plan.viewEvents) == 0 && len(plan.steps) == 0
+	plan.manualPage = plan.manualPage || pages > 0 && plan.pageLoad == "" && plan.processTerminate == "" && len(plan.viewEvents) == 0 && len(plan.steps) == 0
 	plan.manualState = managed > len(plan.managedValues())
 	plan.tray = hasTray
 	plan.nativeListeners = hasNativeListeners
@@ -238,7 +239,7 @@ func (b *pluginBuilder) directDesktopSetup(fn pluginFunction, masked string, bui
 	var setup, menu bool
 	pendingPages := len(pageCallback.FindAllStringIndex(ops, -1))
 	remainingTrays := len(trayEventCall.FindAllStringIndex(ops, -1))
-	manualViews := false
+	manualViews, manualTerminate := false, false
 	remaining := len(windowListener.FindAllStringIndex(ops, -1))
 	remainingMenus := len(appMenuListener.FindAllStringIndex(ops, -1))
 	for {
@@ -298,6 +299,10 @@ func (b *pluginBuilder) directDesktopSetup(fn pluginFunction, masked string, bui
 			plan.pageLoad = b.pageHandler(fn.body[open+1:end-1], false, false)
 			pendingPages--
 			plan.manualPage = plan.pageLoad == ""
+		case "on_web_content_process_terminate":
+			plan.processTerminate = b.terminationHandler(fn.body[open+1 : end-1])
+			pendingPages--
+			manualTerminate = plan.processTerminate == ""
 		case "on_webview_event":
 			if handler := b.desktopEventHandler(fn.body[open+1:end-1], nil, true); handler != "" {
 				plan.viewEvents = append(plan.viewEvents, handler)
@@ -319,7 +324,7 @@ func (b *pluginBuilder) directDesktopSetup(fn pluginFunction, masked string, bui
 			}
 			// Builder handlers share one registration order. Leave the whole
 			// group to the caller if any registration cannot be resolved.
-			plan.manualPage = plan.manualPage || pendingPages != 0
+			plan.manualPage = plan.manualPage || manualTerminate || pendingPages != 0
 			if manualViews {
 				plan.viewEvents = nil
 			}

@@ -81,6 +81,9 @@ func TestUnresolvedStartupOptions(t *testing.T) {
 func TestPlatformBuilderScope(t *testing.T) {
 	for _, statement := range []string{
 		`#[cfg(target_os="windows")] let app=app.enable_macos_default_menu(false);`,
+		`#[cfg(all(target_os="macos",target_arch="aarch64"))] let app=app.activate_ignoring_other_apps(false);`,
+		`#[cfg(all(target_os="macos",feature="focus"))] let app=app.activate_ignoring_other_apps(false);`,
+		`#[cfg(all(target_os="macos",debug_assertions))] let app=app.activate_ignoring_other_apps(false);`,
 		`#[cfg(target_os="macos")] let app=app.activate_ignoring_other_apps(false).append_invoke_initialization_script("mac");`,
 		`#[cfg(target_os="macos")] let app=app.activate_ignoring_other_apps(false).manage(3u32);`,
 		`#[cfg(target_os="macos")] let other=app.activate_ignoring_other_apps(false);`,

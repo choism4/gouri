@@ -15,6 +15,7 @@ type Callbacks struct {
 	WindowEvents                 []func(*tauri.Window, tauri.WindowEvent)
 	WebviewEvents                []func(*tauri.Webview, tauri.WebviewEvent)
 	OnWebviewPageLoad            func(*tauri.Webview, core.PageLoadEvent)
+	OnWebviewProcessTerminate    func(*tauri.Webview)
 	OnOpenURLs                   func(urls []string)
 	OnNavigation                 core.NavigationHandler
 	OnPageLoad                   core.PageLoadHandler

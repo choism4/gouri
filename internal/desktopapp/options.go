@@ -235,6 +235,13 @@ func WithOnWindowEvent(fn func(*tauri.Window, tauri.WindowEvent)) Option {
 	}
 }
 
+// WithOnWebviewProcessTerminate sets the macOS callback for an individual webview.
+func WithOnWebviewProcessTerminate(fn func(*tauri.Webview)) Option {
+	return func(a *App) {
+		a.hooks.Change(func(c *desktopadapter.Callbacks) { c.OnWebviewProcessTerminate = fn })
+	}
+}
+
 // WithOnWebviewPageLoad sets the Tauri application-level load callback.
 func WithOnWebviewPageLoad(fn func(*tauri.Webview, core.PageLoadEvent)) Option {
 	return func(a *App) {

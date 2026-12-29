@@ -85,12 +85,50 @@ func (b *pluginBuilder) initialScript(arg, prefix string) string {
 
 // A macOS guard can be carried through a local builder reassignment only
 // when every option in the statement is a no-op on the other desktops.
-var macBuilderGuard = regexp.MustCompile(`^#\s*\[\s*cfg\s*\(\s*target_os\s*=\s*"macos"\s*\)\s*\]`)
+var macBuilderGuard = regexp.MustCompile(`^#\s*\[\s*cfg\s*\(`)
+
+// Accept Apple's vendor predicate as well as the explicit macOS and
+// macOS-or-iOS forms. A partial macOS condition cannot be discarded.
+func macBuilderAttribute(text string) []int {
+	at := macBuilderGuard.FindStringIndex(text)
+	if at == nil {
+		return nil
+	}
+	end, _ := matchBalanced(text, at[1]-1, '(', ')')
+	if end < at[1] || text[end-1] != ')' {
+		return nil
+	}
+	stop := skipSpacesAndNewlines(text, end)
+	if stop >= len(text) || text[stop] != ']' {
+		return nil
+	}
+	pred := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(text[at[1]:end-1]), ","))
+	if _, ok := (rustFeatures{}).cfgExpr(pred, false); !ok {
+		return nil
+	}
+	for _, platform := range []string{"macos", "linux", "windows"} {
+		for _, arch := range cargoArchs(platform) {
+			target := cargoTarget{platform: platform, arch: arch}
+			if target.matchCfg(pred, true) != (platform == "macos") {
+				return nil
+			}
+		}
+	}
+	return []int{0, stop + 1}
+}
 
 func macBuilderOptions(body string, at int) bool {
 	for {
 		name, arg, end := setupNextMethod(body, at)
-		if (name != "activate_ignoring_other_apps" && name != "enable_macos_default_menu") || !menuBool(arg) {
+		switch name {
+		case "enable_macos_default_menu", "activate_ignoring_other_apps":
+			if !menuBool(arg) {
+				return false
+			}
+		case "on_web_content_process_terminate":
+			// The webview hook only runs on macOS. Resolve its body on the
+			// joined builder so unsupported actions do not hide later setup.
+		default:
 			return false
 		}
 		at = skipSpacesAndNewlines(body, end)

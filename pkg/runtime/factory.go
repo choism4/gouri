@@ -97,6 +97,7 @@ type AppOptions struct {
 	WindowEvents                 []WindowEventHandler
 	WebviewEvents                []WebviewEventHandler
 	OnWebviewPageLoad            WebviewPageLoadHandler
+	OnWebviewProcessTerminate    func(Webview)
 	OnWindowCloseRequested       func(label string) bool
 	OnExitRequested              func() bool
 	OnOpenURLs                   func(urls []string)
