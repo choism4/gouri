@@ -551,6 +551,9 @@ func writeSetupSteps(code *strings.Builder, steps []*setupStep) {
 func (s desktopSetup) option() string {
 	var code strings.Builder
 	code.WriteString(s.menu)
+	for _, handler := range s.menuEvents {
+		fmt.Fprintf(&code, "\nopts=append(opts,gourirt.WithOnMenuEvent(%s))\n", handler)
+	}
 	for _, handler := range s.events {
 		fmt.Fprintf(&code, "\nopts=append(opts,gourirt.WithOnWindowEvent(%s))\n", handler)
 	}

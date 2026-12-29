@@ -16,6 +16,7 @@ type desktopSetup struct {
 	menu             string
 	manualMenu       bool
 	manualMenuEvents bool
+	menuEvents       []string
 }
 
 type setupWindow struct {
@@ -75,7 +76,7 @@ func resolveDesktopSetup(modules []*rustModule, project string) desktopSetup {
 		plan = desktopSetup{}
 	}
 	plan.manualMenu = hasMenu && plan.menu == ""
-	plan.manualMenuEvents = hasMenuEvents
+	plan.manualMenuEvents = hasMenuEvents && len(plan.menuEvents) == 0
 	plan.manual = hasSetup && len(plan.steps) == 0
 	if hasEvents && len(plan.events) == 0 && len(plan.steps) == 0 {
 		plan.manualEvents = true
@@ -110,6 +111,7 @@ func (b *pluginBuilder) directDesktopSetup(fn pluginFunction, masked string) des
 	var plan desktopSetup
 	var setup, menu bool
 	remaining := len(windowListener.FindAllStringIndex(masked, -1))
+	remainingMenus := len(appMenuListener.FindAllStringIndex(masked, -1))
 	for {
 		method := setupMethod.FindStringSubmatch(masked[pos:])
 		if method == nil {
@@ -136,6 +138,11 @@ func (b *pluginBuilder) directDesktopSetup(fn pluginFunction, masked string) des
 			}
 			menu = true
 			plan.menu = b.applicationMenu(fn.body[open+1 : end-1])
+		case "on_menu_event":
+			if handler := b.menuHandler(fn.body[open+1 : end-1]); handler != "" {
+				plan.menuEvents = append(plan.menuEvents, handler)
+				remainingMenus--
+			}
 		case "on_window_event":
 			if handler := b.windowHandler(fn.body[open+1:end-1], nil); handler != "" {
 				plan.events = append(plan.events, handler)
@@ -147,12 +154,15 @@ func (b *pluginBuilder) directDesktopSetup(fn pluginFunction, masked string) des
 			}
 			// Builder handlers share one registration order. Leave the whole
 			// group to the caller if any registration cannot be resolved.
+			if remainingMenus != 0 {
+				plan.menuEvents = nil
+			}
 			if remaining != 0 {
 				plan.manualEvents = true
 				plan.events = nil
 			}
 			return plan
-		case "invoke_handler", "plugin", "manage", "on_page_load", "on_menu_event":
+		case "invoke_handler", "plugin", "manage", "on_page_load":
 			// These builder methods preserve the setup callback.
 		default:
 			return desktopSetup{}

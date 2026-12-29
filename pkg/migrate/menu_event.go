@@ -1,0 +1,237 @@
+package migrate
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+)
+
+// Translate whole listeners only. ID selection must refer to the incoming
+// menu event, and commands must target this app or a window it looks up.
+type menuListener struct {
+	*pluginBuilder
+	app, event string
+}
+
+func (b *pluginBuilder) menuHandler(expr string) string {
+	expr = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(expr), ","))
+	m := eventClosure.FindStringSubmatch(expr)
+	if m == nil || m[1] == "_" || m[2] == "" || m[1] == m[2] {
+		return ""
+	}
+	h := menuListener{pluginBuilder: b, app: m[1], event: m[2]}
+	body := strings.TrimSpace(expr[len(m[0]):])
+	if matchesOuterDelim(body, '{', '}') {
+		body = strings.TrimSpace(body[1 : len(body)-1])
+	}
+	body = strings.TrimSpace(strings.TrimSuffix(body, ";"))
+	var code string
+	switch {
+	case strings.HasPrefix(body, "match "):
+		code = h.switchID(body[len("match "):])
+	case strings.HasPrefix(body, "if ") && !setupIfLet.MatchString(body):
+		code = h.ifID(body[len("if "):])
+	default:
+		code = h.actions(body)
+	}
+	if code == "" {
+		return ""
+	}
+	return "func(app gourirt.MenuApp,id string){\n" + code + "\n}"
+}
+
+func (h menuListener) isID(s string) bool {
+	if h.event == "_" {
+		return false
+	}
+	compact := strings.Join(strings.Fields(s), "")
+	switch strings.TrimPrefix(compact, h.event) {
+	case ".id", ".id()", ".id.as_ref()", ".id().as_ref()", ".id.0", ".id().0", ".id.0.as_str()", ".id().0.as_str()", ".id.0.clone()", ".id().0.clone()", ".id.clone()", ".id().clone()":
+		return strings.HasPrefix(compact, h.event)
+	}
+	return false
+}
+
+func (h menuListener) ifID(expr string) string {
+	open := strings.IndexByte(maskRustLiterals(expr), '{')
+	if open < 0 {
+		return ""
+	}
+	condition, rest, ok := eventBlock(expr[open:])
+	if !ok || rest != "" {
+		return ""
+	}
+	for _, op := range []string{"==", "!="} {
+		lhs, rhs, ok := strings.Cut(expr[:open], op)
+		if !ok || !h.isID(lhs) {
+			continue
+		}
+		key, actions := h.label(rhs), h.actions(condition)
+		if key == "" || actions == "" {
+			return ""
+		}
+		return fmt.Sprintf("if id%s%s{\n%s}\n", op, key, actions)
+	}
+	return ""
+}
+
+func (h menuListener) switchID(expr string) string {
+	pos := strings.IndexByte(maskRustLiterals(expr), '{')
+	if pos < 0 || !h.isID(expr[:pos]) {
+		return ""
+	}
+	arms, rest, ok := eventBlock(expr[pos:])
+	if !ok || rest != "" {
+		return ""
+	}
+	var cases strings.Builder
+	seen := map[string]bool{}
+	for arms != "" {
+		split := strings.Index(maskRustLiterals(arms), "=>")
+		if split < 0 {
+			return ""
+		}
+		key := strings.TrimSpace(arms[:split])
+		arms = strings.TrimSpace(arms[split+2:])
+		var body string
+		if strings.HasPrefix(arms, "{") {
+			body, arms, ok = eventBlock(arms)
+			if !ok {
+				return ""
+			}
+			arms = strings.TrimSpace(strings.TrimPrefix(arms, ","))
+		} else {
+			parts := splitTopLevel(arms, ',')
+			if len(parts) == 0 {
+				return ""
+			}
+			body = strings.TrimSpace(parts[0])
+			arms = strings.TrimSpace(strings.Join(parts[1:], ","))
+		}
+		if key == "_" {
+			if arms != "" || (body != "" && body != "()") || cases.Len() == 0 {
+				return ""
+			}
+			return "switch id {\n" + cases.String() + "}\n"
+		}
+		label := h.label(key)
+		code := h.actions(body)
+		if label == "" || seen[label] || code == "" {
+			return ""
+		}
+		seen[label] = true
+		fmt.Fprintf(&cases, "case %s:\n%s\n", label, code)
+	}
+	return ""
+}
+
+func (h menuListener) actions(body string) string {
+	if m := setupIfLet.FindStringSubmatch(body); m != nil {
+		if m[1] != "Some" || m[2] == "_" {
+			return ""
+		}
+		expr := body[len(m[0]):]
+		p := setupParser{pluginBuilder: h.pluginBuilder, app: h.app}
+		label, end := p.lookup(expr)
+		block, tail, ok := eventBlock(strings.TrimSpace(expr[end:]))
+		if label == "" || !ok || tail != "" {
+			return ""
+		}
+		code := h.statements(block, m[2])
+		if code == "" {
+			return ""
+		}
+		return fmt.Sprintf("if window:=app.WebviewWindow(%s);window!=nil{\n%s}\n", label, code)
+	}
+	return h.statements(body, "")
+}
+func (h menuListener) statements(body, window string) string {
+	var b strings.Builder
+	for _, stmt := range splitTopLevel(body, ';') {
+		stmt = strings.TrimSpace(stmt)
+		if stmt == "" {
+			continue
+		}
+		if decl := setupLet.FindStringSubmatch(stmt); decl != nil {
+			if decl[1] != "_" {
+				return ""
+			}
+			stmt = stmt[len(decl[0]):]
+		}
+		receiver, pos := readIdent(stmt, 0)
+		if receiver == "" {
+			return ""
+		}
+		expr := strings.TrimSpace(stmt[pos:])
+		var call string
+		var discard bool
+		if window != "" {
+			if receiver != window {
+				return ""
+			}
+			method, drop := h.eventWindowAction(expr)
+			if method == "" {
+				return ""
+			}
+			call, discard = "window."+method, drop
+		} else {
+			if receiver != h.app {
+				return ""
+			}
+			call, discard = h.appCall(expr)
+			if call == "" {
+				return ""
+			}
+		}
+		if discard {
+			fmt.Fprintf(&b, "_ = %s\n", call)
+		} else {
+			fmt.Fprintf(&b, "if err:=%s;err!=nil{panic(err)}\n", call)
+		}
+	}
+	return b.String()
+}
+
+func (h menuListener) appCall(expr string) (string, bool) {
+	m := setupMethod.FindStringSubmatch(expr)
+	if m == nil {
+		return "", false
+	}
+	open := len(m[0]) - 1
+	end, _ := matchBalanced(expr, open, '(', ')')
+	if end <= open+1 || expr[end-1] != ')' {
+		return "", false
+	}
+	a := menuArgs(expr[open+1 : end-1])
+	switch m[1] {
+	case "exit":
+		if len(a) == 1 && end == len(expr) {
+			if code, err := strconv.ParseInt(a[0], 10, 32); err == nil {
+				return fmt.Sprintf("app.Exit(%d)", code), true
+			}
+		}
+	case "emit":
+		tail, discard, ok := setupResult(expr, end)
+		if !ok || tail != "" || len(a) != 2 {
+			return "", false
+		}
+		event := h.label(a[0])
+		if event == "" {
+			return "", false
+		}
+		payload := a[1]
+		switch {
+		case h.isID(payload):
+			payload = "id"
+		case payload == "()":
+			payload = "nil"
+		case menuBool(payload):
+		default:
+			payload = h.label(payload)
+		}
+		if payload != "" {
+			return fmt.Sprintf("app.Emit(%s,%s)", event, payload), discard
+		}
+	}
+	return "", false
+}
