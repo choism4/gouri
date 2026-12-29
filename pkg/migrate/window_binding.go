@@ -45,7 +45,7 @@ func tauriWindowName(path string) string {
 		return "ProgressBarState"
 	case "tauri::WebviewUrl", "tauri::utils::config::WebviewUrl", "tauri_utils::config::WebviewUrl":
 		return "WebviewUrl"
-	case "tauri_plugin_fs::FilePath":
+	case "tauri_plugin_fs::FilePath", "tauri_plugin_dialog::FilePath":
 		return "FilePath"
 	case "tauri_plugin_fs::SafeFilePath":
 		return "SafeFilePath"

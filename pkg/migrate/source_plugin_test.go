@@ -329,3 +329,29 @@ tauri-plugin-fs="2"`, `
 	}
 	vetGenerated(t, report.OutputDir)
 }
+
+func TestPluginFilePathAliases(t *testing.T) {
+	report, _ := pluginApp(t, conf2(""), `[package]
+name="viewer"
+version="1.0.0"
+[dependencies]
+tauri="2"
+disk={package="tauri-plugin-fs",version="2"}
+chooser={package="tauri-plugin-dialog",version="2"}`, `
+ mod input {pub use chooser::FilePath as Picked; pub use disk::SafeFilePath;}
+ mod local {#[derive(serde::Deserialize)] pub struct FilePath {pub key:String}}
+ use input::{Picked as FilePath,SafeFilePath};
+ #[tauri::command]
+ fn read(location:FilePath,copy:SafeFilePath,dir:disk::FilePath,item:local::FilePath)->FilePath { location }
+ fn main(){tauri::Builder::default().invoke_handler(tauri::generate_handler![read]).run(tauri::generate_context!()).unwrap();}`)
+	src, err := os.ReadFile(filepath.Join(report.OutputDir, "backend_migrated.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"Location tauricmd.FilePath", "Copy tauricmd.SafeFilePath", "Dir tauricmd.FilePath", "Item FilePath", "Key string"} {
+		if !strings.Contains(strings.Join(strings.Fields(string(src)), " "), want) {
+			t.Fatalf("missing %q in %s", want, src)
+		}
+	}
+	vetGenerated(t, report.OutputDir)
+}

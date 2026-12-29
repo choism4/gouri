@@ -858,9 +858,10 @@ Use `fs, err := tauriplugin.FSFor(window)` for `window.fs()`. Call
 `tauricmd.LocalFilePath(name)` wraps a native filename and
 `tauricmd.ParseFilePath(value)` accepts file URLs as well. Set the
 required access mode on `tauriplugin.NewFSOpenOptions()` explicitly.
-Generated commands distinguish `FilePath` from `SafeFilePath`. The latter
-accepts a string, rejects native parent components and returns a tagged
-value. File access from Go uses backend privileges. Validate the caller
+Generated commands recognize `FilePath` from the filesystem and dialog
+plugins, including Cargo dependency renames and Rust re-exports.
+`SafeFilePath` accepts a string, rejects native parent components and
+returns a tagged value. File access from Go uses backend privileges. Validate the caller
 and paths before opening a file on behalf of the frontend.
 
 Use `sh, err := tauriplugin.ShellFor(window)` for `window.shell()`.

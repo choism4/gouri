@@ -389,7 +389,15 @@ func (idx *moduleTypes) qualify(m *rustModule, expr string, params map[string]bo
 // External data types share the application's import graph. Only strip
 // a known local module prefix. In particular, local::Size must not pick
 // up tauri::Size merely because that type occurs elsewhere.
-func (idx *moduleTypes) bindingSymbols() rustSymbols[string] {
+func (idx *moduleTypes) bindingSymbols(modules []*rustModule) rustSymbols[string] {
+	// A use declaration is relative to the Cargo member that declared it.
+	// Do not apply an app's dependency renames inside a path plugin.
+	aliases := make(map[string]map[string]string)
+	for _, m := range modules {
+		if m.dependency == nil && len(m.pluginAliases) != 0 {
+			aliases[m.path] = m.pluginAliases
+		}
+	}
 	names := make(map[string]*string)
 	lookup := rustSymbols[string]{links: idx.links, globs: idx.globs}
 	lookup.terminal = func(path string) *string {
@@ -400,8 +408,12 @@ func (idx *moduleTypes) bindingSymbols() rustSymbols[string] {
 				continue
 			}
 			name := path[end+2:]
-			if !strings.Contains(name, "::") {
+			root, rest, qualified := strings.Cut(name, "::")
+			if !qualified {
 				return nil
+			}
+			if actual := aliases[path[:end]][root]; actual != "" {
+				name = actual + "::" + rest
 			}
 			if v, ok := names[name]; ok {
 				return v
@@ -515,7 +527,7 @@ func (idx *moduleTypes) resolveIPCAliases(raw *rawRustScan) {
 
 func (idx *moduleTypes) resolve(raw *rawRustScan) {
 	idx.ipcTypes = idx.ipcSymbols(raw.modules)
-	idx.bindings = idx.bindingSymbols()
+	idx.bindings = idx.bindingSymbols(raw.modules)
 	idx.resolveIPCAliases(raw)
 	for _, s := range raw.records() {
 		if s.managed {
