@@ -60,6 +60,12 @@ func registerResource(r Resource) resources.Resource {
 		v := img.native
 		return &v
 	}
+	if held, native := cloneMenuResource(r); native {
+		if held == nil {
+			panic("resources: closed menu handle")
+		}
+		return held
+	}
 	if r == nil {
 		panic("resources: nil resource")
 	}
@@ -74,23 +80,44 @@ func registerResource(r Resource) resources.Resource {
 }
 
 // Add returns a fresh ID. Return it from a command to construct a
-// JavaScript Resource that closes this registration.
+// JavaScript Resource that closes this registration. Menu handles keep
+// an independent owner in the table. Close the original handle as usual.
 func (t *ResourceTable) Add(value Resource) ResourceID { return t.table.Add(registerResource(value)) }
 func (t *ResourceTable) Has(id ResourceID) bool        { return t.table.Has(id) }
 func (t *ResourceTable) Names() []ResourceEntry        { return t.table.Names() }
 
-// Replace preserves the ID without invoking the old close hook.
+// Replace preserves the ID without invoking a Go resource's close hook.
+// Release only the table's reference to any displaced native menu.
 func (t *ResourceTable) Replace(id ResourceID, value Resource) error {
-	return t.table.Replace(id, registerResource(value))
+	next := registerResource(value)
+	old, err := t.table.Exchange(id, next)
+	if err != nil {
+		if isMenuResource(next) {
+			next.Close()
+		}
+		return err
+	}
+	if isMenuResource(old) {
+		old.Close()
+	}
+	return nil
 }
 
 // Close removes the ID and invokes the close hook exactly once.
 func (t *ResourceTable) Close(id ResourceID) error { return t.table.Close(id) }
 
-// GetResource reads a Go registration or a native *Image without removing it.
+// GetResource reads a Go registration, image or native menu resource
+// without removing it. Close the returned menu or item when done.
 // An unknown ID and a wrong type have the same error, as in Tauri.
 func GetResource[T Resource](t *ResourceTable, id ResourceID) (T, error) {
-	value, _, err := lookupResource[T](t, id)
+	value, entry, err := lookupResource[T](t, id)
+	if copy, menu := cloneMenuResource(entry); menu {
+		if copy == nil {
+			var zero T
+			return zero, &BadResourceIDError{ID: id}
+		}
+		return copy.(T), nil
+	}
 	return value, err
 }
 
@@ -121,6 +148,10 @@ func lookupResource[T Resource](t *ResourceTable, id ResourceID) (T, resources.R
 		resource = item.Resource
 	case *image.Image:
 		resource = &Image{*item}
+	default:
+		if isMenuResource(entry) {
+			resource = entry
+		}
 	}
 	value, ok := resource.(T)
 	if !ok {

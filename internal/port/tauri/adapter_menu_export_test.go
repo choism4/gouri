@@ -111,8 +111,11 @@ func (s *MemoryMenus) NewMenuItem(a muda.MenuItemAction) muda.PlatformMenuItem {
 func (s *MemoryMenus) NewSubmenu(a muda.MenuItemAction) (muda.PlatformMenuItem, error) {
 	return s.add(a), nil
 }
-func (s *MemoryMenus) IconFromRGBA([]byte, uint32, uint32) (muda.PlatformIcon, muda.BadIcon) {
-	panic("not used")
+func (s *MemoryMenus) IconFromRGBA(rgba []byte, width, height uint32) (muda.PlatformIcon, muda.BadIcon) {
+	if _, bad := muda.NewRgbaIconFromRGBA(rgba, width, height); bad != nil {
+		return nil, bad
+	}
+	return memoryTrayImage(fmt.Sprintf("%dx%d %v", width, height, rgba[:min(len(rgba), 4)])), nil
 }
 
 func memoryMenuOf(menu muda.ContextMenu) (m *MemoryMenu) {

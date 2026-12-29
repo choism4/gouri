@@ -73,19 +73,19 @@ func (t *TrayIcon) OnTrayIconEvent(fn TrayIconEventHandler) {
 	}
 }
 
-func trayImage(i *Image) *image.Image {
+func nativeImage(i *Image) *image.Image {
 	if i == nil {
 		return nil
 	}
 	return &i.native
 }
 
-func (t *TrayIcon) SetIcon(i *Image) error { return t.icon.SetIcon(trayImage(i)) }
+func (t *TrayIcon) SetIcon(i *Image) error { return t.icon.SetIcon(nativeImage(i)) }
 func (t *TrayIcon) SetIconAsTemplate(isTemplate bool) error {
 	return t.icon.SetIconAsTemplate(isTemplate)
 }
 func (t *TrayIcon) SetIconWithAsTemplate(i *Image, isTemplate bool) error {
-	return t.icon.SetIconWithAsTemplate(trayImage(i), isTemplate)
+	return t.icon.SetIconWithAsTemplate(nativeImage(i), isTemplate)
 }
 func (t *TrayIcon) SetTitle(title *string) error      { return t.icon.SetTitle(title) }
 func (t *TrayIcon) SetTooltip(tooltip *string) error  { return t.icon.SetTooltip(tooltip) }
@@ -99,6 +99,18 @@ func (t *TrayIcon) SetShowMenuOnRightClick(enable bool) error {
 }
 func (t *TrayIcon) ShowMenu() error          { return t.icon.ShowMenu() }
 func (t *TrayIcon) Rect() (*TrayRect, error) { return t.icon.Rect() }
+
+// SetNativeMenu shares a menu, including its items and event handlers,
+// with the tray. The caller retains ownership of the supplied handle.
+func (t *TrayIcon) SetNativeMenu(menu ContextMenu) error {
+	if menu == nil {
+		return t.icon.SetMenu(nil)
+	}
+	if !contextMenuFor(menu, t.icon.AppHandle()) {
+		return errors.New("tray icon: expected a menu of the same application")
+	}
+	return t.icon.SetMenu(menu)
+}
 
 // SetMenu installs a native menu. On Linux removing an existing menu
 // with nil has no effect, as in the original tray backend.

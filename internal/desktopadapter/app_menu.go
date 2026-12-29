@@ -49,7 +49,7 @@ func BuildAppMenu(h *tauri.AppHandle, menu core.AppMenu) (*tauri.Menu, error) {
 
 func appendNativeItems(h *tauri.AppHandle, dst interface{ Append(tauri.IsMenuItem) error }, items []core.MenuItem) error {
 	for _, s := range items {
-		item, err := makeNativeItem(h, s)
+		item, err := BuildMenuItem(h, s)
 		if err != nil {
 			return err
 		}
@@ -63,7 +63,8 @@ func appendNativeItems(h *tauri.AppHandle, dst interface{ Append(tauri.IsMenuIte
 	return nil
 }
 
-func makeNativeItem(h *tauri.AppHandle, s core.MenuItem) (tauri.IsMenuItem, error) {
+// BuildMenuItem constructs one item or submenu. The caller owns the result.
+func BuildMenuItem(h *tauri.AppHandle, s core.MenuItem) (tauri.IsMenuItem, error) {
 	if s.Submenu != nil {
 		var sub *tauri.Submenu
 		var err error

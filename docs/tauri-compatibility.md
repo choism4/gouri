@@ -1235,6 +1235,29 @@ The desktop builder creates Tauri's built-in menu on macOS, including the
 reserved Window and Help IDs. Without an app menu, Windows and Linux start
 without a menu bar. An explicit empty menu stays empty.
 
+To modify a running menu, use `gourirt.GetAppMenu(owner)` or
+`GetWindowMenu(window)`. `NewMenu(owner, spec)` builds a separate native
+tree. Install it with `menu.SetAsAppMenu()` or `SetWindowMenu(window, menu)`.
+Both return the previous menu. Passing nil to `SetWindowMenu` detaches the
+window menu. Use `PopupMenu(view, menu, position)` with a menu or submenu.
+A nil position uses the cursor.
+
+An item created in JavaScript is also available by resource ID in a Go
+command. Use the table of the invoking webview, as for an image.
+
+```go
+item, err := gourirt.GetResource[*gourirt.CheckMenuItem](table, rid)
+if err != nil {
+    return err
+}
+defer item.Close()
+return item.SetChecked(true)
+```
+
+The page retains its own handle. Resource IDs belong to the webview. Close every handle returned by a constructor, a lookup,
+`Items` or a menu replacement. The `AsSubmenu` and other `As` methods
+borrow their item from the returned `MenuItemKind`.
+
 For a direct Rust `Builder::menu` closure, migration follows the returned
 tree. It carries over literal IDs, text, enablement, check state, accelerators,
 predefined roles and nested submenus. A page can retrieve the previous menu

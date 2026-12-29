@@ -153,13 +153,21 @@ func (t *ResourceTable) GetAny(rid ResourceId) (Resource, error) {
 // Departure from upstream: Rust panics (`assert!(result.is_some())`) if rid is
 // missing; Go returns *BadResourceIdError instead (per port panic rule).
 func (t *ResourceTable) Replace(rid ResourceId, resource Resource) error {
+	_, err := t.Exchange(rid, resource)
+	return err
+}
+
+// Exchange is Replace with ownership of the old entry returned to the
+// caller. Native handles must be released after unlocking the table.
+func (t *ResourceTable) Exchange(rid ResourceId, resource Resource) (Resource, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if _, ok := t.index[rid]; !ok {
-		return &BadResourceIdError{ID: rid}
+	old, ok := t.index[rid]
+	if !ok {
+		return nil, &BadResourceIdError{ID: rid}
 	}
 	t.index[rid] = resource
-	return nil
+	return old, nil
 }
 
 // SwapIf applies a replacement only if the resource returned by an earlier
