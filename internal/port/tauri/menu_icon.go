@@ -70,10 +70,19 @@ func newNativeIconMenuItem(manager Manager, id *string, text string, enabled boo
 type nativeIconItem interface {
 	nativeMenuObject
 	SetIcon(*muda.Icon) error
+	SetIconTemplated(*muda.Icon) error
+	IconIsTemplate() bool
 	SetNativeIcon(*muda.NativeIconValue) error
 }
 
-func setItemIcon(h *menuHandle, icon *image.Image) error {
+func itemIconIsTemplate(h *menuHandle) (bool, error) {
+	if h.inner != nil && h.inner.system.targetOS() != muda.TargetOSMacOS {
+		return false, nil
+	}
+	return onMain(h, func(i *menuInner) bool { return i.native.(nativeIconItem).IconIsTemplate() })
+}
+
+func setItemIcon(h *menuHandle, icon *image.Image, template bool) error {
 	app := h.AppHandle()
 	if app == nil {
 		return menuError(muda.ErrClosed)
@@ -83,7 +92,13 @@ func setItemIcon(h *menuHandle, icon *image.Image) error {
 		return err
 	}
 	defer closeMenuIcon(native)
-	return doMain(h, func(i *menuInner) error { return i.native.(nativeIconItem).SetIcon(native) })
+	return doMain(h, func(i *menuInner) error {
+		item := i.native.(nativeIconItem)
+		if template && i.system.targetOS() == muda.TargetOSMacOS {
+			return item.SetIconTemplated(native)
+		}
+		return item.SetIcon(native)
+	})
 }
 
 func setItemNativeIcon(h *menuHandle, icon *NativeIcon) error {
@@ -94,7 +109,17 @@ func setItemNativeIcon(h *menuHandle, icon *NativeIcon) error {
 }
 
 // SetIcon changes this menu item icon or removes it.
-func (m *IconMenuItem) SetIcon(icon *image.Image) error { return setItemIcon(&m.menuHandle, icon) }
+func (m *IconMenuItem) SetIcon(icon *image.Image) error {
+	return setItemIcon(&m.menuHandle, icon, false)
+}
+
+// SetIconTemplated replaces the icon and enables template drawing on macOS.
+func (m *IconMenuItem) SetIconTemplated(icon *image.Image) error {
+	return setItemIcon(&m.menuHandle, icon, true)
+}
+
+// IconIsTemplate reports whether macOS template drawing was requested.
+func (m *IconMenuItem) IconIsTemplate() (bool, error) { return itemIconIsTemplate(&m.menuHandle) }
 
 // SetNativeIcon changes this menu item icon to a native image or removes it. It does nothing on Windows and
 // Linux.

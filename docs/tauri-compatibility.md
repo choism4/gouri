@@ -1810,7 +1810,11 @@ the difference between an optional `default_window_icon().cloned()` and
 an image required by `unwrap()`. For a custom image in Go, pass it to
 `NewSubmenu` or `NewIconMenuItem`. Update the image with `SetSubmenuIcon`,
 `SetMenuItemIcon` or `SetMenuItemNativeIcon`. Pass nil to clear it.
-Native menu images are specific to macOS.
+Native menu images are specific to macOS. Tauri 2.13 menus keep small
+images at their original size and scale down larger ones to a maximum
+height of 18 points. Use `SetMenuItemIconTemplated(item, image)` to
+request template rendering and `item.IconIsTemplate()` to read the flag.
+Setting an ordinary or native image clears the flag.
 
 Tauri 2.13 `.handler(|item, event| …)` closures can
 change the item, emit its ID, text, enabled or checked state through

@@ -53,16 +53,16 @@ type object struct {
 	refs        int // below zero for what is never freed
 	held        int // the retains of such an object that were not released yet
 
-	text               string // of strings, attributed strings, and what an image is made of
-	title, key         string
-	mask               uint64
-	action             sel
-	target             id
-	enabled, separator bool
-	state              int
-	autoenables        bool
-	size               nsSize
-	secondary          []nsRange // of an attributed string
+	text                         string // of strings, attributed strings, and what an image is made of
+	title, key                   string
+	mask                         uint64
+	action                       sel
+	target                       id
+	enabled, separator, template bool
+	state                        int
+	autoenables                  bool
+	size                         nsSize
+	secondary                    []nsRange // of an attributed string
 	// These are owned.
 	image, attributed, submenu id
 	items                      []id
@@ -457,6 +457,12 @@ func (f *fakeAppKit) call(to id, s sel, args []any) any {
 		return o.state
 	case "image":
 		return o.image
+	case "isTemplate":
+		return o.template
+	case "copy":
+		img, obj := f.make("NSImage", "image", 1)
+		obj.size, obj.template = o.size, o.template
+		return img
 	case "attributedTitle":
 		return o.attributed
 	case "submenu":
@@ -498,6 +504,9 @@ func (f *fakeAppKit) call(to id, s sel, args []any) any {
 		return changed()
 	case "setAutoenablesItems:":
 		o.autoenables = args[0].(bool)
+		return changed()
+	case "setTemplate:":
+		o.template = args[0].(bool)
 		return changed()
 	case "setSize:":
 		o.size = args[0].(nsSize)

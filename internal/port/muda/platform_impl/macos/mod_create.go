@@ -85,7 +85,7 @@ func (p *PlatformMenuItem) createNSSubmenu(args muda.PlatformAttachArgs, childre
 	kit.send(nsSubmenu, "setAutoenablesItems:", false)
 
 	kit.send(nsMenuItem, "setEnabled:", args.Enabled)
-	if err := p.b.menuItemSetIconType(nsMenuItem, args.Icon); err != nil {
+	if err := p.b.menuItemSetIconType(nsMenuItem, args.Icon, p.iconIsTemplate); err != nil {
 		return fail(err)
 	}
 
@@ -138,7 +138,7 @@ func (p *PlatformMenuItem) createNSCheckItem(args muda.PlatformAttachArgs, owner
 
 func (p *PlatformMenuItem) createNSIconItem(args muda.PlatformAttachArgs, owner muda.PlatformItemRef, menuID uint32) (id, error) {
 	return p.createActionItem(args, owner, menuID, func(nsMenuItem id) error {
-		return p.b.menuItemSetIconType(nsMenuItem, args.Icon)
+		return p.b.menuItemSetIconType(nsMenuItem, args.Icon, p.iconIsTemplate)
 	})
 }
 
@@ -214,13 +214,13 @@ func utf16Len(s string) (n int) {
 	return n
 }
 
-// menuItemIconSize is the height of an icon, and the width of a native one.
+// menuItemIconSize is a fixed height in 0.20 and an upper bound in 0.22.
 const menuItemIconSize = 18
 
 // menuItemSetIconType is menuitem_set_icon_type with the two functions it calls. The error is where
 // upstream panics; the item then keeps its image.
-func (b *Backend) menuItemSetIconType(menuItem id, icon *muda.IconType) error {
-	nsImage, err := b.iconImage(icon)
+func (b *Backend) menuItemSetIconType(menuItem id, icon *muda.IconType, template bool) error {
+	nsImage, err := b.iconImage(icon, template)
 	if err != nil {
 		return err
 	}
@@ -230,11 +230,19 @@ func (b *Backend) menuItemSetIconType(menuItem id, icon *muda.IconType) error {
 }
 
 // iconImage returns the image of icon, to be released. It is 0 for no icon and for an unknown name.
-func (b *Backend) iconImage(icon *muda.IconType) (id, error) {
+func (b *Backend) iconImage(icon *muda.IconType, template bool) (id, error) {
 	switch {
 	case icon != nil && icon.Custom != nil:
 		if inner, ok := icon.Custom.Inner().(*PlatformIcon); ok {
-			return inner.toNSImage(b.kit, menuItemIconSize)
+			fixedHeight := float64(menuItemIconSize)
+			if _, h := inner.getSize(); b.modernIcons && h <= menuItemIconSize {
+				fixedHeight = 0
+			}
+			img, err := inner.toNSImage(b.kit, fixedHeight)
+			if err == nil && (b.modernIcons || template) {
+				b.kit.send(img, "setTemplate:", template)
+			}
+			return img, err
 		}
 	case icon != nil && icon.Native != nil:
 		return b.nativeIconImage(*icon.Native), nil
@@ -242,15 +250,27 @@ func (b *Backend) iconImage(icon *muda.IconType) (id, error) {
 	return 0, nil
 }
 
-// nativeIconImage changes the size of the image that all users of that name share. As upstream.
+// Before 0.22, muda resized the shared image in place. Newer versions
+// preserve the system image and resize a copy only when it is too tall.
 func (b *Backend) nativeIconImage(icon muda.NativeIconValue) id {
 	var name any = icon.Raw
 	if icon.Kind != muda.NativeIconRaw {
 		name = b.kit.constant(namedImg(icon.Kind))
 	}
 	nsImage := b.kit.send(b.kit.class("NSImage"), "imageNamed:", name)
-	if nsImage != 0 {
-		b.kit.retain(nsImage)
+	if nsImage == 0 {
+		return 0
+	}
+	if b.modernIcons {
+		size := b.kit.sendSize(nsImage, "size")
+		if size.height > menuItemIconSize {
+			copyImage := b.kit.send(nsImage, "copy")
+			b.kit.send(copyImage, "setSize:", nsSize{size.width / (size.height / menuItemIconSize), menuItemIconSize})
+			return copyImage
+		}
+	}
+	b.kit.retain(nsImage)
+	if !b.modernIcons {
 		b.kit.send(nsImage, "setSize:", nsSize{menuItemIconSize, menuItemIconSize})
 	}
 	return nsImage

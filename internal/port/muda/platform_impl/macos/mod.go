@@ -26,6 +26,8 @@ var errNotOnMainThread = errors.New("can only create menu item on the main threa
 // from DispatchOnMainThread.
 type Backend struct {
 	kit appKit
+	// muda 0.22 caps icon height instead of forcing an 18-point image.
+	modernIcons bool
 	// owners is the instance variable of each live MudaMenuItem. See the package comment.
 	owners map[id]muda.PlatformItemRef
 	// menuIDs is the instance variable of each live MudaMenuDelegate.
@@ -41,6 +43,15 @@ var (
 
 func newBackend(kit appKit) *Backend {
 	return &Backend{kit: kit, owners: map[id]muda.PlatformItemRef{}, menuIDs: map[id]uint32{}}
+}
+
+// WithMuda022Icons selects the image rules for a Tauri 2.13 app.
+// Native classes route callbacks through the same owner and delegate maps.
+// Leave the shared backend and any Tauri 2.12 apps using it unchanged.
+func (b *Backend) WithMuda022Icons() *Backend {
+	view := *b
+	view.modernIcons = true
+	return &view
 }
 
 // DispatchOnMainThread is dispatch_on_main_thread, which runs fn on the thread of the caller, whatever its
@@ -185,6 +196,7 @@ type PlatformMenuItem struct {
 	b              *Backend
 	click          muda.MenuItemAction
 	isServicesMenu bool
+	iconIsTemplate bool
 	// nsMenuItems and nsMenus are the instances by the number of the parent NSMenu. nsMenus is nil unless
 	// this is a submenu, and so is nsMenu.
 	nsMenuItems map[uint32][]id
@@ -375,16 +387,30 @@ func (p *PlatformMenuItem) SetChecked(checked bool) {
 
 // SetIcon sets or removes the icon. The error is where upstream panics, for an icon that cannot be an
 // image. The image is made first, once for all native items, so that all of them change or none.
-func (p *PlatformMenuItem) SetIcon(icon *muda.IconType) (err error) {
+func (p *PlatformMenuItem) SetIcon(icon *muda.IconType) error {
+	return p.setIcon(icon, false)
+}
+
+func (p *PlatformMenuItem) SetIconTemplated(icon *muda.IconType) error {
+	return p.setIcon(icon, true)
+}
+
+func (p *PlatformMenuItem) IconIsTemplate() bool { return p.iconIsTemplate }
+
+func (p *PlatformMenuItem) setIcon(icon *muda.IconType, template bool) (err error) {
+	// A detached item can be inserted into several menus later. Remember
+	// the flag even if no NSMenuItem exists yet or the image is nil.
 	if len(p.nsMenuItems) == 0 {
+		p.iconIsTemplate = template
 		return nil
 	}
 	p.b.kit.pool(func() {
 		var nsImage id
-		if nsImage, err = p.b.iconImage(icon); err != nil {
+		if nsImage, err = p.b.iconImage(icon, template); err != nil {
 			return
 		}
 		defer p.b.kit.release(nsImage)
+		p.iconIsTemplate = template
 		p.each(func(item id) { p.b.kit.send(item, "setImage:", nsImage) })
 	})
 	return err

@@ -60,6 +60,20 @@ func SetSubmenuIcon(item *Submenu, icon *Image) error {
 	return item.SetIcon(nativeImage(icon))
 }
 
+// SetMenuItemIconTemplated sets a custom image on an icon item or submenu.
+// On macOS the image is drawn as a template. Use item.IconIsTemplate() to
+// read the setting. Other platforms always report false.
+func SetMenuItemIconTemplated(item IsMenuItem, icon *Image) error {
+	switch m := item.(type) {
+	case *IconMenuItem:
+		return m.SetIconTemplated(nativeImage(icon))
+	case *Submenu:
+		return m.SetIconTemplated(nativeImage(icon))
+	default:
+		return errors.New("menu: expected an icon item or submenu")
+	}
+}
+
 // SetMenuItemNativeIcon changes the native image on an icon item or
 // submenu. Pass nil to remove the image.
 func SetMenuItemNativeIcon(item IsMenuItem, name *string) error {

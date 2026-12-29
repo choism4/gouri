@@ -256,9 +256,17 @@ func (s *Submenu) SetNativeIcon(icon *NativeIconValue) error {
 	return s.setIconInner(nativeIcon(icon))
 }
 
+// SetIconTemplated replaces the custom image and enables macOS template rendering.
+func (s *Submenu) SetIconTemplated(icon *Icon) error {
+	return setIcon(s.handle(), customIcon(icon), func(s *SubmenuState) **IconType { return &s.Icon }, true)
+}
+
+// IconIsTemplate reads the flag shared by all instances of this item.
+func (s *Submenu) IconIsTemplate() bool { return itemIconIsTemplate(s.handle()) }
+
 // setIconInner takes ownership of icon.
 func (s *Submenu) setIconInner(icon *IconType) error {
-	return setIcon(s.handle(), icon, func(s *SubmenuState) **IconType { return &s.Icon })
+	return setIcon(s.handle(), icon, func(s *SubmenuState) **IconType { return &s.Icon }, false)
 }
 
 // WithPlatform is Menu.WithPlatform for the native submenu. A submenu is an item too, so its setters fail

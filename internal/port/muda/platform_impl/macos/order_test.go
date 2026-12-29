@@ -162,6 +162,77 @@ func TestCheckItemCalls(t *testing.T) {
 	c.Close()
 }
 
+// The same assertions run against real NSMenuItems in appkit_darwin_test.go.
+func checkModernMenuImages(t testing.TB, original *Backend) {
+	t.Helper()
+	b := original.WithMuda022Icons()
+	if original.modernIcons {
+		t.Fatal("changed other apps")
+	}
+	root := submenu(b, "root")
+	defer root.Close()
+	parent := submenu(b, "parent")
+	defer parent.Close()
+	tiny, e := muda.IconFromRGBA(b, make([]byte, 4*4*2), 4, 2)
+	must(t, e)
+	defer tiny.Close()
+	tall, e := muda.IconFromRGBA(b, make([]byte, 4*40*20), 40, 20)
+	must(t, e)
+	defer tall.Close()
+	action := muda.NewIconMenuItemWithID(b, muda.NewMenuId("id"), "Save", true, nil, nil)
+	defer action.Close()
+	must(t, parent.SetIconTemplated(&tiny))
+	must(t, action.SetIconTemplated(&tall))
+	must(t, parent.Append(action))
+	must(t, root.Append(parent))
+	get := func(menu id) id { return b.kit.send(menu, "itemAtIndex:", 0) }
+	check := func(item id, size nsSize, template bool) {
+		t.Helper()
+		img := b.kit.send(item, "image")
+		if img == 0 {
+			t.Fatal("no image")
+		}
+		equal(t, "image size", b.kit.sendSize(img, "size"), size)
+		equal(t, "template", b.kit.sendBool(img, "isTemplate"), template)
+	}
+	header := get(native(root))
+	entry := get(b.kit.send(header, "submenu"))
+	check(header, nsSize{4, 2}, true)
+	check(entry, nsSize{36, 18}, true)
+	check(get(native(parent)), nsSize{36, 18}, true)
+	mirror := action.Clone()
+	defer mirror.Close()
+	equal(t, "shared flag", mirror.IconIsTemplate(), true)
+	must(t, mirror.SetIcon(&tiny))
+	equal(t, "reset flag", action.IconIsTemplate(), false)
+	check(entry, nsSize{4, 2}, false)
+	check(get(native(parent)), nsSize{4, 2}, false)
+	must(t, parent.SetIconTemplated(nil))
+	equal(t, "template without an image", parent.IconIsTemplate(), true)
+	equal(t, "image removed", b.kit.send(header, "image"), id(0))
+	must(t, parent.SetNativeIcon(nativeIcon("Folder")))
+	equal(t, "native clears template", parent.IconIsTemplate(), false)
+}
+
+func TestIconMuda022(t *testing.T) {
+	f := newFake(t)
+	f.pool(func() {
+		checkModernMenuImages(t, f.b)
+		b := f.b.WithMuda022Icons()
+		folder := f.shared("NSFolder image")
+		folder.size = nsSize{64, 32}
+		resized := b.nativeIconImage(*nativeIcon("Folder"))
+		equal(t, "original", folder.size, nsSize{64, 32})
+		equal(t, "copy", f.sendSize(resized, "size"), nsSize{36, 18})
+		f.release(resized)
+		folder.size = nsSize{12, 9}
+		natural := b.nativeIconImage(*nativeIcon("Folder"))
+		equal(t, "small image", natural, f.sharedID("NSFolder image"))
+		equal(t, "dimensions", folder.size, nsSize{12, 9})
+		f.release(natural)
+	})
+}
+
 func TestIconCalls(t *testing.T) {
 	f := newFake(t)
 	w := newWorld(t, f.b, nil)
