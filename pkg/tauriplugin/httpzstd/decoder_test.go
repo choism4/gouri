@@ -114,3 +114,30 @@ func TestRawThenCompressed(t *testing.T) {
 		t.Fatalf("received %d bytes, %v", len(got), err)
 	}
 }
+
+func TestAvailableFrames(t *testing.T) {
+	w, err := zstd.NewWriter(nil, zstd.WithEncoderConcurrency(1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Close()
+	wire := w.EncodeAll([]byte("first"), nil)
+	next := w.EncodeAll([]byte("second"), nil)
+	for _, tail := range [][]byte{nil, next[:5], next} {
+		src := &fragment{bytes.NewReader(append(bytes.Clone(wire), tail...))}
+		r, err := Open(src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		buf := make([]byte, 64)
+		n, err := r.Read(buf)
+		r.Close()
+		want := "first"
+		if len(tail) == len(next) {
+			want += "second"
+		}
+		if string(buf[:n]) != want || err != nil {
+			t.Fatalf("tail %d: got %q and %v, want %q", len(tail), buf[:n], err, want)
+		}
+	}
+}

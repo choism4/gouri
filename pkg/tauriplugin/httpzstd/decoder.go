@@ -162,6 +162,29 @@ func (b *rawBlocks) next() (bool, error) {
 }
 
 func (b *rawBlocks) Read(p []byte) (int, error) {
+	n, err := b.readBlock(p)
+	// async-compression enables multiple members for Zstandard. A second
+	// buffered frame can fill the same output, but never wait for it.
+	for n > 0 && err == nil && b.src != nil && b.last && b.remaining == 0 && b.size == 0 {
+		data, _ := b.src.Peek(b.src.Buffered())
+		var h zstd.Header
+		if h.Decode(data) != nil || !rawFrame(&h) || len(data) <= h.HeaderSize+3 || h.FirstBlock.DecompressedSize == 0 ||
+			h.HeaderSize+3+int(min(h.WindowSize, 128<<10))+4 > b.src.Size() {
+			b.src = nil
+			break
+		}
+		b.frame, b.header, b.last = h, h.HeaderSize, false
+		if n == len(p) {
+			break
+		}
+		var m int
+		m, err = b.readBlock(p[n:])
+		n += m
+	}
+	return n, err
+}
+
+func (b *rawBlocks) readBlock(p []byte) (int, error) {
 	if len(p) == 0 {
 		return 0, nil
 	}
@@ -201,7 +224,7 @@ func (b *rawBlocks) Read(p []byte) (int, error) {
 		}
 		b.remaining = b.size - b.sent
 		b.header, b.size, b.sent = 0, 0, 0
-		if b.last {
+		if b.last && b.remaining == 0 {
 			b.src = nil
 		}
 	}
