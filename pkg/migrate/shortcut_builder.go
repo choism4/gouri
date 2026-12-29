@@ -17,6 +17,9 @@ func (b *pluginBuilder) shortcutOption(method, arg string) (string, bool) {
 			return list, true
 		}
 	case "with_handler":
+		if callback := b.shortcutCallback(arg); callback != "" {
+			return "tauriplugin.OnShortcutEvent(" + callback + ")", true
+		}
 		b.shortcutHandler = true
 		return "", arg != ""
 	}
@@ -74,6 +77,36 @@ func (p *setupParser) shortcutStatement(stmt string) string {
 		} else {
 			call = "UnregisterShortcuts(app," + keys + ")"
 		}
+	case "on_shortcut", "on_shortcuts":
+		masked := maskRustLiterals(arg)
+		pipe := strings.IndexByte(masked, '|')
+		if pipe <= 0 {
+			return ""
+		}
+		comma := strings.LastIndexByte(masked[:pipe], ',')
+		if comma < 0 {
+			return ""
+		}
+		name := strings.TrimSpace(arg[:comma])
+		var names []string
+		if method == "on_shortcut" {
+			key := p.label(name)
+			if key == "" {
+				return ""
+			}
+			names = []string{key}
+		} else {
+			list, ok := p.listValues(name)
+			if !ok {
+				return ""
+			}
+			names = list
+		}
+		callback := p.shortcutCallback(arg[comma+1:])
+		if callback == "" {
+			return ""
+		}
+		call = "RegisterShortcutEvents(app,[]string{" + strings.Join(names, ",") + "}," + callback + ")"
 	case "unregister_all":
 		if arg != "" {
 			return ""
@@ -106,4 +139,108 @@ func (p *setupParser) shortcutCondition(expr string, step *setupStep) bool {
 		step.guard = "!" + name
 	}
 	return true
+}
+
+// Resolve the app and windows when the OS delivers the shortcut. A
+// per-key handler runs before the plugin-wide handler for the same event.
+type shortcutListener struct{ key, event string }
+
+func (b *pluginBuilder) shortcutCallback(expr string) string {
+	expr = strings.TrimSpace(expr)
+	m := instanceClosure.FindStringSubmatch(expr)
+	if m == nil || m[1] == "_" || m[1] == m[2] || m[1] == m[3] || m[2] != "_" && m[2] == m[3] {
+		return ""
+	}
+	body := strings.TrimSpace(expr[len(m[0]):])
+	if matchesOuterDelim(body, '{', '}') {
+		body = strings.TrimSpace(body[1 : len(body)-1])
+	}
+	h := launchListener{pluginBuilder: b, app: m[1], args: "_", cwd: "_", shortcut: &shortcutListener{key: m[2], event: m[3]}}
+	actions := h.block(body, "")
+	if actions == "" {
+		return ""
+	}
+	return `func(manager tauriplugin.Manager,shortcut tauriplugin.ShortcutEvent){
+ app,err:=gourirt.AppHandleFor(manager)
+ if err!=nil{panic(err)}
+ ` + actions + "\n}"
+}
+
+func (h launchListener) shortcutTest(expr string) string {
+	if h.shortcut.event == "_" {
+		return ""
+	}
+	lhs, rhs, negated := strings.Cut(expr, "!=")
+	if !negated {
+		var ok bool
+		lhs, rhs, ok = strings.Cut(expr, "==")
+		if !ok {
+			return ""
+		}
+	}
+	s := strings.Join(strings.Fields(lhs), "")
+	if s != h.shortcut.event+".state()" && s != h.shortcut.event+".state" {
+		return ""
+	}
+	state := strings.TrimPrefix(h.scope.pluginPath(strings.TrimSpace(rhs)), "::")
+	switch state {
+	case "tauri_plugin_global_shortcut::ShortcutState::Pressed", "tauri_plugin_global_shortcut::ShortcutState::Released":
+		if strings.HasSuffix(state, "::Released") != negated {
+			return "!shortcut.Pressed"
+		}
+		return "shortcut.Pressed"
+	}
+	return ""
+}
+
+func (h launchListener) shortcutValue(expr string) string {
+	s := strings.TrimPrefix(strings.Join(strings.Fields(expr), ""), "&")
+	if key := h.shortcut.key; key != "_" {
+		switch s {
+		case key + ".to_string()":
+			return "shortcut.Shortcut"
+		case key + ".id()":
+			return "shortcut.ID"
+		}
+	}
+	if e := h.shortcut.event; e != "_" && (s == e+".id" || s == e+".id()") {
+		return "shortcut.ID"
+	}
+	if v := h.shortcutTest(expr); v != "" {
+		return v
+	}
+	if menuBool(expr) {
+		return expr
+	}
+	return h.label(expr)
+}
+
+func (h launchListener) shortcutBranch(body, window string) (string, string) {
+	open := strings.IndexByte(maskRustLiterals(body), '{')
+	if open < 0 {
+		return "", ""
+	}
+	test := h.shortcutTest(strings.TrimSpace(body[2:open]))
+	then, rest, ok := eventBlock(body[open:])
+	if !ok || test == "" {
+		return "", ""
+	}
+	yes := h.block(then, window)
+	if yes == "" {
+		return "", ""
+	}
+	code := "if " + test + "{\n" + yes + "}"
+	if tail, found := strings.CutPrefix(rest, "else"); found {
+		other, after, valid := eventBlock(strings.TrimSpace(tail))
+		if !valid {
+			return "", ""
+		}
+		no := h.block(other, window)
+		if no == "" {
+			return "", ""
+		}
+		code += "else{\n" + no + "}"
+		rest = after
+	}
+	return code + "\n", strings.TrimSpace(strings.TrimPrefix(rest, ";"))
 }

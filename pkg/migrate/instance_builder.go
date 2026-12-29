@@ -25,6 +25,7 @@ type launchListener struct {
 	urls           string // URL list bound by RunEvent::Opened
 	sourceLabel    string // window or webview label from the run event
 	desktop        *desktopEventArm
+	shortcut       *shortcutListener
 }
 
 // A second launch runs on the original process. In particular, the
@@ -57,6 +58,9 @@ func (b *pluginBuilder) instanceHandler(expr string) string {
 }
 
 func (h launchListener) windowName(name string) bool {
+	if h.shortcut != nil && (name == h.shortcut.key || name == h.shortcut.event) {
+		return false
+	}
 	if h.desktop != nil && (name == h.desktop.api || h.desktop.values[name] != "") {
 		return false
 	}
@@ -107,6 +111,15 @@ func (h launchListener) block(body, window string) string {
 			}
 			fmt.Fprintf(&code, "if window,ok:=app.%s(%s);ok{\n_ = window\n%s}\n", lookup, label, actions)
 			body = strings.TrimSpace(strings.TrimPrefix(tail, ";"))
+			continue
+		}
+		if h.shortcut != nil && strings.HasPrefix(body, "if ") {
+			branch, rest := h.shortcutBranch(body, window)
+			if branch == "" {
+				return ""
+			}
+			code.WriteString(branch)
+			body = rest
 			continue
 		}
 		stmt := body
@@ -194,7 +207,7 @@ func (h launchListener) payload(expr string) string {
 	expr = strings.TrimSpace(strings.TrimPrefix(expr, "&"))
 	if matchesOuterDelim(expr, '(', ')') {
 		parts := menuArgs(strings.TrimSuffix(strings.TrimSpace(expr[1:len(expr)-1]), ","))
-		if len(parts) != 2 {
+		if len(parts) < 2 || h.shortcut == nil && len(parts) != 2 {
 			return ""
 		}
 		for i, part := range parts {
@@ -204,6 +217,11 @@ func (h launchListener) payload(expr string) string {
 			}
 		}
 		return "[]any{" + strings.Join(parts, ",") + "}"
+	}
+	if h.shortcut != nil {
+		if value := h.shortcutTest(expr); value != "" {
+			return value
+		}
 	}
 	if strings.Contains(expr, "!") {
 		return h.jsonPayload(expr)
@@ -215,6 +233,9 @@ func (h launchListener) payload(expr string) string {
 }
 
 func (h launchListener) value(expr string) string {
+	if h.shortcut != nil {
+		return h.shortcutValue(strings.TrimSpace(expr))
+	}
 	if runLabel(expr, h.sourceLabel) {
 		return "delivery.Label"
 	}

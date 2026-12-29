@@ -124,3 +124,49 @@ func TestShortcutSetupDefersUnknownOperations(t *testing.T) {
 		}
 	}
 }
+
+func TestShortcutCallbacks(t *testing.T) {
+	r, main := pluginApp(t, setupActionsConfig, `[package]
+name="keys"
+version="1.0.0"
+[dependencies]
+tauri-plugin-global-shortcut="=2.4.1"
+`, `
+ use tauri::{Emitter,Manager};
+ use tauri_plugin_global_shortcut::{GlobalShortcutExt,ShortcutState as State};
+ fn main(){tauri::Builder::default().plugin(tauri_plugin_global_shortcut::Builder::new().with_handler(move |app,key,event|{
+ app.emit("all",("group",key.to_string(),event.id,event.state()==State::Pressed)).unwrap();
+ }).build()).setup(|app|{
+ app.global_shortcut().on_shortcut("F5",|handle,key,e|{
+ if e.state()==State::Released{handle.emit("release",e.id).unwrap();}else{let _=handle.emit("hit",key.to_string());}
+ })?;
+ app.handle().global_shortcut().on_shortcuts(["F6","F7"],move |app,shortcut,event|{
+ if event.state()!=State::Released{if let Some(w)=app.get_webview_window("main"){
+ w.show().unwrap();
+ w.emit("shortcut",serde_json::json!({"key":shortcut.to_string(),"id":event.id})).unwrap();
+ }}
+ })?;
+ Ok(())}).run(tauri::generate_context!()).unwrap()}
+ `)
+	for _, want := range []string{`tauriplugin.OnShortcutEvent(func(`, `app.Emit("all", []any{"group", shortcut.Shortcut, shortcut.ID, shortcut.Pressed})`, `tauriplugin.RegisterShortcutEvents(app, []string{"F5"}`, `if !shortcut.Pressed {`, `app.Emit("release", shortcut.ID)`, `app.Emit("hit", shortcut.Shortcut)`, `tauriplugin.RegisterShortcutEvents(app, []string{"F6", "F7"}`, `if shortcut.Pressed {`, `window.Show()`, `window.Emit("shortcut", map[string]any{"key": shortcut.Shortcut, "id": shortcut.ID})`} {
+		if !strings.Contains(main, want) {
+			t.Errorf("missing %s: %v", want, r.Warnings)
+		}
+	}
+	vetGenerated(t, r.OutputDir)
+}
+func TestUnknownShortcutCallbacks(t *testing.T) {
+	for _, body := range []string{
+		`if event.state()==other::ShortcutState::Pressed{app.emit("hit",key.to_string()).unwrap();}`,
+		`if event.state()==ShortcutState::Pressed && enabled(){app.emit("hit",key.to_string()).unwrap();}`,
+		`app.emit("hit",key.to_string()).unwrap();side_effect();`,
+		`app.emit("hit",other.id).unwrap();`,
+		`if let Some(key)=app.get_webview_window("main"){key.emit("hit",key.to_string()).unwrap();}`,
+	} {
+		main, warnings := migrateShortcuts(t, `use tauri_plugin_global_shortcut::ShortcutState;
+ fn main(){tauri::Builder::default().plugin(tauri_plugin_global_shortcut::Builder::new().with_shortcut("F4").unwrap().with_handler(|app,key,event|{`+body+`}).build()).run(tauri::generate_context!()).unwrap()}`)
+		if strings.Contains(main, "tauriplugin.OnShortcutEvent(") || !strings.Contains(main, `tauriplugin.Shortcuts("F4")`) || !strings.Contains(warnings, "tauriplugin.OnShortcut") {
+			t.Errorf("callback partially migrated: %s", body)
+		}
+	}
+}

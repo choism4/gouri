@@ -173,6 +173,9 @@ func OpenStore(Manager, string, ...StoreOption) (StoreFile, error) { return nil,
 // RegisterShortcut is an error on this system.
 func RegisterShortcut(Manager, string, func(pressed bool)) error { return errSystem }
 
+// RegisterShortcutEvents is an error on this system.
+func RegisterShortcutEvents(Manager, []string, ShortcutHandler) error { return errSystem }
+
 // RegisterShortcuts is an error on this system.
 func RegisterShortcuts(Manager, []string, func(string, bool)) error { return errSystem }
 

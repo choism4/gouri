@@ -96,7 +96,7 @@ type (
 	}
 	globalShortcutOptions struct {
 		shortcuts []string
-		handler   func(shortcut string, pressed bool)
+		handler   ShortcutHandler
 	}
 	httpOptions struct {
 		DangerousSettings, UnsafeHeaders, NoCookies bool
@@ -156,7 +156,32 @@ func Shortcuts(names ...string) GlobalShortcutOption {
 // OnShortcut is called when a shortcut is pressed and when it is released, also for those that a page has registered.
 // The name is the one of Tauri, for example shift+control+KeyK.
 func OnShortcut(fn func(shortcut string, pressed bool)) GlobalShortcutOption {
+	return OnShortcutEvent(shortcutCallback(fn))
+}
+
+// ShortcutEvent reports the canonical key combination, its global-hotkey
+// identifier and whether it was pressed (true) or released (false).
+type ShortcutEvent struct {
+	Shortcut string
+	ID       uint32
+	Pressed  bool
+}
+
+// ShortcutHandler runs on the owning app. It may use runtime.AppHandleFor
+// to access a window or Manager.Emit to send an event to a page.
+type ShortcutHandler func(Manager, ShortcutEvent)
+
+// OnShortcutEvent is the plugin-wide with_handler callback. The handler
+// for a specific registration runs first. The last handler option wins.
+func OnShortcutEvent(fn ShortcutHandler) GlobalShortcutOption {
 	return func(o *globalShortcutOptions) { o.handler = fn }
+}
+
+func shortcutCallback(fn func(string, bool)) ShortcutHandler {
+	if fn == nil {
+		return nil
+	}
+	return func(_ Manager, e ShortcutEvent) { fn(e.Shortcut, e.Pressed) }
 }
 
 // HTTPGzip enables negotiation and decoding of gzip responses.

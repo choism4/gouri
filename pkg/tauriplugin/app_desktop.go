@@ -537,6 +537,12 @@ func RegisterShortcut(app Manager, name string, fn func(pressed bool)) error {
 // leaves the keys already registered in place. The callback receives the
 // canonical shortcut name and true for press or false for release.
 func RegisterShortcuts(app Manager, names []string, fn func(shortcut string, pressed bool)) error {
+	return RegisterShortcutEvents(app, names, shortcutCallback(fn))
+}
+
+// RegisterShortcutEvents passes the owning app and event ID to the
+// per-registration callback, matching on_shortcut and on_shortcuts.
+func RegisterShortcutEvents(app Manager, names []string, fn ShortcutHandler) error {
 	plugin, _, err := find[*tauripluginglobalshortcut.GlobalShortcut](app, "global-shortcut")
 	if err != nil {
 		return err
@@ -545,13 +551,7 @@ func RegisterShortcuts(app Manager, names []string, fn func(shortcut string, pre
 	if err != nil {
 		return err
 	}
-	var handler tauripluginglobalshortcut.Handler
-	if fn != nil {
-		handler = func(_ *tauri.AppHandle, s tauripluginglobalshortcut.Shortcut, e tauripluginglobalshortcut.Event) {
-			fn(s.String(), e.Pressed)
-		}
-	}
-	return plugin.Register(keys, handler)
+	return plugin.Register(keys, nativeShortcutHandler(fn))
 }
 
 // UnregisterShortcut gives a shortcut back to the system, including one registered by a page.

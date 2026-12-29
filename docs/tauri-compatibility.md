@@ -422,12 +422,17 @@ Check these before running with production data.
 For `tauri-plugin-global-shortcut`, a direct `with_shortcut` or
 `with_shortcuts` call with literal names becomes `tauriplugin.Shortcuts`.
 This includes the desktop setup block and a plugin bound to a local
-variable before registration. Port `with_handler` to `tauriplugin.OnShortcut`
-in `main.go`. Setup calls through `app.global_shortcut()` and
+variable before registration. Setup calls through `app.global_shortcut()` and
 `app.handle().global_shortcut()` keep the order of `register`, `register_multiple`,
 `unregister`, `unregister_multiple` and `unregister_all` with literal names
 or string constants. A branch can test `is_registered`, including a negated
-test and an `else` block. Port computed lists manually.
+test and an `else` block. The generated callbacks for `with_handler`,
+`on_shortcut` and `on_shortcuts` can distinguish presses from releases,
+look up a window at delivery time, and emit the key name, event ID and
+press state. The local handler runs before the plugin-wide handler.
+For callbacks that need custom code, use `tauriplugin.OnShortcutEvent`
+or `tauriplugin.RegisterShortcutEvents` to receive the app manager and
+`ShortcutEvent`. Port computed lists manually.
 Check `isRegistered` on the page before and after unregistering a shortcut.
 The plugin version in `Cargo.lock` determines registration errors. The
 0.6 series of `global-hotkey` used different messages until the plugin

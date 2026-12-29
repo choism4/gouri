@@ -76,11 +76,18 @@ func GlobalShortcut(opts ...GlobalShortcutOption) Plugin {
 	o := collect(opts)
 	b := tauripluginglobalshortcut.NewBuilder().WithShortcuts(o.shortcuts...)
 	if o.handler != nil {
-		b.WithHandler(func(_ *tauri.AppHandle, s tauripluginglobalshortcut.Shortcut, e tauripluginglobalshortcut.Event) {
-			o.handler(s.String(), e.Pressed)
-		})
+		b.WithHandler(nativeShortcutHandler(o.handler))
 	}
 	return plugin(b.Build())
+}
+
+func nativeShortcutHandler(fn ShortcutHandler) tauripluginglobalshortcut.Handler {
+	if fn == nil {
+		return nil
+	}
+	return func(app *tauri.AppHandle, s tauripluginglobalshortcut.Shortcut, e tauripluginglobalshortcut.Event) {
+		fn(app, ShortcutEvent{Shortcut: s.String(), ID: e.ID, Pressed: e.Pressed})
+	}
 }
 
 // HTTP is tauri-plugin-http: the fetch of @tauri-apps/plugin-http, whose requests come from the application and not from the
