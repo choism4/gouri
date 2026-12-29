@@ -1164,6 +1164,30 @@ were outside that run.
   reload. A save that replaces the file triggers reload. Folders you also
   list in `additionalWatchFolders` still trigger a backend rebuild.
 
+### Linked projects
+
+For a new Tauri 2 application backend generated inside its original project,
+`gouri migrate` records relative paths and hashes of the generated files in
+`gouri.tauri.json`. Keep that file in version control. On each `gouri build`
+and each `gouri dev` rebuild, the CLI reads the Tauri config, platform
+overlays, Cargo metadata, app permissions and capability files again. It
+resolves paths relative to the original project. Each build embeds the
+same inputs used to validate the permissions and select command handlers.
+Changes to the originals take effect without rewriting Go code or the copies
+under the backend. The development watcher tracks config and ACL file changes.
+Restart the development session after changing its server or startup hook.
+
+If only the Go copy of a file changed, the CLI keeps that edit. If both
+versions of the same file changed and disagree, the build stops and names
+the conflict. Restore the original generated copy to follow Tauri for that
+file. A missing Tauri config also stops the build. For an independent
+backend, review the copies, including any permissions revoked since
+migration, then remove `gouri.tauri.json`. Plain `go build`, older projects
+without a link and backends generated outside the project use the copies.
+
+The link refreshes configuration only. Changes to Rust handlers and plugin
+registrations still require corresponding Go code.
+
 ## Known incompatibilities (read before migrating)
 
 1. **Rust backend code does not carry over.** Commands are re-implemented in

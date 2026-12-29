@@ -21,6 +21,7 @@ import (
 	"github.com/choism4/gouri/internal/proctree"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
+	"github.com/choism4/gouri/pkg/migrate"
 )
 
 const devPollInterval = 400 * time.Millisecond
@@ -172,13 +173,15 @@ func (p *devProject) buildForRun(binPath string, stderr io.Writer) (staged []str
 	}
 	targetOS := resolveTargetOS()
 	targetArch := resolveTargetArch()
-	cfg, cliPatch, err := loadProjectConfig(p.dir, targetOS, p.overrides)
+	project, err := loadBuildProject(p.dir, targetOS, p.overrides)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return nil, runConfiguredGoBuild(p.dir, binPath, false, stderr, core.Config{}, p.tidying)
+			return nil, runConfiguredGoBuild(p.dir, binPath, false, stderr, core.Config{}, "", p.tidying)
 		}
 		return nil, err
 	}
+	defer project.close()
+	cfg, cliPatch := project.cfg, project.patch
 	overrideRunner(&cfg.Build, p.runnerOverride)
 	p.resolvedRunner, err = resolveBuildRunner(p.dir, cfg.Build)
 	if err != nil {
@@ -204,7 +207,7 @@ func (p *devProject) buildForRun(binPath string, stderr io.Writer) (staged []str
 		if passing {
 			tidy = nil
 		}
-		return runConfiguredGoBuild(p.dir, binPath, false, stderr, cfg, tidy)
+		return runConfiguredGoBuild(p.dir, binPath, false, stderr, cfg, project.snapshot, tidy)
 	}
 	build := compile
 	if targetOS == "windows" {
@@ -217,7 +220,7 @@ func (p *devProject) buildForRun(binPath string, stderr io.Writer) (staged []str
 			return withMacOSSDK(p.dir, targetArch, cfg.App.TauriWindowDefaults, activeMacOSSDK, compile)
 		}
 	}
-	if err := withCLIOverrideFile(p.dir, cliPatch, build); err != nil {
+	if err := project.override(p.dir, cliPatch, build); err != nil {
 		return staged, err
 	}
 	// Like tauri dev (which copies them into target/debug), resources and sidecars sit next
@@ -292,13 +295,15 @@ func (s *devFrontendSession) stop() {
 func startDevFrontend(ctx context.Context, proj devProject, flagDevURL string, smoke, waitForServer bool, stdout, stderr io.Writer) (*devFrontendSession, error) {
 	session := &devFrontendSession{}
 	absDir := proj.dir
-	cfg, _, err := loadProjectConfig(absDir, runtime.GOOS, proj.overrides)
+	project, err := loadBuildProject(absDir, runtime.GOOS, proj.overrides)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return session, nil
 		}
 		return nil, err
 	}
+	defer project.close()
+	cfg := project.cfg
 	session.watchFolders = cfg.Build.AdditionalWatchFolders
 	session.isolationDir, err = isolationDir(absDir, cfg.App.Security)
 	if err != nil {
@@ -644,7 +649,7 @@ func isWatchedFile(path string) bool {
 	if base == core.CLIOverrideConfigFileName {
 		return false
 	}
-	if base == core.ConfigFileName || (strings.HasPrefix(base, "gouri.") && strings.HasSuffix(base, ".conf.json")) {
+	if base == migrate.ProjectLinkName || base == core.ConfigFileName || (strings.HasPrefix(base, "gouri.") && strings.HasSuffix(base, ".conf.json")) {
 		return true
 	}
 	if slash := "/" + filepath.ToSlash(filepath.Dir(path)) + "/"; strings.Contains(slash, "/capabilities/") && ipc.IsCapabilityFile(base) {

@@ -50,16 +50,16 @@ func resolveConfigOverrides(values []string) ([][]byte, error) {
 	return out, nil
 }
 
-// loadProjectConfig loads <appDir>/gouri.conf.json with the platform overlay for goos and the
+// loadProjectConfig loads <inputs>/gouri.conf.json with the platform overlay for goos and the
 // CLI overrides, and verifies the app will see the same layers at runtime.
-func loadProjectConfig(appDir, goos string, overrides [][]byte) (core.Config, []byte, error) {
-	cfg, cliPatch, err := core.LoadConfigWithOverrides(filepath.Join(appDir, core.ConfigFileName), goos, overrides)
+func loadProjectConfig(appDir, inputs, goos string, overrides [][]byte) (core.Config, []byte, error) {
+	cfg, cliPatch, err := core.LoadConfigWithOverrides(filepath.Join(inputs, core.ConfigFileName), goos, overrides)
 	if err != nil {
 		return core.Config{}, nil, err
 	}
 	var layered []string
 	if name := core.PlatformConfigFileName(goos); name != "" {
-		if _, statErr := os.Stat(filepath.Join(appDir, name)); statErr == nil {
+		if _, statErr := os.Stat(filepath.Join(inputs, name)); statErr == nil {
 			layered = append(layered, name)
 		}
 	}

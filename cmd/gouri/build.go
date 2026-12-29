@@ -111,10 +111,12 @@ func RunBuild(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	cfg, cliPatch, err := loadProjectConfig(absDir, resolveTargetOS(), overrides)
+	project, err := loadBuildProject(absDir, resolveTargetOS(), overrides)
 	if err != nil {
 		return err
 	}
+	defer project.close()
+	cfg, cliPatch := project.cfg, project.patch
 	overrideRunner(&cfg.Build, *runner)
 	if _, err := categoryFor(cfg); err != nil {
 		return err
@@ -180,13 +182,13 @@ func RunBuild(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	return withCLIOverrideFile(absDir, cliPatch, func() error {
+	return project.override(absDir, cliPatch, func() error {
 		goos := resolveTargetOS()
 		installers, err := resolveInstallerTargets(cfg, *bundles, *noBundle, goos)
 		if err != nil {
 			return err
 		}
-		popts := platformBuildOpts{jsonOut: *jsonOut, noSign: *noSign, installers: installers, updater: upd}
+		popts := platformBuildOpts{snapshot: project.snapshot, jsonOut: *jsonOut, noSign: *noSign, installers: installers, updater: upd}
 		switch goos {
 		case "windows", "linux":
 			if !*noSign && cfg.Bundle.CreateUpdaterArtifacts != core.UpdaterArtifactsOff && len(installers) == 0 {
@@ -203,6 +205,7 @@ func RunBuild(args []string, stdout, stderr io.Writer) error {
 			*dmgOut = true
 		}
 		return runMacOSBuild(absDir, resolvedOut, cfg, macOSBuildFlags{
+			snapshot:        project.snapshot,
 			packaging:       len(installers) > 0 || *dmgOut,
 			jsonOut:         *jsonOut,
 			noSign:          *noSign,
@@ -229,6 +232,7 @@ func runBeforeBundle(appDir string, cfg core.Config, packaging bool, stderr io.W
 }
 
 type macOSBuildFlags struct {
+	snapshot        string
 	packaging       bool
 	noSign          bool
 	jsonOut         bool
@@ -268,7 +272,7 @@ func runMacOSBuild(absDir, resolvedOut string, cfg core.Config, flags macOSBuild
 		return fmt.Errorf("sync frontendDist: %w", err)
 	}
 	if err := withMacOSSDK(absDir, resolveTargetArch(), cfg.App.TauriWindowDefaults, activeMacOSSDK, func() error {
-		return runConfiguredGoBuild(absDir, binaryPath, true, stderr, cfg, nil)
+		return runConfiguredGoBuild(absDir, binaryPath, true, stderr, cfg, flags.snapshot, nil)
 	}); err != nil {
 		return err
 	}
@@ -508,7 +512,7 @@ func goBuildArgs(projectDir, outputBin string, release bool) []string {
 // runGoBuild compiles the application and warns on stderr when it contains an
 // old Gouri library.
 func runGoBuild(projectDir, outputBin string, release bool, stderr io.Writer) error {
-	return runConfiguredGoBuild(projectDir, outputBin, release, stderr, core.Config{}, nil)
+	return runConfiguredGoBuild(projectDir, outputBin, release, stderr, core.Config{}, "", nil)
 }
 
 // projectBuildTags adds the Wry feature selected by Tauri for this binary.
@@ -523,7 +527,7 @@ func projectBuildTags(build core.BuildConfig, goos, goarch string) []string {
 	return tags
 }
 
-func runConfiguredGoBuild(projectDir, outputBin string, release bool, stderr io.Writer, cfg core.Config, tidying *sync.WaitGroup) error {
+func runConfiguredGoBuild(projectDir, outputBin string, release bool, stderr io.Writer, cfg core.Config, snapshot string, tidying *sync.WaitGroup) error {
 	env := goEnv()
 	ensureGoSumIfMissing(projectDir, env)
 
@@ -531,7 +535,7 @@ func runConfiguredGoBuild(projectDir, outputBin string, release bool, stderr io.
 	if tags := projectBuildTags(cfg.Build, resolveTargetOS(), resolveTargetArch()); len(tags) > 0 {
 		inputs = append(inputs, "-tags="+strings.Join(tags, ","))
 	}
-	overlay, clean, err := projectBuildOverlay(projectDir, cfg)
+	overlay, clean, err := projectBuildOverlay(projectDir, cfg, snapshot)
 	if err != nil {
 		return err
 	}

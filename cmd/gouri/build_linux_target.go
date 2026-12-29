@@ -32,7 +32,7 @@ func runLinuxBuild(absDir, resolvedOut string, cfg core.Config, opts platformBui
 	if err != nil {
 		return fmt.Errorf("sync frontendDist: %w", err)
 	}
-	if err := runConfiguredGoBuild(absDir, binaryPath, true, stderr, cfg, nil); err != nil {
+	if err := runConfiguredGoBuild(absDir, binaryPath, true, stderr, cfg, opts.snapshot, nil); err != nil {
 		return err
 	}
 	if err := os.Chmod(binaryPath, 0o755); err != nil {

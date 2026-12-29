@@ -197,7 +197,7 @@ var embeddedDist embed.FS
 //go:embed gouri*.conf.json
 var embeddedConfig embed.FS
 
-// Tauri capability files copied from src-tauri/capabilities by gouri migrate.
+// Tauri capabilities from this build (or the generated copies for plain go build).
 //
 //go:embed all:capabilities
 var embeddedCapabilities embed.FS

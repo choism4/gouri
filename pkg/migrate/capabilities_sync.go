@@ -136,7 +136,7 @@ func syncCapabilities(srcTauriDir, outDir string, platforms map[string]core.Conf
 		case pErr != nil:
 			warnings = append(warnings, fmt.Sprintf("capabilities will be rejected at startup%s: %v", where, pErr))
 		case policy == nil || len(policy.Rules) == 0:
-			warnings = append(warnings, fmt.Sprintf("the project has no capability%s: core and plugin commands are refused, as in Tauri; add a file such as src-tauri/capabilities/default.json and run gouri migrate again", where))
+			warnings = append(warnings, fmt.Sprintf("the project has no capability%s. Core and plugin commands are refused, as in Tauri. Add a capability such as src-tauri/capabilities/default.json before building", where))
 		}
 	}
 	return written, warnings, nil

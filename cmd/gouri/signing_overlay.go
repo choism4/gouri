@@ -14,7 +14,7 @@ import (
 // projectBuildOverlay prepares the build inputs without modifying source
 // files. A config override alone is insufficient for signing inputs because
 // go:embed also includes the original bytes from every platform file.
-func projectBuildOverlay(dir string, cfg core.Config) (path string, clean func(), err error) {
+func projectBuildOverlay(dir string, cfg core.Config, snapshot string) (path string, clean func(), err error) {
 	dir, err = filepath.Abs(dir)
 	if err != nil {
 		return "", nil, err
@@ -25,8 +25,12 @@ func projectBuildOverlay(dir string, cfg core.Config) (path string, clean func()
 	}
 	var policy *ipc.IPCPolicy
 	features, _ := cfg.Build.TauriForArch(resolveTargetArch())
-	if cfg.Build.RemoveUnusedCommands || (cfg.App.TauriWindowDefaults && features != nil) {
-		policy, err = buildCapabilities(dir, cfg)
+	if snapshot != "" || cfg.Build.RemoveUnusedCommands || (cfg.App.TauriWindowDefaults && features != nil) {
+		inputs := dir
+		if snapshot != "" {
+			inputs = snapshot
+		}
+		policy, err = buildCapabilities(inputs, cfg)
 		if err != nil {
 			return "", nil, fmt.Errorf("prepare capabilities for build: %w", err)
 		}
@@ -45,8 +49,24 @@ func projectBuildOverlay(dir string, cfg core.Config) (path string, clean func()
 			os.RemoveAll(work)
 		}
 	}()
+	replace := func(name, dst string) {
+		replacements[filepath.Join(dir, name)] = dst
+		replacements[filepath.Join(physical, name)] = dst
+	}
+	if snapshot != "" {
+		if err := linkedReplacements(dir, snapshot, replace); err != nil {
+			return "", nil, err
+		}
+		work, err = os.MkdirTemp("", "gouri-build-*")
+		if err != nil {
+			return "", nil, err
+		}
+	}
 	for _, e := range entries {
 		name := e.Name()
+		if _, ok := replacements[filepath.Join(dir, name)]; ok {
+			continue
+		}
 		commands := cfg.Build.RemoveUnusedCommands && name == "backend_migrated.go"
 		config := strings.HasPrefix(name, "gouri") && strings.HasSuffix(name, ".conf.json")
 		if !e.Type().IsRegular() || (!config && !commands) {
@@ -80,8 +100,7 @@ func projectBuildOverlay(dir string, cfg core.Config) (path string, clean func()
 		if err := os.WriteFile(dst, data, 0600); err != nil {
 			return "", nil, err
 		}
-		replacements[src] = dst
-		replacements[filepath.Join(physical, name)] = dst
+		replace(name, dst)
 	}
 	if work == "" {
 		return "", nil, nil

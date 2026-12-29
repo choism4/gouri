@@ -22,7 +22,7 @@ func TestEmbedIsolation(t *testing.T) {
 	write("main.go", "package main\n//go:embed gouri*.conf.json\nvar config embed.FS\n")
 	write(core.ConfigFileName, `{"identifier":"org.example.notes","productName":"Notes","version":"1.2.3","app":{"security":{"pattern":{"use":"isolation","options":{"dir":"secure"}}}}}`)
 	patch := []byte(`{"version":"2.0.0","app":{"security":{"devCsp":null}}}`)
-	cfg, _, err := loadProjectConfig(dir, "linux", nil)
+	cfg, _, err := loadProjectConfig(dir, dir, "linux", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

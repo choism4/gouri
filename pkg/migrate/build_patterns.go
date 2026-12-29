@@ -175,6 +175,10 @@ type aclInput struct {
 // The upstream glob walks from the package working directory. Read its
 // selected files through the project root, preserving nested file names.
 func buildGlobFiles(dir, pattern string, accept func(string) bool) ([]aclInput, error) {
+	return matchBuildGlob(dir, pattern, accept, true)
+}
+
+func matchBuildGlob(dir, pattern string, accept func(string) bool, read bool) ([]aclInput, error) {
 	manifest, err := filepath.Abs(dir)
 	if err != nil {
 		return nil, err
@@ -216,9 +220,12 @@ func buildGlobFiles(dir, pattern string, accept func(string) bool) ([]aclInput, 
 		if !accept(filepath.ToSlash(p)) {
 			continue
 		}
-		data, err := root.ReadFile(p)
-		if err != nil {
-			return nil, fmt.Errorf("read %s: %w", p, err)
+		var data []byte
+		if read {
+			data, err = root.ReadFile(p)
+			if err != nil {
+				return nil, fmt.Errorf("read %s: %w", p, err)
+			}
 		}
 		name, err := filepath.Rel(base, p)
 		if err != nil || !filepath.IsLocal(name) {

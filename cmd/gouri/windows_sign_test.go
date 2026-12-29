@@ -125,7 +125,7 @@ func TestBuildInLinkedWorkspace(t *testing.T) {
 	if err := os.Symlink(physical, link); err != nil {
 		t.Skipf("directory symlinks unavailable: %v", err)
 	}
-	path, clean, err := projectBuildOverlay(link, core.Config{})
+	path, clean, err := projectBuildOverlay(link, core.Config{}, "")
 	if err != nil || clean == nil {
 		t.Fatalf("overlay: %q %v", path, err)
 	}

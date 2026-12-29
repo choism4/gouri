@@ -145,6 +145,9 @@ func printMigrateSummary(w io.Writer, r migrate.Report) {
 	fmt.Fprintf(w, "  Source:      %s\n", r.SrcTauriDir)
 	fmt.Fprintf(w, "  Output:      %s\n", r.OutputDir)
 	fmt.Fprintf(w, "  Package:     %s\n", r.PackageName)
+	if slices.Contains(r.FilesWritten, filepath.Join(r.OutputDir, migrate.ProjectLinkName)) {
+		fmt.Fprintln(w, "  Config:      gouri dev and gouri build read the original Tauri config and permissions on each build.")
+	}
 	if r.CompatDir != "" {
 		fmt.Fprintf(w, "  Compat shim: %s\n", r.CompatDir)
 	}

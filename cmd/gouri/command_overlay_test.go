@@ -66,7 +66,7 @@ permissions=["allow-keep","allow-open-record"]
 			current.App.Security.DeclaredCommands = nil
 		}
 		bin := filepath.Join(t.TempDir(), "notes"+hostExeSuffix())
-		if err := runConfiguredGoBuild(root, bin, true, io.Discard, current, nil); err != nil {
+		if err := runConfiguredGoBuild(root, bin, true, io.Discard, current, "", nil); err != nil {
 			t.Fatal(err)
 		}
 		data, err := os.ReadFile(bin)
@@ -96,7 +96,7 @@ func TestProjectFeaturesAreBuildTags(t *testing.T) {
 	}
 	for _, release := range []bool{false, true} {
 		bin := filepath.Join(t.TempDir(), "notes"+hostExeSuffix())
-		if err := runConfiguredGoBuild(root, bin, release, io.Discard, cfg, nil); err != nil {
+		if err := runConfiguredGoBuild(root, bin, release, io.Discard, cfg, "", nil); err != nil {
 			t.Fatal(err)
 		}
 		data, err := os.ReadFile(bin)
@@ -197,7 +197,7 @@ func TestBuildChecksSelectedCapabilities(t *testing.T) {
 		t.Setenv("GOOS", target)
 		for _, trim := range []bool{false, true} {
 			cfg.Build.RemoveUnusedCommands = trim
-			_, clean, err := projectBuildOverlay(dir, cfg)
+			_, clean, err := projectBuildOverlay(dir, cfg, "")
 			if clean != nil {
 				clean()
 			}

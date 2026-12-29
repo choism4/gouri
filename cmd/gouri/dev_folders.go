@@ -11,6 +11,7 @@ import (
 
 	"github.com/choism4/gouri/internal/port/gitignore"
 	"github.com/choism4/gouri/pkg/core"
+	"github.com/choism4/gouri/pkg/migrate"
 )
 
 // Tauri resolves both CLI and config folders against the backend directory
@@ -43,6 +44,22 @@ func (w *devWatcher) snapshot() (map[string]fileStamp, error) {
 	for _, dir := range w.additional {
 		if err := w.scanFolder(dir, true, stamps); err != nil {
 			return nil, err
+		}
+	}
+	if _, linked := stamps[filepath.Join(w.root, migrate.ProjectLinkName)]; linked {
+		files, err := migrate.LinkedInputFiles(w.root)
+		if err != nil {
+			return nil, err
+		}
+		for _, file := range files {
+			info, err := os.Stat(file)
+			if errors.Is(err, fs.ErrNotExist) {
+				continue
+			}
+			if err != nil {
+				return nil, err
+			}
+			stamps[file] = fileStamp{modUnixNano: info.ModTime().UnixNano(), size: info.Size()}
 		}
 	}
 	return stamps, nil

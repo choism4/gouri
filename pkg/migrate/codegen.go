@@ -357,6 +357,13 @@ func Run(opts Options) (Report, error) {
 		}
 		filesWritten = append(filesWritten, capWritten...)
 		warnings = append(warnings, capSyncWarnings...)
+		link, err := writeProjectLink(projectRoot, srcTauriDir, outDir, confRes, capWritten)
+		if err != nil {
+			return Report{}, fmt.Errorf("link Tauri project: %w", err)
+		}
+		if link != "" {
+			filesWritten = append(filesWritten, link)
+		}
 	}
 
 	for _, name := range []string{"fs", "http", "opener", "shell", "sql"} {
