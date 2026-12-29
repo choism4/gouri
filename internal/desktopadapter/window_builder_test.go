@@ -81,19 +81,23 @@ func TestWebviewWindowBuilder(t *testing.T) {
 			t.Errorf("missing parent = %v, %v", got, err)
 		}
 		child := WebviewWindowBuilderFromConfig(app, panel).Title("old")
-		if runtime.GOOS == "linux" {
-			child.Parent(firstView)
-		} else {
-			// The fake supplies GTKWindow, but has no Win32 or AppKit handle.
-			// A failure to obtain one must not be treated as a failed build.
+		if runtime.GOOS == "darwin" {
+			// The fake has no AppKit handle. Obtaining a parent fails
+			// before build, even when a build failure would be optional.
 			var native *tauri.Error
 			got, err := WebviewWindowBuilderFromConfig(app, panel).Parent(firstView).BuildOptional()
 			if !errors.As(err, &native) || native.Kind != tauri.ErrKindInvalidWindowHandle || got != nil {
 				t.Errorf("parent handle = %v, %v", got, err)
 			}
+		} else {
+			// The fake provides GTKWindow on Linux and a uintptr that
+			// HWND accepts on Windows. Both should build the child once.
+			child.Parent(firstView)
 		}
-		if _, err := child.Title("changed").BuildOptional(); err != nil {
+		if got, err := child.Title("changed").BuildOptional(); err != nil {
 			return err
+		} else if got == nil || got.ID() != "panel" {
+			t.Errorf("parented builder returned %v", got)
 		}
 		_, err = NewWebviewWindowBuilder(app, "other", "panel.html").Title("Other").InnerSize(320, 200).Visible(false).Resizable(false).Build()
 		return err
