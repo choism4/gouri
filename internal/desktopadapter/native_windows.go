@@ -119,3 +119,15 @@ func borrowCOM(value any) uintptr {
 	}
 	return 0
 }
+
+// OwnerRaw sets the native HWND that owns this top-level window.
+// Keep the handle valid until Build returns. Use only trusted native handles.
+func (b *WebviewWindowBuilder) OwnerRaw(owner uintptr) *WebviewWindowBuilder {
+	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder { return w.OwnerRaw(owner) })
+}
+
+// ParentRaw creates a child window in the given HWND.
+// Keep the handle valid until Build returns. Use only trusted native handles.
+func (b *WebviewWindowBuilder) ParentRaw(parent uintptr) *WebviewWindowBuilder {
+	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder { return w.ParentRaw(parent) })
+}

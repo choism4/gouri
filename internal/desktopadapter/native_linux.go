@@ -217,3 +217,15 @@ func (w *ManagedWebviewWindow) GTKWindow() (uintptr, error) {
 func (w *ManagedWebviewWindow) DefaultVBox() (uintptr, error) {
 	return gtkAddress(w.WebviewWindow.DefaultVBox())
 }
+
+// TransientForRaw uses a borrowed GtkWindow as the transient parent.
+// Keep the handle valid until Build returns. Use only trusted native handles.
+func (b *WebviewWindowBuilder) TransientForRaw(parent uintptr) *WebviewWindowBuilder {
+	b.edits = append(b.edits, func(_ *tauri.AppHandle, w *tauri.WebviewWindowBuilder) (*tauri.WebviewWindowBuilder, error) {
+		if parent == 0 {
+			return nil, &tauri.Error{Kind: tauri.ErrKindInvalidWindowHandle}
+		}
+		return w.TransientForRaw(parent), nil
+	})
+	return b
+}

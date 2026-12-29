@@ -780,6 +780,14 @@ UI thread, call `GTKWindow` and `DefaultVBox` on Linux, `NSWindow` and
 `NSView` on macOS, or `HWND` on Windows. These handles belong to the
 window and are valid only while it exists.
 
+Use `Parent` with a managed parent in the same application. When
+integrating with a native window outside Tauri, both window builders
+also accept a borrowed platform handle. Linux `TransientForRaw` takes a
+GtkWindow. macOS `ParentRaw` takes an NSWindow. On Windows `OwnerRaw`
+creates an owned top-level window, whereas `ParentRaw` creates a child
+within the parent HWND. Keep the native parent alive through `Build`,
+and never accept a native handle from the page.
+
 Use `WithWebview` on either a `Webview` or a `WebviewWindow`. The
 callback runs on the UI thread and may run before the call returns.
 Linux supplies `Inner` (WebKitWebView). macOS supplies `Inner` (WKWebView),

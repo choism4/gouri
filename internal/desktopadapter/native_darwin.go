@@ -138,3 +138,9 @@ func platformWebview(view tauri.PlatformWebview) PlatformWebview {
 	}
 	return PlatformWebview{Inner: address(view.Inner), Controller: address(view.Controller), NSWindow: address(view.NSWindow)}
 }
+
+// ParentRaw adds the new window as a child of the given NSWindow.
+// Keep the handle valid until Build returns. Use only trusted native handles.
+func (b *WebviewWindowBuilder) ParentRaw(parent uintptr) *WebviewWindowBuilder {
+	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder { return w.ParentRaw(parent) })
+}
