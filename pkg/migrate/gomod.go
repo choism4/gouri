@@ -19,7 +19,7 @@ const (
 // the generator. Keep this pin compatible with the generated bindings and
 // raise it to the release version before tagging. The v0.8.0 tag predates
 // pkg/ipc/tauricmd.
-const DefaultGouriModuleVersion = "v0.8.1-0.20261229094008-53c3b4a40fe5"
+const DefaultGouriModuleVersion = "v0.8.1-0.20261229103717-418b0112305e"
 
 // ProjectModuleVersion follows the generator installed by the Go command,
 // including go install at a specific revision. A checkout can be dirty,
