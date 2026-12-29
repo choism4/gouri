@@ -280,6 +280,13 @@ func (r managerRef) HasTauriConfig() bool {
 	return len(r.manager().context.TauriConfigSource) != 0
 }
 
+// DevtoolsEnabled reflects the source app's development mode and the
+// devtools feature. The public desktop handles share the built-in plugin
+// setting even when the native webview supports an inspector unconditionally.
+func (r managerRef) DevtoolsEnabled() bool {
+	return r.manager().context.Devtools
+}
+
 // PluginVersion returns the source crate's version, or "" for an unlocked plugin.
 func (r managerRef) PluginVersion(name string) string {
 	return r.manager().context.TauriPluginVersions[name]

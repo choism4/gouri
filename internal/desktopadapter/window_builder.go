@@ -510,6 +510,20 @@ func (b *WebviewWindowBuilder) UseHTTPSScheme(enabled bool) *WebviewWindowBuilde
 // An empty theme means the OS controls the appearance.
 type ManagedWebviewWindow struct{ *tauri.WebviewWindow }
 
+func (w *ManagedWebviewWindow) OpenDevtools() {
+	if w.DevtoolsEnabled() {
+		w.WebviewWindow.OpenDevtools()
+	}
+}
+func (w *ManagedWebviewWindow) CloseDevtools() {
+	if w.DevtoolsEnabled() {
+		w.WebviewWindow.CloseDevtools()
+	}
+}
+func (w *ManagedWebviewWindow) IsDevtoolsOpen() bool {
+	return w.DevtoolsEnabled() && w.WebviewWindow.IsDevtoolsOpen()
+}
+
 // WebviewURL and NavigateWebview use the same URL parser as the native
 // webview on the existing dispatcher, even if its label is reused.
 func WebviewURL(v *tauri.Webview) (string, error) {

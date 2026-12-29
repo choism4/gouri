@@ -831,6 +831,19 @@ if err != nil {
 return details.Show()
 ```
 
+`Webview` and `WebviewWindow` both expose `OpenDevtools()`,
+`CloseDevtools()` and `IsDevtoolsOpen()`. They address the same inspector
+when the handles point to the same webview. The two actions return no
+value. In a normal release build without Tauri's `devtools` feature,
+the actions have no effect and the query returns false. Platform support
+and the individual webview settings still apply.
+
+Migration recognizes `open_devtools()` and `close_devtools()` in supported
+setup and page-load callbacks. For example, a call guarded by
+`#[cfg(debug_assertions)]` in setup leaves subsequent window creation
+in place when the guard is false. A native `Window` can have multiple
+webviews. Obtain the intended webview before calling these methods.
+
 For a URL whose variant was selected explicitly in Rust, use
 `NewWebviewWindowBuilderWithURL` or `NewWebviewBuilderWithURL`. For
 example, `gourirt.WebviewURL{Kind: gourirt.WebviewURLExternal, Value: "about:blank"}`

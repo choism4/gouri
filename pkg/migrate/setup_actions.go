@@ -546,6 +546,11 @@ func (b *pluginBuilder) windowAction(expr string, bindings map[string]*setupStep
 	}
 	arg := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(expr[open+1:end-1]), ","))
 	switch match[1] {
+	case "open_devtools", "close_devtools":
+		if strings.TrimSpace(expr[open+1:end-1]) != "" || strings.TrimSpace(expr[end:]) != "" {
+			return "", false
+		}
+		return rustIdentToGoPascal(match[1]) + "()", true
 	case "on_window_event":
 		if strings.TrimSpace(expr[end:]) != "" {
 			return "", false
@@ -690,6 +695,14 @@ func writeSetupBranches(code *strings.Builder, step *setupStep) {
 	code.WriteString("}\n")
 }
 
+// The inspector methods return unit. Other calls may discard a result.
+func writeDiscardedCall(code *strings.Builder, call string) {
+	if !strings.HasSuffix(call, ".OpenDevtools()") && !strings.HasSuffix(call, ".CloseDevtools()") {
+		code.WriteString("_ = ")
+	}
+	code.WriteString(call + "\n")
+}
+
 func writeSetupSteps(code *strings.Builder, steps []*setupStep) {
 	for _, step := range steps {
 		if step.guard != "" {
@@ -754,7 +767,7 @@ func writeSetupSteps(code *strings.Builder, steps []*setupStep) {
 		}
 		if step.call != "" {
 			if step.discard {
-				fmt.Fprintf(code, "_ = %s.%s\n", step.handle, step.call)
+				writeDiscardedCall(code, step.handle+"."+step.call)
 				continue
 			}
 			fmt.Fprintf(code, "if err:=%s.%s;err!=nil{return fmt.Errorf(\"update window in setup: %%w\",err)}\n", step.handle, step.call)

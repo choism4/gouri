@@ -393,13 +393,13 @@ func (s *pluginBuilder) nativeWindowAction(view bool, method, tail, app string) 
 				return "", false
 			}
 			return "SetBounds(" + rect + ")", discard
-		case "show", "hide", "set_focus", "close", "reload", "eval", "navigate", "print", "clear_all_browsing_data", "set_zoom", "set_size", "set_position", "set_background_color":
+		case "show", "hide", "set_focus", "close", "reload", "eval", "navigate", "print", "clear_all_browsing_data", "open_devtools", "close_devtools", "set_zoom", "set_size", "set_position", "set_background_color":
 		default:
 			return "", false
 		}
 	} else {
 		switch method {
-		case "reload", "eval", "navigate", "print", "clear_all_browsing_data", "set_zoom", "on_window_event":
+		case "reload", "eval", "navigate", "print", "clear_all_browsing_data", "open_devtools", "close_devtools", "set_zoom", "on_window_event":
 			return "", false
 		case "set_theme":
 			_, arg, end := setupNextMethod(tail, 0)

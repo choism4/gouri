@@ -179,7 +179,7 @@ func (b *pluginBuilder) viewObserver(receiver, arg, body, typ, payload string, w
 			if method, drop := b.nativeAction(!window, m[1], call); method != "" {
 				action, discard = "view."+method, drop
 			}
-		case m[1] == "eval" || window && m[1] != "on_window_event":
+		case m[1] == "eval" || m[1] == "open_devtools" || m[1] == "close_devtools" || window && m[1] != "on_window_event":
 			if method, drop := b.setupAction(call, nil); method != "" {
 				action, discard = "view."+method, drop
 			}
@@ -188,7 +188,7 @@ func (b *pluginBuilder) viewObserver(receiver, arg, body, typ, payload string, w
 			return ""
 		}
 		if discard {
-			fmt.Fprintf(&code, "_ = %s\n", action)
+			writeDiscardedCall(&code, action)
 		} else {
 			fmt.Fprintf(&code, "if err:=%s;err!=nil{panic(err)}\n", action)
 		}

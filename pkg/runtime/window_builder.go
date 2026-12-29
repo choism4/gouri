@@ -131,6 +131,7 @@ type WindowParent = desktopadapter.WindowParent
 // GetWebviewWindow does not match a window that also hosts a child webview.
 type WebviewWindow interface {
 	WindowParent
+	WebviewInspector
 	WindowControls
 	OnWebviewEvent(func(WebviewEvent))
 	ConvertFileSrc(path string, protocol *string) (string, error)

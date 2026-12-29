@@ -413,7 +413,7 @@ func (b *pluginBuilder) eventStatements(arm *desktopEventArm, statements string,
 			call = target + "." + call
 		}
 		if discard {
-			fmt.Fprintf(&actions, "_ = %s\n", call)
+			writeDiscardedCall(&actions, call)
 		} else {
 			fmt.Fprintf(&actions, "if err:=%s;err!=nil{panic(err)}\n", call)
 		}

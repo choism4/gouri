@@ -20,10 +20,21 @@ type Window interface {
 	StartResizeDragging(ResizeDirection) error
 }
 
+// WebviewInspector controls the native developer tools for one webview.
+// These operations are enabled in development and for applications built
+// with the Tauri devtools feature. Otherwise the operations do nothing and
+// IsDevtoolsOpen returns false.
+type WebviewInspector interface {
+	OpenDevtools()
+	CloseDevtools()
+	IsDevtoolsOpen() bool
+}
+
 // Webview targets one document host, including a child of a window with
 // several webviews. Position and size are in physical pixels.
 type Webview interface {
 	Events
+	WebviewInspector
 	Label() string
 	WindowLabel() string
 	Window() Window
@@ -97,6 +108,20 @@ func (v commandWebview) Reparent(window Window) error {
 		return v.Webview.ReparentForApp(target)
 	}
 	return v.Webview.Reparent(target)
+}
+
+func (v commandWebview) OpenDevtools() {
+	if v.DevtoolsEnabled() {
+		v.Webview.OpenDevtools()
+	}
+}
+func (v commandWebview) CloseDevtools() {
+	if v.DevtoolsEnabled() {
+		v.Webview.CloseDevtools()
+	}
+}
+func (v commandWebview) IsDevtoolsOpen() bool {
+	return v.DevtoolsEnabled() && v.Webview.IsDevtoolsOpen()
 }
 
 func (v commandWebview) URL() (string, error) {
