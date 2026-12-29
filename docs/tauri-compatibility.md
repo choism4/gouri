@@ -797,6 +797,25 @@ Position and size use logical pixels, including fractional values.
 Both builders share the usual window labels, IPC policy and lifecycle.
 You can still pass an unmodified entry to `app.CreateWindow`.
 
+In a command, `AppHandleFromContext(ctx)`, `WindowFromContext(ctx)`,
+`WebviewFromContext(ctx)` and `WebviewWindowFromContext(ctx)` give you
+handles to the same application. Pass any of them to a webview window
+builder or `GetWebviewWindow`. Windows created from commands use the
+application's normal window factory and permission checks. To open a
+`create: false` window at index 1 of the active `app.windows` list:
+
+```go
+handle, err := gourirt.AppHandleFromContext(ctx)
+if err != nil {
+    return err
+}
+details, err := gourirt.WebviewWindowBuilderFromConfigIndex(handle, 1).BuildManaged()
+if err != nil {
+    return err
+}
+return details.Show()
+```
+
 For a URL whose variant was selected explicitly in Rust, use
 `NewWebviewWindowBuilderWithURL` or `NewWebviewBuilderWithURL`. For
 example, `gourirt.WebviewURL{Kind: gourirt.WebviewURLExternal, Value: "about:blank"}`

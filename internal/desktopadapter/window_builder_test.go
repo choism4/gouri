@@ -23,6 +23,10 @@ type builderApp struct {
 	host *App
 }
 
+func (a *builderApp) configuredWindow(index int) (core.WindowOptions, error) {
+	return a.host.configuredWindow(index)
+}
+
 func (a *builderApp) BuildWindow(o core.WindowOptions, fn WindowBuilder) (core.Window, error) {
 	w, err := a.host.BuildWindow(o, fn)
 	if err != nil {
@@ -45,7 +49,10 @@ func TestWebviewWindowBuilder(t *testing.T) {
 	cfg := core.Config{ProductName: "Builder", Identifier: "org.example.builder", Version: "1.0.0"}
 	cfg.App.TauriWindowDefaults = true
 	cfg.App.UseTauriOrigin = true
-	cfg.App.Windows = []core.WindowOptions{panel}
+	fromIndex := panel
+	fromIndex.Label = "details"
+	fromIndex.Title = "By index"
+	cfg.App.Windows = []core.WindowOptions{panel, fromIndex}
 	prepared := 0
 	factory := Factory{Prepare: func(_ *tauri.AppHandle, b *tauri.WebviewWindowBuilder) (*tauri.WebviewWindowBuilder, error) {
 		prepared++
@@ -80,8 +87,24 @@ func TestWebviewWindowBuilder(t *testing.T) {
 		if got, err := NewWebviewWindowBuilder(app, "orphan", "index.html").Owner(nil).Parent(firstView).BuildOptional(); err == nil || got != nil {
 			t.Errorf("an earlier parent error was lost: %v, %v", got, err)
 		}
-		if _, err := newWindow.Build(); err == nil {
-			t.Error("duplicate label accepted")
+		var duplicate *tauri.Error
+		if _, err := newWindow.Build(); !errors.As(err, &duplicate) || duplicate.Kind != tauri.ErrKindWebviewLabelAlreadyExists || duplicate.Arg0 != "first" {
+			t.Errorf("duplicate label failed with %v", err)
+		}
+		if _, err := app.BuildWindow(core.WindowOptions{Label: "first"}, nil); err == nil || err.Error() != `window "first" already exists` {
+			t.Errorf("CreateWindow changed its error to %v", err)
+		}
+		for _, index := range []int{-1, 2} {
+			if got, err := WebviewWindowBuilderFromConfigIndex(app, index).BuildOptional(); err == nil || got != nil {
+				t.Errorf("bad app.windows[%d] = %v, %v", index, got, err)
+			}
+		}
+		details, err := WebviewWindowBuilderFromConfigIndex(app, 1).BuildManaged()
+		if err != nil {
+			return err
+		}
+		if details.Label() != "details" {
+			t.Errorf("wrong configured label %s", details.Label())
 		}
 		if got, err := newWindow.BuildOptional(); err != nil || got != nil {
 			t.Errorf("optional duplicate = %v, %v", got, err)
@@ -146,6 +169,7 @@ func TestWebviewWindowBuilder(t *testing.T) {
 			visible, resizable bool
 		}{
 			{"first", "default", 800, 600, true, true},
+			{"details", "By index", 407, 264, false, false},
 			{"panel", "changed", 407, 264, false, false},
 			{"other", "Other", 320, 200, false, false},
 		} {
@@ -169,7 +193,7 @@ func TestWebviewWindowBuilder(t *testing.T) {
 	if err := host.Run(); err != nil {
 		t.Fatal(err)
 	}
-	if prepared != 3 {
+	if prepared != 4 {
 		t.Errorf("factory prepared %d windows", prepared)
 	}
 }

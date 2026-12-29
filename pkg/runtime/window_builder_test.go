@@ -216,3 +216,39 @@ func TestWindowDisplaySnapshots(t *testing.T) {
 		})
 	}
 }
+
+func TestCommandWindowBuilders(t *testing.T) {
+	app, err := tauri.AdapterBuilderForTest(&runtimetest.Fake{}).Build(&tauri.Context{HostCreatesWindows: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Close()
+	editor, err := tauri.NewWebviewWindowBuilder(app.Handle(), "editor", tauriutils.DefaultWebviewUrl()).Build()
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := appHandle{app.Handle()}
+	pair, _ := h.GetWebviewWindow("editor")
+	v, _ := h.GetWebview("editor")
+	w, _ := h.GetWindow("editor")
+	for _, source := range []any{h, v, w, pair} {
+		got, ok := GetWebviewWindow(source, "editor")
+		if !ok || got.(*ManagedWebviewWindow).Webview != editor.Webview {
+			t.Errorf("lost editor for %T", source)
+		}
+		if _, ok := GetWebviewWindow(source, "missing"); ok {
+			t.Error("unknown window resolved")
+		}
+		if _, err := NewWebviewWindowBuilder(source, "new", "index.html").Build(); err == nil {
+			t.Error("foreign manager could create a host window")
+		}
+	}
+	for _, source := range []any{nil, (*ManagedWebviewWindow)(nil), struct{}{}} {
+		if _, ok := GetWebviewWindow(source, "editor"); ok {
+			t.Errorf("unexpected window for %T", source)
+		}
+		if _, err := WebviewWindowBuilderFromConfigIndex(source, 0).BuildOptional(); err == nil {
+			t.Errorf("unexpected application for %T", source)
+		}
+	}
+}

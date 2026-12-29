@@ -26,8 +26,13 @@ func WithState[T any](value T) AppOption {
 	}
 }
 
+func missingDesktopSource(source any) bool {
+	v := reflect.ValueOf(source)
+	return source == nil || v.Kind() == reflect.Pointer && v.IsNil()
+}
+
 func desktopManager(source any) tauri.Manager {
-	if source == nil || (reflect.ValueOf(source).Kind() == reflect.Pointer && reflect.ValueOf(source).IsNil()) {
+	if missingDesktopSource(source) {
 		return nil
 	}
 	if app, ok := source.(interface{ TauriHandle() any }); ok {

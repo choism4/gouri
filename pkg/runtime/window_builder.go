@@ -4,6 +4,7 @@ package runtime
 
 import (
 	"github.com/choism4/gouri/internal/desktopadapter"
+	"github.com/choism4/gouri/internal/desktopapp"
 	"github.com/choism4/gouri/internal/port/dpi"
 	"github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/internal/port/tauriutils"
@@ -21,10 +22,22 @@ type NavigationURL = desktopadapter.NavigationURL
 // load and document title callbacks. It implements WebviewWindow.
 type ManagedWebviewWindow = desktopadapter.ManagedWebviewWindow
 
+func webviewWindowApp(source any) core.App {
+	if missingDesktopSource(source) {
+		return nil
+	}
+	// The application can be used before its native manager exists.
+	if app, ok := source.(core.App); ok {
+		return app
+	}
+	return desktopapp.FromManager(desktopManager(source))
+}
+
 // NewWebviewWindowBuilder starts with the native defaults of Tauri's
 // WebviewWindowBuilder::new. Use "index.html" for WebviewUrl::default().
-func NewWebviewWindowBuilder(app core.App, label, url string) *WebviewWindowBuilder {
-	return desktopadapter.NewWebviewWindowBuilder(app, label, url)
+// The source may be the application, an AppHandle, a window or a webview.
+func NewWebviewWindowBuilder(source any, label, url string) *WebviewWindowBuilder {
+	return desktopadapter.NewWebviewWindowBuilder(webviewWindowApp(source), label, url)
 }
 
 // WebviewURL represents an explicit Tauri WebviewUrl. Value is a path
@@ -42,14 +55,20 @@ const (
 
 // NewWebviewWindowBuilderWithURL preserves the backend's URL variant
 // without inferring it from a configuration string.
-func NewWebviewWindowBuilderWithURL(app core.App, label string, target WebviewURL) *WebviewWindowBuilder {
-	return desktopadapter.NewWebviewWindowBuilderWithURL(app, label, target)
+func NewWebviewWindowBuilderWithURL(source any, label string, target WebviewURL) *WebviewWindowBuilder {
+	return desktopadapter.NewWebviewWindowBuilderWithURL(webviewWindowApp(source), label, target)
 }
 
 // WebviewWindowBuilderFromConfig starts with one app.windows entry.
 // A window with create:false can be built explicitly here.
-func WebviewWindowBuilderFromConfig(app core.App, opts core.WindowOptions) *WebviewWindowBuilder {
-	return desktopadapter.WebviewWindowBuilderFromConfig(app, opts)
+func WebviewWindowBuilderFromConfig(source any, opts core.WindowOptions) *WebviewWindowBuilder {
+	return desktopadapter.WebviewWindowBuilderFromConfig(webviewWindowApp(source), opts)
+}
+
+// WebviewWindowBuilderFromConfigIndex uses the zero-based app.windows
+// entry of the active application. Build reports a missing entry.
+func WebviewWindowBuilderFromConfigIndex(source any, index int) *WebviewWindowBuilder {
+	return desktopadapter.WebviewWindowBuilderFromConfigIndex(webviewWindowApp(source), index)
 }
 
 // WindowTheme selects the theme of a window created with WebviewWindowBuilder.
@@ -130,10 +149,10 @@ type WebviewWindow interface {
 
 // GetWebviewWindow corresponds to Manager::get_webview_window. Use WindowByLabel
 // instead to get the parent of a group of webviews, or a window with no webview.
-func GetWebviewWindow(app core.App, label string) (WebviewWindow, bool) {
-	w := desktopadapter.WebviewWindowFor(windowByLabel(app, label))
-	if w == nil {
+func GetWebviewWindow(source any, label string) (WebviewWindow, bool) {
+	a, err := AppHandleFor(source)
+	if err != nil {
 		return nil, false
 	}
-	return w, true
+	return a.GetWebviewWindow(label)
 }

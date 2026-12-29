@@ -21,6 +21,7 @@ type WebviewWindowBuilder struct {
 	app        core.App
 	opts       core.WindowOptions
 	fromConfig bool
+	index      *int
 	explicit   *tauriutils.WebviewUrl
 	edits      []windowEdit
 }
@@ -64,6 +65,23 @@ func WebviewWindowBuilderFromConfig(app core.App, opts core.WindowOptions) *Webv
 	return &WebviewWindowBuilder{app: app, opts: opts, fromConfig: true}
 }
 
+// WebviewWindowBuilderFromConfigIndex selects an entry in the active
+// app.windows at build time, including an entry with create:false.
+func WebviewWindowBuilderFromConfigIndex(app core.App, index int) *WebviewWindowBuilder {
+	return &WebviewWindowBuilder{app: app, fromConfig: true, index: &index}
+}
+
+// Keep the source options inside the adapter. Like an explicit options
+// value, the entry passes through ConvertWindow and the usual IPC gate.
+func (a *App) configuredWindow(index int) (core.WindowOptions, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if index < 0 || index >= len(a.config.App.Windows) {
+		return core.WindowOptions{}, fmt.Errorf("missing app.windows[%d]", index)
+	}
+	return a.config.App.Windows[index], nil
+}
+
 // Build creates the window on the desktop event loop. Like CreateWindow, it
 // can be called in WithSetup or on the main goroutine before Run.
 func (b *WebviewWindowBuilder) Build() (core.Window, error) {
@@ -84,12 +102,26 @@ func (b *WebviewWindowBuilder) build(optional bool) (core.Window, error) {
 	if !ok {
 		return nil, desktopowner.ErrUnavailable
 	}
+	opts := b.opts
+	if b.index != nil {
+		source, ok := b.app.(interface {
+			configuredWindow(int) (core.WindowOptions, error)
+		})
+		if !ok {
+			return nil, desktopowner.ErrUnavailable
+		}
+		var err error
+		opts, err = source.configuredWindow(*b.index)
+		if err != nil {
+			return nil, err
+		}
+	}
 	if !optional {
-		return app.BuildWindow(b.opts, b.start)
+		return app.BuildWindow(opts, b.start)
 	}
 	// BuildWindow runs the constructor synchronously on the owner thread.
 	var constructorErr error
-	window, err := app.BuildWindow(b.opts, func(h *tauri.AppHandle, cfg *tauriutils.WindowConfig) (*tauri.WebviewWindowBuilder, error) {
+	window, err := app.BuildWindow(opts, func(h *tauri.AppHandle, cfg *tauriutils.WindowConfig) (*tauri.WebviewWindowBuilder, error) {
 		native, err := b.start(h, cfg)
 		constructorErr = err
 		return native, err
