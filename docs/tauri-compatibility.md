@@ -650,7 +650,7 @@ On Linux and macOS migration embeds a PNG from `bundle.icon` or the default
 an image resource ID or null. Windows uses the executable resource.
 The generated configuration also embeds the configured tray image. Re-run
 migration after changing the source image. Check migration warnings for
-unreadable images and implement tray menus and tray event handlers in Go.
+unreadable images. See [setup tray icons](#setup-tray-icons) for icons\ncreated by the backend.
 Development builds use `app.security.devCsp` when present. Production
 builds continue to use `app.security.csp`.
 
@@ -877,6 +877,43 @@ definition is never installed as an app menu based on discovery alone.
 
 The [menu example](../pkg/migrate/testdata/appmenu) records the guest API
 results before and after replacing a native menu in both startup paths.
+
+### Setup tray icons
+
+A direct Rust `TrayIconBuilder` chain in setup becomes
+`gourirt.AddTrayIcon(app, options)`. It runs at the original point in
+setup. The application retains the icon after the local handle goes out
+of scope. A page can retrieve the same resource with `TrayIcon.getById`
+or remove it with `TrayIcon.removeById`. Keep the `tray-icon` Cargo
+feature and existing guest permissions.
+
+```go
+id, title, left := "status", "Ready", false
+return gourirt.AddTrayIcon(app, gourirt.TrayIconOptions{
+    ID: &id, Title: &title, DefaultWindowIcon: true,
+    ShowMenuOnLeftClick: &left,
+    Menu: &gourirt.AppMenu{Items: []core.MenuItem{
+        {ID: "inspect", Label: "Details"},
+    }},
+    OnMenuEvent: func(app gourirt.MenuApp, id string) {
+        if id == "inspect" {
+            _ = app.Emit("picked", id)
+        }
+    },
+})
+```
+
+Migration recognizes a static ID, the default window icon, literal
+title and tooltip, template and click flags, autosave name, a local
+menu tree and simple menu handlers. A tray menu handler receives
+items from all menus, including those on windows. Registering the same
+function twice gives two calls. Port runtime-dependent icons, shared
+menu handles, tray callbacks and later uses of the Rust tray handle
+explicitly. In Go, `IconData` accepts a PNG or ICO, and `OnTrayIconEvent`
+receives the native pointer events available on that platform.
+
+The [setup tray example](../pkg/migrate/testdata/traysetup) checks
+lookup, mutation, removal and an error from the original page.
 
 ### File watching
 

@@ -1,0 +1,43 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Tray lookup</title>
+<script>
+async function main() {
+  const { core, image, menu, tray: { TrayIcon } } = window.__TAURI__
+  const rows = []
+  async function check(name, call) {
+    const row = { name }
+    try {
+      row.ok = (await call()) ?? null
+    } catch (error) {
+      row.err = error instanceof Error ? error.message : error
+    }
+    rows.push(row)
+  }
+
+  const lookup = async id => (await TrayIcon.getById(id))?.id
+  await check('initial', () => lookup('status'))
+  await check('other', () => lookup('other'))
+  await check('missing', () => lookup('absent'))
+  const status = await TrayIcon.getById('status')
+  await check('resource', async () => (await TrayIcon.getById('status')).rid === status.rid)
+  await check('title', () => status.setTitle('Ready'))
+  await check('tooltip', () => status.setTooltip('준비 완료'))
+  await check('click', () => status.setShowMenuOnLeftClick(true))
+  await check('template', () => status.setIconAsTemplate(false))
+  await check('menu', async () => status.setMenu(await menu.Menu.new({
+    id: 'more', items: [{ id: 'help', text: 'Help' }]
+  })))
+  await check('image', async () => status.setIcon(await image.Image.new([0, 250, 0, 255], 1, 1)))
+  await check('remove', () => TrayIcon.removeById('status'))
+  await check('removed', () => lookup('status'))
+  await check('remaining', () => lookup('other'))
+  await check('removeOther', () => TrayIcon.removeById('other'))
+  await check('removedOther', () => lookup('other'))
+  await check('removeAgain', () => TrayIcon.removeById('status'))
+  await core.invoke('finish', { text: JSON.stringify(rows) })
+}
+main().catch(error => window.__TAURI__.core.invoke('finish', {
+  text: JSON.stringify([{ name: 'startup', err: String(error) }])
+}))
+</script>
