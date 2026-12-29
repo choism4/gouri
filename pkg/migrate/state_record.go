@@ -133,7 +133,9 @@ func (b *pluginBuilder) managedRecord(expr string) (string, string) {
 		}
 		if rec.managed {
 			f.GoType = typ
-		} else if strings.Contains(typ, "tauricmd.") {
+		} else if strings.Contains(typ, "tauricmd.") || strings.HasPrefix(typ, "[]") {
+			// Serde fields can have a different representation for the
+			// same Rust element type. Do not write a state-only slice there.
 			return "", ""
 		} else if typ != "string" && typ != "bool" {
 			// A Serde binding can use Go int for several Rust widths.
@@ -163,10 +165,21 @@ func (b *pluginBuilder) stateField(m *rustModule, rust, expr string) (string, st
 		typ := "tauricmd." + lastRustName(base) + "[" + nested + "]"
 		return typ, typ + "{Value:" + v + "}"
 	}
+	if generic && standardVector(base) {
+		inner, ok := unwrapGenericType(rust, strings.TrimSpace(raw))
+		if !ok || inner == "" {
+			return "", ""
+		}
+		return b.managedVector(expr, m.importedPath(inner))
+	}
 	if generic {
 		return "", ""
 	}
-	if strings.ReplaceAll(rust, " ", "") == "&'staticstr" || base == "String" || base == "std::string::String" {
+	return b.stateScalar(base, expr)
+}
+
+func (b *pluginBuilder) stateScalar(base, expr string) (string, string) {
+	if strings.ReplaceAll(base, " ", "") == "&'staticstr" || base == "String" || base == "std::string::String" {
 		if literal := b.label(expr); literal != "" {
 			return "string", literal
 		}

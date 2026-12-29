@@ -91,3 +91,68 @@ func TestManagedVectorDoesNotGuess(t *testing.T) {
 	}
 	vetGenerated(t, r.OutputDir)
 }
+
+func TestManagedVectorFields(t *testing.T) {
+	r, main := pluginApp(t, setupActionsConfig, "", `
+ use tauri::{Manager,State};
+ use std::sync::{Mutex as Lock, RwLock};
+ mod data{
+  use std::sync::{Mutex,RwLock};
+  use std::vec::Vec as Buffer;
+  pub struct Files{
+   pub recent:Mutex<Buffer<String>>,
+   pub selected:RwLock<Vec<bool>>,
+   pub thumbnail: Vec<u8>,
+   pub offsets:Vec<i64>,
+   pub columns:Vec<&'static str>,
+   pub spare: Vec<String>
+  }
+  pub struct Queue(pub Mutex<Vec<String>>);
+ }
+ use data::{Files,Queue};
+ #[tauri::command] fn load(files:State<'_,Files>,queue:State<'_,Queue>){}
+ fn main(){tauri::Builder::default()
+ .manage(Files{recent:Lock::new(vec!["first".into(),"한글".to_string()]),selected:RwLock::new(vec![false;3]),
+   thumbnail:vec![0,128,255], offsets:Vec::from([-1,20]),columns:vec!["a","b"],spare:Vec::with_capacity(1_024)})
+ .setup(|app|{app.manage(Queue(Lock::new(Default::default()))); Ok(())})
+ .invoke_handler(tauri::generate_handler![load])
+ .run(tauri::generate_context!()).unwrap()}
+ `)
+	for _, piece := range []string{
+		`Recent: tauricmd.Mutex[[]string]{Value: []string{"first", "한글"}}`,
+		`Selected: tauricmd.RwLock[[]bool]{Value: slices.Repeat([]bool{false}, 3)}`,
+		`Thumbnail: tauricmd.Bytes{uint8(0), uint8(128), uint8(255)}`,
+		`Offsets: []int64{int64(-1), int64(20)}`,
+		`Columns: []tauricmd.StaticStr{tauricmd.StaticStr("a"), tauricmd.StaticStr("b")}`,
+		`Spare: make([]string, 0, 1024)`,
+		`gourirt.Manage(app, ManagedQueue{Value: tauricmd.Mutex[[]string]{Value: []string{}}})`,
+	} {
+		if !strings.Contains(main, piece) {
+			t.Errorf("missing %s: %v", piece, r.Warnings)
+		}
+	}
+	vetGenerated(t, r.OutputDir)
+}
+
+func TestManagedVectorExpectedType(t *testing.T) {
+	b := pluginBuilder{scope: &rustModule{}}
+	for _, tc := range []struct{ rust, expr, typ string }{
+		{"u8", "vec![]", "tauricmd.Bytes"},
+		{"u8", "Vec::new()", "tauricmd.Bytes"},
+		{"u16", "Vec::default()", "[]uint16"},
+		{"i16", "std::default::Default::default()", "[]int16"},
+		{"String", "std::vec::Vec::with_capacity(4usize)", "[]string"},
+		{"String", "Vec::<String>::from([\"\uD55C\".into()])", "[]string"},
+		{"u8", "vec![256]", ""},
+		{"i8", "Vec::<u8>::new()", ""},
+		{"String", "other::Vec::new()", ""},
+		{"String", "Vec::with_capacity(limit())", ""},
+		{"String", "Vec::with_capacity(-1)", ""},
+		{"unknown::Type", "Vec::new()", ""},
+	} {
+		typ, value := b.managedVector(tc.expr, tc.rust)
+		if typ != tc.typ || (value == "") != (tc.typ == "") {
+			t.Errorf("%s for Vec<%s> = (%s,%s), want %s", tc.expr, tc.rust, typ, value, tc.typ)
+		}
+	}
+}

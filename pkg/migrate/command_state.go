@@ -266,7 +266,7 @@ func (b *pluginBuilder) managedValue(expr string) (typ, value string) {
 			return "string", literal
 		}
 	}
-	if typ, value := b.managedVector(expr); typ != "" {
+	if typ, value := b.managedVector(expr, ""); typ != "" {
 		return typ, value
 	}
 	return b.managedRecord(expr)

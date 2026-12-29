@@ -19,21 +19,24 @@ func managedSliceType(element string) string {
 // Rust infers the type from the initializer, independently of any State
 // argument. For example vec![0, 255u8] registers Vec<u8>, whereas vec![0,255]
 // registers Vec<i32>. Never infer a type from the first command to run.
-func (b *pluginBuilder) managedElements(items []string) (string, []string) {
-	var suffix string
-	for _, item := range items {
-		if m := managedNumber.FindStringSubmatch(item); m != nil && m[3] != "" {
-			suffix = m[3]
-			break
+func (b *pluginBuilder) managedElements(items []string, rust string) (string, []string) {
+	if rust == "" {
+		for _, item := range items {
+			if m := managedNumber.FindStringSubmatch(item); m != nil && m[3] != "" {
+				rust = m[3]
+				break
+			}
 		}
 	}
-	var typ string
+	typ := managedScalar(rust)
 	values := make([]string, len(items))
 	for i, item := range items {
-		if m := managedNumber.FindStringSubmatch(item); m != nil && m[3] == "" {
-			item += suffix
+		var t, value string
+		if rust == "" || typ == "tauricmd.StaticStr" {
+			t, value = b.managedValue(item)
+		} else {
+			t, value = b.stateScalar(rust, item)
 		}
-		t, value := b.managedValue(item)
 		if t == "" || (typ != "" && t != typ) {
 			return "", nil
 		}
@@ -52,27 +55,63 @@ func repeatableState(t string) bool {
 	return false
 }
 
-func (b *pluginBuilder) managedVector(expr string) (string, string) {
+func stateCount(arg string) string {
+	m := managedNumber.FindStringSubmatch(strings.TrimSpace(arg))
+	if m == nil || m[1] != "" || (m[3] != "" && m[3] != "usize") {
+		return ""
+	}
+	n, err := strconv.ParseUint(strings.ReplaceAll(m[2], "_", ""), 10, 31)
+	if err != nil {
+		return ""
+	}
+	return strconv.FormatUint(n, 10)
+}
+
+// The defining module supplies a field's element type. An explicit
+// Vec::<T> at the construction site uses that site's imports instead.
+func (b *pluginBuilder) managedVector(expr, rust string) (string, string) {
+	if rust != "" && managedScalar(rust) == "" {
+		return "", ""
+	}
 	var body string
 	if prefix, tail, found := strings.Cut(expr, "!"); found && !strings.ContainsAny(prefix, "([{\"") {
 		switch b.scope.pluginPath(strings.TrimSpace(prefix)) {
 		case "vec", "std::vec", "alloc::vec":
+			body = strings.TrimSpace(tail)
 		default:
 			return "", ""
 		}
-		body = strings.TrimSpace(tail)
 	} else if name, arg, ok := b.call(expr); ok {
-		if path, found := strings.CutSuffix(name, "::from"); found && standardVector(path) {
+		at := strings.LastIndex(name, "::")
+		if at < 0 {
+			return "", ""
+		}
+		path, method := name[:at], name[at+2:]
+		if base, rest, typed := strings.Cut(path, "::<"); typed {
+			if !strings.HasSuffix(rest, ">") {
+				return "", ""
+			}
+			item := b.scope.importedPath(strings.TrimSpace(strings.TrimSuffix(rest, ">")))
+			if managedScalar(item) == "" || (rust != "" && managedScalar(rust) != managedScalar(item)) {
+				return "", ""
+			}
+			path, rust = base, item
+		}
+		if !standardVector(path) && !(method == "default" && (path == "Default" || path == "std::default::Default" || path == "core::default::Default")) {
+			return "", ""
+		}
+		switch method {
+		case "from":
 			body = arg
-		} else if path, found := strings.CutSuffix(name, "::new"); found && arg == "" {
-			// Vec::new() alone has no element type. The explicit turbofish does.
-			base, rest, typed := strings.Cut(path, "::<")
-			if typed && standardVector(base) && strings.HasSuffix(rest, ">") {
-				rust := b.scope.importedPath(strings.TrimSpace(strings.TrimSuffix(rest, ">")))
-				if element := managedScalar(rust); element != "" {
-					typ := managedSliceType(element)
-					return typ, typ + "{}"
-				}
+		case "new", "default":
+			if arg == "" && rust != "" {
+				typ := managedSliceType(managedScalar(rust))
+				return typ, typ + "{}"
+			}
+		case "with_capacity":
+			if n := stateCount(arg); n != "" && rust != "" {
+				typ := managedSliceType(managedScalar(rust))
+				return typ, "make(" + typ + ",0," + n + ")"
 			}
 		}
 	}
@@ -84,23 +123,15 @@ func (b *pluginBuilder) managedVector(expr string) (string, string) {
 	}
 	body = strings.TrimSpace(body[1 : len(body)-1])
 	if parts := splitTopLevel(body, ';'); len(parts) == 2 {
-		count := strings.TrimSpace(parts[1])
-		m := managedNumber.FindStringSubmatch(count)
-		if m == nil || m[1] != "" || (m[3] != "" && m[3] != "usize") {
-			return "", ""
-		}
-		n, err := strconv.ParseUint(strings.ReplaceAll(m[2], "_", ""), 10, 31)
-		if err != nil {
-			return "", ""
-		}
-		elem, x := b.managedValue(strings.TrimSpace(parts[0]))
-		if !repeatableState(elem) {
+		n := stateCount(parts[1])
+		elem, x := b.managedElements([]string{strings.TrimSpace(parts[0])}, rust)
+		if n == "" || !repeatableState(elem) {
 			return "", ""
 		}
 		typ := managedSliceType(elem)
-		return typ, "slices.Repeat(" + typ + "{" + x + "}," + strconv.FormatUint(n, 10) + ")"
+		return typ, "slices.Repeat(" + typ + "{" + x[0] + "}," + n + ")"
 	}
-	elem, items := b.managedElements(menuArgs(body))
+	elem, items := b.managedElements(menuArgs(body), rust)
 	if elem == "" {
 		return "", ""
 	}

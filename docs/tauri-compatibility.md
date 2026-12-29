@@ -1781,7 +1781,10 @@ For `State<'_, Mutex<Vec<String>>>` the Go method receives
 `Vec::<String>::new()`, array literals in `Vec::from`, and `vec!`
 with known elements or a repeated scalar. The initializer determines
 the registration type. For example, `vec![0, 255]` registers `[]int32`
-and `vec![0, 255u8]` registers `tauricmd.Bytes`.
+and `vec![0, 255u8]` registers `tauricmd.Bytes`. In a non-Serde state
+record, a vector field also supplies its element type to `Vec::new()`,
+`Vec::with_capacity(n)`, `Default::default()` and vector literals.
+This also applies inside a `Mutex` or `RwLock`.
 
 A direct record or tuple constructor
 can supply those fields and static string slices without deriving Serde.
