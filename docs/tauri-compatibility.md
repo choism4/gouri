@@ -656,6 +656,30 @@ bounds in the 2.13.1 comparison.
 The last setup option wins. Returning an error stops startup and wraps
 the error in the result of `app.Run()`.
 
+For Tauri's `App::run` callback, set `WithRunEvent`. It receives the
+live `AppHandle` and a typed event after plugin dispatch. `RunEventReady`
+follows setup. Use `RunEventWindowEvent` and `RunEventWebviewEvent`
+for labeled events. Menu, tray, resume, opened URL, reopen and
+main-events-cleared events retain their own variants.
+
+Closing the last window can trigger a separate request to quit.
+For example, a tray app can keep running without visible windows and
+still honor explicit exit codes.
+
+```go
+opts = append(opts, gourirt.WithRunEvent(func(app gourirt.AppHandle, event gourirt.RunEvent) {
+    if e, ok := event.(gourirt.RunEventExitRequested); ok && e.Code == nil {
+        _ = e.PreventExit()
+    }
+}))
+```
+
+Call `PreventExit` during the callback. A restart request always
+continues. `RunEventExit` runs before final cleanup. Use
+`code, err := gourirt.RunReturn(app)` in place of `app.Run()` when
+the Go caller needs to handle a nonzero status. The two entry points
+share one event loop and one cleanup path. An application runs once.
+
 Register a close handler on the application to keep a window alive in
 the background. For example, this handler applies only to the editor.
 

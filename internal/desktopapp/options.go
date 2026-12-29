@@ -32,6 +32,11 @@ func WithState[T any](value T) Option {
 	}
 }
 
+// WithRunEvent sets the callback passed to the native event loop.
+func WithRunEvent(fn tauri.RunCallback) Option {
+	return func(a *App) { a.set.runEvent = fn }
+}
+
 // WithSetup runs fn once on the owner thread after the configured windows
 // and assets are ready and before the Ready event.
 func WithSetup(fn func(core.App) error) Option {

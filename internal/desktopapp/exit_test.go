@@ -23,12 +23,15 @@ func (c *closed) Close() error { (*c)(); return nil }
 // main of an application knows no such error and would end with 1.
 func TestRunExitCode(t *testing.T) {
 	for _, tc := range []struct {
-		name string
-		code int
-		want []any
+		name      string
+		code      int
+		runReturn bool
+		want      []any
 	}{
-		{"another code ends the process", 42, []any{"cleaned up", 42}},
-		{"zero returns", 0, []any{"cleaned up", "returned"}},
+		{"another code ends the process", 42, false, []any{"cleaned up", 42}},
+		{"zero returns", 0, false, []any{"cleaned up", "returned"}},
+		{"run_return accepts nonzero", 42, true, []any{"cleaned up", "returned"}},
+		{"run_return accepts zero", 0, true, []any{"cleaned up", "returned"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			desktopowner.ReleaseForTest(t)
@@ -66,7 +69,12 @@ func TestRunExitCode(t *testing.T) {
 						panic(r)
 					}
 				}()
-				if err := app.Run(); err != nil {
+				if tc.runReturn {
+					code, err := app.(*App).RunReturn()
+					if err != nil || code != int32(tc.code) {
+						t.Errorf("RunReturn returned %d, %v", code, err)
+					}
+				} else if err := app.Run(); err != nil {
 					t.Errorf("Run: %v", err)
 				}
 				got = append(got, "returned")

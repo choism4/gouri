@@ -53,6 +53,7 @@ var _ core.App = (*App)(nil)
 type settings struct {
 	states      []func(*tauri.Builder) (*tauri.Builder, error)
 	setup       func() error
+	runEvent    tauri.RunCallback
 	menu        func(*tauri.AppHandle) (*tauri.Menu, error)
 	menuEvents  []func(*tauri.AppHandle, tauri.MenuEvent)
 	trayEvents  []func(*tauri.AppHandle, tauri.TrayIconEvent)
@@ -141,15 +142,30 @@ var endProcess = os.Exit // a test replaces it
 // Run runs the event loop until the application ends. It ends the process, as run of tao does with every code, if the
 // application asked for one other than zero (plugin:process|exit). Everything is cleaned up by then, but deferred
 // functions of the caller do not run. It returns in all other cases. An application that has to go on after an exit of
-// its page gives the process plugin a backend of its own.
+// its page can call RunReturn.
 func (a *App) Run() error {
-	err := a.platform.Run()
-	if a.scratch != "" {
-		_ = os.RemoveAll(a.scratch) // what WebView2 still has open stays
-	}
+	err := a.run()
 	var exit desktopadapter.ExitError
 	if errors.As(err, &exit) {
 		endProcess(int(exit.Code))
+	}
+	return err
+}
+
+// RunReturn returns the native exit status after the same cleanup as Run.
+func (a *App) RunReturn() (int32, error) {
+	err := a.run()
+	var exit desktopadapter.ExitError
+	if errors.As(err, &exit) {
+		return exit.Code, nil
+	}
+	return 0, err
+}
+
+func (a *App) run() error {
+	err := a.platform.Run()
+	if a.scratch != "" {
+		_ = os.RemoveAll(a.scratch) // what WebView2 still has open stays
 	}
 	return err
 }
@@ -177,6 +193,7 @@ func (a *App) options(serve Serve) (desktopadapter.Options, error) {
 	return desktopadapter.Options{
 		Settings:     s,
 		Setup:        a.set.setup,
+		RunEvent:     a.set.runEvent,
 		Logger:       a.set.logger,
 		SmokeTimeout: a.set.smoke.SmokeTimeout,
 		Hooks:        a.hooks,

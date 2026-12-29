@@ -41,6 +41,9 @@ func platformOptions(opts AppOptions) []desktopapp.Option {
 			out = append(out, registration.option)
 		}
 	}
+	if opts.RunEvent != nil {
+		out = append(out, desktopapp.WithRunEvent(nativeRunHandler(opts.RunEvent)))
+	}
 	if opts.Setup != nil {
 		out = append(out, desktopapp.WithSetup(opts.Setup))
 	}

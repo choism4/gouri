@@ -95,6 +95,8 @@ type Options struct {
 	// desktopadapter translates or synthesizes lifecycle callbacks (for example,
 	// before forgetAll runs on RunEventExit).
 	OnRunEvent func(tauri.RunEvent)
+	// RunEvent is the application callback after plugin dispatch.
+	RunEvent tauri.RunCallback
 	// Builder is tauri.NewBuilder if it is nil.
 	Builder func(tauriruntime.RuntimeType) *tauri.Builder
 }
@@ -819,12 +821,15 @@ func (a *App) RegisterPortPlugin(p *tauri.Plugin) error {
 }
 
 // event gets the events of the loop, after the plugins did.
-func (a *App) event(_ *tauri.AppHandle, e tauri.RunEvent) {
+func (a *App) event(app *tauri.AppHandle, e tauri.RunEvent) {
 	a.mu.Lock()
 	observe := a.opts.OnRunEvent
 	a.mu.Unlock()
 	if observe != nil {
 		observe(e)
+	}
+	if fn := a.opts.RunEvent; fn != nil {
+		fn(app, e)
 	}
 	switch v := e.Runtime.(type) {
 	case tauriruntime.RunEventUserEvent:

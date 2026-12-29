@@ -20,7 +20,7 @@
 // [WithOnNavigation],
 // [AddTrayIcon], [WithOnTrayIconEvent], [OnTrayIconEvent],
 // [WithOnPageLoad], [WithOnDownload], [WithOnWindowCloseRequested],
-// [WithOnExitRequested], [WithOnOpenURLs], [WithOnReopen], [WithDevMode], and
+// [WithRunEvent], [WithOnExitRequested], [WithOnOpenURLs], [WithOnReopen], [WithDevMode], and
 // [WithSmokeTest].
 //
 // # Main-Thread Dispatch

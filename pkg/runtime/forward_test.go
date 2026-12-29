@@ -87,6 +87,7 @@ func TestAllAppOptionsForwarded(t *testing.T) {
 		return 200, nil, nil
 	}
 	full := AppOptions{
+		RunEvent:                     func(AppHandle, RunEvent) {},
 		States:                       collectOptions(WithState("fixture")).States,
 		Setup:                        func(core.App) error { return nil },
 		Logger:                       slog.New(slog.NewTextHandler(io.Discard, nil)),

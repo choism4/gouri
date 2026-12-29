@@ -10,6 +10,9 @@ type WebviewEvent interface{ webviewEvent() }
 // StateRegistration keeps AppOptions portable outside desktop builds.
 type StateRegistration struct{}
 
+// RunEventHandler is available on the desktop.
+type RunEventHandler struct{}
+
 // WindowEvent lets AppOptions remain portable. Only desktop systems have
 // concrete window events and a dispatcher that creates them.
 type WindowEvent interface{ windowEvent() }
