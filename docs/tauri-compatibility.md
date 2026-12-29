@@ -231,8 +231,18 @@ can translate simple native calls and URL conditions. A callback it
 cannot translate in full is marked for manual migration. Check navigation
 restrictions before loading any external page.
 
-A plugin command can share a name
-with an application command. The plugin only sees its own name after
+For a local `tauri-plugin-*` Cargo dependency, `gouri migrate` also reads
+the plugin's own library, permission files and guest bundle. This covers a
+non-optional direct `path` dependency inside the project, including Cargo
+renames, with the usual `links` name, `src/lib.rs` and a static
+`tauri_plugin::Builder::new(COMMANDS)` in the build script. Gouri reads
+the files without executing the script. `global_api_script_path` provides
+the JS API when `withGlobalTauri` is enabled. Only a registered plugin
+gets runtime handlers and its initialization script. The generated code
+uses the dependency's own global scope. Port computed builds, conditional
+registrations and dependencies outside the project manually.
+
+A plugin command can share a name with an application command. The plugin only sees its own name after
 the pipe. Port the handler bodies and any callback code marked for
 manual migration. For example, this provides `plugin:reader|title`:
 

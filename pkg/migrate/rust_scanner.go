@@ -6,6 +6,7 @@ import (
 	"go/token"
 	"path"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"unicode"
@@ -50,7 +51,28 @@ func scanRustProjectWithCargo(srcTauriDir string, includeTests, forBackend bool,
 	combined.injectedTypes = make(map[string]bool)
 	combined.warnings = append(combined.warnings, readWarnings...)
 
-	scans := scanModuleFiles(files, features, includeTests, forBackend && !includeTests && len(readWarnings) == 0)
+	ready := forBackend && !includeTests && len(readWarnings) == 0
+	scans := scanModuleFiles(files, features, includeTests, ready)
+	if ready && len(member.pathPlugins) != 0 {
+		var appModules []*rustModule
+		for _, scan := range scans {
+			appModules = append(appModules, scan.modules...)
+		}
+		if hasAppBuilder(appModules) {
+			for _, plugin := range member.pathPlugins {
+				if slices.ContainsFunc(appModules, func(m *rustModule) bool { return m.path == "crate::"+plugin.alias }) {
+					combined.warnings = append(combined.warnings, "local module shadows plugin crate "+plugin.alias)
+					continue
+				}
+				local, err := plugin.scans()
+				if err != nil {
+					combined.warnings = append(combined.warnings, fmt.Sprintf("tauri-plugin-%s: %v", plugin.name, err))
+					continue
+				}
+				scans = append(scans, local...)
+			}
+		}
+	}
 	for _, fileScan := range scans {
 		combined.modules = append(combined.modules, fileScan.modules...)
 		combined.structs = append(combined.structs, fileScan.structs...)
@@ -67,7 +89,7 @@ func scanRustProjectWithCargo(srcTauriDir string, includeTests, forBackend bool,
 
 	var builders pluginSetups
 	var startup desktopSetup
-	if forBackend && !includeTests && len(readWarnings) == 0 {
+	if ready {
 		resolveSourcePlugins(&combined, srcTauriDir)
 		selectRegisteredCommands(&combined)
 		aliases := member.pluginAliases()
@@ -172,6 +194,10 @@ func parseRustSourceRaw(relFile, src string, includeTests bool) rawRustScan {
 }
 
 func (target commandTarget) parseRustSource(relFile, src, moduleName string, includeTests bool) rawRustScan {
+	return target.parseCrateSource(relFile, src, moduleName, includeTests, nil)
+}
+
+func (target commandTarget) parseCrateSource(relFile, src, moduleName string, includeTests bool, plugin *pathPlugin) rawRustScan {
 	cleaned := stripRustCommentsPreserveLines(src)
 	out := rawRustScan{
 		injectedTypes: make(map[string]bool),
@@ -185,6 +211,7 @@ func (target commandTarget) parseRustSource(relFile, src, moduleName string, inc
 	}
 	var candidates []candidate
 	scopes := []*rustModule{newRustModule(moduleName)}
+	scopes[0].dependency = plugin
 	scopes[0].commandTarget = target
 	scopes[0].conditional = target.unknown || target.guard != ""
 	out.modules = append(out.modules, scopes[0])
@@ -461,6 +488,7 @@ func (target commandTarget) parseRustSource(relFile, src, moduleName string, inc
 					p++
 				} else if p < n && cleaned[p] == '{' {
 					module := newRustModule(modulePath)
+					module.dependency = plugin
 					module.conditional = parent.conditional || conditionalPlugin(pendingAttrs)
 					module.commandTarget = parent.commandTarget.restrict(pendingAttrs)
 					scopes = append(scopes, module)

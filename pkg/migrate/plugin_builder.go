@@ -134,6 +134,9 @@ func resolvePluginSetups(modules []*rustModule, project string) pluginSetups {
 	}
 	items := defaultSymbols(modules)
 	for _, scope := range modules {
+		if scope.dependency != nil {
+			continue
+		}
 		for _, fn := range scope.pluginFunctions {
 			body := fn.body
 			masked := maskRustLiterals(body)

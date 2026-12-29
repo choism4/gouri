@@ -216,6 +216,9 @@ func (b aclBuildScript) manifest(name, expr string) (json.RawMessage, error) {
 		}
 		files = append([]json.RawMessage{generated}, files...)
 	}
+	return pluginPermissionManifest(commands, files)
+}
+func pluginPermissionManifest(commands []string, files []json.RawMessage) (json.RawMessage, error) {
 	manifest, err := appacl.Manifest(commands, files)
 	if err != nil {
 		return nil, err

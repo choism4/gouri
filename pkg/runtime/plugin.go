@@ -24,6 +24,7 @@ type TauriPlugin = tauripluginref.Plugin
 // The application's capabilities must allow plugin:name|command just as in
 // the original Tauri app. Registration does not grant any permissions.
 type PluginBuilder struct {
+	global   string
 	inner    *tauri.PluginBuilder
 	commands map[string]desktopadapter.PluginCommand
 	err      error
@@ -43,6 +44,14 @@ func (b *PluginBuilder) set(p *tauri.PluginBuilder, err error) *PluginBuilder {
 	if b.err == nil {
 		b.inner, b.err = p, err
 	}
+	return b
+}
+
+// GlobalAPIScript supplies a Cargo plugin's api-iife.js. The desktop
+// host loads it with the other guest APIs when app.withGlobalTauri is set.
+// Use JSInitScript for code that runs regardless of that option.
+func (b *PluginBuilder) GlobalAPIScript(script string) *PluginBuilder {
+	b.global = script
 	return b
 }
 
@@ -210,6 +219,7 @@ func (b *PluginBuilder) TryBuild() (TauriPlugin, error) {
 	if err != nil {
 		return TauriPlugin{}, err
 	}
+	plugin.GlobalAPI = b.global
 	return TauriPlugin{Name: plugin.Name, Port: plugin}, nil
 }
 

@@ -246,6 +246,8 @@ func projectCrates(srcTauriDir string, requested []string, build bool) map[strin
 }
 
 type cargoMember struct {
+	pathPlugins      []*pathPlugin
+	pathWarnings     []string
 	versions         map[string]string
 	manifest, fields map[string]any
 	lockDir          string
@@ -277,6 +279,7 @@ func loadCargoMember(root, abs string) cargoMember {
 	}
 	member := cargoMember{manifest: manifest, lockDir: lockDir, fields: fields, unifiedFeatures: cargoResolverOne(rootManifest)}
 	member.versions = lockedVersions(project, member)
+	member.readPathPlugins(project, dir)
 	return member
 }
 

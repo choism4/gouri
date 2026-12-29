@@ -182,6 +182,9 @@ func resolveSourcePlugins(raw *rawRustScan, project string) {
 			for _, p := range fn.plugins {
 				builders = append(builders, p)
 				b := pluginBuilder{scope: p.scope, symbols: symbols, project: project, file: p.file}
+				if m.dependency != nil {
+					b.project = m.dependency.dir
+				}
 				p.name, _ = strconv.Unquote(b.label(p.nameExpr))
 				p.resolveCallbacks(b)
 				if p.scriptExpr != "" {
@@ -209,7 +212,7 @@ func resolveSourcePlugins(raw *rawRustScan, project string) {
 	}
 	for _, m := range raw.modules {
 		for _, fn := range m.pluginFunctions {
-			if !entryFunction.MatchString(fn.body) {
+			if m.dependency != nil || !entryFunction.MatchString(fn.body) {
 				continue
 			}
 			if _, all := fn.target.onDesktop(); !all {

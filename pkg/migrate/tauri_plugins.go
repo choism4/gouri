@@ -269,7 +269,7 @@ func (p translatedPlugin) registration(c crate, setup pluginSetup, locked string
 
 // Keep one registration per distinct call in main.go. Iterate in plugin
 // order so single-instance still runs before any other plugin on every OS.
-func tauriPluginBlock(member cargoMember, configs map[string]core.Config, rust string, builders pluginSetups, http map[cargoTarget][]string) (names, warnings []string, code pluginCode) {
+func tauriPluginBlock(member cargoMember, configs map[string]core.Config, rust string, builders pluginSetups, http map[cargoTarget][]string, local ...*sourcePlugin) (names, warnings []string, code pluginCode) {
 	variants := make(map[string][]pluginVariant)
 	n := 0
 	for _, platform := range tauriPlatforms {
@@ -282,6 +282,9 @@ func tauriPluginBlock(member cargoMember, configs map[string]core.Config, rust s
 			n++
 			target := cargoTarget{platform: platform, arch: arch}
 			crates := selection.dependenciesFor(member.manifest, false, target)
+			for _, p := range member.pathPlugins {
+				delete(crates, "tauri-plugin-"+p.name)
+			}
 			warnings = append(warnings, missingPluginWarnings(crates)...)
 			for _, p := range translatedPlugins {
 				dep, ok := crates["tauri-plugin-"+p.name]
@@ -382,6 +385,14 @@ func tauriPluginBlock(member cargoMember, configs map[string]core.Config, rust s
 	flush()
 	if body.Len() > 0 {
 		code.calls = "\n\t// Register the Cargo plugins enabled for this build target." + body.String()
+	}
+	for _, p := range member.pathPlugins {
+		if slices.ContainsFunc(local, func(plugin *sourcePlugin) bool { return plugin.scope.dependency == p }) {
+			names = append(names, p.name)
+		}
+		if p.global != "" {
+			code.calls += fmt.Sprintf("\nopts=append(opts,gourirt.WithTauriPlugins(tauriplugin.GuestOnly(gourirt.NewPluginBuilder(%q).GlobalAPIScript(%q).Build())))", p.name, p.global)
+		}
 	}
 	code.drivers = uniqueSorted(code.drivers)
 	return names, uniqueSorted(warnings), code

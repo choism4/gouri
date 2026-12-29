@@ -72,20 +72,28 @@ func (sub moduleDeclaration) file(files map[string]int, parent, module string) (
 // Visit mod declarations before their source files. Keep original file
 // order when merging for stable type aliases and command names.
 func scanModuleFiles(files []rustSourceFile, features rustFeatures, includeTests, inherit bool) []rawRustScan {
+	return scanCrateModules(files, features, includeTests, inherit, nil)
+}
+
+func scanCrateModules(files []rustSourceFile, features rustFeatures, includeTests, inherit bool, plugin *pathPlugin) []rawRustScan {
 	out := make([]rawRustScan, len(files))
 	known := map[string]int{}
 	queue := make([]int, 0, len(files))
 	declarations := make([][]moduleDeclaration, len(files))
 	for i, f := range files {
 		known[f.relPath] = i
-		if !inherit || sourceModule(f.relPath) == "crate" {
+		root := sourceModule(f.relPath) == "crate"
+		if plugin != nil {
+			root = f.relPath == "src/lib.rs"
+		}
+		if !inherit || root {
 			queue = append(queue, i)
 		}
 	}
-	// Keep scanning standalone source trees that don't have lib.rs or main.rs.
-	// A file can be referenced from more than one crate root. Parse it once.
+	// App scans also discover standalone source fragments. For path
+	// plugins only follow declarations from the library root.
 	seen := make([]bool, len(files))
-	for next := 0; len(queue) > 0 || next < len(files); {
+	for next := 0; len(queue) > 0 || plugin == nil && next < len(files); {
 		var i int
 		if len(queue) > 0 {
 			i, queue = queue[0], queue[1:]
@@ -99,6 +107,9 @@ func scanModuleFiles(files []rustSourceFile, features rustFeatures, includeTests
 		seen[i] = true
 		src := files[i]
 		module := sourceModule(src.relPath)
+		if plugin != nil {
+			module = "crate::" + plugin.alias
+		}
 		parent := commandTarget{features: features}
 		testOnly := false
 		if decls := declarations[i]; len(decls) > 0 {
@@ -114,7 +125,7 @@ func scanModuleFiles(files []rustSourceFile, features rustFeatures, includeTests
 				parent = moduleTarget(targets)
 			}
 		}
-		scan := parent.parseRustSource(src.relPath, src.src, module, includeTests)
+		scan := parent.parseCrateSource(src.relPath, src.src, module, includeTests, plugin)
 		if inherit {
 			for _, sub := range scan.external {
 				child, ok := sub.file(known, src.relPath, module)

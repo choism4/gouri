@@ -188,7 +188,7 @@ func (c RustCommand) emitInjected(buf *bytes.Buffer, before int) {
 		case "GlobalScope":
 			// The command macro uses the defining crate. An inline plugin
 			// belongs to the app even when called with a plugin prefix.
-			fmt.Fprintf(buf, "%s,err:=tauricmd.GlobalScopeFromContext[%s](ctx,\"\")\nif err!=nil{return nil,err}\n", p.GoName, p.GoType)
+			fmt.Fprintf(buf, "%s,err:=tauricmd.GlobalScopeFromContext[%s](ctx,%q)\nif err!=nil{return nil,err}\n", p.GoName, p.GoType, c.scopePlugin)
 		case "WebviewWindow":
 			buf.WriteString("if err:=tauricmd.RequireWebviewWindow(ctx);err!=nil{return nil,err}\n")
 		}

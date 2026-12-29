@@ -10,6 +10,7 @@ import (
 // Scopes stay private to the scanner. Reports retain the original Rust
 // expressions, even when different paths require distinct Go type names.
 type rustModule struct {
+	dependency      *pathPlugin
 	pluginAliases   map[string]string
 	pluginFunctions []pluginFunction
 	conditional     bool
@@ -68,6 +69,9 @@ func (m *rustModule) absolute(p string) string {
 	first, rest, more := strings.Cut(p, "::")
 	switch first {
 	case "crate":
+		if m.dependency != nil {
+			return "crate::" + m.dependency.alias + strings.TrimPrefix(p, "crate")
+		}
 		return p
 	case "self":
 		return m.path + strings.TrimPrefix(p, "self")

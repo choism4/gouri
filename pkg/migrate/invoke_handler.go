@@ -307,7 +307,8 @@ func selectRegisteredCommands(raw *rawRustScan) {
 	byName := make(map[string][]handlerArm)
 	listed := make(map[*rawRustCommand]bool)
 	pluginBindings := make(map[*rawRustCommand][]*rawRustCommand)
-	hasPlugins := slices.ContainsFunc(raw.handlers, func(h invokeHandler) bool { return h.plugin != nil })
+	hasPlugins := slices.ContainsFunc(raw.handlers, func(h invokeHandler) bool { return h.plugin != nil }) ||
+		slices.ContainsFunc(raw.commands, func(c rawRustCommand) bool { return c.scope.dependency != nil })
 	// Falling back to every annotated function when a plugin is present
 	// could publish that plugin's commands under unqualified names.
 	// Resolve each namespace independently. A computed application
@@ -399,7 +400,7 @@ handlers:
 		if guard, ok := registered[c]; ok {
 			c.cmd.platform = guard
 			selected = append(selected, *c)
-		} else if unresolved[nil] || len(pluginBindings[c]) != 0 {
+		} else if unresolved[nil] || len(pluginBindings[c]) != 0 || c.scope.dependency != nil {
 			continue
 		} else if listed[c] {
 			raw.warnings = append(raw.warnings, fmt.Sprintf("%s:%d: command %q shadowed by an earlier handler for the same name", c.cmd.SourceFile, c.cmd.Line, c.cmd.Name))

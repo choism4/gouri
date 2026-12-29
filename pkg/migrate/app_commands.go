@@ -18,6 +18,10 @@ import (
 // scanAppManifest preserves hand-written permission files in source order.
 // Reading through an os.Root keeps the generated application self-contained.
 func scanAppManifest(srcTauriDir string) (core.SecurityConfig, []string, error) {
+	return scanCargoAppManifest(srcTauriDir, loadCargoMember(filepath.Dir(srcTauriDir), srcTauriDir))
+}
+
+func scanCargoAppManifest(srcTauriDir string, member cargoMember) (core.SecurityConfig, []string, error) {
 	var security core.SecurityConfig
 	inlined, err := scanInlinedPlugins(srcTauriDir)
 	if err != nil {
@@ -64,7 +68,16 @@ func scanAppManifest(srcTauriDir string) (core.SecurityConfig, []string, error) 
 	}
 	declared, warnings, err := scanDeclaredCommands(srcTauriDir, generated)
 	security.DeclaredCommands = declared
-	return security, warnings, err
+	for _, plugin := range member.pathPlugins {
+		if security.InlinedPlugins == nil {
+			security.InlinedPlugins = make(map[string]json.RawMessage)
+		}
+		if _, exists := security.InlinedPlugins[plugin.name]; exists {
+			return security, nil, fmt.Errorf("multiple permission manifests for plugin %q", plugin.name)
+		}
+		security.InlinedPlugins[plugin.name] = plugin.permissions
+	}
+	return security, append(warnings, member.pathWarnings...), err
 }
 
 func readPermissionFiles(files []aclInput) ([]json.RawMessage, error) {

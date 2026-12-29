@@ -340,7 +340,7 @@ func translateProjectConfig(opts ProjectConfigOptions, member cargoMember, cli *
 		fileName:     filepath.Base(confPath),
 		baseConfig:   &base,
 	}
-	manifest, declaredWarnings, err := scanAppManifest(opts.SrcTauriDir)
+	manifest, declaredWarnings, err := scanCargoAppManifest(opts.SrcTauriDir, member)
 	if err != nil {
 		return res, err
 	}

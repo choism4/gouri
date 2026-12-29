@@ -277,7 +277,7 @@ func Run(opts Options) (Report, error) {
 	var tauriPlugins, pluginWarnings []string
 	var pluginBlock pluginCode
 	if shouldEmitMain {
-		tauriPlugins, pluginWarnings, pluginBlock = tauriPluginBlock(member, configs, rustText(filepath.Join(srcTauriDir, "src")), scanRes.pluginBuilders, conditions.http)
+		tauriPlugins, pluginWarnings, pluginBlock = tauriPluginBlock(member, configs, rustText(filepath.Join(srcTauriDir, "src")), scanRes.pluginBuilders, conditions.http, scanRes.sourcePlugins...)
 		pluginBlock.sourcePlugins = len(scanRes.sourcePlugins) > 0
 		if cfg.App.TauriWindowDefaults {
 			pluginBlock.desktop = scanRes.desktop
