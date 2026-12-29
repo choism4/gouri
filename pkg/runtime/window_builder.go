@@ -35,6 +35,10 @@ const (
 	ThemeDark               = tauriutils.ThemeDark
 )
 
+// WindowColor holds the four RGBA channels for SetBackgroundColor.
+// Pass nil to restore the default background.
+type WindowColor = tauriutils.Color
+
 // TitleBarStyle selects how the title bar overlaps content on macOS.
 type TitleBarStyle = tauriutils.TitleBarStyle
 
@@ -104,6 +108,8 @@ type WebviewWindow interface {
 	IsAlwaysOnTop() (bool, error)
 	SetTitle(string) error
 	SetTheme(WindowTheme) error
+	SetTitleBarStyle(TitleBarStyle) error
+	SetBackgroundColor(*WindowColor) error
 	SetSize(WindowSize) error
 	SetMinSize(WindowSize) error
 	SetMaxSize(WindowSize) error

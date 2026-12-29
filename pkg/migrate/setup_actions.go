@@ -18,6 +18,7 @@ type setupStep struct {
 	label             string
 	handle            string
 	call              string
+	guard             string
 }
 
 // Referencing a binding requires its lookup or creation to keep the handle.
@@ -98,9 +99,36 @@ func (p *setupParser) condition(expr, kind string, step *setupStep, bindings map
 	return end
 }
 
+// A cfg block can edit an outer builder only by assigning it back to
+// the same variable. A let binding inside the block would be local.
+func (p *setupParser) builderBlock(body, condition string, bindings map[string]*setupStep, pending *localBuilder) bool {
+	first := len(pending.window.edits)
+	for _, stmt := range splitTopLevel(body, ';') {
+		if strings.TrimSpace(stmt) == "" {
+			continue
+		}
+		lhs, expr, ok := strings.Cut(stmt, "=")
+		if !ok || strings.TrimSpace(lhs) != pending.name {
+			return false
+		}
+		if w, end := p.creation(strings.TrimSpace(expr), bindings, pending); w == nil || end >= 0 {
+			return false
+		}
+	}
+	pending.window.guardEdits(first, condition)
+	return true
+}
+
+func (w *setupWindow) guardEdits(first int, condition string) {
+	for i := first; i < len(w.edits); i++ {
+		w.edits[i].condition = condition
+	}
+}
+
 func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*setupStep, bool) {
 	var steps []*setupStep
 	var pending *localBuilder
+	body = strings.TrimSpace(body)
 	masked := maskRustLiterals(body)
 	for pos := 0; ; {
 		pos = skipSpacesAndNewlines(body, pos)
@@ -109,7 +137,37 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 		}
 		p.next++
 		step := &setupStep{id: p.next}
+		condition, rest, ok := p.scope.commandTarget.features.builderCondition(body[pos:])
+		if !ok || rest == "" {
+			return nil, false
+		}
+		// Both body and rest are trimmed at the end.
+		pos = len(body) - len(rest)
+		if condition != "" && rest[0] == '{' {
+			end, _ := matchBalanced(body, pos, '{', '}')
+			if end <= pos+1 || body[end-1] != '}' {
+				return nil, false
+			}
+			inner := body[pos+1 : end-1]
+			pos = end
+			if pending != nil {
+				if !p.builderBlock(inner, condition, bindings, pending) {
+					return nil, false
+				}
+				continue
+			}
+			step.guard = condition
+			step.present, ok = p.block(inner, maps.Clone(bindings))
+			if !ok {
+				return nil, false
+			}
+			steps = append(steps, step)
+			continue
+		}
 		if guard := setupIfLet.FindStringSubmatch(body[pos:]); guard != nil {
+			if condition != "" && pending != nil {
+				return nil, false
+			}
 			kind, name := guard[1], guard[2]
 			pos += len(guard[0])
 			n := p.condition(body[pos:], kind, step, bindings, pending)
@@ -133,6 +191,9 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 					return nil, false
 				}
 			}
+			if condition != "" {
+				step = &setupStep{guard: condition, present: []*setupStep{step}}
+			}
 			steps = append(steps, step)
 			continue
 		}
@@ -145,11 +206,19 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 		if stmt == "" {
 			continue
 		}
-		// An inactive cfg binding must leave the same builder available
-		// to the next statement. Do not migrate conditional moves to another name.
-		condition, stmt, ok := p.scope.commandTarget.features.builderCondition(stmt)
-		if !ok || condition != "" && pending == nil {
-			return nil, false
+		if condition != "" && pending == nil {
+			// A conditional declaration can shadow a binding in the outer
+			// scope. Only a statement without an escaping binding is safe.
+			if decl := setupLet.FindStringSubmatch(stmt); decl != nil && decl[1] != "_" {
+				return nil, false
+			}
+			step.guard = condition
+			step.present, ok = p.block(stmt+";", maps.Clone(bindings))
+			if !ok {
+				return nil, false
+			}
+			steps = append(steps, step)
+			continue
 		}
 		binding := ""
 		reassigned := false
@@ -193,8 +262,8 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 				if binding == "" || binding == "_" {
 					return nil, false
 				}
-				for i := first; condition != "" && i < len(w.edits); i++ {
-					w.edits[i].condition = condition
+				if condition != "" {
+					w.guardEdits(first, condition)
 				}
 				delete(bindings, binding)
 				pending = &localBuilder{name: binding, window: w}
@@ -296,6 +365,23 @@ func (b *pluginBuilder) setupAction(expr string) (call string, discard bool) {
 		arg = b.label(arg)
 	case "set_theme":
 		arg = b.setupTheme(arg)
+	case "set_title_bar_style":
+		arg = b.setupTitleBarStyle(arg)
+	case "set_background_color":
+		switch b.scope.pluginPath(arg) {
+		case "None", "Option::None", "std::option::Option::None":
+			arg = "nil"
+		default:
+			value, ok := b.someValue(arg)
+			if !ok {
+				return "", false
+			}
+			c := b.setupColor(value)
+			if c == nil {
+				return "", false
+			}
+			arg = fmt.Sprintf("&gourirt.WindowColor{R:%s,G:%s,B:%s,A:%s}", c[0], c[1], c[2], c[3])
+		}
 	case "set_zoom":
 		arg = setupFloat(arg)
 	case "set_size":
@@ -354,6 +440,11 @@ func writeSetupBranches(code *strings.Builder, step *setupStep) {
 
 func writeSetupSteps(code *strings.Builder, steps []*setupStep) {
 	for _, step := range steps {
+		if step.guard != "" {
+			fmt.Fprintf(code, "if %s {\n", step.guard)
+			writeSetupBranches(code, step)
+			continue
+		}
 		if step.call != "" {
 			if step.discard {
 				fmt.Fprintf(code, "_ = %s.%s\n", step.handle, step.call)

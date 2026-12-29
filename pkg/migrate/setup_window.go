@@ -288,37 +288,14 @@ func (b *pluginBuilder) windowEdit(method, arg string) string {
 			return ""
 		}
 	case "title_bar_style":
-		name := b.scope.pluginPath(arg)
-		kind, style, ok := strings.Cut(name, "::TitleBarStyle::")
-		if !ok || (kind != "tauri" && kind != "tauri::utils" && kind != "tauri_utils") {
-			return ""
-		}
-		switch style {
-		case "Visible", "Transparent", "Overlay":
-			arg = "gourirt.TitleBarStyle" + style
-		default:
+		arg = b.setupTitleBarStyle(arg)
+		if arg == "" {
 			return ""
 		}
 	case "background_color":
-		name, components, ok := b.call(arg)
-		if !ok {
+		channels := b.setupColor(arg)
+		if channels == nil {
 			return ""
-		}
-		switch name {
-		case "tauri::window::Color", "tauri::webview::Color", "tauri::utils::config::Color", "tauri_utils::config::Color":
-		default:
-			return ""
-		}
-		channels := splitTopLevel(components, ',')
-		if len(channels) != 4 {
-			return ""
-		}
-		for i, c := range channels {
-			v, ok := setupByte(strings.TrimSpace(c))
-			if !ok {
-				return ""
-			}
-			channels[i] = v
 		}
 		arg = strings.Join(channels, ", ")
 	case "background_throttling":
@@ -380,6 +357,42 @@ func (b *pluginBuilder) windowEdit(method, arg string) string {
 		return ""
 	}
 	return "." + rustIdentToGoPascal(method) + "(" + arg + ")"
+}
+
+func (b *pluginBuilder) setupTitleBarStyle(arg string) string {
+	kind, style, ok := strings.Cut(b.scope.pluginPath(arg), "::TitleBarStyle::")
+	if !ok || (kind != "tauri" && kind != "tauri::utils" && kind != "tauri_utils") {
+		return ""
+	}
+	switch style {
+	case "Visible", "Transparent", "Overlay":
+		return "gourirt.TitleBarStyle" + style
+	}
+	return ""
+}
+
+func (b *pluginBuilder) setupColor(arg string) []string {
+	name, components, ok := b.call(arg)
+	if !ok {
+		return nil
+	}
+	switch name {
+	case "tauri::window::Color", "tauri::webview::Color", "tauri::utils::config::Color", "tauri_utils::config::Color":
+	default:
+		return nil
+	}
+	channels := splitTopLevel(components, ',')
+	if len(channels) != 4 {
+		return nil
+	}
+	for i, c := range channels {
+		v, ok := setupByte(strings.TrimSpace(c))
+		if !ok {
+			return nil
+		}
+		channels[i] = v
+	}
+	return channels
 }
 
 // setupByte reads Rust u8 literals. Unlike Go, a leading zero alone

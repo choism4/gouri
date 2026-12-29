@@ -490,6 +490,9 @@ factor. `w.SetMinSize(nil)` removes the minimum. Migration handles literal
 `LogicalSize::new` and `PhysicalSize::new` calls, the corresponding
 positions, typed missing limits such as `None::<Size>`, `set_theme` and
 `set_zoom`. Use `gourirt.ThemeSystem` to clear the theme override.
+`set_background_color(Some(Color(r, g, b, a)))` applies the four channels
+to the window and the webview in that order. `None` clears the override.
+On macOS, `set_title_bar_style` also works after creation.
 
 A statement such as `let _ = view.hide();`, `view.hide();` or
 `view.hide().ok();` runs the call and discards its result. A trailing
@@ -515,6 +518,11 @@ builder.build()?;
 
 The generated application evaluates supported target and development
 conditions before applying the next option. Options keep their order.
+A `#[cfg(…)]` block can also assign back to a mutable builder, as in
+`{ builder = builder.hidden_title(true); }`. A block that creates or looks
+up a window keeps its bindings local. The same conditions can guard a
+single call or an `if let` with its fallback.
+
 Window controls on macOS require decorations and an overlay title bar.
 `prevent_overflow_with_margin` retains logical or physical units. Keep
 the callback manual if it runs other operations between construction

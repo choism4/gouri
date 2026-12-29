@@ -416,3 +416,84 @@ func TestSetupPlatformWindowRequiresKnownOptions(t *testing.T) {
 		})
 	}
 }
+
+func TestSetupPlatformBlocks(t *testing.T) {
+	source := desktopSetupSource(`let w = state.get_webview_window("main").unwrap();
+let mut b = View::from_config(state,&state.config().app.windows[1])?;
+#[cfg(target_os="macos")] {
+    b=b.title("Work; desk").parent(&w)?;
+    b=b.hidden_title(true);
+}
+b.build()?.show()?;
+#[cfg(target_os="macos")] w.set_title_bar_style(tauri::TitleBarStyle::Overlay).unwrap();
+#[cfg(windows)] let _=w.set_title("Parent");
+#[cfg(target_os="linux")] {
+    let w=state.get_webview_window("tools").unwrap();
+    w.set_background_color(Some(tauri::window::Color(0x24,8,10u8,255)))?;
+    #[cfg(debug_assertions)] { w.set_title("Debug")?; }
+}
+w.set_background_color(None)?;
+#[cfg(windows)] if let Some(p) = state.get_webview_window("tools") {
+    p.set_title("Ready")?;
+} else {
+    w.set_title("Missing")?;
+}`)
+	r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, source)
+	for _, want := range []string{
+		`window1, ok := gourirt.GetWebviewWindow(app, "main")`,
+		`if runtime.GOOS == "darwin" {`,
+		`.Title("Work; desk").Parent(window1).HiddenTitle(true)`,
+		`.Build()`,
+		`.Show()`,
+		`if runtime.GOOS == "darwin" {`,
+		`window1.SetTitleBarStyle(gourirt.TitleBarStyleOverlay)`,
+		`if runtime.GOOS == "windows" {`,
+		`_ = window1.SetTitle("Parent")`,
+		`if runtime.GOOS == "linux" {`,
+		`gourirt.GetWebviewWindow(app, "tools")`,
+		`.SetBackgroundColor(&gourirt.WindowColor{R: 36, G: 8, B: 10, A: 255})`,
+		`if gourirt.IsDevelopment() {`,
+		`.SetTitle("Debug")`,
+		`window1.SetBackgroundColor(nil)`,
+		`if runtime.GOOS == "windows" {`,
+		`gourirt.GetWebviewWindow(app, "tools")`,
+		`.SetTitle("Ready")`,
+		`} else {`,
+		`window1.SetTitle("Missing")`,
+	} {
+		var ok bool
+		_, main, ok = strings.Cut(main, want)
+		if !ok {
+			t.Fatalf("missing %q, warnings %v\n%s", want, r.Warnings, main)
+		}
+	}
+	vetGenerated(t, r.OutputDir)
+}
+
+func TestSetupPlatformBlocksRejectPartialWork(t *testing.T) {
+	const builder = `let mut b=View::new(state,"tools",tauri::WebviewUrl::default());`
+	for _, stmt := range []string{
+		`#[cfg(windows)] { let p=state.get_webview_window("tools").unwrap(); } p.show()?;`,
+		`#[cfg(windows)] let w=state.get_webview_window("tools").unwrap(); w.show()?;`,
+		`#[cfg(custom)] { w.show()?; }`,
+		`#[cfg(windows)] { w.show()?; custom()?; }`,
+		`#[cfg(windows)] w.set_title(dynamic()).unwrap();`,
+		`#[cfg(windows)] w.set_title_bar_style(other::TitleBarStyle::Visible).unwrap();`,
+		`w.set_background_color(Some(tauri::window::Color(259,3,4,5)))?;`,
+		`w.set_background_color(Some(other::Color(9,3,4,5)))?;`,
+		`w.set_background_color(color)?;`,
+		builder + `#[cfg(unix)] { let b=b.title("new"); } b.build()?;`,
+		builder + `#[cfg(unix)] { b=b.title("new"); w.hide()?; } b.build()?;`,
+		builder + `#[cfg(unix)] { x=b.title("new"); } b.build()?;`,
+		builder + `#[cfg(unix)] { b=b.build()?; } b.build()?;`,
+		builder + `#[cfg(unix)] { b=other.title("new"); } b.build()?;`,
+	} {
+		t.Run(stmt, func(t *testing.T) {
+			source := desktopSetupSource(`let w=state.get_webview_window("main").unwrap();` + stmt)
+			r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, source)
+			if strings.Contains(main, "gourirt.WithSetup(") || !strings.Contains(strings.Join(r.Warnings, " "), "window operations") {
+				t.Fatalf("partial setup or no diagnostic: %v", r.Warnings)
+			}
+		})
+	}
+}
