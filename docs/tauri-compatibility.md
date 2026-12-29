@@ -1792,6 +1792,14 @@ types, migration keeps `HashMap::from` entries, typed empty maps and
 capacity hints. When the array has a duplicate key, the last entry
 wins. An unknown entry or a custom hasher needs a manual port.
 
+An `Arc<T>` in command state becomes `tauricmd.Arc[T]`. With
+`State<'_, Arc<Mutex<Vec<String>>>>`, use
+`q := stateQueue.Inner().AsRef()` to get the shared lock. A
+`stateQueue.Inner().Clone()` handle keeps the same value alive even
+after the app removes its registration. `tauricmd.NewArc` takes a fresh
+value, and `tauricmd.ArcFrom` accepts an existing pointer to avoid copying
+a lock. Go manages the lifetime. Use the inner lock for mutations.
+
 A direct record or tuple constructor
 can supply those fields and static string slices without deriving Serde.
 For example, `struct Session(&'static str);` with `.manage(Session("desktop"))`

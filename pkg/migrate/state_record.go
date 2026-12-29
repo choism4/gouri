@@ -152,7 +152,7 @@ func (b *pluginBuilder) stateField(m *rustModule, rust, expr string) (string, st
 	rust = strings.TrimSpace(rust)
 	raw, _, generic := strings.Cut(rust, "<")
 	base := m.importedPath(strings.TrimSpace(raw))
-	if generic && (base == "std::sync::Mutex" || base == "std::sync::RwLock") {
+	if generic && stateWrapper(base) {
 		inner, ok := unwrapGenericType(rust, strings.TrimSpace(raw))
 		ctor, arg, valid := b.call(expr)
 		if !ok || !valid || ctor != base+"::new" {
@@ -162,8 +162,7 @@ func (b *pluginBuilder) stateField(m *rustModule, rust, expr string) (string, st
 		if v == "" {
 			return "", ""
 		}
-		typ := "tauricmd." + lastRustName(base) + "[" + nested + "]"
-		return typ, typ + "{Value:" + v + "}"
+		return wrapState(base, nested, v)
 	}
 	if generic && standardHashMap(base) {
 		inner, ok := unwrapGenericType(rust, strings.TrimSpace(raw))

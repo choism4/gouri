@@ -12,6 +12,23 @@ import (
 // state registry. Both hold immutable strings in Go.
 type StaticStr string
 
+// Arc is a shared handle to a Rust Arc<T> in command state. Copies
+// point to the same value. Go manages its lifetime. Use Mutex or RwLock
+// inside the Arc when sharing mutable data between goroutines.
+type Arc[T any] struct{ value *T }
+
+// NewArc takes a fresh value, before first use of any locks in it.
+func NewArc[T any](value T) Arc[T] { return Arc[T]{value: &value} }
+
+// ArcFrom shares an existing value without copying it.
+func ArcFrom[T any](value *T) Arc[T] { return Arc[T]{value: value} }
+
+// AsRef returns the shared pointer, or nil for a zero Arc.
+func (a Arc[T]) AsRef() *T { return a.value }
+
+// Clone returns another handle to the same allocation.
+func (a Arc[T]) Clone() Arc[T] { return a }
+
 // Mutex is a std::sync::Mutex<T> command state. Lock the pointer returned
 // by State.Inner before using Value. Never copy an initialized mutex.
 type Mutex[T any] struct {

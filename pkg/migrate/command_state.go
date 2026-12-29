@@ -49,10 +49,22 @@ func (idx *moduleTypes) resolveManagedType(m *rustModule, expr string, outer boo
 	if len(args) == 1 && standardVector(path) && idx.lookup(m, base) == nil {
 		return "std::vec::Vec<" + idx.resolveManagedType(m, args[0], false, seen) + ">"
 	}
-	if len(args) == 1 && (path == "std::sync::Mutex" || path == "std::sync::RwLock") {
+	if len(args) == 1 && stateWrapper(path) {
 		return path + "<" + idx.resolveManagedType(m, args[0], false, seen) + ">"
 	}
 	return idx.expression(m, expr, nil)
+}
+
+func stateWrapper(path string) bool {
+	return path == "std::sync::Mutex" || path == "std::sync::RwLock" || path == "std::sync::Arc" || path == "alloc::sync::Arc"
+}
+
+func wrapState(path, inner, value string) (string, string) {
+	typ := "tauricmd." + lastRustName(path) + "[" + inner + "]"
+	if lastRustName(path) == "Arc" {
+		return typ, "tauricmd.NewArc(" + value + ")"
+	}
+	return typ, typ + "{Value:" + value + "}"
 }
 
 // A different concrete Rust type must always get a different registration,
@@ -115,7 +127,7 @@ func bindCommandStates(cmds []RustCommand, declared map[string]bool, structs []R
 		if inner, ok := unwrapGenericType(rust, "std::vec::Vec"); ok {
 			return managedSliceType(resolve(inner))
 		}
-		if inner, ok := unwrapGenericType(rust, "std::sync::Mutex", "std::sync::RwLock"); ok {
+		if inner, ok := unwrapGenericType(rust, "std::sync::Mutex", "std::sync::RwLock", "std::sync::Arc", "alloc::sync::Arc"); ok {
 			base, _, _ := strings.Cut(rust, "<")
 			return "tauricmd." + lastRustName(base) + "[" + resolve(inner) + "]"
 		}
@@ -257,13 +269,12 @@ func (b *pluginBuilder) managedValue(expr string) (typ, value string) {
 	}
 	if name, arg, ok := b.call(expr); ok {
 		switch name {
-		case "std::sync::Mutex::new", "std::sync::RwLock::new":
+		case "std::sync::Mutex::new", "std::sync::RwLock::new", "std::sync::Arc::new", "alloc::sync::Arc::new":
 			inner, v := b.managedValue(arg)
 			if inner == "" {
 				return "", ""
 			}
-			typ = "tauricmd." + strings.TrimSuffix(strings.TrimPrefix(name, "std::sync::"), "::new") + "[" + inner + "]"
-			return typ, typ + "{Value:" + v + "}"
+			return wrapState(strings.TrimSuffix(name, "::new"), inner, v)
 		case "String::from", "std::string::String::from":
 			if literal := b.label(arg); literal != "" {
 				return "string", literal
