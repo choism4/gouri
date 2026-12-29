@@ -1351,9 +1351,12 @@ leaves those limits out. Set explicit limits when they matter to the app.
 
 When the fs plugin is registered on all desktop targets, migration can
 carry over `fs_scope()` setup calls to allow or forbid files and directories.
-Use literal paths or `app.path()` directories followed by literal `join`
-steps. A bound scope can test `is_allowed` and `is_forbidden` before
-opening a window. For a manual port, `gourirt.JoinPath` preserves Rust
+The app, its handle and a window can share a scope. Use literal paths or
+`path()` directory lookups followed by literal `join` steps. Migration
+preserves `parse("$APPDATA/draft")` and `resolve("draft", BaseDirectory::AppData)`
+as separate runtime calls, including on a bound resolver. A setup condition
+can combine `is_allowed` and `is_forbidden` on scope handles and direct
+lookups. For a manual port, `gourirt.JoinPath` preserves Rust
 path components, including `..`. Check unsupported setup callbacks as a
 whole before relying on their permissions.
 

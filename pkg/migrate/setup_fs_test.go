@@ -1,6 +1,7 @@
 package migrate
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -73,9 +74,57 @@ func TestSetupFSAssetScopeWithoutFilePlugin(t *testing.T) {
 	vetGenerated(t, r.OutputDir)
 }
 
+func TestSetupFSResolversAndWindowScope(t *testing.T) {
+	r, main := pluginApp(t, scopeAssetConfig, setupFSCargo, scopeSource(`
+ use tauri::path::BaseDirectory as Place;
+ let viewer=app.get_webview_window("main").unwrap();
+ let paths=viewer.path();
+ let root=paths.resolve("draft",Place::AppData)?;
+ let item=viewer.app_handle().path().parse("$APPDATA/draft/one.txt")?;
+ let scope=viewer.fs_scope();
+ let copy=scope.clone();
+ copy.allow_directory(root.clone(),true)?;
+ if app.fs_scope().is_allowed(&item) && !viewer.asset_protocol_scope().is_forbidden(&item) {
+  viewer.asset_protocol_scope().allow_file(&item)?;
+ }
+ `))
+	// Check the actual path bindings, independent of setup statement indexes.
+	pathFor := func(call string) string {
+		t.Helper()
+		match := regexp.MustCompile(`(scopeRoot\d+), err := resolver\d+\.\Q` + call + `\E`).FindStringSubmatch(main)
+		if match == nil {
+			t.Fatalf("missing resolver call %s, warnings %v", call, r.Warnings)
+		}
+		local := regexp.MustCompile(`(filePath\d+) := ` + match[1] + `\b`).FindStringSubmatch(main)
+		if local == nil {
+			t.Fatalf("missing local for %s", call)
+		}
+		return local[1]
+	}
+	root := pathFor(`Resolve("draft", gourirt.BaseDirectoryAppData)`)
+	item := pathFor(`Parse("$APPDATA/draft/one.txt")`)
+	for _, want := range []string{
+		`gourirt.GetWebviewWindow(app, "main")`,
+		`.AllowDirectory(` + root + `, true)`,
+		`.IsAllowed(` + item + `)`, `.IsForbidden(` + item + `)`,
+		`.AllowFile(` + item + `)`,
+	} {
+		if !strings.Contains(main, want) {
+			t.Fatalf("missing %q, warnings %v", want, r.Warnings)
+		}
+	}
+	vetGenerated(t, r.OutputDir)
+}
+
 func TestSetupFSScopeRequiresCompleteCallback(t *testing.T) {
 	for _, body := range []string{
 		`s.forbid_file(runtime_file())?;`,
+		`s.forbid_file(app.path().parse(unresolved())?)?;`,
+		`s.forbid_file(app.path().resolve("a",other::BaseDirectory::AppData)?)?;`,
+		`s.forbid_file(unbound.path().resolve("a",tauri::path::BaseDirectory::AppData)?)?;`,
+		`other.fs_scope().forbid_file("/local/x")?;`,
+		`if unknown.fs_scope().is_allowed("/x") {s.forbid_file("/local/x")?;}`,
+		`if s.is_allowed("/x"){let paths=app.path();}s.forbid_file(paths.parse("$APPDATA/test")?)?;`,
 		`s.forbid_directory("/local/private",get_recursive())?;`,
 		`s.forbid_file(app.path().app_data_dir()?.join(name))?;`,
 		`if s.is_allowed("/local") && external() { s.forbid_file("/local/a")?; }`,

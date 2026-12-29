@@ -33,6 +33,7 @@ type setupStep struct {
 	handle            string
 	call              string
 	guard             string
+	guardSetup        string
 }
 
 // Referencing a binding requires its lookup or creation to keep the handle.
@@ -57,6 +58,7 @@ type setupParser struct {
 	stores      map[string]string
 	storeValues map[string]string
 	fsVars      map[string]fsBinding
+	fsWindows   map[string]*setupStep
 	*pluginBuilder
 	app  string
 	next int
@@ -201,9 +203,9 @@ func setupTerminator(masked string) int {
 func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*setupStep, bool) {
 	body = strings.TrimSpace(body)
 	if p.fsVars != nil {
-		parent := p.fsVars
-		p.fsVars = maps.Clone(parent)
-		defer func() { p.fsVars = parent }()
+		parent, windows := p.fsVars, p.fsWindows
+		p.fsVars, p.fsWindows = maps.Clone(parent), bindings
+		defer func() { p.fsVars, p.fsWindows = parent, windows }()
 	}
 	if p.hasStore {
 		parent := p.stores
@@ -811,6 +813,7 @@ func writeSetupSteps(code *strings.Builder, steps []*setupStep) {
 			fmt.Fprintf(code, "var %s json.RawMessage\nif found,err:=%s;err!=nil{return err}else ", step.storeValueName(), step.storeRead)
 		}
 		if step.guard != "" {
+			code.WriteString(step.guardSetup)
 			fmt.Fprintf(code, "if %s {\n", step.guard)
 			writeSetupBranches(code, step)
 			continue
