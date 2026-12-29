@@ -141,3 +141,26 @@ func (w *ManagedWebviewWindow) RemoveMenu() error {
 	}
 	return err
 }
+
+// Window menu listeners are keyed by label in Tauri. Forward the window
+// supplied on dispatch, which may be a new window with the same label.
+func nativeWindowMenuListener(fn func(core.MenuWindow, string)) func(*tauri.Window, tauri.MenuEvent) {
+	return func(w *tauri.Window, e tauri.MenuEvent) { fn(w, e.ID) }
+}
+
+// OnMenuEvent sets the listener for this window's label at build time.
+func (b *WebviewWindowBuilder) OnMenuEvent(fn func(core.MenuWindow, string)) *WebviewWindowBuilder {
+	if fn == nil {
+		return b
+	}
+	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder {
+		return w.OnMenuEvent(nativeWindowMenuListener(fn))
+	})
+}
+
+// OnMenuEvent replaces the listener for this window's label.
+func (w *ManagedWebviewWindow) OnMenuEvent(fn func(core.MenuWindow, string)) {
+	if fn != nil {
+		w.WebviewWindow.OnMenuEvent(nativeWindowMenuListener(fn))
+	}
+}

@@ -89,6 +89,9 @@ type WebviewWindow interface {
 	// OnWindowEvent listens on this window only. The native dispatcher
 	// owns the callback until the window is destroyed.
 	OnWindowEvent(func(WindowEvent)) uint32
+	// OnMenuEvent replaces the menu listener for this label. It runs
+	// after the app listeners and can also receive app-wide menu events.
+	OnMenuEvent(func(MenuWindow, string))
 	// Window menus are native on Windows and Linux. On macOS the app
 	// owns the visible menu bar.
 	SetMenu(AppMenu) error

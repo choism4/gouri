@@ -851,6 +851,18 @@ Listeners registered in setup with `app.on_menu_event` or
 `app.handle().on_menu_event` become calls to `gourirt.OnMenuEvent`.
 They follow all builder listeners, including those written after
 `.setup(…)` in the builder chain.
+
+For a window-specific menu, use `WebviewWindowBuilder.Menu` at creation
+or `SetMenu` on a window from `GetWebviewWindow`. The window keeps its
+own menu when the app menu changes. The same window can use `ShowMenu`,
+`HideMenu` and `RemoveMenu`. On macOS the application controls the visible
+menu bar. The Go setters release the previous handle. Port Rust code that
+uses the return value explicitly.
+
+A window's `OnMenuEvent` is keyed by label. A second registration on the
+same label replaces the first. The handler receives a `gourirt.MenuWindow`
+and the item ID after the app handlers have run, including when the item
+came from the app menu. `MenuWindow.Emit` sends to app-wide listeners.
 A migrated app receives its native item callbacks and explicit backend
 events. The Go menu API (`WithMenu` and `WithMenuHandler`) retains its
 own ID mapping and additional notifications.

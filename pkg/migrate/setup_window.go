@@ -152,7 +152,7 @@ func (b *pluginBuilder) directDesktopSetup(fn pluginFunction, masked string) des
 			plan.menu = b.applicationMenu(fn.body[open+1 : end-1])
 			plan.manualMenu = plan.menu == ""
 		case "on_menu_event":
-			if handler := b.menuHandler(fn.body[open+1 : end-1]); handler != "" {
+			if handler := b.menuHandler(fn.body[open+1:end-1], false); handler != "" {
 				plan.menuEvents = append(plan.menuEvents, handler)
 				remainingMenus--
 			}
@@ -234,6 +234,14 @@ func (p *setupParser) creation(body string, bindings map[string]*setupStep, pend
 		pos = end
 		if method[1] == "build" && arg == "" {
 			break
+		}
+		if method[1] == "on_menu_event" {
+			handler := p.menuHandler(arg, true)
+			if handler == "" {
+				return nil, 0
+			}
+			window.edits = append(window.edits, builderOption{value: ".OnMenuEvent(" + handler + ")"})
+			continue
 		}
 		if method[1] == "menu" {
 			if menus == nil {

@@ -119,3 +119,59 @@ func TestIncompleteSetupMenuHandlers(t *testing.T) {
 		}
 	}
 }
+
+func TestWindowMenuHandlers(t *testing.T) {
+	source := desktopSetupSource(`
+let panel=View::from_config(state,&state.config().app.windows[1])?
+    .on_menu_event(|w,e|{
+        if e.id()=="open"{
+            let _=w.set_title("chosen");
+            let _=w.emit("picked",e.id().as_ref());
+        }
+    }).build()?;
+let alias=panel.clone();
+alias.on_menu_event(move |w,event| match event.id().as_ref(){
+    "toggle"=>{w.emit("second","later").unwrap();},
+    _=>{}
+});
+panel.on_menu_event(|win,e|{let _=win.emit("third",e.id.0.clone());});
+`)
+	source = strings.Replace(source, `.run(`, `.on_menu_event(|a,e|{let _=a.emit("app",e.id().as_ref());}).run(`, 1)
+	r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, source)
+	if strings.Contains(strings.Join(r.Warnings, " "), "on_menu_event") {
+		t.Fatal(r.Warnings)
+	}
+	for _, want := range []string{
+		"gourirt.WithOnMenuEvent(", `app.Emit("app", id)`, "gourirt.WithSetup(",
+		".OnMenuEvent(func(window gourirt.MenuWindow, id string)", `window.SetTitle("chosen")`, `window.Emit("picked", id)`, ".Build()",
+		"window1.OnMenuEvent(", `window.Emit("second", "later")`,
+		"window1.OnMenuEvent(", `window.Emit("third", id)`,
+	} {
+		_, tail, ok := strings.Cut(main, want)
+		if !ok {
+			t.Fatalf("missing %s %v", want, r.Warnings)
+		}
+		main = tail
+	}
+}
+
+func TestWindowMenuHandlerScope(t *testing.T) {
+	const setup = `let main=state.get_webview_window("main").unwrap();`
+	for _, expr := range []string{
+		`other.on_menu_event(|w,e| {let _=w.emit("x",true);});`,
+		`main.on_menu_event(|w,e| {let _=other.set_title("x");});`,
+		`main.on_menu_event(|w,e| {let _=state.emit("x",true);});`,
+		`main.on_menu_event(|w,e| w.exit(1));`,
+	} {
+		r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, desktopSetupSource(setup+expr))
+		if strings.Contains(main, ".OnMenuEvent(") || !strings.Contains(strings.Join(r.Warnings, " "), "on_menu_event") {
+			t.Errorf("wrong receiver %q %v", expr, r.Warnings)
+		}
+	}
+	s := desktopSetupSource(setup + `main.on_menu_event(|w,e|{let _=w.set_title("local");});`)
+	s = strings.Replace(s, `.run(`, `.on_menu_event(|a,e|unknown(a,e)).run(`, 1)
+	r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, s)
+	if !strings.Contains(main, "window1.OnMenuEvent(") || strings.Contains(main, "gourirt.WithOnMenuEvent(") || !strings.Contains(strings.Join(r.Warnings, " "), "on_menu_event") {
+		t.Fatal("lost independent window listener or warning", r.Warnings)
+	}
+}

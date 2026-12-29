@@ -86,7 +86,8 @@ has a WithOn… option.
 | SmokeTest, SmokeTimeout | Public watchdog and real webview boot, default 10 seconds. No mock substitution. |
 | MenuItems (WithMenu), MenuHandler | Port Menu and MenuEvent. Map MenuItem.ID, Label, Accelerator, Role, Enabled (nil means enabled), Checked and recursive Submenu. Preserve ID callbacks and clone retained handles. |
 | WithAppMenu / WithOnMenuEvent | Install the native menu before windows are created. Preserve item IDs, check marks, predefined roles and the item channel. Register Tauri menu listeners in order. |
-| SetAppMenu / OnMenuEvent | Replace the menu or add listeners in setup after startup windows exist. All builder listeners run before the setup listeners. |
+| SetAppMenu / OnMenuEvent | Replace the menu or add listeners in setup after startup windows exist. All app builder listeners run before the app setup listeners. |
+| WebviewWindowBuilder.Menu / WebviewWindow.SetMenu | Assign a menu to one window. OnMenuEvent on the builder or window sets one listener per window label. |
 | WithOnWindowEvent / WebviewWindow.OnWindowEvent | Builder handlers follow the manager's page dispatch. Window listeners stay on their original dispatcher. PreventClose uses the current request's sender. |
 | OnWindowCloseRequested / OnCloseRequested | CloseRequested for that label. False prevents close. Combine with the port JS listener veto before destruction. |
 | OnExitRequested | ExitRequested. False prevents normal exit. Check last-window and explicit Quit separately. |

@@ -277,7 +277,10 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 					return nil, false
 				}
 			}
-			if handler := menus.setupListener(stmt); handler != "" {
+			if handler, window := menus.setupListener(stmt, bindings); handler != "" {
+				if window != nil {
+					step.handle = window.use()
+				}
 				step.menuHandler = handler
 				steps = append(steps, step)
 				continue
@@ -531,6 +534,10 @@ func writeSetupSteps(code *strings.Builder, steps []*setupStep) {
 			continue
 		}
 		if step.menuHandler != "" {
+			if step.handle != "" {
+				fmt.Fprintf(code, "%s.OnMenuEvent(%s)\n", step.handle, step.menuHandler)
+				continue
+			}
 			fmt.Fprintf(code, "if err:=gourirt.OnMenuEvent(app,%s);err!=nil{return fmt.Errorf(\"register menu event in setup: %%w\",err)}\n", step.menuHandler)
 			continue
 		}

@@ -11,15 +11,16 @@ import (
 type menuListener struct {
 	*pluginBuilder
 	app, event string
+	window     bool
 }
 
-func (b *pluginBuilder) menuHandler(expr string) string {
+func (b *pluginBuilder) menuHandler(expr string, window bool) string {
 	expr = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(expr), ","))
 	m := eventClosure.FindStringSubmatch(expr)
 	if m == nil || m[1] == "_" || m[2] == "" || m[1] == m[2] {
 		return ""
 	}
-	h := menuListener{pluginBuilder: b, app: m[1], event: m[2]}
+	h := menuListener{pluginBuilder: b, app: m[1], event: m[2], window: window}
 	body := strings.TrimSpace(expr[len(m[0]):])
 	if matchesOuterDelim(body, '{', '}') {
 		body = strings.TrimSpace(body[1 : len(body)-1])
@@ -36,6 +37,9 @@ func (b *pluginBuilder) menuHandler(expr string) string {
 	}
 	if code == "" {
 		return ""
+	}
+	if window {
+		return "func(window gourirt.MenuWindow,id string){\n" + code + "\n}"
 	}
 	return "func(app gourirt.MenuApp,id string){\n" + code + "\n}"
 }
@@ -126,6 +130,9 @@ func (h menuListener) switchID(expr string) string {
 }
 
 func (h menuListener) actions(body string) string {
+	if h.window {
+		return h.statements(body, h.app)
+	}
 	if m := setupIfLet.FindStringSubmatch(body); m != nil {
 		if m[1] != "Some" || m[2] == "_" {
 			return ""
@@ -169,16 +176,21 @@ func (h menuListener) statements(body, window string) string {
 			if receiver != window {
 				return ""
 			}
-			method, drop := h.eventWindowAction(expr)
-			if method == "" {
+			if method, drop := h.eventWindowAction(expr); method != "" {
+				call, discard = "window."+method, drop
+			} else if h.window {
+				call, discard = h.receiverCall("window", expr)
+				if call == "" {
+					return ""
+				}
+			} else {
 				return ""
 			}
-			call, discard = "window."+method, drop
 		} else {
 			if receiver != h.app {
 				return ""
 			}
-			call, discard = h.appCall(expr)
+			call, discard = h.receiverCall("app", expr)
 			if call == "" {
 				return ""
 			}
@@ -192,7 +204,7 @@ func (h menuListener) statements(body, window string) string {
 	return b.String()
 }
 
-func (h menuListener) appCall(expr string) (string, bool) {
+func (h menuListener) receiverCall(receiver, expr string) (string, bool) {
 	m := setupMethod.FindStringSubmatch(expr)
 	if m == nil {
 		return "", false
@@ -205,7 +217,7 @@ func (h menuListener) appCall(expr string) (string, bool) {
 	a := menuArgs(expr[open+1 : end-1])
 	switch m[1] {
 	case "exit":
-		if len(a) == 1 && end == len(expr) {
+		if receiver == "app" && len(a) == 1 && end == len(expr) {
 			if code, err := strconv.ParseInt(a[0], 10, 32); err == nil {
 				return fmt.Sprintf("app.Exit(%d)", code), true
 			}
@@ -230,7 +242,7 @@ func (h menuListener) appCall(expr string) (string, bool) {
 			payload = h.label(payload)
 		}
 		if payload != "" {
-			return fmt.Sprintf("app.Emit(%s,%s)", event, payload), discard
+			return fmt.Sprintf("%s.Emit(%s,%s)", receiver, event, payload), discard
 		}
 	}
 	return "", false
@@ -238,25 +250,30 @@ func (h menuListener) appCall(expr string) (string, bool) {
 
 // Setup listeners run after the entire builder has been evaluated. Only a
 // call on the application or its handle has the app-wide listener lifetime.
-func (p *menuParser) setupListener(stmt string) string {
+func (p *menuParser) setupListener(stmt string, bindings map[string]*setupStep) (string, *setupStep) {
 	match := appMenuListener.FindStringIndex(stmt)
-	if match == nil || !p.appRef(strings.TrimSpace(stmt[:match[0]])) {
-		return ""
+	if match == nil {
+		return "", nil
+	}
+	target := strings.TrimSpace(stmt[:match[0]])
+	win := bindings[target]
+	if win == nil && !p.appRef(target) {
+		return "", nil
 	}
 	open := match[1] - 1
 	end, _ := matchBalanced(stmt, open, '(', ')')
 	if end <= open+1 || stmt[end-1] != ')' || strings.TrimSpace(stmt[end:]) != "" {
-		return ""
+		return "", nil
 	}
-	return p.menuHandler(stmt[open+1 : end-1])
+	return p.menuHandler(stmt[open+1:end-1], win != nil), win
 }
 
-// Drop just the listeners if a separate handler in the builder is
+// Drop only app-wide listeners if a separate app handler in the builder is
 // unresolved. The other startup work still has to run in its own order.
 func withoutMenuListeners(steps []*setupStep) []*setupStep {
 	kept := steps[:0]
 	for _, step := range steps {
-		if step.menuHandler != "" {
+		if step.menuHandler != "" && step.handle == "" {
 			continue
 		}
 		step.present = withoutMenuListeners(step.present)
