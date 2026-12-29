@@ -49,16 +49,42 @@ func windowHandle(w *tauri.Window) *rfd.RawWindowHandle {
 	return nil
 }
 
-// blocking is run_on_main_thread of the five functions that show a dialog, and blocking_fn around them: show
-// makes the dialog on the main thread, and the answer is waited for on another one, which is this. Upstream
-// panics in the command if the event loop is gone; here that is an error.
+// The main thread opens the dialog and starts a worker to poll it. As in
+// desktop.rs and blocking_fn!, the worker hands its answer to the command
+// on an unbuffered channel. Focus notifications still come from the event
+// loop independently of this handoff.
 func blocking[T any](d *Dialog, show func() rfd.DialogFutureType[T]) (T, error) {
-	future := make(chan rfd.DialogFutureType[T], 1)
-	if err := d.onMain(func() { future <- show() }); err != nil {
+	type reply struct {
+		value  T
+		failed any
+	}
+	result := make(chan reply)
+	stopped := make(chan struct{})
+	defer close(stopped)
+	err := d.onMain(func() {
+		dialog := show()
+		go func() {
+			var r reply
+			defer func() {
+				// Pass a polling panic back to the IPC resolver's recovery point.
+				r.failed = recover()
+				select {
+				case result <- r:
+				case <-stopped:
+				}
+			}()
+			r.value = dialog()
+		}()
+	})
+	if err != nil {
 		var none T
 		return none, err
 	}
-	return (<-future)(), nil
+	r := <-result
+	if r.failed != nil {
+		panic(r.failed)
+	}
+	return r.value, nil
 }
 
 // pick is pick_file, pick_files, pick_folder and pick_folders.

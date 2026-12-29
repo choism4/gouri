@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"testing/synctest"
 
 	"github.com/choism4/gouri/internal/port/rfd"
 	"github.com/choism4/gouri/internal/port/tauri"
@@ -307,4 +308,57 @@ func TestAfterTheLoop(t *testing.T) {
 			t.Errorf("%s = %s", cmd, got)
 		}
 	}
+}
+
+// The dialog starts on the event loop. Its worker can already be waiting
+// for an answer while the command is still handing off to that loop.
+func TestBlockingWorker(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		waiting, answer := make(chan struct{}), make(chan int, 1)
+		d := &Dialog{onMain: func(show func()) error {
+			show()
+			synctest.Wait()
+			select {
+			case <-waiting:
+			default:
+				t.Error("worker did not start from the main-thread callback")
+			}
+			answer <- 17
+			return nil
+		}}
+		got, err := blocking(d, func() rfd.DialogFutureType[int] {
+			return func() int { close(waiting); return <-answer }
+		})
+		if got != 17 || err != nil {
+			t.Fatalf("got %d, %v", got, err)
+		}
+	})
+}
+
+// A panic is owned by the command's async resolver, including when the
+// dialog is polled by a separate worker.
+func TestBlockingPanic(t *testing.T) {
+	d := &Dialog{onMain: func(show func()) error { show(); return nil }}
+	const failure = "dialog failed"
+	defer func() {
+		if got := recover(); got != failure {
+			t.Fatalf("panic = %v", got)
+		}
+	}()
+	_, _ = blocking(d, func() rfd.DialogFutureType[int] {
+		return func() int { panic(failure) }
+	})
+}
+
+func TestBlockingDispatchError(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		failed := errors.New("event loop ended")
+		d := &Dialog{onMain: func(show func()) error { show(); return failed }}
+		got, err := blocking(d, func() rfd.DialogFutureType[int] {
+			return func() int { return 10 }
+		})
+		if got != 0 || !errors.Is(err, failed) {
+			t.Fatalf("got %d, %v", got, err)
+		}
+	})
 }
