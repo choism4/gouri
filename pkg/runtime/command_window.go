@@ -8,7 +8,6 @@ import (
 
 	"github.com/choism4/gouri/internal/desktopadapter"
 	"github.com/choism4/gouri/internal/port/tauri"
-	"github.com/choism4/gouri/internal/port/url"
 	"github.com/choism4/gouri/pkg/ipc"
 	"github.com/choism4/gouri/pkg/ipc/tauricmd"
 )
@@ -117,19 +116,11 @@ func (v commandWebview) Reparent(window Window) error {
 }
 
 func (v commandWebview) URL() (string, error) {
-	u, err := v.Webview.URL()
-	if err != nil {
-		return "", err
-	}
-	return u.String(), nil
+	return desktopadapter.WebviewURL(v.Webview)
 }
 
 func (v commandWebview) Navigate(raw string) error {
-	u, err := url.Parse(raw)
-	if err != nil {
-		return err
-	}
-	return v.Webview.Navigate(u)
+	return desktopadapter.NavigateWebview(v.Webview, raw)
 }
 
 // These handles must be resolved from the command's actual document.

@@ -8,6 +8,7 @@ import (
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/internal/port/tauriutils"
+	"github.com/choism4/gouri/internal/port/url"
 	"github.com/choism4/gouri/pkg/core"
 )
 
@@ -389,6 +390,32 @@ func (b *WebviewWindowBuilder) UseHTTPSScheme(enabled bool) *WebviewWindowBuilde
 // ManagedWebviewWindow uses the same theme convention as WebviewWindowBuilder.
 // An empty theme means the OS controls the appearance.
 type ManagedWebviewWindow struct{ *tauri.WebviewWindow }
+
+// WebviewURL and NavigateWebview use the same URL parser as the native
+// webview on the existing dispatcher, even if its label is reused.
+func WebviewURL(v *tauri.Webview) (string, error) {
+	u, err := v.URL()
+	if err != nil {
+		return "", err
+	}
+	return u.String(), nil
+}
+
+func NavigateWebview(v *tauri.Webview, raw string) error {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return err
+	}
+	return v.Navigate(u)
+}
+
+func (w *ManagedWebviewWindow) URL() (string, error) {
+	return WebviewURL(w.Webview)
+}
+
+func (w *ManagedWebviewWindow) Navigate(raw string) error {
+	return NavigateWebview(w.Webview, raw)
+}
 
 func (w *ManagedWebviewWindow) SetTheme(theme tauriutils.Theme) error {
 	if theme == "" {

@@ -164,8 +164,15 @@ type WebviewWindow interface {
 	SetIgnoreCursorEvents(bool) error
 	SetCursorVisible(bool) error
 	SetZoom(float64) error
+	URL() (string, error)
+	// Navigate accepts an absolute URL, including custom app schemes.
+	Navigate(string) error
 	Reload() error
+	Print() error
 	Eval(string) error
+	// EvalWithCallback passes the native webview's serialized result to the callback.
+	EvalWithCallback(string, func(string)) error
+	ClearAllBrowsingData() error
 	Close() error
 	Destroy() error
 }

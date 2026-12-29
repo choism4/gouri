@@ -636,6 +636,15 @@ positions, typed missing limits such as `None::<Size>`, `set_theme` and
 to the window and the webview in that order. `None` clears the override.
 On macOS, `set_title_bar_style` also works after creation.
 
+In a desktop command, call `gourirt.WebviewWindowFromContext(ctx)` for
+a Rust `WebviewWindow` parameter. Use `w.URL()` to read the current
+address and `w.Navigate(absoluteURL)` to navigate through the webview's
+policy. `w.EvalWithCallback(script, func(result string) { … })` returns
+the native engine's serialized result in the callback. For instance, a
+JavaScript string includes the JSON quotes. For objects, decode the JSON
+before reading properties since the engine may vary the key order.
+`Print` and `ClearAllBrowsingData` also use the attached webview.
+
 A statement such as `let _ = view.hide();`, `view.hide();` or
 `view.hide().ok();` runs the call and discards its result. A trailing
 `?`, `.expect(...)` or `.unwrap()` still checks for an error, including
