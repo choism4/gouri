@@ -17,7 +17,7 @@ type setupWindow struct {
 	// A negative index selects ::new instead of ::from_config.
 	index      int
 	label, url string
-	edits      []string
+	edits      []builderOption
 	discard    bool
 	hasParent  bool
 }
@@ -181,7 +181,7 @@ func (p *setupParser) creation(body string, bindings map[string]*setupStep, pend
 			if !ok {
 				return nil, 0
 			}
-			window.edits = append(window.edits, ".Parent("+parent.use()+")")
+			window.edits = append(window.edits, builderOption{value: ".Parent(" + parent.use() + ")"})
 			window.hasParent = true
 			continue
 		}
@@ -189,7 +189,7 @@ func (p *setupParser) creation(body string, bindings map[string]*setupStep, pend
 		if option == "" {
 			return nil, 0
 		}
-		window.edits = append(window.edits, option)
+		window.edits = append(window.edits, builderOption{value: option})
 	}
 	return window, pos
 }
@@ -264,7 +264,7 @@ func (b *pluginBuilder) setupWindow(app, constructor, args string) (setupWindow,
 func (b *pluginBuilder) windowEdit(method, arg string) string {
 	arg = strings.TrimSpace(strings.TrimSuffix(arg, ","))
 	switch method {
-	case "center", "prevent_overflow", "disable_drag_drop_handler", "auto_resize", "focus":
+	case "center", "prevent_overflow", "disable_drag_drop_handler", "auto_resize", "focus", "enable_clipboard_access":
 		if arg != "" {
 			return ""
 		}
@@ -276,6 +276,27 @@ func (b *pluginBuilder) windowEdit(method, arg string) string {
 	case "theme":
 		arg = b.setupTheme(arg)
 		if arg == "" {
+			return ""
+		}
+	case "prevent_overflow_with_margin", "traffic_light_position":
+		kind := "Size"
+		if method == "traffic_light_position" {
+			kind = "Position"
+		}
+		arg = b.setupGeometry(arg, kind)
+		if arg == "" {
+			return ""
+		}
+	case "title_bar_style":
+		name := b.scope.pluginPath(arg)
+		kind, style, ok := strings.Cut(name, "::TitleBarStyle::")
+		if !ok || (kind != "tauri" && kind != "tauri::utils" && kind != "tauri_utils") {
+			return ""
+		}
+		switch style {
+		case "Visible", "Transparent", "Overlay":
+			arg = "gourirt.TitleBarStyle" + style
+		default:
 			return ""
 		}
 	case "background_color":
@@ -326,7 +347,7 @@ func (b *pluginBuilder) windowEdit(method, arg string) string {
 		if arg == "" {
 			return ""
 		}
-	case "title", "user_agent":
+	case "title", "user_agent", "tabbing_identifier", "window_classname", "additional_browser_args":
 		arg = b.label(arg)
 		if arg == "" {
 			return ""
@@ -347,9 +368,13 @@ func (b *pluginBuilder) windowEdit(method, arg string) string {
 		"maximized", "maximizable", "minimizable", "decorations", "always_on_top", "always_on_bottom",
 		"visible_on_all_workspaces", "skip_taskbar", "shadow", "transparent", "hidden_title",
 		"accept_first_mouse", "content_protected", "incognito", "zoom_hotkeys_enabled",
-		"browser_extensions_enabled", "general_autofill_enabled", "devtools":
+		"browser_extensions_enabled", "general_autofill_enabled", "devtools", "allow_link_preview",
+		"drag_and_drop", "no_redirection_bitmap", "use_https_scheme":
 		if arg != "true" && arg != "false" {
 			return ""
+		}
+		if method == "use_https_scheme" {
+			return ".UseHTTPSScheme(" + arg + ")"
 		}
 	default:
 		return ""

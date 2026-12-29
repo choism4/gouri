@@ -4,6 +4,7 @@ package desktopadapter
 
 import (
 	"github.com/choism4/gouri/internal/desktopowner"
+	"github.com/choism4/gouri/internal/port/dpi"
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/internal/port/tauriutils"
@@ -313,6 +314,58 @@ func (b *WebviewWindowBuilder) BackgroundThrottling(policy tauriutils.Background
 
 func (b *WebviewWindowBuilder) ScrollBarStyle(style tauriruntime.ScrollBarStyle) *WebviewWindowBuilder {
 	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder { return w.ScrollBarStyle(style) })
+}
+
+func (b *WebviewWindowBuilder) PreventOverflowWithMargin(margin dpi.Size) *WebviewWindowBuilder {
+	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder {
+		return w.PreventOverflowWithMargin(margin)
+	})
+}
+
+func (b *WebviewWindowBuilder) TrafficLightPosition(position dpi.Position) *WebviewWindowBuilder {
+	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder {
+		return w.TrafficLightPosition(position)
+	})
+}
+
+func (b *WebviewWindowBuilder) TitleBarStyle(style tauriutils.TitleBarStyle) *WebviewWindowBuilder {
+	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder { return w.TitleBarStyle(style) })
+}
+
+func (b *WebviewWindowBuilder) TabbingIdentifier(identifier string) *WebviewWindowBuilder {
+	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder {
+		return w.TabbingIdentifier(identifier)
+	})
+}
+
+func (b *WebviewWindowBuilder) AllowLinkPreview(allow bool) *WebviewWindowBuilder {
+	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder { return w.AllowLinkPreview(allow) })
+}
+
+func (b *WebviewWindowBuilder) WindowClassname(name string) *WebviewWindowBuilder {
+	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder { return w.WindowClassname(name) })
+}
+
+func (b *WebviewWindowBuilder) NoRedirectionBitmap(enable bool) *WebviewWindowBuilder {
+	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder { return w.NoRedirectionBitmap(enable) })
+}
+
+func (b *WebviewWindowBuilder) DragAndDrop(enable bool) *WebviewWindowBuilder {
+	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder { return w.DragAndDrop(enable) })
+}
+
+func (b *WebviewWindowBuilder) AdditionalBrowserArgs(arguments string) *WebviewWindowBuilder {
+	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder {
+		return w.AdditionalBrowserArgs(arguments)
+	})
+}
+
+func (b *WebviewWindowBuilder) EnableClipboardAccess() *WebviewWindowBuilder {
+	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder { return w.EnableClipboardAccess() })
+}
+
+func (b *WebviewWindowBuilder) UseHTTPSScheme(enabled bool) *WebviewWindowBuilder {
+	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder { return w.UseHTTPSScheme(enabled) })
 }
 
 // ManagedWebviewWindow uses the same theme convention as WebviewWindowBuilder.

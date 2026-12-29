@@ -27,20 +27,22 @@ fn main() {
 
             let editor =
                 WebviewWindowBuilder::from_config(app.handle(), &app.config().app.windows[1])?
-                    .title("Opening")
-                    .theme(Some(Theme::Dark))
-                    .background_color(Color(0x12, 34, 56, 255))
-                    .focused(false)
-                    .focused(true)
-                    .auto_resize()
-                    .devtools(false)
-                    .scroll_bar_style(ScrollBarStyle::Default)
-                    .initialization_script_for_all_frames(BOOT)
-                    .initialization_script(
-                        "window.log.push(typeof window.__TAURI__, document.readyState)",
-                    )
-                    .initialization_script_for_all_frames("window.log.push('ready, (2)')")
-                    .build()?;
+                    .title("Opening");
+            #[cfg(target_os = "linux")]
+            let editor = editor.theme(Some(Theme::Dark));
+            let editor = editor
+                .background_color(Color(0x12, 34, 56, 255))
+                .focused(false)
+                .focused(true)
+                .auto_resize()
+                .devtools(false)
+                .scroll_bar_style(ScrollBarStyle::Default)
+                .initialization_script_for_all_frames(BOOT)
+                .initialization_script(
+                    "window.log.push(typeof window.__TAURI__, document.readyState)",
+                )
+                .initialization_script_for_all_frames("window.log.push('ready, (2)')")
+                .build()?;
             editor.set_title("\u{45}ditor")?;
             splash.close()?;
             Ok(())

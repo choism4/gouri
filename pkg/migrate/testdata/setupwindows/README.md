@@ -2,7 +2,8 @@
 
 The reference starts without an automatic window. Setup opens a splash
 screen and a preview, finds the preview by label and hides it. It builds
-a visible editor from a deferred configuration, updates the editor title
+a visible editor from a deferred configuration, applies the Linux-only
+dark theme on a local builder, updates the editor title
 and closes the splash screen. The window list keeps the hidden preview
 and excludes the closed splash screen. The other
 configuration stays deferred. Only the editor is allowed to invoke

@@ -501,8 +501,24 @@ configuration and returns a nil window for a failed build.
 A local builder can span adjacent statements. For instance, a
 `let mut builder = WebviewWindowBuilder::from_config(…)?;` binding can be
 updated with `builder = builder.visible(false);` before `builder.build()?;`.
-A new `let` may also take ownership of the builder. Keep the callback
-manual if it runs other operations between construction and the build.
+A new `let` may also take ownership of the builder. The target can select
+an update to the same binding. For instance, this option only affects
+macOS, even when migration runs on Linux.
+
+```rust
+let builder = tauri::WebviewWindowBuilder::from_config(app, &app.config().app.windows[1])?;
+#[cfg(target_os = "macos")]
+let builder = builder.title_bar_style(tauri::TitleBarStyle::Overlay)
+    .traffic_light_position(tauri::LogicalPosition::new(12.0, 18.0));
+builder.build()?;
+```
+
+The generated application evaluates supported target and development
+conditions before applying the next option. Options keep their order.
+Window controls on macOS require decorations and an overlay title bar.
+`prevent_overflow_with_margin` retains logical or physical units. Keep
+the callback manual if it runs other operations between construction
+and the build or if it uses a predicate migration cannot resolve.
 
 Use the result of a lookup or `.build()?` for later calls, or call a
 method directly on the new window. For instance, in

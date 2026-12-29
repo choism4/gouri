@@ -145,6 +145,12 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 		if stmt == "" {
 			continue
 		}
+		// An inactive cfg binding must leave the same builder available
+		// to the next statement. Do not migrate conditional moves to another name.
+		condition, stmt, ok := p.scope.commandTarget.features.builderCondition(stmt)
+		if !ok || condition != "" && pending == nil {
+			return nil, false
+		}
 		binding := ""
 		reassigned := false
 		if decl := setupLet.FindStringSubmatch(stmt); decl != nil {
@@ -172,13 +178,23 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 			receiver = step
 			tail = strings.TrimSpace(stmt[next:])
 		} else if pending != nil || setupConstructor.MatchString(stmt) {
+			var first int
+			if condition != "" {
+				if binding != pending.name || reassigned {
+					return nil, false
+				}
+				first = len(pending.window.edits)
+			}
 			w, end := p.creation(stmt, bindings, pending)
-			if w == nil {
+			if w == nil || condition != "" && end >= 0 {
 				return nil, false
 			}
 			if end < 0 {
 				if binding == "" || binding == "_" {
 					return nil, false
+				}
+				for i := first; condition != "" && i < len(w.edits); i++ {
+					w.edits[i].condition = condition
 				}
 				delete(bindings, binding)
 				pending = &localBuilder{name: binding, window: w}
@@ -297,6 +313,36 @@ func (b *pluginBuilder) setupAction(expr string) (call string, discard bool) {
 	return rustIdentToGoPascal(match[1]) + "(" + arg + ")", discard
 }
 
+// Keep the exact option order. A setting after a cfg block may override
+// an earlier one on every platform, including the one that entered it.
+func (w *setupWindow) expression(code *strings.Builder, init string, id int) string {
+	var expr strings.Builder
+	expr.WriteString(init)
+	name := "builder" + strconv.Itoa(id)
+	decl := ":="
+	for i := 0; i < len(w.edits); {
+		option := w.edits[i]
+		if option.condition == "" {
+			expr.WriteString(option.value)
+			i++
+			continue
+		}
+		if expr.String() != name {
+			fmt.Fprintf(code, "%s%s%s\n", name, decl, expr.String())
+		}
+		fmt.Fprintf(code, "if %s {\n%s=%s", option.condition, name, name)
+		for i < len(w.edits) && w.edits[i].condition == option.condition {
+			code.WriteString(w.edits[i].value)
+			i++
+		}
+		code.WriteString("\n}\n")
+		decl = "="
+		expr.Reset()
+		expr.WriteString(name)
+	}
+	return expr.String()
+}
+
 func writeSetupBranches(code *strings.Builder, step *setupStep) {
 	writeSetupSteps(code, step.present)
 	if len(step.absent) != 0 {
@@ -325,7 +371,7 @@ func writeSetupSteps(code *strings.Builder, steps []*setupStep) {
 			} else {
 				init = fmt.Sprintf("gourirt.NewWebviewWindowBuilder(app,%s,%s)", w.label, w.url)
 			}
-			builder := init + strings.Join(w.edits, "")
+			builder := w.expression(code, init, step.id)
 			if step.optional {
 				fmt.Fprintf(code, "if created,err:=%s.BuildOptional();err!=nil{return fmt.Errorf(\"configure window in setup: %%w\",err)}else if created!=nil{\n", builder)
 				if step.handle != "" {

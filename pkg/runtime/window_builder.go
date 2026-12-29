@@ -35,6 +35,15 @@ const (
 	ThemeDark               = tauriutils.ThemeDark
 )
 
+// TitleBarStyle selects how the title bar overlaps content on macOS.
+type TitleBarStyle = tauriutils.TitleBarStyle
+
+const (
+	TitleBarStyleVisible     = tauriutils.TitleBarStyleVisible
+	TitleBarStyleTransparent = tauriutils.TitleBarStyleTransparent
+	TitleBarStyleOverlay     = tauriutils.TitleBarStyleOverlay
+)
+
 // BackgroundThrottlingPolicy controls pending work in hidden webviews.
 type BackgroundThrottlingPolicy = tauriutils.BackgroundThrottlingPolicy
 

@@ -361,3 +361,58 @@ let mut b = View::new(state,"tools",tauri::WebviewUrl::default());`
 		})
 	}
 }
+
+func TestSetupPlatformWindowOptions(t *testing.T) {
+	source := desktopSetupSource(`let b = View::from_config(state,&state.config().app.windows[1])?.title("default");
+ #[cfg(target_os="macos")] let b=b.title_bar_style(tauri::TitleBarStyle::Overlay)
+  .traffic_light_position(tauri::LogicalPosition::new(12.,18.)).allow_link_preview(false).tabbing_identifier("Work");
+ #[cfg(windows)] let b=b.window_classname("Editor").no_redirection_bitmap(true).drag_and_drop(false)
+  .additional_browser_args("--disable-smooth-scrolling").use_https_scheme(true);
+ let b=b.visible(false);
+ #[cfg(target_os="linux")] let b=b.title("Desktop").prevent_overflow_with_margin(tauri::PhysicalSize::new(6,9));
+ #[cfg(debug_assertions)] let b=b.devtools(true);
+ b.title("End").build()?.show()?;`)
+	r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, source)
+	for _, want := range []string{
+		`gourirt.WebviewWindowBuilderFromConfig(app, cfg.App.Windows[1]).Title("default")`,
+		`if runtime.GOOS == "darwin" {`,
+		`.TitleBarStyle(gourirt.TitleBarStyleOverlay).TrafficLightPosition(gourirt.LogicalPosition{X: 12, Y: 18}).AllowLinkPreview(false).TabbingIdentifier("Work")`,
+		`if runtime.GOOS == "windows" {`,
+		`.WindowClassname("Editor").NoRedirectionBitmap(true).DragAndDrop(false).AdditionalBrowserArgs("--disable-smooth-scrolling").UseHTTPSScheme(true)`,
+		`.Visible(false)`,
+		`if runtime.GOOS == "linux" {`,
+		`.Title("Desktop").PreventOverflowWithMargin(gourirt.PhysicalSize{Width: 6, Height: 9})`,
+		`if gourirt.IsDevelopment() {`,
+		`.Devtools(true)`,
+		`.Title("End").Build()`,
+		`.Show()`,
+	} {
+		var ok bool
+		_, main, ok = strings.Cut(main, want)
+		if !ok {
+			t.Fatalf("missing %q, warnings %v\n%s", want, r.Warnings, main)
+		}
+	}
+	vetGenerated(t, r.OutputDir)
+}
+
+func TestSetupPlatformWindowRequiresKnownOptions(t *testing.T) {
+	for _, stmt := range []string{
+		`#[cfg(custom)] let b = b.title("other");`,
+		`#[cfg(unix)] let other = b.title("wrong");`,
+		`#[cfg(windows)] let b = b.title(dynamic());`,
+		`#[cfg(windows)] let b = b.build()?;`,
+		`#[cfg(unix)] let b = other.title("wrong");`,
+		`#[cfg(unix)] let b = b.prevent_overflow_with_margin(margin);`,
+		`#[cfg(target_os="macos")] let b = b.title_bar_style(other::TitleBarStyle::Overlay);`,
+		`#[cfg(target_os="macos")] let b = b.traffic_light_position(tauri::LogicalSize::new(1.,2.));`,
+	} {
+		t.Run(stmt, func(t *testing.T) {
+			source := desktopSetupSource(`let b=View::new(state,"child",tauri::WebviewUrl::default());` + stmt + `b.build()?;`)
+			r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, source)
+			if strings.Contains(main, "gourirt.WithSetup(") || !strings.Contains(strings.Join(r.Warnings, " "), "window operations") {
+				t.Fatalf("incomplete builder migrated or not reported: %v", r.Warnings)
+			}
+		})
+	}
+}
