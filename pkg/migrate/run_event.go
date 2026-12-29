@@ -334,6 +334,8 @@ func (b *pluginBuilder) runActions(body string, p runPattern) string {
 		switch {
 		case name == p.api && method == "prevent_exit" && arg == "":
 			code.WriteString("_=request.PreventExit()\n")
+		case name == p.app && method == "request_restart" && arg == "":
+			code.WriteString("if err:=app.RequestRestart();err!=nil{panic(err)}\n")
 		case name == p.app && method == "exit":
 			n, err := strconv.ParseInt(strings.TrimSuffix(arg, "i32"), 10, 32)
 			if err != nil {

@@ -1089,6 +1089,13 @@ supported `cfg!` predicate, prevent the request and request a literal
 exit code. An unsupported arm leaves the entire callback for manual
 porting and produces a warning.
 
+Migration preserves `request_restart()` on an app handle in supported
+setup, listener, menu, tray and run callbacks. In Go use
+`app.RequestRestart()` on an `AppHandle`, or `gourirt.RequestRestart(app)`
+on the app passed to a menu or tray callback. The request returns to
+the caller and the next process starts after cleanup with the same
+arguments.
+
 Call `PreventExit` during the callback. A restart request always
 continues. `RunEventExit` runs before final cleanup. Use
 `code, err := gourirt.RunReturn(app)` in place of `app.Run()` when

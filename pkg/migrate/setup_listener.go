@@ -217,6 +217,11 @@ func (h desktopListener) nativeAction(receiver, expr string) (string, bool) {
 	if h.event != "_" && strings.Join(strings.Fields(expr), "") == ".unlisten("+h.event+".id())" {
 		return "events.Unlisten(event.ID())", true
 	}
+	if win == nil && receiver == h.app {
+		if method, arg, end := setupNextMethod(expr, 0); method == "request_restart" && arg == "" && end == len(expr) {
+			return "gourirt.RequestRestart(app)", true
+		}
+	}
 	if win != nil && !win.nativeView {
 		if method, arg, end := setupNextMethod(expr, 0); method == "set_title" && h.nativePayload(arg, true) == "event.Payload()" {
 			if tail, drop, ok := setupResult(expr, end); ok && tail == "" {

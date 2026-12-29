@@ -8,7 +8,7 @@ import (
 // A setup argument is an App. Its handle has the same theme and device
 // controls, but the macOS activation and dock setters return a Result on
 // the handle only. Preserve that distinction at the call site.
-var appControlCall = regexp.MustCompile(`\b([a-zA-Z_]\w*)\s*\.\s*(?:(handle)\s*\(\s*\)\s*\.\s*)?(set_theme|set_device_event_filter|set_activation_policy|set_dock_visibility|show|hide)\s*\(`)
+var appControlCall = regexp.MustCompile(`\b([a-zA-Z_]\w*)\s*\.\s*(?:(handle)\s*\(\s*\)\s*\.\s*)?(set_theme|set_device_event_filter|set_activation_policy|set_dock_visibility|request_restart|show|hide)\s*\(`)
 
 func (p *setupParser) appControl(stmt string) string {
 	if decl := setupLet.FindStringSubmatch(stmt); decl != nil && decl[1] == "_" {
@@ -72,6 +72,11 @@ func (p *setupParser) appControl(stmt string) string {
 		}
 		call = "handle.SetDockVisibility(" + visible + ")"
 		mac, fallible = true, p.pluginConfig != nil || m[2] != ""
+	case "request_restart":
+		if len(args) != 0 || p.pluginConfig == nil && m[2] == "" {
+			return ""
+		}
+		call = "if err:=handle.RequestRestart();err!=nil{return err}"
 	case "show", "hide":
 		if len(args) != 0 {
 			return ""

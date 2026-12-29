@@ -117,6 +117,17 @@ func AppHandleFor(source any) (AppHandle, error) {
 	return appHandle{m.AppHandle()}, nil
 }
 
+// RequestRestart queues a restart from a running application or a native
+// callback such as MenuApp or TrayApp. As with AppHandle.RequestRestart,
+// the exit events and cleanup run on the event loop before the next launch.
+func RequestRestart(source any) error {
+	h, err := AppHandleFor(source)
+	if err != nil {
+		return err
+	}
+	return h.RequestRestart()
+}
+
 // AppHandleFromContext resolves a tauri::AppHandle argument using the
 // invoking document. A payload field or window label cannot select it.
 func AppHandleFromContext(ctx context.Context) (AppHandle, error) {

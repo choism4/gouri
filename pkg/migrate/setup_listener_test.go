@@ -8,6 +8,8 @@ import (
 func TestNativeSetupListeners(t *testing.T) {
 	for _, tc := range []struct{ src, expected string }{
 		{`let h=state.handle().clone();
+      state.listen("update",move |_|{h.request_restart();});`, `gourirt.RequestRestart(app)`},
+		{`let h=state.handle().clone();
       state.listen("in",move |ev|{let _=h.emit("out", ev.payload());});`, `events.Listen("in", func(event gourirt.Event)`},
 		{`let h = state.handle().clone();
       state.handle().listen_any("in", move |e|{h.emit_str("out",e.payload().to_string()).unwrap();});`, `if err := events.EmitStr("out", event.Payload())`},
@@ -122,6 +124,8 @@ func TestUnresolvedSetupListeners(t *testing.T) {
 		`state.listen("second",move |e|{if let Some(w)=h.get_window("main"){w.show().unwrap();}else{record(e)}});`,
 		`state.listen("second",move |e|{if let Some(w)=h.get_window("main"){w.show().unwrap();}record(e)});`,
 		`state.listen("second",move |e|{if let Some(e)=h.get_window("main"){e.set_title(e.payload()).unwrap();}});`,
+		`state.listen("second",move |_|{other.request_restart();});`,
+		`state.listen("second",move |_|{h.request_restart(true);});`,
 		`state.listen(dynamic(),move |e|{let _=h.emit("done",e.payload());});`,
 		`state.listen("second",move |e|{let _=h.emit("done",other.payload());});`,
 		`state.listen("second",move |e|{let _=other.emit("done",e.payload());});`,
