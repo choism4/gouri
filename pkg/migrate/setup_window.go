@@ -123,7 +123,7 @@ func (b *pluginBuilder) directWindowSetup(fn pluginFunction, masked string) wind
 				remaining -= len(windowListener.FindAllStringIndex(masked[open+1:end-1], -1))
 			}
 		case "on_window_event":
-			if handler := b.windowHandler(fn.body[open+1:end-1], true); handler != "" {
+			if handler := b.windowHandler(fn.body[open+1:end-1], nil); handler != "" {
 				plan.events = append(plan.events, handler)
 				remaining--
 			}

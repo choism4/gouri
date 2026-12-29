@@ -34,12 +34,13 @@ func eventBlock(src string) (inside, rest string, ok bool) {
 	return strings.TrimSpace(src[1 : end-1]), strings.TrimSpace(src[end:]), true
 }
 
-func (b *pluginBuilder) labelCondition(body, window string) (condition, inner string, ok bool) {
+func (b *pluginBuilder) labelCondition(body string, resolve func(string) string) (condition, inner string, ok bool) {
 	m := labelGuard.FindStringSubmatch(body)
 	if m == nil {
 		return "", body, true
 	}
-	if window == "_" || m[1] != window {
+	window := resolve(m[1])
+	if window == "" {
 		return "", "", false
 	}
 	tail := body[len(m[0]):]
@@ -52,7 +53,7 @@ func (b *pluginBuilder) labelCondition(body, window string) (condition, inner st
 	if label == "" || !ok || rest != "" {
 		return "", "", false
 	}
-	return " && window.Label()" + m[2] + label, inner, true
+	return " && " + window + ".Label()" + m[2] + label, inner, true
 }
 
 // closeBranch accepts one if-let or a match with an empty wildcard arm.
@@ -105,7 +106,10 @@ func (b *pluginBuilder) closeBranch(body, event string) (api, inner string, ok b
 	return api, inner, ok && rest == ""
 }
 
-func (b *pluginBuilder) windowHandler(expr string, global bool) string {
+// A builder receives its own Window. A window-local listener gets only
+// the event and must capture any window it uses from the setup block.
+func (b *pluginBuilder) windowHandler(expr string, bindings map[string]*setupStep) string {
+	global := bindings == nil
 	expr = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(expr), ","))
 	closure := eventClosure.FindStringSubmatch(expr)
 	if closure == nil || global != (closure[2] != "") {
@@ -130,7 +134,20 @@ func (b *pluginBuilder) windowHandler(expr string, global bool) string {
 		}
 		body = strings.TrimSpace(strings.TrimSuffix(body, ";"))
 	}
-	outer, branch, ok := b.labelCondition(body, window)
+	var api string
+	resolve := func(name string) string {
+		if name == "" || name == "_" || name == event || name == api {
+			return ""
+		}
+		if name == window {
+			return "window"
+		}
+		if handle := bindings[name]; handle != nil {
+			return handle.use()
+		}
+		return ""
+	}
+	outer, branch, ok := b.labelCondition(body, resolve)
 	if !ok {
 		return ""
 	}
@@ -138,7 +155,7 @@ func (b *pluginBuilder) windowHandler(expr string, global bool) string {
 	if !ok || api != "" && api == window {
 		return ""
 	}
-	inner, statements, ok := b.labelCondition(statements, window)
+	inner, statements, ok := b.labelCondition(statements, resolve)
 	if !ok {
 		return ""
 	}
@@ -165,7 +182,8 @@ func (b *pluginBuilder) windowHandler(expr string, global bool) string {
 			actions.WriteString("if err:=request.PreventClose();err!=nil{panic(err)}\n")
 			continue
 		}
-		if name != window {
+		target := resolve(name)
+		if target == "" {
 			return ""
 		}
 		method, discard := b.eventWindowAction(tail)
@@ -173,9 +191,9 @@ func (b *pluginBuilder) windowHandler(expr string, global bool) string {
 			return ""
 		}
 		if discard {
-			fmt.Fprintf(&actions, "_ = window.%s\n", method)
+			fmt.Fprintf(&actions, "_ = %s.%s\n", target, method)
 		} else {
-			fmt.Fprintf(&actions, "if err:=window.%s;err!=nil{panic(err)}\n", method)
+			fmt.Fprintf(&actions, "if err:=%s.%s;err!=nil{panic(err)}\n", target, method)
 		}
 	}
 	if actions.Len() == 0 {
@@ -196,7 +214,7 @@ func (b *pluginBuilder) eventWindowAction(expr string) (string, bool) {
 		"set_resizable", "set_enabled", "set_decorations", "set_maximizable", "set_minimizable", "set_closable", "set_shadow",
 		"set_always_on_top", "set_always_on_bottom", "set_visible_on_all_workspaces", "set_fullscreen", "set_skip_taskbar",
 		"set_content_protected", "set_focusable", "set_ignore_cursor_events", "set_cursor_visible":
-		return b.setupAction(expr)
+		return b.setupAction(expr, nil)
 	}
 	return "", false
 }

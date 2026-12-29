@@ -32,6 +32,7 @@ var (
 	setupElse   = regexp.MustCompile(`^\s*else\b`)
 	setupOK     = regexp.MustCompile(`^\s*\.\s*ok\s*\(\s*\)`)
 	setupLet    = regexp.MustCompile(`^let\s+(?:mut\s+)?([a-zA-Z_]\w*)\s*=\s*`)
+	setupClone  = regexp.MustCompile(`^([a-zA-Z_]\w*)\s*\.\s*clone\s*\(\s*\)$`)
 	setupLookup = regexp.MustCompile(`^([a-zA-Z_]\w*)\s*\.\s*(?:handle\s*\(\s*\)\s*\.\s*)?get_webview_window\s*\(`)
 )
 
@@ -257,6 +258,19 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 			}
 		}
 
+		// Cloning a WebviewWindow retains the same dispatcher. A later
+		// shadowing binding must not redirect an already registered listener.
+		if pending == nil && binding != "" && binding != "_" {
+			if alias := setupClone.FindStringSubmatch(stmt); alias != nil {
+				original := bindings[alias[1]]
+				if original == nil {
+					return nil, false
+				}
+				bindings[binding] = original
+				continue
+			}
+		}
+
 		var receiver *setupStep
 		var tail string
 		if label, end := p.lookup(stmt); pending == nil && label != "" {
@@ -314,7 +328,7 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 			}
 		}
 		if tail != "" {
-			method, discard := p.setupAction(tail)
+			method, discard := p.setupAction(tail, bindings)
 			if (binding != "" && binding != "_") || method == "" {
 				return nil, false
 			}
@@ -353,7 +367,7 @@ func setupResult(expr string, end int) (tail string, discard, ok bool) {
 	return strings.TrimSpace(expr[stop:]), false, true
 }
 
-func (b *pluginBuilder) setupAction(expr string) (call string, discard bool) {
+func (b *pluginBuilder) setupAction(expr string, bindings map[string]*setupStep) (call string, discard bool) {
 	match := setupMethod.FindStringSubmatch(expr)
 	if match == nil {
 		return "", false
@@ -373,7 +387,7 @@ func (b *pluginBuilder) setupAction(expr string) (call string, discard bool) {
 		if strings.TrimSpace(expr[end:]) != "" {
 			return "", false
 		}
-		handler := b.windowHandler(arg, false)
+		handler := b.windowHandler(arg, bindings)
 		if handler == "" {
 			return "", false
 		}

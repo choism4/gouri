@@ -628,7 +628,9 @@ Each handler runs synchronously on the event loop in registration order.
 Call `PreventClose` before returning. A later call cannot change the
 decision. `Destroy` skips the request. An event carries its original
 window even when the label is reused. A handler registered on a single
-`WebviewWindow` receives events only for that window.
+`WebviewWindow` receives events only for that window. In setup, a local
+listener can capture a handle obtained with `let copy = window.clone();`.
+Reusing the variable name later does not change the captured handle.
 
 Migration recognizes a direct `on_window_event` with an `if let` or a
 single `CloseRequested` match arm and an empty fallback. The branch can
