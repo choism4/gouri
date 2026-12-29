@@ -20,6 +20,16 @@ func Some[T any](value T) *T { return &value }
 type WindowControls interface {
 	EventWindow
 	Events
+	// OnMenuEvent replaces the menu listener for this label. It runs
+	// after the app listeners and can also receive app-wide menu events.
+	OnMenuEvent(func(MenuWindow, string))
+	// Window menus are native on Windows and Linux. On macOS the app
+	// owns the visible menu bar.
+	SetMenu(AppMenu) error
+	RemoveMenu() error
+	HideMenu() error
+	ShowMenu() error
+	IsMenuVisible() (bool, error)
 	RunOnMainThread(func()) error
 	// OnWindowEvent listens on this window until it is destroyed.
 	OnWindowEvent(func(WindowEvent)) uint32

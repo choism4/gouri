@@ -1399,10 +1399,12 @@ Listeners registered in setup with `app.on_menu_event` or
 They follow all builder listeners, including those written after
 `.setup(…)` in the builder chain.
 
-For a window-specific menu, use `WebviewWindowBuilder.Menu` at creation
-or `SetMenu` on a window from `GetWebviewWindow`. The window keeps its
-own menu when the app menu changes. The same window can use `ShowMenu`,
-`HideMenu` and `RemoveMenu`. On macOS the application controls the visible
+For a window-specific menu, use `WindowBuilder.Menu` or
+`WebviewWindowBuilder.Menu` at creation, or `SetMenu` on a window
+from `GetWindow` or `GetWebviewWindow`. The window keeps its own menu
+when the app menu changes. Both window types have `IsMenuVisible`,
+`ShowMenu`, `HideMenu` and `RemoveMenu`. For a child webview, use the
+menu of its parent window. On macOS the application controls the visible
 menu bar. The Go setters release the previous handle. Port Rust code that
 uses the return value explicitly.
 

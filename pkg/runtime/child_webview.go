@@ -52,6 +52,30 @@ func (b *WindowBuilder) tryEdit(f windowBuilderEdit) *WindowBuilder {
 	return b
 }
 
+// Menu snapshots this window's menu. The native handle belongs to the
+// application and is built on the same dispatcher as the window.
+func (b *WindowBuilder) Menu(menu AppMenu) *WindowBuilder {
+	menu.Items = desktopadapter.CloneMenuItems(menu.Items)
+	return b.tryEdit(func(m tauri.Manager, w *tauri.WindowBuilder) (*tauri.WindowBuilder, error) {
+		bar, err := desktopadapter.BuildAppMenu(m.AppHandle(), menu)
+		if err != nil {
+			return nil, err
+		}
+		defer bar.Close()
+		return w.Menu(bar), nil
+	})
+}
+
+// OnMenuEvent registers a listener for the window being built.
+func (b *WindowBuilder) OnMenuEvent(fn func(MenuWindow, string)) *WindowBuilder {
+	if fn == nil {
+		return b
+	}
+	return b.edit(func(w *tauri.WindowBuilder) *tauri.WindowBuilder {
+		return w.OnMenuEvent(desktopadapter.WindowMenuListener(fn))
+	})
+}
+
 // Parent sets a native owner from this application. The original window
 // must still be alive when Build runs.
 func (b *WindowBuilder) Parent(parent Window) *WindowBuilder {
@@ -84,6 +108,16 @@ func (b *WindowBuilder) InnerSizeConstraints(limits WindowSizeConstraints) *Wind
 
 // Build creates the window and registers it with the application manager.
 func (b *WindowBuilder) Build() (Window, error) {
+	return b.build(false)
+}
+
+// BuildOptional discards a failure of the final build, as in Rust's
+// build().ok(). Configuration, menu and parent errors still propagate.
+func (b *WindowBuilder) BuildOptional() (Window, error) {
+	return b.build(true)
+}
+
+func (b *WindowBuilder) build(optional bool) (Window, error) {
 	m := desktopManager(b.source)
 	if m == nil {
 		return nil, errors.New("window: missing desktop manager")
@@ -111,6 +145,9 @@ func (b *WindowBuilder) Build() (Window, error) {
 	}
 	w, err := native.Build()
 	if err != nil {
+		if optional {
+			return nil, nil
+		}
 		return nil, err
 	}
 	return windowHandle(w), nil

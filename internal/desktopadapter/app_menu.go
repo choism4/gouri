@@ -5,6 +5,7 @@ package desktopadapter
 import (
 	"slices"
 
+	"github.com/choism4/gouri/internal/desktopmonitor"
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/pkg/core"
 )
@@ -120,14 +121,28 @@ func (b *WebviewWindowBuilder) Menu(menu core.AppMenu) *WebviewWindowBuilder {
 	return b
 }
 
+// A native window and a webview window share the same menu operations.
+// Name the embedded display adapter separately so Window remains the
+// original *tauri.Window even for a window without webviews.
+type monitoredWindow = desktopmonitor.Window
+type ManagedWindow struct{ monitoredWindow }
+
+func WrapWindow(w *tauri.Window) ManagedWindow {
+	return ManagedWindow{monitoredWindow{Window: w}}
+}
+
 // SetMenu replaces the menu on this window without changing the app menu.
 func (w *ManagedWebviewWindow) SetMenu(menu core.AppMenu) error {
+	return WrapWindow(w.Window).SetMenu(menu)
+}
+
+func (w ManagedWindow) SetMenu(menu core.AppMenu) error {
 	bar, err := BuildAppMenu(w.AppHandle(), menu)
 	if err != nil {
 		return err
 	}
 	defer bar.Close()
-	old, err := w.WebviewWindow.SetMenu(bar)
+	old, err := w.Window.SetMenu(bar)
 	if old != nil {
 		old.Close()
 	}
@@ -136,7 +151,11 @@ func (w *ManagedWebviewWindow) SetMenu(menu core.AppMenu) error {
 
 // RemoveMenu removes this window's menu, releasing the previous handle.
 func (w *ManagedWebviewWindow) RemoveMenu() error {
-	old, err := w.WebviewWindow.RemoveMenu()
+	return WrapWindow(w.Window).RemoveMenu()
+}
+
+func (w ManagedWindow) RemoveMenu() error {
+	old, err := w.Window.RemoveMenu()
 	if old != nil {
 		old.Close()
 	}
@@ -145,7 +164,7 @@ func (w *ManagedWebviewWindow) RemoveMenu() error {
 
 // Window menu listeners are keyed by label in Tauri. Forward the window
 // supplied on dispatch, which may be a new window with the same label.
-func nativeWindowMenuListener(fn func(core.MenuWindow, string)) func(*tauri.Window, tauri.MenuEvent) {
+func WindowMenuListener(fn func(core.MenuWindow, string)) func(*tauri.Window, tauri.MenuEvent) {
 	return func(w *tauri.Window, e tauri.MenuEvent) { fn(w, e.ID) }
 }
 
@@ -155,13 +174,17 @@ func (b *WebviewWindowBuilder) OnMenuEvent(fn func(core.MenuWindow, string)) *We
 		return b
 	}
 	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder {
-		return w.OnMenuEvent(nativeWindowMenuListener(fn))
+		return w.OnMenuEvent(WindowMenuListener(fn))
 	})
 }
 
 // OnMenuEvent replaces the listener for this window's label.
 func (w *ManagedWebviewWindow) OnMenuEvent(fn func(core.MenuWindow, string)) {
+	WrapWindow(w.Window).OnMenuEvent(fn)
+}
+
+func (w ManagedWindow) OnMenuEvent(fn func(core.MenuWindow, string)) {
 	if fn != nil {
-		w.WebviewWindow.OnMenuEvent(nativeWindowMenuListener(fn))
+		w.Window.OnMenuEvent(WindowMenuListener(fn))
 	}
 }

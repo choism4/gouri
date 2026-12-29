@@ -341,13 +341,13 @@ func (h desktopListener) receiverCall(receiver, expr string) (string, bool) {
 
 // Setup listeners run after the entire builder has been evaluated. Only a
 // call on the application or its handle has the app-wide listener lifetime.
-func (p *menuParser) setupListener(stmt string, bindings map[string]*setupStep) (string, *setupStep) {
+func (p *menuParser) setupListener(stmt string, lookup func(string) *setupStep) (string, *setupStep) {
 	match := appMenuListener.FindStringIndex(stmt)
 	if match == nil {
 		return "", nil
 	}
 	target := strings.TrimSpace(stmt[:match[0]])
-	win := bindings[target]
+	win := lookup(target)
 	if win == nil && !p.appRef(target) {
 		return "", nil
 	}

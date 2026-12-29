@@ -308,6 +308,7 @@ func (b *Builder) Build(ctx *Context) (*App, error) {
 	}
 	defer func() {
 		if !success {
+			h.releaseWindowMenus()
 			h.CleanupBeforeExit()
 		}
 	}()
@@ -518,6 +519,16 @@ func (h *AppHandle) finishMainThreadReleases() {
 	}
 }
 
+// Some windows never receive Destroyed before the event loop exits.
+// Drop their private menu handles while the native dispatcher is still
+// available. A standalone CleanupBeforeExit can leave the app running
+// and must not mark its windows as closed.
+func (r managerRef) releaseWindowMenus() {
+	for _, w := range r.manager().Windows() {
+		w.releaseMenu()
+	}
+}
+
 func (a *App) Close() {
 	if a.iterating {
 		a.closePending = true
@@ -526,6 +537,7 @@ func (a *App) Close() {
 	if a.runtime != nil {
 		r := a.runtime
 		a.runtime = nil
+		a.releaseWindowMenus()
 		a.CleanupBeforeExit()
 		defer a.manager().jobs.end()
 		r.Close()
@@ -633,6 +645,7 @@ func (a *App) runCallback(cb RunCallback) func(rt.RunEvent) {
 			}
 		case rt.RunEventExit:
 			a.dispatch(x, cb)
+			a.releaseWindowMenus()
 			if a.manager().restart.Load() {
 				if e := a.app.restartNow(); e != nil {
 					panic(e)

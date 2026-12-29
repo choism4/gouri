@@ -45,7 +45,7 @@ func setupNextMethod(stmt string, pos int) (string, string, int) {
 	return m[1], arg, end
 }
 
-func (s childSetup) statement(step *setupStep, binding, stmt string) (handled, ok bool) {
+func (s childSetup) statement(step *setupStep, binding, stmt string, menus *menuParser) (handled, ok bool) {
 	bound := binding != "" && binding != "_"
 	if bound && s.builders[binding] != "" {
 		return true, false
@@ -85,7 +85,7 @@ func (s childSetup) statement(step *setupStep, binding, stmt string) (handled, o
 			delete(s.handles, binding)
 			return true, true
 		case "tauri::window::WindowBuilder", "tauri::WindowBuilder":
-			expr, end, fallible = s.windowBuilder(stmt, call)
+			expr, end, fallible = s.windowBuilder(stmt, call, menus)
 		default:
 			return false, false
 		}
@@ -141,10 +141,15 @@ func (s childSetup) statement(step *setupStep, binding, stmt string) (handled, o
 		if !ok || tail != "" || discard && bound {
 			return true, false
 		}
-		// from_config and parent propagate errors before build. Do not
-		// accidentally suppress them when the build itself is discarded.
-		if discard && fallible {
-			return true, false
+		if !view {
+			// An ignored build result still propagates errors from
+			// constructing the builder, menu or parent.
+			if discard && fallible {
+				expr += ".BuildOptional()"
+				discard = false
+			} else {
+				expr += ".Build()"
+			}
 		}
 		step.discard = discard
 	}
@@ -155,7 +160,7 @@ func (s childSetup) statement(step *setupStep, binding, stmt string) (handled, o
 	return true, true
 }
 
-func (s childSetup) windowBuilder(stmt string, call []string) (string, int, bool) {
+func (s childSetup) windowBuilder(stmt string, call []string, menus *menuParser) (string, int, bool) {
 	fallible := call[2] == "from_config"
 	args, pos := setupArguments(stmt, len(call[0])-1)
 	if pos == 0 {
@@ -192,7 +197,21 @@ func (s childSetup) windowBuilder(stmt string, call []string) (string, int, bool
 			if arg != "" {
 				return "", 0, false
 			}
-			return expr + ".Build()", pos, fallible
+			return expr, pos, fallible
+		case "menu":
+			root := menus.value(arg)
+			if !menus.complete(root) {
+				return "", 0, false
+			}
+			clear(menus.locals)
+			fallible = true
+			expr += ".Menu(" + root.expression() + ")"
+		case "on_menu_event":
+			handler := s.menuHandler(arg, true)
+			if handler == "" {
+				return "", 0, false
+			}
+			expr += ".OnMenuEvent(" + handler + ")"
 		case "parent", "owner", "transient_for":
 			fallible = true
 			name, borrowed := strings.CutPrefix(arg, "&")
@@ -295,7 +314,7 @@ func (s *pluginBuilder) nativeAction(view bool, method, tail string) (string, bo
 		}
 	} else {
 		switch method {
-		case "show_menu", "hide_menu", "remove_menu", "reload", "eval", "navigate", "print", "clear_all_browsing_data", "set_zoom", "set_theme", "on_window_event":
+		case "reload", "eval", "navigate", "print", "clear_all_browsing_data", "set_zoom", "set_theme", "on_window_event":
 			return "", false
 		}
 	}

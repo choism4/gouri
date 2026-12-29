@@ -5,7 +5,7 @@ package tauri_test
 import (
 	"testing"
 
-	"github.com/choism4/gouri/internal/desktopmonitor"
+	"github.com/choism4/gouri/internal/desktopadapter"
 	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/internal/port/tauri"
 	gourirt "github.com/choism4/gouri/pkg/runtime"
@@ -26,9 +26,9 @@ func TestManagerHandles(t *testing.T) {
 			d.t.Fatal(err)
 		}
 		w, ok := a.GetWindow("a")
-		// The display adapter must wrap the exact registered window. A
+		// The window adapter must wrap the exact registered window. A
 		// different pointer with the same label would lose identity.
-		native, wrapped := w.(desktopmonitor.Window)
+		native, wrapped := w.(desktopadapter.ManagedWindow)
 		if !ok || !wrapped || native.Window == nil || native.Window != d.handle.GetWindow("a") || w != a.Windows()["a"] {
 			d.t.Fatal("missing native window")
 		}

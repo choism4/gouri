@@ -114,7 +114,7 @@ func (p *menuParser) appRef(expr string) bool {
 
 // A setup call consumes the complete tree here. Do not move it earlier:
 // the builder menu may already be installed and windows can exist.
-func (p *menuParser) setMenu(stmt string, bindings map[string]*setupStep) (*menuNode, *setupStep) {
+func (p *menuParser) setMenu(stmt string, lookup func(string) *setupStep) (*menuNode, *setupStep) {
 	if m := setupLet.FindStringSubmatch(stmt); m != nil && m[1] == "_" {
 		stmt = strings.TrimSpace(stmt[len(m[0]):])
 	}
@@ -123,7 +123,7 @@ func (p *menuParser) setMenu(stmt string, bindings map[string]*setupStep) (*menu
 		return nil, nil
 	}
 	target := strings.TrimSpace(stmt[:match[0]])
-	window := bindings[target]
+	window := lookup(target)
 	if window == nil && !p.appRef(target) {
 		return nil, nil
 	}

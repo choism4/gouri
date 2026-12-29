@@ -128,6 +128,8 @@ func TestSetupMenuNeedsCompleteTree(t *testing.T) {
 		`let bar=Menu::new(state)?;let previous=main.set_menu(bar)?;`,
 		`state.set_menu(Menu::with_id(state,read_id())?)?;`,
 		`let old=state.set_menu(Menu::new(state)?)?;`,
+		`let x=state.get_webview("view").unwrap();x.set_menu(Menu::new(state)?)?;`,
+		`let m=Menu::new(state)?;tauri::window::WindowBuilder::new(state,"frame").build()?;state.set_menu(m)?;`,
 		`state.set_menu(Menu::new(state)?)?;record_state();`,
 	} {
 		source := `use tauri::menu::*;
@@ -155,6 +157,27 @@ main.hide_menu()?;
 view.show_menu()?;
 main.remove_menu()?;
 `, []string{`window1.SetMenu(gourirt.AppMenu{ID: "bar"`, `ID: "pin"`, `gourirt.SetAppMenu(app, gourirt.AppMenu{ID: "new"`, "window1.HideMenu()", "window1.ShowMenu()", "window1.RemoveMenu()"}},
+		{"native", bar + `
+let win=tauri::window::WindowBuilder::new(state,"edit").menu(menu)
+  .on_menu_event(|w,e|{let _=w.emit("picked",e.id().as_ref());}).build()?;
+win.hide_menu()?;
+let other=win.clone();
+other.set_menu(Menu::with_id(state,"second")?)?;
+win.on_menu_event(|w,e|{let _=w.emit("another",e.id().as_ref());});
+other.show_menu()?;
+win.remove_menu()?;
+`, []string{`NewWindowBuilder(app, "edit").Menu(gourirt.AppMenu{ID: "bar"`, `ID: "pin"`, `.OnMenuEvent(func(window gourirt.MenuWindow, id string)`, `"picked"`, `.Build()`, `.HideMenu()`, `.SetMenu(gourirt.AppMenu{ID: "second"`, `.OnMenuEvent(`, `"another"`, `.ShowMenu()`, `.RemoveMenu()`}},
+		{"native lookup", `
+let win=state.get_window("panel").unwrap();
+win.set_menu(Menu::with_id(state,"loaded")?)?;
+win.show_menu()?;
+`, []string{`GetWindow(app, "panel")`, `.SetMenu(gourirt.AppMenu{ID: "loaded"`, `.ShowMenu()`}},
+		{"native optional", `
+let _=tauri::window::WindowBuilder::new(state,"frame").menu(Menu::new(state)?).build();
+`, []string{`.Menu(gourirt.AppMenu{`, `.BuildOptional(); err != nil`}},
+		{"optional", `
+let _=View::new(state,"bar",tauri::WebviewUrl::default()).menu(Menu::new(state)?).build();
+`, []string{`.Menu(gourirt.AppMenu{`, `.BuildOptional(); err != nil`}},
 		{"builder", bar + `
 let other=View::from_config(state,&state.config().app.windows[1])?.menu(menu);
 let view=other.title("panel").build()?;

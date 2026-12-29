@@ -40,11 +40,11 @@ type desktopSetup struct {
 
 type setupWindow struct {
 	// A negative index selects ::new instead of ::from_config.
-	index      int
-	label, url string
-	edits      []builderOption
-	discard    bool
-	hasParent  bool
+	index         int
+	label, url    string
+	edits         []builderOption
+	discard       bool
+	fallibleEdits bool
 }
 
 var (
@@ -398,6 +398,7 @@ func (p *setupParser) creation(body string, bindings map[string]*setupStep, pend
 				return nil, 0
 			}
 			clear(menus.locals)
+			window.fallibleEdits = true
 			window.edits = append(window.edits, builderOption{value: ".Menu(" + root.expression() + ")"})
 			continue
 		}
@@ -413,7 +414,7 @@ func (p *setupParser) creation(body string, bindings map[string]*setupStep, pend
 				return nil, 0
 			}
 			window.edits = append(window.edits, builderOption{value: "." + rustIdentToGoPascal(method[1]) + "(" + parent.use() + ")"})
-			window.hasParent = true
+			window.fallibleEdits = true
 			continue
 		}
 		option := p.windowEdit(method[1], arg)

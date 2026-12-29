@@ -7,7 +7,6 @@ import (
 	"errors"
 
 	"github.com/choism4/gouri/internal/desktopadapter"
-	"github.com/choism4/gouri/internal/desktopmonitor"
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/pkg/ipc"
 	"github.com/choism4/gouri/pkg/ipc/tauricmd"
@@ -59,12 +58,12 @@ func windowHandle(w *tauri.Window) Window {
 	if w == nil {
 		return nil
 	}
-	return desktopmonitor.Window{Window: w}
+	return desktopadapter.WrapWindow(w)
 }
 
 func desktopWindow(owner any) *tauri.Window {
 	switch w := desktopManager(owner).(type) {
-	case desktopmonitor.Window:
+	case desktopadapter.ManagedWindow:
 		return w.Window
 	case *tauri.Window:
 		return w

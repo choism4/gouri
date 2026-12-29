@@ -193,6 +193,17 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 	var pending *localBuilder
 	native := childSetup{p, map[string]nativeBinding{}, map[string]string{}}
 	menus := menuParser{pluginBuilder: p.pluginBuilder, app: p.app, locals: map[string]*menuNode{}}
+	// Both types of window own a menu. A standalone webview never
+	// provides one, even when it shares a label with a window.
+	menuWindow := func(name string) *setupStep {
+		if target, ok := native.handles[name]; ok {
+			if target.view {
+				return nil
+			}
+			return target.step
+		}
+		return bindings[name]
+	}
 	for pos := 0; ; {
 		pos = skipSpacesAndNewlines(body, pos)
 		if pos == len(body) {
@@ -325,7 +336,7 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 				clear(menus.locals)
 				continue
 			}
-			if root, window := menus.setMenu(stmt, bindings); root != nil {
+			if root, window := menus.setMenu(stmt, menuWindow); root != nil {
 				step.menu = root
 				if window != nil {
 					step.handle = window.use()
@@ -356,7 +367,7 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 				steps = append(steps, step)
 				continue
 			}
-			if handler, window := menus.setupListener(stmt, bindings); handler != "" {
+			if handler, window := menus.setupListener(stmt, menuWindow); handler != "" {
 				if window != nil {
 					step.handle = window.use()
 				}
@@ -380,9 +391,9 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 			}
 		}
 
-		if pending == nil && len(menus.locals) == 0 {
-			if handled, ok := native.statement(step, binding, stmt); handled {
-				if !ok {
+		if pending == nil {
+			if handled, ok := native.statement(step, binding, stmt, &menus); handled {
+				if !ok || len(menus.locals) != 0 {
 					return nil, false
 				}
 				delete(bindings, binding)
@@ -733,7 +744,7 @@ func writeSetupSteps(code *strings.Builder, steps []*setupStep) {
 			}
 			create := builder + ".Build()"
 			if w.discard {
-				if w.index >= 0 || w.hasParent {
+				if w.index >= 0 || w.fallibleEdits {
 					fmt.Fprintf(code, "if _,err:=%s.BuildOptional();err!=nil{return fmt.Errorf(\"configure window in setup: %%w\",err)}\n", builder)
 				} else {
 					fmt.Fprintf(code, "_, _ = %s\n", create)

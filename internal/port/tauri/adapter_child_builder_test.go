@@ -11,6 +11,7 @@ import (
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauriruntime/runtimetest"
 	"github.com/choism4/gouri/internal/port/tauriutils"
+	"github.com/choism4/gouri/pkg/core"
 	gourirt "github.com/choism4/gouri/pkg/runtime"
 )
 
@@ -46,6 +47,12 @@ func TestNativeChildBuilder(t *testing.T) {
 	}
 	if duplicate, err := gourirt.NewWindowBuilder(app, "editor").Build(); duplicate != nil || err == nil {
 		t.Fatal("duplicate window")
+	}
+	if duplicate, err := gourirt.NewWindowBuilder(app, "editor").BuildOptional(); duplicate != nil || err != nil {
+		t.Fatal("discarded duplicate", err)
+	}
+	if missing, err := gourirt.WindowBuilderFromConfig(app, 2).BuildOptional(); missing != nil || err == nil {
+		t.Fatal("discarded configuration error")
 	}
 	pos := gourirt.LogicalPosition{X: 4, Y: 5}
 	size := gourirt.LogicalSize{Width: 240, Height: 180}
@@ -117,4 +124,66 @@ func TestNativeChildBuilder(t *testing.T) {
 	if v, err := gourirt.NewWebviewBuilder("ghost", "index.html").Build(nil, pos, size); v != nil || err == nil {
 		t.Fatal("accepted nil parent")
 	}
+}
+
+func TestNativeWindowMenuActions(t *testing.T) {
+	guitest.Headless(t, "the window, menu and event loop live in memory")
+	withMenus(t, func(d *menuDesk) {
+		d.create("main")
+		spec := gourirt.AppMenu{ID: "tools", Items: []core.MenuItem{{ID: "brush", Label: "Brush"}}}
+		build := gourirt.NewWindowBuilder(d.handle, "editor").Menu(spec).OnMenuEvent(func(w gourirt.MenuWindow, id string) {
+			d.note("built %s %s", w.Label(), id)
+		})
+		spec.Items[0].Label = "Changed"
+		win, err := build.Build()
+		if err != nil {
+			d.t.Fatal(err)
+		}
+		if d.macOS {
+			// The visible bar on macOS belongs to the app.
+			if ok, err := win.IsMenuVisible(); err != nil || ok {
+				d.t.Errorf("window menu visible: %v %v", ok, err)
+			}
+			d.in(func() {})
+			return
+		}
+		// A new window passes only RawWindow to initForWindow. The
+		// memory backend learns the label on subsequent withWindow calls.
+		d.shows("", "[Brush]")
+		m, ok := gourirt.GetWindowMenu(win)
+		if !ok {
+			d.t.Fatal("missing window menu")
+		}
+		if m.ID() != "tools" {
+			d.t.Errorf("menu ID: %q", m.ID())
+		}
+		m.Close()
+		d.in(func() {
+			d.Call(func() {
+				if m := d.bar(""); m != nil {
+					m.Click("Brush")
+				}
+			})
+			d.events(1)
+			win.OnMenuEvent(func(w gourirt.MenuWindow, id string) { d.note("changed %s %s", w.Label(), id) })
+			d.ok(win.SetMenu(spec))
+			d.Call(func() {
+				d.shows("editor", "[Changed]")
+				if m := d.bar("editor"); m != nil {
+					m.Click("Changed")
+				}
+			})
+			d.events(2)
+			d.want("built editor brush", "changed editor brush")
+			d.ok(win.RemoveMenu())
+			if m, ok := gourirt.GetWindowMenu(win); ok {
+				m.Close()
+				d.t.Error("stale menu")
+			}
+			// Quit with a live window and a menu still attached.
+			// withMenus verifies that both native owners are released.
+			spec.ID = "at-exit"
+			d.ok(win.SetMenu(spec))
+		})
+	})
 }
