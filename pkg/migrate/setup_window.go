@@ -85,6 +85,11 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 	if len(files.registrations) == 1 && !files.guestOnly && !files.unresolved {
 		_, hasFS = files.registrations[0].onDesktop()
 	}
+	shortcuts := plugins["global-shortcut"]
+	var hasShortcuts bool
+	if len(shortcuts.registrations) == 1 && !shortcuts.guestOnly && !shortcuts.unresolved {
+		_, hasShortcuts = shortcuts.registrations[0].onDesktop()
+	}
 	links := plugins["deep-link"]
 	var deepLinks bool
 	if len(links.registrations) == 1 && !links.guestOnly {
@@ -130,7 +135,7 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 			}
 			trayEvents := trayEventCall.MatchString(ops)
 			setMenu := hasSetupCall && menuChange.MatchString(ops)
-			startup := fn.namedSetup || hasSetupCall && (mentionsSetupWindow(m, ops) || fsSetupCall.MatchString(ops) || deepLinkSetupCall.MatchString(ops) || removePluginCall.MatchString(ops) || len(store.registrations) > 0 && mentionsSetupStore(m, ops))
+			startup := fn.namedSetup || hasSetupCall && (mentionsSetupWindow(m, ops) || shortcutSetupCall.MatchString(ops) || fsSetupCall.MatchString(ops) || deepLinkSetupCall.MatchString(ops) || removePluginCall.MatchString(ops) || len(store.registrations) > 0 && mentionsSetupStore(m, ops))
 			native := hasSetupCall && mentionsSetupListener(ops)
 			listeners := windowListener.MatchString(ops)
 			menu, menuEvents := appMenuCall.MatchString(ops), appMenuListener.MatchString(ops)
@@ -151,7 +156,7 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 			hasSetup = hasSetup || startup
 			hasNativeListeners = hasNativeListeners || native
 			hasEvents = hasEvents || listeners
-			b := pluginBuilder{scope: m, symbols: defaultSymbols(modules), project: project, file: fn.file, stateRecords: records, deepLinks: deepLinks, hasStore: hasStore, hasFS: hasFS}
+			b := pluginBuilder{scope: m, symbols: defaultSymbols(modules), project: project, file: fn.file, stateRecords: records, deepLinks: deepLinks, hasStore: hasStore, hasFS: hasFS, hasShortcuts: hasShortcuts}
 			if registrations > 0 {
 				b.protocols = protocolFunctions(modules)
 			}

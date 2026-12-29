@@ -97,6 +97,7 @@ type pluginBuilder struct {
 	protocols       *rustSymbols[protocolFunction]
 	deepLinks       bool
 	hasStore        bool
+	hasShortcuts    bool
 	hasFS           bool
 	inSetup         bool
 	stateRecords    *stateRecords
@@ -509,10 +510,18 @@ func (b *pluginBuilder) option(method, arg string) (string, bool) {
 }
 
 func (b *pluginBuilder) listOption(name, arg string) string {
+	args, ok := b.listValues(arg)
+	if !ok {
+		return ""
+	}
+	return "tauriplugin." + name + "(" + strings.Join(args, ", ") + ")"
+}
+
+func (b *pluginBuilder) listValues(arg string) ([]string, bool) {
 	list := strings.TrimSpace(strings.TrimPrefix(arg, "&"))
 	list = strings.TrimSpace(strings.TrimPrefix(list, "vec!"))
 	if !strings.HasPrefix(list, "[") || !strings.HasSuffix(list, "]") {
-		return ""
+		return nil, false
 	}
 	var args []string
 	for _, part := range splitTopLevel(list[1:len(list)-1], ',') {
@@ -522,9 +531,9 @@ func (b *pluginBuilder) listOption(name, arg string) string {
 		}
 		value := b.label(label)
 		if value == "" {
-			return ""
+			return nil, false
 		}
 		args = append(args, value)
 	}
-	return "tauriplugin." + name + "(" + strings.Join(args, ", ") + ")"
+	return args, true
 }

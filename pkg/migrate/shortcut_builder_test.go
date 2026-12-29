@@ -76,3 +76,51 @@ func TestMigrateAmbiguousShortcutBuilder(t *testing.T) {
 		}
 	}
 }
+
+func TestShortcutSetup(t *testing.T) {
+	r, main := pluginApp(t, setupActionsConfig, `[package]
+name="keys"
+version="1.0.0"
+[dependencies]
+tauri-plugin-global-shortcut="=2.4.1"
+`, `
+ use tauri_plugin_global_shortcut::GlobalShortcutExt;
+ const KEY:&str="Ctrl+K";
+ fn main(){tauri::Builder::default().plugin(tauri_plugin_global_shortcut::Builder::new().build())
+ .setup(|app| {
+ app.global_shortcut().register(KEY)?;
+ app.handle().global_shortcut().register_multiple(vec!["Ctrl+J","F7"])?;
+ if app.global_shortcut().is_registered("F7"){
+    app.global_shortcut().unregister_multiple(["F7",KEY]).expect("remove");
+ } else {let _=app.global_shortcut().unregister(KEY);}
+ if !app.handle().global_shortcut().is_registered("F1"){app.global_shortcut().unregister_all()?;}
+ Ok(())}).run(tauri::generate_context!()).unwrap()}
+ `)
+	last := -1
+	for _, want := range []string{`tauriplugin.RegisterShortcut(app, "Ctrl+K", nil)`, `tauriplugin.RegisterShortcuts(app, []string{"Ctrl+J", "F7"}, nil)`, `tauriplugin.IsShortcutRegistered(app, "F7")`, `tauriplugin.UnregisterShortcuts(app, []string{"F7", "Ctrl+K"})`, `_ = tauriplugin.UnregisterShortcut(app, "Ctrl+K")`, `tauriplugin.IsShortcutRegistered(app, "F1")`, `tauriplugin.UnregisterAllShortcuts(app)`} {
+		i := strings.Index(main, want)
+		if i <= last {
+			t.Errorf("missing or misplaced %s: %v", want, r.Warnings)
+		}
+		last = i
+	}
+	vetGenerated(t, r.OutputDir)
+}
+
+func TestShortcutSetupDefersUnknownOperations(t *testing.T) {
+	for _, unknown := range []string{
+		"app.global_shortcut().register_multiple(vec![dynamic()])?;",
+		"other.global_shortcut().unregister_all()?;",
+		"app.global_shortcut().register(KEY).map_err(transform)?;",
+		`let result=app.global_shortcut().unregister("F11");`,
+		"if app.global_shortcut().is_registered(name){app.global_shortcut().unregister_all()?;}",
+		`if app.global_shortcut().is_registered("F11") && ready(){app.global_shortcut().unregister_all()?;}`,
+	} {
+		main, _ := migrateShortcuts(t, `fn main(){tauri::Builder::default().plugin(tauri_plugin_global_shortcut::Builder::new().build()).setup(|app|{
+ app.global_shortcut().register("F11")?;
+ `+unknown+`Ok(())}).run(tauri::generate_context!()).unwrap()}`)
+		if strings.Contains(main, "tauriplugin.RegisterShortcut(") {
+			t.Errorf("partial setup for %s", unknown)
+		}
+	}
+}

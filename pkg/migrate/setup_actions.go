@@ -337,7 +337,7 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 				}
 			} else {
 				open := strings.IndexByte(masked[start:], '{')
-				if pending != nil || open < 0 || !(p.storeCondition(body[start:start+open], step) || p.fsCondition(body[start:start+open], step)) {
+				if pending != nil || open < 0 || !(p.storeCondition(body[start:start+open], step) || p.fsCondition(body[start:start+open], step) || p.shortcutCondition(body[start:start+open], step)) {
 					return nil, false
 				}
 				pos = start + open
@@ -442,6 +442,11 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 			}
 		}
 		if pending == nil && len(menus.locals) == 0 {
+			if code := p.shortcutStatement(stmt); code != "" {
+				step.statement = code
+				steps = append(steps, step)
+				continue
+			}
 			if code := p.appControl(stmt); code != "" {
 				step.statement = code
 				steps = append(steps, step)
