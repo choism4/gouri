@@ -113,11 +113,18 @@ func (d *Dispatch) Enabled(level slog.Level, target string) bool {
 // levelOf finds the level of the target or of what it belongs to: a::b::c, a::b and then a. The names of packages in Go
 // have a slash between their parts.
 func (d *Dispatch) levelOf(target string) (slog.Level, bool) {
+	// A webview target contains a location, which can be a file path or
+	// URL. In a Rust target only :: separates modules. Slashes separate
+	// Go import paths, which cannot contain colons.
+	goPackage := !strings.Contains(target, ":")
 	for len(d.levels) > 0 {
 		if l, ok := d.levels[target]; ok {
 			return l, true
 		}
-		i := max(strings.LastIndex(target, "::"), strings.LastIndexByte(target, '/'))
+		i := strings.LastIndex(target, "::")
+		if goPackage {
+			i = strings.LastIndexByte(target, '/')
+		}
 		if i < 0 {
 			break
 		}

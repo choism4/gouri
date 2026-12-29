@@ -126,19 +126,33 @@ func LogFilter(fn func(level slog.Level, target string) bool) LogOption {
 
 // LogFormat makes the lines. The default is [2026-01-31][12:00:00][target][LEVEL] message, with the time in UTC.
 func LogFormat(fn func(LogRecord) string) LogOption {
-	return func(o *logOptions) { o.formatter = fn }
+	return func(o *logOptions) { o.formatter, o.colors = fn, nil }
+}
+
+// LogClearFormat corresponds to clear_format. It leaves the message
+// intact, including whitespace, even when another option set a formatter.
+func LogClearFormat() LogOption {
+	return LogFormat(func(r LogRecord) string { return r.Message })
+}
+
+func logTimezone(local bool) LogOption {
+	return func(o *logOptions) {
+		// The timezone also sets the line format. A later formatter
+		// can replace it without changing file rotation timestamps.
+		o.local, o.formatter, o.colors = &local, nil, nil
+	}
 }
 
 // LogLocalTime uses the time of the computer in the lines and in the names of old files. Like Tauri it also puts the
 // level before the target.
 func LogLocalTime() LogOption {
-	return func(o *logOptions) { local := true; o.local = &local }
+	return logTimezone(true)
 }
 
 // LogUTC explicitly selects UTC and puts the level before the target,
 // matching timezone_strategy(UseUtc). Omitting it uses UTC with target first.
 func LogUTC() LogOption {
-	return func(o *logOptions) { local := false; o.local = &local }
+	return logTimezone(false)
 }
 
 // LogColor is a colour in a terminal.
@@ -173,7 +187,7 @@ type LogColors struct{ Error, Warn, Info, Debug, Trace LogColor }
 // LogInColors gives the names of the levels a colour, and puts them before the target. As in Tauri, the file gets the
 // codes of the colours too.
 func LogInColors(colors LogColors) LogOption {
-	return func(o *logOptions) { o.colors = &colors }
+	return func(o *logOptions) { o.colors, o.formatter = &colors, nil }
 }
 
 // LogMaxFileSize is the number of bytes after which a file is full. The default is 40000.

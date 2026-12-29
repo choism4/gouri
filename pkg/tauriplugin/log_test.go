@@ -29,6 +29,26 @@ func TestLogOptionsPreserveTargetOrder(t *testing.T) {
 	}
 }
 
+func TestLogFormatterOrder(t *testing.T) {
+	custom := LogFormat(func(LogRecord) string { return "custom" })
+	colors := LogInColors(LogColors{})
+	for _, opts := range [][]LogOption{{custom, LogUTC()}, {LogClearFormat(), LogUTC()}, {colors, LogUTC()}} {
+		o := collect(opts)
+		if o.local == nil || *o.local || o.formatter != nil || o.colors != nil {
+			t.Fatal("timezone did not replace the earlier format")
+		}
+	}
+	o := collect([]LogOption{LogLocalTime(), custom, colors, LogClearFormat()})
+	r := LogRecord{Target: "webview::app", Message: "  50% 화면 🦀\n"}
+	if o.local == nil || !*o.local || o.colors != nil || o.formatter == nil || o.formatter(r) != r.Message {
+		t.Fatal("clear_format lost the original text or time zone")
+	}
+	colored := collect([]LogOption{custom, colors})
+	if colored.colors == nil || colored.formatter != nil {
+		t.Fatal("late colors were ignored")
+	}
+}
+
 func TestLogOptionImplicitAndExplicitUTC(t *testing.T) {
 	implicit := collect([]LogOption{})
 	utc := collect([]LogOption{LogLocalTime(), LogUTC()})

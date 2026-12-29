@@ -72,6 +72,22 @@ func TestMigrateLogPolicy(t *testing.T) {
 	vetGenerated(t, report.OutputDir)
 }
 
+func TestMigrateLogClearFormat(t *testing.T) {
+	r, main := migratedLog(t, `use tauri_plugin_log::{Target,TargetKind,TimezoneStrategy};
+	fn run(){ b.plugin(tauri_plugin_log::Builder::new().clear_targets()
+	.target(Target::new(TargetKind::Webview)).clear_format().level(log::LevelFilter::Error)
+	.timezone_strategy(TimezoneStrategy::UseLocal).level(log::LevelFilter::Info)
+	.clear_format().build()); }`)
+	for _, want := range []string{"LogTargets()", "AddLogTarget(tauriplugin.LogWebview())", "LogClearFormat()", "LogLevel(slog.LevelError)", "LogLocalTime()", "LogLevel(slog.LevelInfo)", "LogClearFormat()"} {
+		_, after, ok := strings.Cut(main, want)
+		if !ok {
+			t.Fatalf("missing %q, warnings %v", want, r.Warnings)
+		}
+		main = after
+	}
+	vetGenerated(t, r.OutputDir)
+}
+
 func TestMigrateLogUnresolved(t *testing.T) {
 	for _, arg := range []string{
 		`.target(Target::new(TargetKind::LogDir { file_name: Some(compute()) }))`,

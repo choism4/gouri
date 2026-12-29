@@ -17,6 +17,24 @@ func collect(d *Dispatch) *[]string {
 	return &got
 }
 
+func TestLevelsForWebviewLocations(t *testing.T) {
+	d := &Dispatch{}
+	d.Level(slog.LevelError)
+	d.LevelFor("webview::app", slog.LevelDebug)
+	d.LevelFor("webview::app/file.js", slog.LevelDebug)
+	d.LevelFor("webview:legacy", slog.LevelDebug)
+	for _, suffix := range []string{"", "::status", "::/path", "/file.js", "/file.js::ui"} {
+		if !d.Enabled(slog.LevelDebug, "webview::app"+suffix) {
+			t.Errorf("missed module %q", suffix)
+		}
+	}
+	for _, target := range []string{"webview::app/path", "webview::app/file.js:24:2", "webview::app/part::file", "webview::app/file.js/index", "webview::app:::test", "webview:legacy/file"} {
+		if d.Enabled(slog.LevelDebug, target) {
+			t.Errorf("inherited level from a file name in %q", target)
+		}
+	}
+}
+
 func TestLevels(t *testing.T) {
 	d := &Dispatch{}
 	got := collect(d)

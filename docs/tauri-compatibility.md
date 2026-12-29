@@ -392,7 +392,11 @@ on a single Linux `Exec` line even for these older releases.
 
 For `tauri-plugin-log`, migration preserves simple
 target lists and appends in order, literal file paths and names, levels,
-time zones, rotation, size limits and startup behavior. Application-specific
+time zones, rotation, size limits and startup behavior. `clear_format()`
+maps to `tauriplugin.LogClearFormat()` and sends the original message.
+A subsequent `timezone_strategy` restores the time, level and target.
+In a webview location, `::` separates module names. A slash in a URL
+or file path does not select a parent module's log level. Application-specific
 filters, formatters and paths computed at runtime require Go code. A warning
 means the builder was left at its defaults, including its log destinations.
 Check these before running with production data.

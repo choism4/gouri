@@ -10,6 +10,10 @@ const logCrate = "tauri_plugin_log::"
 func (b *pluginBuilder) logOption(method, arg string) (string, bool) {
 	var option string
 	switch method {
+	case "clear_format":
+		if arg == "" {
+			option = "LogClearFormat()"
+		}
 	case "clear_targets", "skip_logger":
 		if arg == "" {
 			option = "LogTargets()"
