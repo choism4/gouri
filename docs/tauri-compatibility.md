@@ -1802,7 +1802,9 @@ a lock. Go manages the lifetime. Use the inner lock for mutations.
 A setup callback can bind an initialized `Arc` to a local variable and
 register it through `app.manage(rows.clone())` or `app.manage(Arc::clone(&rows))`.
 The generated callback allocates once and preserves the surrounding window
-condition and registration order.
+condition and registration order. A local created before the builder can
+also be passed to `.manage` or captured in the setup closure. Port other
+uses of that local before registration manually, including mutations.
 
 A direct record or tuple constructor
 can supply those fields and static string slices without deriving Serde.

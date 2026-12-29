@@ -66,7 +66,7 @@ type setupParser struct {
 	next int
 }
 
-func (b pluginBuilder) setupWindowCalls(body string, fn pluginFunction) []*setupStep {
+func (b pluginBuilder) setupWindowCalls(body string, fn pluginFunction, outer map[string]string) []*setupStep {
 	var app, rest string
 	plugins := fn.setupPlugins
 	if cb := fn.callback; cb != nil {
@@ -88,6 +88,10 @@ func (b pluginBuilder) setupWindowCalls(body string, fn pluginFunction) []*setup
 	masked := maskRustLiterals(rest[:end[0]])
 	if manageCall.MatchString(masked) {
 		p.arcVars = map[string]string{}
+		if fn.callback == nil && len(outer) > 0 {
+			p.arcVars = maps.Clone(outer)
+			delete(p.arcVars, app)
+		}
 	}
 	if fsSetupCall.MatchString(masked) {
 		p.fsVars = map[string]fsBinding{}
@@ -401,9 +405,7 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 						if name == p.app || p.storeBinding(name) || p.fsVars[name].kind != "" || eventHandle(name) != nil || native.builders[name] != "" {
 							return nil, false
 						}
-						local := "sharedState" + strconv.Itoa(step.id)
-						p.arcVars[name] = local
-						step.statement = fmt.Sprintf("%s:=%s\n_ = %s\n", local, expr, local)
+						step.statement = p.defineArc(name, "sharedState", step.id, expr)
 						steps = append(steps, step)
 						continue
 					}
@@ -993,6 +995,9 @@ func (s desktopSetup) option() string {
 	}
 	for _, registration := range s.protocols {
 		code.WriteString(registration)
+	}
+	if s.entryState != "" {
+		code.WriteString("\n" + s.entryState)
 	}
 	for _, value := range s.managed {
 		fmt.Fprintf(&code, "\nopts=append(opts,gourirt.WithState(%s))\n", value)

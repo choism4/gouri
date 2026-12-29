@@ -330,6 +330,61 @@ func (p *setupParser) arcBinding(expr string) string {
 	return ""
 }
 
+// The builder and its setup closure can share an Arc from main or run.
+// Only follow closed initializers and copies. An arbitrary use of a handle
+// before registration could change its contents or shadow the binding.
+var arcWord = regexp.MustCompile(`[a-zA-Z_]\w*`)
+
+func (b *pluginBuilder) entryArcs(prefix string) (map[string]string, string) {
+	masked := maskRustLiterals(prefix)
+	start := setupEntry.FindStringIndex(masked)
+	if start == nil {
+		return nil, ""
+	}
+	p := setupParser{pluginBuilder: b, arcVars: map[string]string{}}
+	var init strings.Builder
+	for pos := start[1]; pos < len(masked); {
+		kind, _ := readIdent(masked, pos)
+		if kind != "let" && kind != "use" {
+			break
+		}
+		stop := setupTerminator(masked[pos:])
+		if stop < 0 {
+			break
+		}
+		stmt, plain := prefix[pos:pos+stop], masked[pos:pos+stop]
+		pos = skipSpacesAndNewlines(masked, pos+stop+1)
+		if kind == "use" {
+			continue
+		}
+		decl := setupLet.FindStringSubmatch(stmt)
+		if decl != nil && decl[1] != "_" && strings.Fields(decl[0])[1] != "mut" {
+			name := decl[1]
+			if p.arcVars[name] != "" {
+				return nil, ""
+			}
+			if expr := p.arcBinding(stmt[len(decl[0]):]); expr != "" {
+				init.WriteString(p.defineArc(name, "entryState", len(p.arcVars)+1, expr))
+				continue
+			}
+		}
+		if len(p.arcVars) != 0 {
+			for _, word := range arcWord.FindAllString(plain, -1) {
+				if p.arcVars[word] != "" {
+					return nil, ""
+				}
+			}
+		}
+	}
+	return p.arcVars, init.String()
+}
+
+func (p *setupParser) defineArc(name, prefix string, id int, expr string) string {
+	local := prefix + strconv.Itoa(id)
+	p.arcVars[name] = local
+	return fmt.Sprintf("%s:=%s\n_ = %s\n", local, expr, local)
+}
+
 // Keep setup registration in the original branch and statement order.
 // A bool returned by app.manage can be discarded but not silently consumed
 // if the rest of the Rust callback tests it.

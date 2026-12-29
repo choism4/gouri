@@ -105,3 +105,43 @@ func TestSharedArcUnresolvedSetup(t *testing.T) {
 		}
 	}
 }
+
+func TestEntryArcBindings(t *testing.T) {
+	r, main := pluginApp(t, setupActionsConfig, "", `
+ use tauri::Manager;use std::sync::Mutex;
+ fn main(){use std::sync::Arc as Share;
+ let rows=Share::new(Mutex::new(vec!["first".to_owned()]));
+ let copy=Share::clone(&rows);
+ tauri::Builder::default().manage(rows.clone()).setup(move |app|{
+ let second=copy.clone();
+ if let Some(main)=app.get_webview_window("main"){app.manage(Share::clone(&second));}
+ Ok(())}).run(tauri::generate_context!()).unwrap()}
+ `)
+	for _, want := range []string{`entryState1 := tauricmd.NewArc(tauricmd.Mutex[[]string]{Value: []string{"first"}})`, `entryState2 := entryState1.Clone()`, `gourirt.WithState(entryState1.Clone())`, `sharedState1 := entryState2.Clone()`, `gourirt.Manage(app, sharedState1.Clone())`} {
+		if !strings.Contains(main, want) {
+			t.Errorf("missing %s: %v", want, r.Warnings)
+		}
+	}
+	if strings.Count(main, "tauricmd.NewArc(") != 1 {
+		t.Error("duplicated the initial Arc")
+	}
+	vetGenerated(t, r.OutputDir)
+}
+
+func TestEntryArcUntracked(t *testing.T) {
+	for _, decl := range []string{
+		"let _ = rows.lock().unwrap().push(4i32);",
+		"let changed = touch(&rows);",
+		"let rows = other::Arc::new(2i32);",
+		"let (rows,_) = replace(rows);",
+		"let rows = Arc::new(Mutex::new(2i32));",
+	} {
+		_, main := pluginApp(t, setupActionsConfig, "", `
+ use std::sync::{Arc,Mutex};
+ fn main(){let rows=Arc::new(Mutex::new(vec![1i32]));`+decl+`
+ tauri::Builder::default().manage(rows.clone()).run(tauri::generate_context!()).unwrap()}`)
+		if strings.Contains(main, "gourirt.WithState(") || strings.Contains(main, "tauricmd.NewArc(") {
+			t.Errorf("stale value for %s", decl)
+		}
+	}
+}

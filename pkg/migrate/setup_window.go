@@ -28,6 +28,7 @@ type desktopSetup struct {
 	pageCallbacks    bool
 	manualPage       bool
 	managed          []string
+	entryState       string
 	manualState      bool
 	steps            []*setupStep
 	manual           bool
@@ -257,6 +258,10 @@ func (b *pluginBuilder) directDesktopSetup(fn pluginFunction, masked string, bui
 	ops := fn.setupOperations(masked)
 	entryPrefix := fn.body[:pos]
 	var plan desktopSetup
+	entry := setupParser{pluginBuilder: b}
+	if manageCall.MatchString(ops) {
+		entry.arcVars, plan.entryState = b.entryArcs(entryPrefix)
+	}
 	var setup, menu bool
 	threadGuards := fn.threadGuards
 	pendingPages := len(pageCallback.FindAllStringIndex(ops, -1))
@@ -287,7 +292,7 @@ func (b *pluginBuilder) directDesktopSetup(fn pluginFunction, masked string, bui
 			// A menu supplied to a tray or window inside setup must not
 			// trigger advice to install that menu on the whole application.
 			plan.setupMenu = appMenuCall.MatchString(body)
-			plan.steps = b.setupWindowCalls(fn.body[open+1:end-1], fn)
+			plan.steps = b.setupWindowCalls(fn.body[open+1:end-1], fn, entry.arcVars)
 			if len(plan.steps) > 0 {
 				plan.setupResources = len(resourceRequest.FindAllStringIndex(body, -1))
 				pendingPages -= len(pageCallback.FindAllStringIndex(body, -1))
@@ -374,7 +379,12 @@ func (b *pluginBuilder) directDesktopSetup(fn pluginFunction, masked string, bui
 			}
 			return plan
 		case "manage":
-			if _, v := b.managedValue(fn.body[open+1 : end-1]); v != "" {
+			arg := fn.body[open+1 : end-1]
+			v := entry.arcReference(arg)
+			if v == "" {
+				_, v = b.managedValue(arg)
+			}
+			if v != "" {
 				plan.managed = append(plan.managed, v)
 			}
 		case "any_thread":
