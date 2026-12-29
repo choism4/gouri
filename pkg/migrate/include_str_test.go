@@ -54,7 +54,7 @@ fn main(){
 			if err != nil {
 				t.Fatal(err)
 			}
-			plan := result.setupWindows
+			plan := result.desktop
 			code := plan.option()
 			if arg != "BOOT" {
 				if !plan.manual || code != "" {

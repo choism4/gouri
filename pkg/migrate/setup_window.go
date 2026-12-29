@@ -8,11 +8,14 @@ import (
 
 // Keep the configuration indices in source order. Looking up the options
 // at runtime also picks up changes to the platform-specific configuration.
-type windowSetup struct {
-	steps        []*setupStep
-	manual       bool
-	events       []string
-	manualEvents bool
+type desktopSetup struct {
+	steps            []*setupStep
+	manual           bool
+	events           []string
+	manualEvents     bool
+	menu             string
+	manualMenu       bool
+	manualMenuEvents bool
 }
 
 type setupWindow struct {
@@ -37,10 +40,10 @@ var (
 // A setup callback can delay creation or choose windows at runtime.
 // Only transfer a complete, direct setup on a single app builder. Never
 // transfer just one call from a callback with other work or conditions.
-func resolveWindowSetup(modules []*rustModule, project string) windowSetup {
-	var plan windowSetup
+func resolveDesktopSetup(modules []*rustModule, project string) desktopSetup {
+	var plan desktopSetup
 	builders := 0
-	var hasSetup, hasEvents bool
+	var hasSetup, hasEvents, hasMenu, hasMenuEvents bool
 	for _, m := range modules {
 		if m.path != "crate" {
 			continue
@@ -56,18 +59,23 @@ func resolveWindowSetup(modules []*rustModule, project string) windowSetup {
 			builders++
 			startup := strings.Contains(masked, "setup") && mentionsSetupWindow(m, masked)
 			listeners := windowListener.MatchString(masked)
-			if !startup && !listeners {
+			menu, menuEvents := appMenuCall.MatchString(masked), appMenuListener.MatchString(masked)
+			if !startup && !listeners && !menu && !menuEvents {
 				continue
 			}
+			hasMenu = hasMenu || menu
+			hasMenuEvents = hasMenuEvents || menuEvents
 			hasSetup = hasSetup || startup
 			hasEvents = hasEvents || listeners
 			b := pluginBuilder{scope: m, symbols: defaultSymbols(modules), project: project, file: fn.file}
-			plan = b.directWindowSetup(fn, masked)
+			plan = b.directDesktopSetup(fn, masked)
 		}
 	}
 	if builders > 1 {
-		return windowSetup{manual: hasSetup, manualEvents: hasEvents}
+		plan = desktopSetup{}
 	}
+	plan.manualMenu = hasMenu && plan.menu == ""
+	plan.manualMenuEvents = hasMenuEvents
 	plan.manual = hasSetup && len(plan.steps) == 0
 	if hasEvents && len(plan.events) == 0 && len(plan.steps) == 0 {
 		plan.manualEvents = true
@@ -87,41 +95,47 @@ func mentionsSetupWindow(m *rustModule, masked string) bool {
 	return false
 }
 
-func (b *pluginBuilder) directWindowSetup(fn pluginFunction, masked string) windowSetup {
+func (b *pluginBuilder) directDesktopSetup(fn pluginFunction, masked string) desktopSetup {
 	m := b.scope
 	start := setupEntry.FindStringIndex(masked)
 	if start == nil || fn.conditional {
-		return windowSetup{}
+		return desktopSetup{}
 	}
 	pos := start[1]
 	builder := rustConstructor.FindStringSubmatch(masked[pos:])
 	if builder == nil || !strings.HasPrefix(masked[pos:], builder[0]) || m.pluginPath(builder[1]) != "tauri::Builder" {
-		return windowSetup{}
+		return desktopSetup{}
 	}
 	pos += len(builder[0])
-	var plan windowSetup
-	var setup bool
+	var plan desktopSetup
+	var setup, menu bool
 	remaining := len(windowListener.FindAllStringIndex(masked, -1))
 	for {
 		method := setupMethod.FindStringSubmatch(masked[pos:])
 		if method == nil {
-			return windowSetup{}
+			return desktopSetup{}
 		}
 		open := pos + len(method[0]) - 1
 		end, _ := matchBalanced(masked, open, '(', ')')
 		if end <= open+1 || masked[end-1] != ')' {
-			return windowSetup{}
+			return desktopSetup{}
 		}
 		switch method[1] {
 		case "setup":
 			if setup {
-				return windowSetup{}
+				return desktopSetup{}
 			}
 			setup = true
 			plan.steps = b.setupWindowCalls(fn.body[open+1 : end-1])
 			if len(plan.steps) > 0 {
 				remaining -= len(windowListener.FindAllStringIndex(masked[open+1:end-1], -1))
 			}
+		case "menu":
+			if menu {
+				return desktopSetup{}
+			}
+			menu = true
+			plan.menu = b.applicationMenu(fn.body[open+1 : end-1])
 		case "on_window_event":
 			if handler := b.windowHandler(fn.body[open+1:end-1], nil); handler != "" {
 				plan.events = append(plan.events, handler)
@@ -129,7 +143,7 @@ func (b *pluginBuilder) directWindowSetup(fn pluginFunction, masked string) wind
 			}
 		case "run":
 			if match := appContext.FindStringIndex(masked[pos:end]); match == nil || strings.TrimSpace(masked[pos:pos+match[0]]) != "" {
-				return windowSetup{}
+				return desktopSetup{}
 			}
 			// Builder handlers share one registration order. Leave the whole
 			// group to the caller if any registration cannot be resolved.
@@ -138,10 +152,10 @@ func (b *pluginBuilder) directWindowSetup(fn pluginFunction, masked string) wind
 				plan.events = nil
 			}
 			return plan
-		case "invoke_handler", "plugin", "manage", "menu", "on_page_load", "on_menu_event":
+		case "invoke_handler", "plugin", "manage", "on_page_load", "on_menu_event":
 			// These builder methods preserve the setup callback.
 		default:
-			return windowSetup{}
+			return desktopSetup{}
 		}
 		pos = end
 	}

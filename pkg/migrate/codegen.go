@@ -280,7 +280,7 @@ func Run(opts Options) (Report, error) {
 	if shouldEmitMain {
 		tauriPlugins, pluginWarnings, pluginBlock = tauriPluginBlock(member, configs, rustText(filepath.Join(srcTauriDir, "src")), scanRes.pluginBuilders, conditions.http)
 		if cfg.App.TauriWindowDefaults {
-			pluginBlock.windows = scanRes.setupWindows
+			pluginBlock.desktop = scanRes.desktop
 		}
 	}
 
@@ -311,10 +311,16 @@ func Run(opts Options) (Report, error) {
 			return Report{}, fmt.Errorf("generate main.go: %w", err)
 		}
 		filesWritten = append(filesWritten, mainWritten...)
-		if pluginBlock.windows.manualEvents || len(mainWritten) == 0 && len(pluginBlock.windows.events) > 0 {
+		if pluginBlock.desktop.manualMenu || len(mainWritten) == 0 && pluginBlock.desktop.menu != "" {
+			warnings = append(warnings, "port the Rust application menu to gourirt.WithAppMenu in main.go, including conditional items and native IDs")
+		}
+		if pluginBlock.desktop.manualMenuEvents {
+			warnings = append(warnings, "port Rust on_menu_event handlers with their original IDs and actions")
+		}
+		if pluginBlock.desktop.manualEvents || len(mainWritten) == 0 && len(pluginBlock.desktop.events) > 0 {
 			warnings = append(warnings, "port Rust on_window_event handlers in registration order with gourirt.WithOnWindowEvent or WebviewWindow.OnWindowEvent, including any calls to prevent_close")
 		}
-		if pluginBlock.windows.manual || len(mainWritten) == 0 && len(pluginBlock.windows.steps) > 0 {
+		if pluginBlock.desktop.manual || len(mainWritten) == 0 && len(pluginBlock.desktop.steps) > 0 {
 			warnings = append(warnings, "port the window operations in Rust setup to gourirt.WithSetup in main.go, preserving the original conditions and order")
 		}
 		if len(mainWritten) == 0 {

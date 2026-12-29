@@ -136,7 +136,7 @@ type RustTypeAlias struct {
 // RustScanResult captures the full parsed output from scanning a Rust source tree or file.
 type RustScanResult struct {
 	pluginBuilders pluginSetups
-	setupWindows   windowSetup
+	desktop        desktopSetup
 	Structs        []RustStruct
 	Enums          []RustEnum
 	TypeAliases    []RustTypeAlias

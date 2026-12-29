@@ -65,7 +65,7 @@ func scanRustProjectWithCargo(srcTauriDir string, includeTests, forBackend bool,
 	}
 
 	var builders pluginSetups
-	var startup windowSetup
+	var startup desktopSetup
 	if forBackend && !includeTests && len(readWarnings) == 0 {
 		selectRegisteredCommands(&combined)
 		aliases := member.pluginAliases()
@@ -73,7 +73,7 @@ func scanRustProjectWithCargo(srcTauriDir string, includeTests, forBackend bool,
 			m.pluginAliases = aliases
 		}
 		builders = resolvePluginSetups(combined.modules, srcTauriDir)
-		startup = resolveWindowSetup(combined.modules, srcTauriDir)
+		startup = resolveDesktopSetup(combined.modules, srcTauriDir)
 	}
 	for _, s := range combined.records() {
 		for i, f := range s.Fields {
@@ -84,7 +84,7 @@ func scanRustProjectWithCargo(srcTauriDir string, includeTests, forBackend bool,
 	}
 	res := finishRustScan(combined, forBackend)
 	res.pluginBuilders = builders
-	res.setupWindows = startup
+	res.desktop = startup
 	res.Menus = scanRustMenusInFiles(files, includeTests)
 	return res, nil
 }

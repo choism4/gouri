@@ -118,7 +118,10 @@ func (b *MigratedBackend) openChannel(ctx context.Context, token string) (*ipc.C
 	for _, driver := range pluginBlock.drivers {
 		pluginImport += "\n\t\"github.com/choism4/gouri/pkg/tauriplugin/" + driver + "\""
 	}
-	menuComment := formatMenuGuidanceComments(menus)
+	menuComment := ""
+	if pluginBlock.desktop.menu == "" {
+		menuComment = formatMenuGuidanceComments(menus)
+	}
 	windowControllerComment := ""
 	if len(menus) > 0 {
 		windowControllerComment = "\n\t// Multi-window lifecycle and event routing use the native window controller."
@@ -349,7 +352,7 @@ func main() {
 			resp := protoRouter.Handle(ctx, method, rawURL, headers, body)
 			return resp.StatusCode, resp.Headers, resp.Data
 		}),
-	}` + targetOptions + pluginBlock.calls + pluginBlock.windows.option() + menuComment + `
+	}` + targetOptions + pluginBlock.calls + pluginBlock.desktop.option() + menuComment + `
 	if smokeMode {
 		opts = append(opts, gourirt.WithSmokeTest(timeout))
 		opts = append(opts, gourirt.WithInitScript(smokeProbeScript))
