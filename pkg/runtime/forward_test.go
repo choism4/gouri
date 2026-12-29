@@ -104,6 +104,7 @@ func TestAllAppOptionsForwarded(t *testing.T) {
 		AppMenu:                      &AppMenu{ID: "test"},
 		MenuItems:                    []core.MenuItem{{ID: "m1", Label: "File"}},
 		MenuHandler:                  func(string) {},
+		MenuEvents:                   []MenuEventHandler{func(MenuApp, string) {}},
 		WindowEvents:                 []WindowEventHandler{func(EventWindow, WindowEvent) {}},
 		OnWindowCloseRequested:       func(string) bool { return true },
 		OnExitRequested:              func() bool { return true },
@@ -169,5 +170,16 @@ func TestAppMenuSelection(t *testing.T) {
 	}
 	if collectOptions(WithAppMenu(AppMenu{})).AppMenu == nil {
 		t.Error("explicit empty menu removed")
+	}
+}
+
+func TestMenuEventHandlers(t *testing.T) {
+	var calls []string
+	opts := collectOptions(WithOnMenuEvent(func(_ MenuApp, id string) { calls = append(calls, "first:"+id) }), WithOnMenuEvent(nil), WithOnMenuEvent(func(_ MenuApp, id string) { calls = append(calls, "second:"+id) }))
+	for _, fn := range opts.MenuEvents {
+		fn(nil, "open")
+	}
+	if !reflect.DeepEqual(calls, []string{"first:open", "second:open"}) {
+		t.Errorf("handlers ran in order %v", calls)
 	}
 }

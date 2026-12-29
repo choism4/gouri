@@ -94,3 +94,12 @@ func makeNativeItem(h *tauri.AppHandle, s core.MenuItem) (tauri.IsMenuItem, erro
 	}
 	return tauri.NewMenuItemWithID(h, s.ID, s.Label, s.IsEnabled(), key)
 }
+
+// WithOnMenuEvent registers an app-wide listener on the native builder.
+func WithOnMenuEvent(fn func(*tauri.AppHandle, tauri.MenuEvent)) Option {
+	return func(a *App) {
+		if fn != nil {
+			a.set.menuEvents = append(a.set.menuEvents, fn)
+		}
+	}
+}

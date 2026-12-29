@@ -87,6 +87,7 @@ type AppOptions struct {
 	MenuItems                    []core.MenuItem
 	AppMenu                      *AppMenu
 	MenuHandler                  func(id string)
+	MenuEvents                   []MenuEventHandler
 	WindowEvents                 []WindowEventHandler
 	OnWindowCloseRequested       func(label string) bool
 	OnExitRequested              func() bool
@@ -268,7 +269,8 @@ func WithMenu(items []core.MenuItem) AppOption {
 	}
 }
 
-// WithMenuHandler registers a callback invoked when a custom menu item is activated.
+// WithMenuHandler registers a callback for custom items in WithMenu.
+// For Tauri menu events, use WithOnMenuEvent.
 func WithMenuHandler(fn func(id string)) AppOption {
 	return func(o *AppOptions) {
 		o.MenuHandler = fn

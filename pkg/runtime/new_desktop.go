@@ -78,6 +78,11 @@ func platformOptions(opts AppOptions) []desktopapp.Option {
 	if opts.MenuHandler != nil {
 		out = append(out, desktopapp.WithMenuHandler(opts.MenuHandler))
 	}
+	for _, fn := range opts.MenuEvents {
+		if fn != nil {
+			out = append(out, desktopapp.WithOnMenuEvent(func(h *tauri.AppHandle, e tauri.MenuEvent) { fn(menuApp{h}, e.ID) }))
+		}
+	}
 	for _, fn := range opts.WindowEvents {
 		if fn != nil {
 			out = append(out, desktopapp.WithOnWindowEvent(func(w *tauri.Window, e tauri.WindowEvent) { fn(w, e) }))
@@ -159,4 +164,14 @@ func schemeAdapter(handlerFn ProtocolHandlerFunc, asyncMode bool) desktopapp.Sch
 		}
 		run()
 	}
+}
+
+type menuApp struct{ *tauri.AppHandle }
+
+func (a menuApp) WebviewWindow(label string) EventWindow {
+	w := a.GetWebviewWindow(label)
+	if w == nil {
+		return nil
+	}
+	return w.Window
 }
