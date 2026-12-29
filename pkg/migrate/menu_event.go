@@ -7,13 +7,14 @@ import (
 )
 
 // Translate whole listeners only. ID selection must refer to the incoming
-// menu or tray event. Commands must target the callback receiver or a
-// window obtained from its app handle.
+// menu, tray or native event. Actions must use the callback receiver,
+// a captured handle or a window obtained from the app handle.
 type desktopListener struct {
 	*pluginBuilder
 	app, event string
 	window     bool
 	tray, icon bool
+	native     bool
 }
 
 func (b *pluginBuilder) menuHandler(expr string, window bool) string {
@@ -217,7 +218,15 @@ func (h desktopListener) statements(body, window string) string {
 				}
 				expr = expr[m[1]:]
 			}
-			call, discard = h.receiverCall("app", expr)
+			src := "app"
+			if h.native {
+				if h.event != "_" && strings.Join(strings.Fields(expr), "") == ".unlisten("+h.event+".id())" {
+					b.WriteString("events.Unlisten(event.ID())\n")
+					continue
+				}
+				src = "events"
+			}
+			call, discard = h.receiverCall(src, expr)
 			if call == "" {
 				return ""
 			}
@@ -249,9 +258,13 @@ func (h desktopListener) receiverCall(receiver, expr string) (string, bool) {
 				return fmt.Sprintf("app.Exit(%d)", code), true
 			}
 		}
-	case "emit", "emit_to":
+	case "emit", "emit_to", "emit_str", "emit_str_to":
+		raw := strings.HasPrefix(m[1], "emit_str")
+		if raw && !h.native {
+			return "", false
+		}
 		var target string
-		if m[1] == "emit_to" {
+		if strings.HasSuffix(m[1], "_to") {
 			if len(a) != 3 {
 				return "", false
 			}
@@ -271,6 +284,8 @@ func (h desktopListener) receiverCall(receiver, expr string) (string, bool) {
 		}
 		payload := a[1]
 		switch {
+		case h.native:
+			payload = h.nativePayload(payload, raw)
 		case h.tray && h.event != "_" && (payload == h.event || payload == "&"+h.event || payload == h.event+".clone()"):
 			payload = "event"
 		case h.isID(payload):
@@ -285,6 +300,15 @@ func (h desktopListener) receiverCall(receiver, expr string) (string, bool) {
 			payload = h.label(payload)
 		}
 		if payload != "" {
+			if raw {
+				if target == "" {
+					return fmt.Sprintf("%s.EmitStr(%s,%s)", receiver, event, payload), discard
+				}
+				if strings.HasPrefix(target, `"`) {
+					target = "gourirt.EventTarget{Kind:gourirt.TargetAnyLabel,Label:" + target + "}"
+				}
+				return fmt.Sprintf("%s.EmitStrTo(%s,%s,%s)", receiver, target, event, payload), discard
+			}
 			if target != "" {
 				return fmt.Sprintf("gourirt.EmitTo(%s,%s,%s,%s)", receiver, target, event, payload), discard
 			}

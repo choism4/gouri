@@ -8,8 +8,8 @@ import (
 	"strings"
 )
 
-// A step acts on a window, menu or tray. A conditional window lookup or creation
-// has separate steps for success and failure.
+// A step acts on a window, menu, tray or listener. Conditional window
+// lookups and creations have separate success and failure steps.
 type setupStep struct {
 	id                int
 	optional, discard bool
@@ -17,6 +17,7 @@ type setupStep struct {
 	tray              *setupTray
 	menu              *menuNode
 	menuHandler       string
+	eventHandler      string
 	trayHandler       string
 	build             *setupWindow
 	label             string
@@ -251,6 +252,14 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 			}
 			steps = append(steps, step)
 			continue
+		}
+		if pending == nil && len(menus.locals) == 0 {
+			if code, n := menus.nativeListener(stmt, body[pos:], masked[pos:], bindings); code != "" {
+				step.eventHandler = code
+				steps = append(steps, step)
+				pos += n
+				continue
+			}
 		}
 		if pending == nil {
 			if tray := menus.tray(stmt, bindings); tray != nil {
@@ -544,6 +553,10 @@ func writeSetupSteps(code *strings.Builder, steps []*setupStep) {
 		if step.guard != "" {
 			fmt.Fprintf(code, "if %s {\n", step.guard)
 			writeSetupBranches(code, step)
+			continue
+		}
+		if step.eventHandler != "" {
+			code.WriteString(step.eventHandler)
 			continue
 		}
 		if step.tray != nil {

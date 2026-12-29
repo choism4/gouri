@@ -11,6 +11,7 @@ import (
 type desktopSetup struct {
 	steps            []*setupStep
 	manual           bool
+	nativeListeners  bool
 	tray             bool
 	trayEvents       []string
 	setupTrayEvents  bool
@@ -51,7 +52,7 @@ var (
 func resolveDesktopSetup(modules []*rustModule, project string) desktopSetup {
 	var plan desktopSetup
 	builders := 0
-	var hasSetup, hasEvents, hasMenu, hasMenuEvents, hasSetMenu, hasTray, hasTrayEvents bool
+	var hasSetup, hasNativeListeners, hasEvents, hasMenu, hasMenuEvents, hasSetMenu, hasTray, hasTrayEvents bool
 	for _, m := range modules {
 		if m.path != "crate" {
 			continue
@@ -70,9 +71,10 @@ func resolveDesktopSetup(modules []*rustModule, project string) desktopSetup {
 			trayEvents := trayEventCall.MatchString(masked)
 			setMenu := hasSetupCall && appSetMenu.MatchString(masked)
 			startup := hasSetupCall && mentionsSetupWindow(m, masked)
+			native := hasSetupCall && mentionsSetupListener(masked)
 			listeners := windowListener.MatchString(masked)
 			menu, menuEvents := appMenuCall.MatchString(masked), appMenuListener.MatchString(masked)
-			if !startup && !tray && !trayEvents && !setMenu && !listeners && !menu && !menuEvents {
+			if !startup && !native && !tray && !trayEvents && !setMenu && !listeners && !menu && !menuEvents {
 				continue
 			}
 			hasTray = hasTray || tray
@@ -81,6 +83,7 @@ func resolveDesktopSetup(modules []*rustModule, project string) desktopSetup {
 			hasMenu = hasMenu || menu
 			hasMenuEvents = hasMenuEvents || menuEvents
 			hasSetup = hasSetup || startup
+			hasNativeListeners = hasNativeListeners || native
 			hasEvents = hasEvents || listeners
 			b := pluginBuilder{scope: m, symbols: defaultSymbols(modules), project: project, file: fn.file}
 			plan = b.directDesktopSetup(fn, masked)
@@ -90,6 +93,7 @@ func resolveDesktopSetup(modules []*rustModule, project string) desktopSetup {
 		plan = desktopSetup{}
 	}
 	plan.tray = hasTray
+	plan.nativeListeners = hasNativeListeners
 	plan.manualTrayEvents = hasTrayEvents && len(plan.trayEvents) == 0 && !plan.setupTrayEvents
 	plan.setMenu = hasSetMenu || plan.setupMenu && !hasTray
 	plan.manualMenu = plan.manualMenu || hasMenu && plan.menu == "" && !plan.setupMenu

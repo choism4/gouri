@@ -1,0 +1,144 @@
+package migrate
+
+import (
+	"fmt"
+	"regexp"
+	"strings"
+)
+
+var (
+	setupInvocation    = regexp.MustCompile(`\.\s*setup\s*\(`)
+	listenerInvocation = regexp.MustCompile(`\.\s*(?:listen|listen_any|once|once_any|unlisten)\s*\(`)
+)
+
+func mentionsSetupListener(masked string) bool {
+	for _, call := range setupInvocation.FindAllStringIndex(masked, -1) {
+		end, _ := matchBalanced(masked, call[1]-1, '(', ')')
+		if end > call[1] && listenerInvocation.MatchString(masked[call[1]:end]) {
+			return true
+		}
+	}
+	return false
+}
+
+var registerEvent = regexp.MustCompile(`^([a-zA-Z_]\w*(?:\s*\.\s*handle\s*\(\s*\))?)\s*\.\s*(listen|listen_any|once|once_any)\s*\(`)
+
+// Recognize a whole registration, including an optional immediately
+// preceding AppHandle clone captured by the callback. Window clones are
+// already tracked by the enclosing block. Emitting and unlistening use
+// the shared manager, but the registration itself must keep its target.
+func (p *menuParser) nativeListener(stmt, rest, masked string, bindings map[string]*setupStep) (string, int) {
+	consumed := 0
+	next := func() string {
+		n := setupTerminator(masked[consumed:])
+		if n < 0 {
+			return ""
+		}
+		s := strings.TrimSpace(rest[consumed : consumed+n])
+		consumed += n + 1
+		return s
+	}
+	capture := ""
+	if decl := setupLet.FindStringSubmatch(stmt); decl != nil && strings.Join(strings.Fields(stmt[len(decl[0]):]), "") == p.app+".handle().clone()" {
+		capture = decl[1]
+		if capture == "_" || capture == p.app || bindings[capture] != nil {
+			return "", 0
+		}
+		stmt = next()
+	}
+	id := ""
+	if decl := setupLet.FindStringSubmatch(stmt); decl != nil {
+		id = decl[1]
+		if id == p.app || bindings[id] != nil || id == capture {
+			return "", 0
+		}
+		stmt = stmt[len(decl[0]):]
+	}
+	m := registerEvent.FindStringSubmatch(stmt)
+	if m == nil {
+		return "", 0
+	}
+	win := bindings[m[1]]
+	if win == nil && !p.appRef(m[1]) && m[1] != capture {
+		return "", 0
+	}
+	open := len(m[0]) - 1
+	end, _ := matchBalanced(stmt, open, '(', ')')
+	if end != len(stmt) || stmt[end-1] != ')' {
+		return "", 0
+	}
+	args := menuArgs(stmt[open+1 : end-1])
+	if len(args) != 2 {
+		return "", 0
+	}
+	name := p.label(args[0])
+	closure := eventClosure.FindStringSubmatch(args[1])
+	if name == "" || closure == nil || closure[2] != "" {
+		return "", 0
+	}
+	body := strings.TrimSpace(args[1][len(closure[0]):])
+	if matchesOuterDelim(body, '{', '}') {
+		body = strings.TrimSpace(body[1 : len(body)-1])
+	}
+	if decl := setupLet.FindStringSubmatch(body); decl != nil && decl[1] == "_" {
+		body = body[len(decl[0]):]
+	}
+	receiver, _ := readIdent(body, 0)
+	if receiver == "" || receiver == closure[1] || (receiver != capture && bindings[receiver] == nil) {
+		return "", 0
+	}
+	h := desktopListener{pluginBuilder: p.pluginBuilder, app: receiver, event: closure[1], native: true}
+	actions := h.statements(body, "")
+	if actions == "" {
+		return "", 0
+	}
+	// Keep a named ID if the following statement removes this registration.
+	// A later unsupported use causes the entire setup to stay manual.
+	assign, cancel := "_,err=", ""
+	if id != "" && id != "_" {
+		start := consumed
+		unlisten := strings.Join(strings.Fields(next()), "")
+		via, ok := strings.CutSuffix(unlisten, ".unlisten("+id+")")
+		if ok && (p.appRef(via) || bindings[via] != nil) {
+			assign, cancel = "subscription,err:=", "events.Unlisten(subscription)\n"
+		} else {
+			consumed = start
+		}
+	}
+	src := "app"
+	if win != nil {
+		src = win.use()
+	}
+	return fmt.Sprintf(`{
+ events,err:=gourirt.EventsFor(%s)
+ if err!=nil{return fmt.Errorf("get event handle in setup: %%w",err)}
+ %sevents.%s(%s,func(event gourirt.Event){
+ %s})
+ if err!=nil{return fmt.Errorf("register event in setup: %%w",err)}
+ %s}
+`, src, assign, rustIdentToGoPascal(m[2]), name, actions, cancel), consumed
+}
+
+// Native event payloads are serialized JSON. Passing one to emit sends a
+// string, whereas emit_str forwards the serialized value without quoting it.
+func (h desktopListener) nativePayload(expr string, raw bool) string {
+	if h.event != "_" {
+		switch strings.TrimPrefix(strings.Join(strings.Fields(expr), ""), h.event) {
+		case ".payload()", ".payload().to_owned()", ".payload().to_string()", ".payload().into()":
+			return "event.Payload()"
+		case ".id()":
+			if !raw {
+				return "event.ID()"
+			}
+		}
+	}
+	if !raw {
+		if expr == "()" {
+			return "nil"
+		}
+		if menuBool(expr) {
+			return expr
+		}
+	}
+	return h.label(expr)
+}

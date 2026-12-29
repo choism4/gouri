@@ -329,6 +329,9 @@ func Run(opts Options) (Report, error) {
 		if pluginBlock.desktop.manualEvents || len(mainWritten) == 0 && len(pluginBlock.desktop.events) > 0 {
 			warnings = append(warnings, "port Rust on_window_event handlers in registration order with gourirt.WithOnWindowEvent or WebviewWindow.OnWindowEvent, including any calls to prevent_close")
 		}
+		if pluginBlock.desktop.nativeListeners && (len(pluginBlock.desktop.steps) == 0 || len(mainWritten) == 0) {
+			warnings = append(warnings, "port Rust event listeners in setup with gourirt.EventsFor inside gourirt.WithSetup, preserving the original targets, payloads and listener lifetimes")
+		}
 		if pluginBlock.desktop.manual || len(mainWritten) == 0 && len(pluginBlock.desktop.steps) > 0 {
 			warnings = append(warnings, "port the window operations in Rust setup to gourirt.WithSetup in main.go, preserving the original conditions and order")
 		}
