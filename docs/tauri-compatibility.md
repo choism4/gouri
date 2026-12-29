@@ -1349,6 +1349,14 @@ fields. Later versions add `readBufferSize` and use a different decoder for
 frame and message limits. Gouri retains finite defaults when an older caller
 leaves those limits out. Set explicit limits when they matter to the app.
 
+When the fs plugin is registered on all desktop targets, migration can
+carry over `fs_scope()` setup calls to allow or forbid files and directories.
+Use literal paths or `app.path()` directories followed by literal `join`
+steps. A bound scope can test `is_allowed` and `is_forbidden` before
+opening a window. For a manual port, `gourirt.JoinPath` preserves Rust
+path components, including `..`. Check unsupported setup callbacks as a
+whole before relying on their permissions.
+
 Use `tauriplugin.FSScope(app)` for `app.fs_scope()` and
 `tauriplugin.AssetProtocolScope(app)` for `app.asset_protocol_scope()`.
 They return separate live scopes. An `AllowFile` in the first does not

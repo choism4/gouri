@@ -56,6 +56,7 @@ type setupParser struct {
 	plugins     map[string]setupRegistration
 	stores      map[string]string
 	storeValues map[string]string
+	fsVars      map[string]fsBinding
 	*pluginBuilder
 	app  string
 	next int
@@ -80,6 +81,9 @@ func (b pluginBuilder) setupWindowCalls(body string, fn pluginFunction) []*setup
 		return nil
 	}
 	p := setupParser{pluginBuilder: &b, app: app, plugins: plugins}
+	if b.hasFS && fileScopeCall.MatchString(maskRustLiterals(rest[:end[0]])) {
+		p.fsVars = map[string]fsBinding{}
+	}
 	steps, ok := p.block(rest[:end[0]], map[string]*setupStep{})
 	if !ok {
 		return nil
@@ -196,6 +200,11 @@ func setupTerminator(masked string) int {
 
 func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*setupStep, bool) {
 	body = strings.TrimSpace(body)
+	if p.fsVars != nil {
+		parent := p.fsVars
+		p.fsVars = maps.Clone(parent)
+		defer func() { p.fsVars = parent }()
+	}
 	if p.hasStore {
 		parent := p.stores
 		if parent == nil {
@@ -278,7 +287,7 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 				pos += len(guard[0])
 				n := p.condition(body[pos:], guard[1], step, bindings, pending)
 				pending = nil
-				if name == p.app || p.storeBinding(name) || n == 0 {
+				if name == p.app || p.storeBinding(name) || p.fsVars[name].kind != "" || n == 0 {
 					return nil, false
 				}
 				pos += n
@@ -301,7 +310,7 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 				}
 			} else {
 				open := strings.IndexByte(masked[start:], '{')
-				if pending != nil || open < 0 || !p.storeCondition(body[start:start+open], step) {
+				if pending != nil || open < 0 || !(p.storeCondition(body[start:start+open], step) || p.fsCondition(body[start:start+open], step)) {
 					return nil, false
 				}
 				pos = start + open
@@ -354,6 +363,23 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 			}
 			steps = append(steps, step)
 			continue
+		}
+		if p.fsVars != nil {
+			if decl := setupLet.FindStringSubmatch(stmt); decl != nil && p.fsVars[decl[1]].kind != "" {
+				return nil, false
+			}
+			if pending == nil && len(menus.locals) == 0 {
+				if code, ok := p.fsStatement(stmt, step.id); ok {
+					if decl := setupLet.FindStringSubmatch(stmt); decl != nil && decl[1] != "_" && (eventHandle(decl[1]) != nil || p.storeBinding(decl[1])) {
+						return nil, false
+					}
+					step.statement = code
+					if code != "" {
+						steps = append(steps, step)
+					}
+					continue
+				}
+			}
 		}
 		if p.hasStore {
 			if m := setupLet.FindStringSubmatch(stmt); m != nil && (p.storeBinding(m[1]) || m[1] != "_" && eventHandle(m[1]) != nil && storeSetupCall.MatchString(stmt)) {

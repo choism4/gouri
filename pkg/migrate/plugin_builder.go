@@ -97,6 +97,7 @@ type pluginBuilder struct {
 	protocols       *rustSymbols[protocolFunction]
 	deepLinks       bool
 	hasStore        bool
+	hasFS           bool
 	inSetup         bool
 	stateRecords    *stateRecords
 	configRecords   *stateRecords
