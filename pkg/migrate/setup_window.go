@@ -51,7 +51,7 @@ var (
 // A setup callback can delay creation or choose windows at runtime.
 // Only transfer a complete, direct setup on a single app builder. Never
 // transfer just one call from a callback with other work or conditions.
-func resolveDesktopSetup(modules []*rustModule, project string) desktopSetup {
+func resolveDesktopSetup(modules []*rustModule, project string, records *stateRecords) desktopSetup {
 	var plan desktopSetup
 	builders := 0
 	managed := 0
@@ -68,6 +68,11 @@ func resolveDesktopSetup(modules []*rustModule, project string) desktopSetup {
 			if !appContext.MatchString(masked) {
 				continue
 			}
+			anyDesktop, allDesktops := fn.target.onDesktop()
+			if !anyDesktop {
+				continue
+			}
+			fn.conditional = !allDesktops
 			builders++
 			hasSetupCall := strings.Contains(masked, "setup")
 			tray := hasSetupCall && mentionsSetupTray(m, masked)
@@ -90,7 +95,7 @@ func resolveDesktopSetup(modules []*rustModule, project string) desktopSetup {
 			hasSetup = hasSetup || startup
 			hasNativeListeners = hasNativeListeners || native
 			hasEvents = hasEvents || listeners
-			b := pluginBuilder{scope: m, symbols: defaultSymbols(modules), project: project, file: fn.file}
+			b := pluginBuilder{scope: m, symbols: defaultSymbols(modules), project: project, file: fn.file, stateRecords: records}
 			plan = b.directDesktopSetup(fn, masked)
 		}
 	}

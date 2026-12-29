@@ -160,6 +160,7 @@ type CapabilityMapping struct {
 
 // RustStruct represents a Serde-annotated struct extracted from Rust source.
 type RustStruct struct {
+	managed bool // backend storage only, without a Serde binding
 	// Shape is empty for ordinary records. A unit or tuple struct and a
 	// transparent wrapper have different wire representations.
 	Shape             string      `json:"shape,omitempty"`

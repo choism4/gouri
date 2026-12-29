@@ -8,6 +8,10 @@ import (
 	"github.com/choism4/gouri/pkg/ipc"
 )
 
+// StaticStr distinguishes &'static str from String in Tauri's type-indexed
+// state registry. Both hold immutable strings in Go.
+type StaticStr string
+
 // Mutex is a std::sync::Mutex<T> command state. Lock the pointer returned
 // by State.Inner before using Value. Never copy an initialized mutex.
 type Mutex[T any] struct {

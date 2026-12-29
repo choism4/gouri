@@ -52,6 +52,9 @@ func (idx *moduleTypes) resolveManagedType(m *rustModule, expr string, outer boo
 type managedType struct{ name, rust string }
 
 func managedScalar(s string) string {
+	if strings.ReplaceAll(s, " ", "") == "&'staticstr" {
+		return "tauricmd.StaticStr"
+	}
 	switch s {
 	case "i8", "i16", "i32", "i64":
 		return "int" + s[1:]
@@ -167,6 +170,9 @@ var (
 // uses Rust's i32 fallback, regardless of the types requested by commands.
 func (b *pluginBuilder) managedValue(expr string) (typ, value string) {
 	expr = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(expr), ","))
+	if literal, ok := decodeRustString(expr); ok {
+		return "tauricmd.StaticStr", "tauricmd.StaticStr(" + strconv.Quote(literal) + ")"
+	}
 	if expr == "true" || expr == "false" {
 		return "bool", expr
 	}
@@ -218,7 +224,7 @@ func (b *pluginBuilder) managedValue(expr string) (typ, value string) {
 			return "string", literal
 		}
 	}
-	return "", ""
+	return b.managedRecord(expr)
 }
 
 // Keep setup registration in the original branch and statement order.

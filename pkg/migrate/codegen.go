@@ -375,7 +375,7 @@ func Run(opts Options) (Report, error) {
 		}
 	}
 
-	structs := scanRes.Structs
+	structs := slices.DeleteFunc(slices.Clone(scanRes.Structs), func(s RustStruct) bool { return s.managed })
 	if structs == nil {
 		structs = []RustStruct{}
 	}
@@ -437,6 +437,7 @@ func GenerateBackendGoWithTypes(pkgName string, structs []RustStruct, enums []Ru
 }
 
 type normalizedCodegenPlan struct {
+	storage       []RustStruct
 	states        []managedType
 	structs       []RustStruct
 	enums         []RustEnum
@@ -456,12 +457,16 @@ func normalizeCodegenInputs(structs []RustStruct, enums []RustEnum, aliases []Ru
 	}
 	var warnings []string
 
-	var cleanStructs []RustStruct
+	var cleanStructs, storage []RustStruct
 	for _, s := range structs {
 		if s.Name == "" || declared[s.Name] {
 			continue
 		}
 		declared[s.Name] = true
+		if s.managed {
+			storage = append(storage, s)
+			continue
+		}
 		cp := s
 		cp.Fields = make([]RustField, len(s.Fields))
 		copy(cp.Fields, s.Fields)
@@ -596,10 +601,11 @@ func normalizeCodegenInputs(structs []RustStruct, enums []RustEnum, aliases []Ru
 	var states []managedType
 	if appCommands {
 		var notes []string
-		states, notes = bindCommandStates(cleanCmds, declared, cleanStructs, cleanEnums)
+		states, notes = bindCommandStates(cleanCmds, declared, slices.Concat(cleanStructs, storage), cleanEnums)
 		warnings = append(warnings, notes...)
 	}
 	return normalizedCodegenPlan{
+		storage:       storage,
 		states:        states,
 		structs:       cleanStructs,
 		enums:         cleanEnums,
@@ -823,6 +829,11 @@ func generateBackendGoWithFallback(
 	var buf bytes.Buffer
 
 	needsArgs := appCommands && plan.useSequenceTypes()
+	for _, s := range plan.storage {
+		for _, f := range s.Fields {
+			needsArgs = needsArgs || strings.Contains(f.GoType, "tauricmd.")
+		}
+	}
 	serde := planSerde(&plan, appCommands)
 	needsArgs = needsArgs || plan.channelID || serde.strict || (appCommands && slices.ContainsFunc(plan.enums, func(e RustEnum) bool { return len(e.Variants) > 0 || e.Tagged != nil }))
 	var aliasedCommands []RustCommand
@@ -943,6 +954,13 @@ func generateBackendGoWithFallback(
 		serde.methods(&buf, s)
 	}
 
+	for _, s := range plan.storage {
+		fmt.Fprintf(&buf, "// %s holds application state from %s:%d.\ntype %s struct {\n", s.Name, s.SourceFile, s.Line, s.Name)
+		for _, f := range s.Fields {
+			fmt.Fprintf(&buf, "%s %s\n", f.GoName, f.GoType)
+		}
+		buf.WriteString("}\n\n")
+	}
 	for _, t := range plan.states {
 		fmt.Fprintf(&buf, "// %s holds application state for Rust %s. Port its fields here.\ntype %s struct{}\n\n", t.name, collapseSpaces(t.rust), t.name)
 	}

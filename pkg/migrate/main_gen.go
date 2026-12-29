@@ -120,7 +120,7 @@ func (b *MigratedBackend) openChannel(ctx context.Context, token string) (*ipc.C
 	}
 	desktopOptions := pluginBlock.desktop.option()
 	for _, v := range pluginBlock.desktop.managedValues() {
-		if strings.HasPrefix(v, "tauricmd.") {
+		if strings.Contains(maskRustLiterals(v), "tauricmd.") {
 			channelImport = "\n\t\"github.com/choism4/gouri/pkg/ipc/tauricmd\""
 			break
 		}

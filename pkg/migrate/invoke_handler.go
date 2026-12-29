@@ -598,3 +598,31 @@ func (t commandTarget) overlaps(other commandTarget) bool {
 	}
 	return false
 }
+
+// Only desktop hosts use generated desktop setup. Select an entry guarded
+// by cfg(desktop) even when the project has another main for mobile. An
+// unknown predicate or a per-platform branch still needs a manual port.
+func (t commandTarget) onDesktop() (anyTarget, allTargets bool) {
+	if t.unknown {
+		return true, false
+	}
+	if t.guard == "" {
+		return true, true
+	}
+	allTargets = true
+	for _, platform := range tauriPlatforms {
+		if platform == "ios" || platform == "android" {
+			continue
+		}
+		for _, arch := range cargoArchs(platform) {
+			for _, development := range []bool{false, true} {
+				if t.active(cargoTarget{platform: platform, arch: arch}, development) {
+					anyTarget = true
+				} else {
+					allTargets = false
+				}
+			}
+		}
+	}
+	return
+}

@@ -858,8 +858,15 @@ removes it. References held by earlier Go calls remain valid. A missing
 state rejects the invocation at its position in the original argument list.
 
 Migration recognizes direct builder and setup registrations with integer,
-boolean and owned string literals, including `std::sync::Mutex` and
-`std::sync::RwLock` around those values. Port custom initializers such as
+boolean and string literals, including `std::sync::Mutex` and
+`std::sync::RwLock` around those values. `tauricmd.StaticStr` keeps a
+registered `&'static str` separate from an owned `String`.
+A direct record or tuple constructor
+can supply those fields and static string slices without deriving Serde.
+For example, `struct Session(&'static str);` with `.manage(Session("desktop"))`
+makes `stateSession.Inner().Value` available to a command taking
+`session: State<'_, Session>`. A separate `#[cfg(mobile)]` entry point does
+not change the desktop initialization. Port custom initializers such as
 database connections in Go and register the generated state types before
 the corresponding command runs. Go locks do not implement Rust poisoning.
 

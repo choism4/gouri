@@ -54,6 +54,7 @@ func scanRustProjectWithCargo(srcTauriDir string, includeTests, forBackend bool,
 	for _, fileScan := range scans {
 		combined.modules = append(combined.modules, fileScan.modules...)
 		combined.structs = append(combined.structs, fileScan.structs...)
+		combined.stateRecords = append(combined.stateRecords, fileScan.stateRecords...)
 		combined.payloads = append(combined.payloads, fileScan.payloads...)
 		combined.enums = append(combined.enums, fileScan.enums...)
 		combined.typeAliases = append(combined.typeAliases, fileScan.typeAliases...)
@@ -73,7 +74,9 @@ func scanRustProjectWithCargo(srcTauriDir string, includeTests, forBackend bool,
 			m.pluginAliases = aliases
 		}
 		builders = resolvePluginSetups(combined.modules, srcTauriDir)
-		startup = resolveDesktopSetup(combined.modules, srcTauriDir)
+		records := indexStateRecords(&combined)
+		startup = resolveDesktopSetup(combined.modules, srcTauriDir, records)
+		records.include(&combined)
 	}
 	for _, s := range combined.records() {
 		for i, f := range s.Fields {
@@ -131,6 +134,7 @@ type rawRustScan struct {
 	external      []moduleDeclaration
 	modules       []*rustModule
 	structs       []moduleStruct
+	stateRecords  []moduleStruct
 	payloads      []moduleStruct
 	enums         []moduleEnum
 	typeAliases   []moduleAlias
@@ -393,12 +397,17 @@ func (target commandTarget) parseRustSource(relFile, src, moduleName string, inc
 
 			if word == "struct" {
 				structLine := line
-				if hasSerdeDerive(pendingAttrs) {
+				serializable := hasSerdeDerive(pendingAttrs)
+				if serializable || !conditionalPlugin(pendingAttrs) {
 					parsed, endIdx, addedLines, ok := parseRustStruct(relFile, structLine, cleaned, wordEnd, pendingAttrs)
 					if ok {
 						parsed.scope = scopes[len(scopes)-1]
-						collectSerdeStructOptions(&parsed, pendingAttrs)
-						out.structs = append(out.structs, parsed)
+						if serializable {
+							collectSerdeStructOptions(&parsed, pendingAttrs)
+							out.structs = append(out.structs, parsed)
+						} else {
+							out.stateRecords = append(out.stateRecords, parsed)
+						}
 					}
 					i = endIdx
 					line += addedLines

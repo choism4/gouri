@@ -87,6 +87,7 @@ func conditionalPlugin(attrs []rustAttr) bool {
 type pluginSetups map[string]pluginSetup
 
 type pluginBuilder struct {
+	stateRecords    *stateRecords
 	project, file   string
 	plugin          translatedPlugin
 	scope           *rustModule

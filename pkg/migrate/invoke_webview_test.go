@@ -187,7 +187,7 @@ func TestMigratedInvokeWebview(t *testing.T) {
 		if err!=nil{return err}
 		defer out.Close()
 		return out.Send("ready")`,
-		"InspectWindow": `return []string{ipc.NativeWindowLabelFromContext(ctx),ipc.NativeWebviewLabelFromContext(ctx),ipc.NativeWindowLabelFromContext(ctx),"desktop",args.Input.Caption},nil`,
+		"InspectWindow": `return []string{ipc.NativeWindowLabelFromContext(ctx),ipc.NativeWebviewLabelFromContext(ctx),ipc.NativeWindowLabelFromContext(ctx),stateSession.Inner().Value,args.Input.Caption},nil`,
 		"LookupItem":    `return "editor:"+args.Text,nil`,
 		"LookupItem2":   `return "numbered",nil`,
 		"LookupItem3":   `return fmt.Sprintf("viewer:%d",args.Index),nil`,

@@ -514,6 +514,9 @@ func (idx *moduleTypes) resolve(raw *rawRustScan) {
 	idx.bindings = idx.bindingSymbols()
 	idx.resolveIPCAliases(raw)
 	for _, s := range raw.records() {
+		if s.managed {
+			continue
+		}
 		for j := range s.Fields {
 			f := &s.Fields[j]
 			expr := idx.expression(s.scope, f.RustType, s.generics)
