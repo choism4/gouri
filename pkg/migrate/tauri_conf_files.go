@@ -156,7 +156,7 @@ func withChildren(base map[string]*tauriKeySpec, extra map[string]*tauriKeySpec)
 }
 
 var tauriWindowSpec = &tauriKeySpec{Children: keys(
-	"label", "title", "width", "height", "minWidth", "minHeight", "resizable", "visible",
+	"windowEffects", "create", "label", "title", "width", "height", "minWidth", "minHeight", "resizable", "visible",
 	"titleBarStyle", "hiddenTitle", "transparent", "decorations", "alwaysOnTop", "skipTaskbar",
 	"shadow", "maximizable", "minimizable", "center", "theme", "trafficLightPosition",
 	"vibrancy", "userAgent", "disableIpc", "url", "dragDropEnabled", "useHttpsScheme",
@@ -177,14 +177,16 @@ var tauriUpdaterSpec = &tauriKeySpec{Children: withChildren(
 
 // tauriConfigSpec lists every tauri.conf.json key gouri migrate translates. Any other
 // key with a non-default value is reported as a warning so nothing is dropped silently.
-var tauriConfigSpec = &tauriKeySpec{Children: withChildren(keys("$schema", "productName", "version", "identifier"), map[string]*tauriKeySpec{
+var tauriConfigSpec = &tauriKeySpec{Children: withChildren(keys("$schema", "mainBinaryName", "productName", "version", "identifier"), map[string]*tauriKeySpec{
 	// withGlobalTauri (app in v2, build in v1) is translated to gouri.conf.json app.withGlobalTauri.
 	"build": {Children: keys("devUrl", "frontendDist", "beforeDevCommand", "beforeBuildCommand", "devPath", "distDir", "withGlobalTauri")},
 	"app": {Children: map[string]*tauriKeySpec{
+		"enableGTKAppId":  leafKey,
 		"withGlobalTauri": leafKey,
 		"macOSPrivateApi": leafKey,
+		"trayIcon":        {Children: keys("id", "iconPath", "iconAsTemplate", "menuOnLeftClick", "showMenuOnLeftClick", "title", "tooltip")},
 		"windows":         {Elem: tauriWindowSpec},
-		"security":        {Children: keys("csp", "capabilities", "assetProtocol", "dangerousDisableAssetCspModification")},
+		"security":        {Children: keys("csp", "devCsp", "capabilities", "assetProtocol", "dangerousDisableAssetCspModification")},
 	}},
 	"bundle": {Children: withChildren(keys("icon", "resources", "frameworks", "externalBin", "createUpdaterArtifacts",
 		"targets", "publisher", "homepage", "copyright", "shortDescription", "longDescription", "license", "licenseFile"), map[string]*tauriKeySpec{
@@ -227,7 +229,6 @@ var tauriConfigSpec = &tauriKeySpec{Children: withChildren(keys("$schema", "prod
 // for keys Gouri does not translate. A key set to its default changes nothing, so it is
 // not reported.
 var tauriDefaults = map[string]any{
-	"app.windows[].create":                 true,
 	"app.windows[].focus":                  true,
 	"app.windows[].focusable":              true,
 	"app.windows[].closable":               true,
@@ -250,12 +251,8 @@ var tauriDefaults = map[string]any{
 var tauriKeyHints = map[string]string{
 	"app.security.pattern":         "the isolation pattern is not implemented, so IPC messages are not routed through the isolation iframe",
 	"app.security.freezePrototype": "Object.prototype is not frozen",
-	"app.security.devCsp":          "the development CSP is not applied; app.security.csp is used in dev and production",
 	"app.security.headers":         "custom response headers are not sent",
-	"app.trayIcon":                 "configure the tray at runtime with pkg/plugin/tray",
-	"app.windows[].create":         "Gouri creates every configured window at startup",
 	"bundle.fileAssociations":      "file associations are not registered",
-	"mainBinaryName":               "the binary name is derived from productName",
 	"build.additionalWatchFolders": "gouri dev only watches the backend directory",
 	"build.beforeBundleCommand":    "gouri build has no separate bundle step",
 	"build.runner":                 "Gouri builds with the Go toolchain",

@@ -56,9 +56,10 @@ func (s Settings) readsDevURL() bool {
 // Application is a configuration in the types of the port. Config.App.Windows has the configured
 // windows in their order.
 type Application struct {
-	Config  tauriutils.Config
-	Package tauriutils.PackageInfo
-	Assets  fs.FS // Config.Assets as given, nil if there are none
+	TrayIconData []byte
+	Config       tauriutils.Config
+	Package      tauriutils.PackageInfo
+	Assets       fs.FS // Config.Assets as given, nil if there are none
 
 	// DisableIPC has the labels of configured windows without the bridge. Tauri has no such
 	// setting for a window.
@@ -168,7 +169,21 @@ func ConvertConfig(cfg core.Config, s Settings) (Application, error) {
 	if c.App.Security, err = convertSecurity(cfg.App.Security); err != nil {
 		return Application{}, err
 	}
+	// The public asset router and page rewriter both read Csp directly.
+	if buildmode.DevMode(s.DevMode) && c.App.Security.DevCsp != nil {
+		c.App.Security.Csp = c.App.Security.DevCsp
+	}
+	if t := cfg.App.TrayIcon; t != nil {
+		app.TrayIconData = append([]byte(nil), t.IconData...)
+		c.App.TrayIcon = &tauriutils.TrayIconConfig{
+			ID: t.ID, IconPath: t.IconPath, IconAsTemplate: t.IconAsTemplate,
+			MenuOnLeftClick:     t.MenuOnLeftClick == nil || *t.MenuOnLeftClick,
+			ShowMenuOnLeftClick: t.ShowMenuOnLeftClick == nil || *t.ShowMenuOnLeftClick,
+			Title:               t.Title, Tooltip: t.Tooltip,
+		}
+	}
 	c.App.WithGlobalTauri = cfg.App.WithGlobalTauri
+	c.App.EnableGTKAppID = cfg.App.EnableGTKAppID
 	c.App.MacOSPrivateAPI = cfg.App.MacOSPrivateApi
 	c.Bundle = convertBundle(cfg.Bundle)
 
@@ -184,6 +199,9 @@ func ConvertConfig(cfg core.Config, s Settings) (Application, error) {
 			if other.Label == w.Config.Label {
 				return Application{}, fmt.Errorf("config: duplicate window label %q", w.Config.Label)
 			}
+		}
+		if options.Create != nil {
+			w.Config.Create = *options.Create
 		}
 		c.App.Windows = append(c.App.Windows, w.Config)
 		if w.DisableIPC {
@@ -225,7 +243,8 @@ func ConvertWindow(cfg *core.Config, o core.WindowOptions, s Settings) (Window, 
 		return Window{}, InvalidLabelError{w.Label}
 	}
 	w.Title = o.Title
-	if w.Title == "" {
+	tauriDefaults := cfg != nil && cfg.App.TauriWindowDefaults
+	if !tauriDefaults && w.Title == "" {
 		w.Title = "Gouri"
 		if cfg != nil && cfg.ProductName != "" {
 			w.Title = cfg.ProductName
@@ -274,7 +293,7 @@ func ConvertWindow(cfg *core.Config, o core.WindowOptions, s Settings) (Window, 
 	if p := o.TrafficLightPosition; p != nil {
 		w.TrafficLightPosition = &tauriutils.LogicalPosition{X: p.X, Y: p.Y}
 	}
-	if s.GOOS == "linux" && (w.HiddenTitle || w.TitleBarStyle != tauriutils.TitleBarStyleVisible) {
+	if !tauriDefaults && s.GOOS == "linux" && (w.HiddenTitle || w.TitleBarStyle != tauriutils.TitleBarStyleVisible) {
 		// GTK cannot hide only the title or lay the page under it, so the current backend leaves
 		// out the whole title bar. Tauri reads both options on macOS only.
 		w.Decorations = false
@@ -291,7 +310,20 @@ func ConvertWindow(cfg *core.Config, o core.WindowOptions, s Settings) (Window, 
 	case tauriutils.BackgroundThrottlingDisabled, tauriutils.BackgroundThrottlingSuspend, tauriutils.BackgroundThrottlingThrottle:
 		w.BackgroundThrottling = &policy
 	}
-	if s.GOOS == "darwin" {
+	if o.WindowEffects != nil {
+		// Keep the order of fallbacks and use the port's own color and effect validators.
+		data, err := json.Marshal(struct {
+			Effects *json.RawMessage `json:"windowEffects"`
+		}{o.WindowEffects})
+		if err != nil {
+			return Window{}, fmt.Errorf("windowEffects: %w", err)
+		}
+		decoded, err := tauriutils.DecodeWindowConfig(data)
+		if err != nil {
+			return Window{}, fmt.Errorf("windowEffects: %w", err)
+		}
+		w.WindowEffects = decoded.WindowEffects
+	} else if s.GOOS == "darwin" {
 		w.WindowEffects = vibrancy(o.Vibrancy)
 	}
 
@@ -430,6 +462,9 @@ func convertSecurity(c core.SecurityConfig) (tauriutils.SecurityConfig, error) {
 	out := tauriutils.DefaultSecurityConfig()
 	if csp := strings.TrimSpace(c.CSP); csp != "" {
 		out.Csp = &tauriutils.Csp{IsPolicy: true, Policy: gouricsp.AllowCommands(csp)}
+	}
+	if dev := strings.TrimSpace(c.DevCSP); dev != "" {
+		out.DevCsp = &tauriutils.Csp{IsPolicy: true, Policy: gouricsp.AllowCommands(dev)}
 	}
 	if d := c.DangerousDisableAssetCSPModification; d != nil {
 		out.DangerousDisableAssetCspModification = tauriutils.DisabledCspModificationKind{IsList: d.Directives != nil, Flag: d.All, List: clone(d.Directives)}

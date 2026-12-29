@@ -361,7 +361,8 @@ func TestEveryFieldIsConverted(t *testing.T) {
 			ProductName: "p", Identifier: "i",
 			Build: core.BuildConfig{FrontendDist: "d", BeforeDevCommand: &core.HookCommand{Script: "s"}, BeforeBuildCommand: &core.HookCommand{Script: "s"}},
 			App: core.AppConfig{
-				Windows: []core.WindowOptions{{Label: "w", TrafficLightPosition: &core.Position{X: 1, Y: 1}}},
+				TrayIcon: &core.TrayIconConfig{},
+				Windows:  []core.WindowOptions{{Label: "w", TrafficLightPosition: &core.Position{X: 1, Y: 1}}},
 				Security: core.SecurityConfig{
 					AssetProtocol:                        &core.AssetProtocolConfig{Scope: core.FsScopeConfig{RequireLiteralLeadingDot: &no}},
 					DangerousDisableAssetCSPModification: &core.DisabledCSPModification{},
@@ -378,7 +379,9 @@ func TestEveryFieldIsConverted(t *testing.T) {
 	}
 	// Values that mean something, where any text or number would be ignored.
 	special := map[string]any{
-		"Build.DevURL": "http://localhost:1", "App.Windows[].URL": "x.html", "App.Windows[].Theme": "dark",
+		"App.Windows[].WindowEffects": func() *json.RawMessage { v := json.RawMessage(`{"effects":["mica"]}`); return &v }(),
+		"App.TrayIcon.IconData":       []byte{1},
+		"Build.DevURL":                "http://localhost:1", "App.Windows[].URL": "x.html", "App.Windows[].Theme": "dark",
 		"App.Windows[].TitleBarStyle": "overlay", "App.Windows[].BackgroundColor": "#123456",
 		"App.Windows[].BackgroundThrottling": "disabled",
 		"Bundle.Windows.Wix.Language":        core.NewWixLanguage(core.WixLanguageEntry{Language: "ko-KR"}),
@@ -388,7 +391,7 @@ func TestEveryFieldIsConverted(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return fmt.Sprintf("%s %+v %v %v %q", tauriutils.MarshalConfigJSON(app.Config), app.Package, app.DisableIPC, app.Assets != nil, app.DeclaredCommands)
+		return fmt.Sprintf("%s %+v %v %v %q", tauriutils.MarshalConfigJSON(app.Config), app.Package, app.DisableIPC, app.Assets != nil, app.DeclaredCommands) + string(app.TrayIconData)
 	}
 	before := result(base())
 
@@ -450,7 +453,7 @@ func change(t *testing.T, path string, v reflect.Value) {
 	case reflect.Float64:
 		v.SetFloat(v.Float() + 0.5)
 	case reflect.Pointer: // *bool, where nil is another word for one of the two
-		if v.Type().Elem().Kind() == reflect.Int {
+		if v.Type().Elem().Kind() == reflect.String || v.Type().Elem().Kind() == reflect.Int {
 			v.Set(reflect.New(v.Type().Elem()))
 			return
 		}

@@ -117,7 +117,9 @@ type RustScanResult struct {
 	Warnings      []string
 }
 
-// CapabilityMapping maps a detected Tauri capability permission to a Gouri plugin.
+// CapabilityMapping maps a detected permission to a plugin or declared application command.
+// Supported denotes a static mapping. It does not assert that the app installed
+// the plugin, implemented the command, or granted a particular caller access.
 type CapabilityMapping struct {
 	CapabilityFile string `json:"capabilityFile"`
 	CapabilityID   string `json:"capabilityId,omitempty"`

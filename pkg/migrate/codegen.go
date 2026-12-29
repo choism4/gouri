@@ -273,7 +273,7 @@ func Run(opts Options) (Report, error) {
 		others, otherWarnings = detectAppPlugins(crates, cfg)
 		pluginWarnings = append(pluginWarnings, otherWarnings...)
 		var mainWritten []string
-		mainGoPath, mainWritten, err = ensureMainGo(outDir, cfg, scanRes.Menus, tauriPlugins, others, crates)
+		mainGoPath, mainWritten, err = ensureMainGo(outDir, cfg, scanRes.Menus, tauriPlugins, others, crates, hasCommandChannels(scanRes.Commands))
 		if err != nil {
 			return Report{}, fmt.Errorf("generate main.go: %w", err)
 		}
@@ -702,6 +702,17 @@ func isGoPredeclaredType(ident string) bool {
 	}
 }
 
+func hasCommandChannels(commands []RustCommand) bool {
+	for _, cmd := range commands {
+		for _, p := range cmd.Params {
+			if p.GoType == "string" && isCommandChannel(p.RustType) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func generateBackendGoWithFallback(
 	pkgName string,
 	structs []RustStruct,
@@ -785,7 +796,11 @@ func generateBackendGoWithFallback(
 	buf.WriteString("//\tif err := RegisterMigratedCommands(app, &MigratedBackend{}); err != nil {\n")
 	buf.WriteString("//\t\treturn err\n")
 	buf.WriteString("//\t}\n")
-	buf.WriteString("type MigratedBackend struct{}\n\n")
+	if hasCommandChannels(plan.commands) {
+		buf.WriteString("type MigratedBackend struct { windowEval func(label, js string) error }\n\n")
+	} else {
+		buf.WriteString("type MigratedBackend struct{}\n\n")
+	}
 
 	buf.WriteString("// MigratedCommandTarget is satisfied by core.App and *ipc.Router.\n")
 	buf.WriteString("type MigratedCommandTarget interface {\n")
@@ -892,6 +907,15 @@ func generateBackendGoWithFallback(
 			fmt.Fprintf(&buf, "func (b *MigratedBackend) %s(%s) error {\n", cmd.GoMethodName, sigParams)
 		}
 
+		for _, p := range cmd.Params {
+			if p.GoType == "string" && isCommandChannel(p.RustType) {
+				if pkgName == "main" {
+					fmt.Fprintf(&buf, "\t// Open with b.openChannel(ctx, args.%s). Call Send for each update and Close when the stream ends.\n", p.GoName)
+				} else {
+					fmt.Fprintf(&buf, "\t// Pass args.%s to ipc.ParseChannel with the calling window as sender.\n", p.GoName)
+				}
+			}
+		}
 		if len(cmd.InjectedParams) > 0 {
 			var skipped []string
 			for _, ip := range cmd.InjectedParams {

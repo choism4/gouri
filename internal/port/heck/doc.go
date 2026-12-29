@@ -7,9 +7,10 @@
 // Translated files:
 //   - src/lib.rs -> lib.go
 //   - src/snake.rs -> snake.go
+//   - src/lower_camel.rs -> lower_camel.go
 //   - src/kebab.rs -> kebab.go
 //   - src/title.rs -> title.go
 //
-// Not translated: lower_camel, shouty_kebab, shouty_snake, train, upper_camel
+// Not translated: shouty_kebab, shouty_snake, train, upper_camel
 // (not called by tauri-cli mobile mod.rs/init.rs or the cargo-mobile2 subset).
 package heck

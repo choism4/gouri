@@ -827,10 +827,28 @@ func (h *HookCommand) IsEmpty() bool {
 	return h == nil || strings.TrimSpace(h.Script) == ""
 }
 
+// TrayIconConfig describes the tray created before plugin initialization.
+// IconData holds the PNG or ICO bytes so a packaged app needs no source tree.
+type TrayIconConfig struct {
+	ID                  *string `json:"id,omitempty"`
+	IconPath            string  `json:"iconPath"`
+	IconData            []byte  `json:"iconData,omitempty"`
+	IconAsTemplate      bool    `json:"iconAsTemplate,omitempty"`
+	MenuOnLeftClick     *bool   `json:"menuOnLeftClick,omitempty"`
+	ShowMenuOnLeftClick *bool   `json:"showMenuOnLeftClick,omitempty"`
+	Title               *string `json:"title,omitempty"`
+	Tooltip             *string `json:"tooltip,omitempty"`
+}
+
 // AppConfig holds window declarations and security settings.
 type AppConfig struct {
-	Windows  []WindowOptions `json:"windows"`
-	Security SecurityConfig  `json:"security"`
+	EnableGTKAppID bool            `json:"enableGTKAppId,omitempty"`
+	TrayIcon       *TrayIconConfig `json:"trayIcon,omitempty"`
+	// TauriWindowDefaults preserves empty window lists and explicit blank titles
+	// from migrated v2 projects. Title bar styles only affect macOS there.
+	TauriWindowDefaults bool            `json:"tauriWindowDefaults,omitempty"`
+	Windows             []WindowOptions `json:"windows"`
+	Security            SecurityConfig  `json:"security"`
 	// WithGlobalTauri mirrors Tauri's app.withGlobalTauri: every window's main
 	// frame gets window.__TAURI__ (the @tauri-apps/api modules and the
 	// plugins' APIs) at document start.
@@ -848,7 +866,8 @@ type AppConfig struct {
 
 // SecurityConfig defines webview content security settings.
 type SecurityConfig struct {
-	CSP string `json:"csp,omitempty"`
+	CSP    string `json:"csp,omitempty"`
+	DevCSP string `json:"devCsp,omitempty"`
 	// DangerousDisableAssetCSPModification is Tauri's app.security.dangerousDisableAssetCspModification. With false, or
 	// with the names of the directives that stay as they are, the scripts and styles of the application's own pages are
 	// named in its policy, as in Tauri: script-src gets a hash of each script, and style-src a nonce for each <style>. A
@@ -958,6 +977,10 @@ type Position struct {
 // SetPosition, SetMinSize, InnerSize, OuterSize, InnerPosition, OuterPosition)
 // and the resize/move event payloads are physical pixels with a top-left origin.
 type WindowOptions struct {
+	// WindowEffects is the Tauri effect list and its platform-specific options.
+	WindowEffects *json.RawMessage `json:"windowEffects,omitempty"`
+	// Create controls automatic creation only. Nil defaults to true.
+	Create *bool  `json:"create,omitempty"`
 	Label  string `json:"label"`
 	Title  string `json:"title"`
 	Width  int    `json:"width"`  // logical inner width
@@ -1098,7 +1121,7 @@ func ParseConfig(data []byte) (Config, error) {
 		cfg.Build.FrontendDist = DefaultFrontendDist
 	}
 
-	if len(cfg.App.Windows) == 0 {
+	if len(cfg.App.Windows) == 0 && !cfg.App.TauriWindowDefaults {
 		cfg.App.Windows = []WindowOptions{
 			{
 				Label:     DefaultWindowLabel,
@@ -1126,7 +1149,7 @@ func ParseConfig(data []byte) (Config, error) {
 		}
 		seenLabels[w.Label] = struct{}{}
 
-		if strings.TrimSpace(w.Title) == "" {
+		if !cfg.App.TauriWindowDefaults && strings.TrimSpace(w.Title) == "" {
 			w.Title = cfg.ProductName
 		}
 

@@ -21,10 +21,11 @@ const (
 )
 
 type tauriConfigRaw struct {
-	ProductName string `json:"productName"`
-	Version     string `json:"version"`
-	Identifier  string `json:"identifier"`
-	Package     *struct {
+	MainBinaryName string `json:"mainBinaryName,omitempty"`
+	ProductName    string `json:"productName"`
+	Version        string `json:"version"`
+	Identifier     string `json:"identifier"`
+	Package        *struct {
 		ProductName string `json:"productName"`
 		Version     string `json:"version"`
 	} `json:"package"`
@@ -67,11 +68,14 @@ type tauriConfigRaw struct {
 		Shell    json.RawMessage  `json:"shell"`
 	} `json:"plugins"`
 	App *struct {
-		Windows         []tauriWindowRaw `json:"windows"`
-		WithGlobalTauri bool             `json:"withGlobalTauri"`
-		MacOSPrivateApi bool             `json:"macOSPrivateApi"`
+		EnableGTKAppID  bool                 `json:"enableGTKAppId,omitempty"`
+		TrayIcon        *core.TrayIconConfig `json:"trayIcon"`
+		Windows         []tauriWindowRaw     `json:"windows"`
+		WithGlobalTauri bool                 `json:"withGlobalTauri"`
+		MacOSPrivateApi bool                 `json:"macOSPrivateApi"`
 		Security        *struct {
 			CSP           json.RawMessage           `json:"csp"`
+			DevCSP        json.RawMessage           `json:"devCsp"`
 			AssetProtocol *core.AssetProtocolConfig `json:"assetProtocol"`
 			// A boolean or a list. Tauri 1 has it too.
 			DisabledCSP  *core.DisabledCSPModification `json:"dangerousDisableAssetCspModification"`
@@ -122,8 +126,11 @@ type tauriDeepLinkRaw struct {
 }
 
 type tauriWindowRaw struct {
+	WindowEffects *json.RawMessage `json:"windowEffects,omitempty"`
+
+	Create               *bool          `json:"create"`
 	Label                string         `json:"label"`
-	Title                string         `json:"title"`
+	Title                *string        `json:"title"`
 	Width                int            `json:"width"`
 	Height               int            `json:"height"`
 	MinWidth             int            `json:"minWidth"`
@@ -399,6 +406,17 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 	if version == "" && raw.Package != nil {
 		version = strings.TrimSpace(raw.Package.Version)
 	}
+	if raw.Tauri == nil && srcTauriDir != "" {
+		if version == "" {
+			version = cargoPackageVersion(srcTauriDir)
+		} else if strings.HasSuffix(strings.ToLower(version), ".json") {
+			resolved, err := tctx.versionFromJSON(version)
+			if err != nil {
+				return core.Config{}, nil, warnings, fmt.Errorf("%s: version %q: %w", tctx.fileName, version, err)
+			}
+			version = resolved
+		}
+	}
 	if version == "" {
 		version = core.DefaultVersion
 		warnings = append(warnings, fmt.Sprintf("missing version in tauri.conf.json; defaulted to %q", version))
@@ -451,8 +469,9 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 		rawWindows = raw.Tauri.Windows
 	}
 
-	if len(rawWindows) == 0 {
-		warnings = append(warnings, fmt.Sprintf("%s: app.windows is empty, so Tauri created no window at startup (windows came from Rust setup code); Gouri opens a default \"main\" window instead", tctx.fileName))
+	tauriWindowDefaults := raw.Tauri == nil
+	if tauriWindowDefaults && len(rawWindows) == 0 {
+		warnings = append(warnings, fmt.Sprintf("%s: no startup windows declared; port any windows created in Rust setup to Go", tctx.fileName))
 	}
 	windows := make([]core.WindowOptions, 0, len(rawWindows))
 	for _, w := range rawWindows {
@@ -463,8 +482,13 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 		if w.Height == 0 {
 			w.Height = tauriDefaultWindowHeight
 		}
-		if strings.TrimSpace(w.Title) == "" {
-			w.Title = tauriDefaultWindowTitle
+		title := tauriDefaultWindowTitle
+		if w.Title != nil {
+			if tauriWindowDefaults {
+				title = *w.Title
+			} else if t := strings.TrimSpace(*w.Title); t != "" {
+				title = t
+			}
 		}
 		resizable := true
 		if w.Resizable != nil {
@@ -476,8 +500,10 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 			visible = &v
 		}
 		windows = append(windows, core.WindowOptions{
+			WindowEffects:        w.WindowEffects,
+			Create:               w.Create,
 			Label:                strings.TrimSpace(w.Label),
-			Title:                strings.TrimSpace(w.Title),
+			Title:                title,
 			Width:                w.Width,
 			Height:               w.Height,
 			MinWidth:             w.MinWidth,
@@ -509,7 +535,10 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 		})
 	}
 
-	var rawCSP json.RawMessage
+	var rawCSP, rawDevCSP json.RawMessage
+	if raw.App != nil && raw.App.Security != nil {
+		rawDevCSP = raw.App.Security.DevCSP
+	}
 	if raw.App != nil && raw.App.Security != nil && len(raw.App.Security.CSP) > 0 {
 		rawCSP = raw.App.Security.CSP
 	} else if raw.Tauri != nil && raw.Tauri.Security != nil && len(raw.Tauri.Security.CSP) > 0 {
@@ -531,7 +560,7 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 	} else if raw.Tauri != nil && raw.Tauri.Security != nil {
 		disabledCSP = raw.Tauri.Security.DisabledCSP
 	}
-	if disabledCSP == nil && len(rawCSP) > 0 && string(rawCSP) != "null" {
+	if disabledCSP == nil && ((len(rawCSP) > 0 && string(rawCSP) != "null") || (len(rawDevCSP) > 0 && string(rawDevCSP) != "null")) {
 		disabledCSP = &core.DisabledCSPModification{}
 	}
 
@@ -544,6 +573,10 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 	useTauriOrigin := true
 	csp, cspWarnings := normalizeCSP(rawCSP, useTauriOrigin)
 	warnings = append(warnings, cspWarnings...)
+	devCSP, devWarnings := normalizeCSP(rawDevCSP, useTauriOrigin)
+	for _, warning := range devWarnings {
+		warnings = append(warnings, strings.ReplaceAll(warning, "app.security.csp", "app.security.devCsp"))
+	}
 	// app.withGlobalTauri (build.withGlobalTauri in v1) carries over: Gouri
 	// injects window.__TAURI__ the same way.
 	withGlobalTauri := (raw.App != nil && raw.App.WithGlobalTauri) || (raw.Build != nil && raw.Build.WithGlobalTauri)
@@ -718,19 +751,34 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 		}
 	}
 
+	var tray *core.TrayIconConfig
+	if raw.App != nil && raw.App.TrayIcon != nil {
+		t := raw.App.TrayIcon
+		data, err := readTrayIcon(srcTauriDir, t.IconPath)
+		if err != nil {
+			warnings = append(warnings, fmt.Sprintf("%s: app.trayIcon omitted: %v", tctx.fileName, err))
+		} else {
+			t.IconData = data
+			tray = t
+		}
+	}
 	cfg := core.Config{
-		Schema:      defaultSchemaURL,
-		ProductName: productName,
-		Version:     version,
-		Identifier:  identifier,
-		Build:       buildCfg,
+		Schema:         defaultSchemaURL,
+		ProductName:    productName,
+		Version:        version,
+		Identifier:     identifier,
+		Build:          buildCfg,
+		MainBinaryName: raw.MainBinaryName,
 		App: core.AppConfig{
-			Windows:         windows,
-			WithGlobalTauri: withGlobalTauri,
-			MacOSPrivateApi: macOSPrivateApi,
-			UseTauriOrigin:  useTauriOrigin,
+			EnableGTKAppID:      raw.App != nil && raw.App.EnableGTKAppID,
+			TrayIcon:            tray,
+			TauriWindowDefaults: tauriWindowDefaults,
+			Windows:             windows,
+			WithGlobalTauri:     withGlobalTauri,
+			MacOSPrivateApi:     macOSPrivateApi,
+			UseTauriOrigin:      useTauriOrigin,
 			Security: core.SecurityConfig{
-				CSP: csp,
+				CSP: csp, DevCSP: devCSP,
 
 				DangerousDisableAssetCSPModification: disabledCSP,
 
@@ -783,6 +831,9 @@ func translateConfig(data []byte, reportOn map[string]any, tctx translateContext
 }
 
 type windowConfigOut struct {
+	WindowEffects *json.RawMessage `json:"windowEffects,omitempty"`
+
+	Create               *bool          `json:"create,omitempty"`
 	Label                string         `json:"label"`
 	Title                string         `json:"title"`
 	Width                int            `json:"width"`
@@ -816,17 +867,22 @@ type windowConfigOut struct {
 }
 
 type configJSONOut struct {
+	MainBinaryName string `json:"mainBinaryName,omitempty"`
+
 	Schema      string           `json:"$schema,omitempty"`
 	ProductName string           `json:"productName"`
 	Version     string           `json:"version"`
 	Identifier  string           `json:"identifier"`
 	Build       core.BuildConfig `json:"build"`
 	App         struct {
-		Windows         []windowConfigOut   `json:"windows"`
-		Security        core.SecurityConfig `json:"security"`
-		WithGlobalTauri bool                `json:"withGlobalTauri,omitempty"`
-		MacOSPrivateApi bool                `json:"macOSPrivateApi,omitempty"`
-		UseTauriOrigin  bool                `json:"useTauriOrigin,omitempty"`
+		EnableGTKAppID      bool                 `json:"enableGTKAppId,omitempty"`
+		TrayIcon            *core.TrayIconConfig `json:"trayIcon,omitempty"`
+		TauriWindowDefaults bool                 `json:"tauriWindowDefaults,omitempty"`
+		Windows             []windowConfigOut    `json:"windows"`
+		Security            core.SecurityConfig  `json:"security"`
+		WithGlobalTauri     bool                 `json:"withGlobalTauri,omitempty"`
+		MacOSPrivateApi     bool                 `json:"macOSPrivateApi,omitempty"`
+		UseTauriOrigin      bool                 `json:"useTauriOrigin,omitempty"`
 	} `json:"app"`
 	Bundle  *core.BundleConfig  `json:"bundle,omitempty"`
 	Plugins *core.PluginsConfig `json:"plugins,omitempty"`
@@ -836,9 +892,13 @@ func marshalConfigWithWindowExtras(cfg core.Config, rawWindows []tauriWindowRaw)
 	var out configJSONOut
 	out.Schema = cfg.Schema
 	out.ProductName = cfg.ProductName
+	out.MainBinaryName = cfg.MainBinaryName
+	out.App.EnableGTKAppID = cfg.App.EnableGTKAppID
 	out.Version = cfg.Version
 	out.Identifier = cfg.Identifier
 	out.Build = cfg.Build
+	out.App.TrayIcon = cfg.App.TrayIcon
+	out.App.TauriWindowDefaults = cfg.App.TauriWindowDefaults
 	out.App.Security = cfg.App.Security
 	out.App.WithGlobalTauri = cfg.App.WithGlobalTauri
 	out.App.MacOSPrivateApi = cfg.App.MacOSPrivateApi
@@ -855,6 +915,8 @@ func marshalConfigWithWindowExtras(cfg core.Config, rawWindows []tauriWindowRaw)
 	out.App.Windows = make([]windowConfigOut, len(cfg.App.Windows))
 	for i, w := range cfg.App.Windows {
 		win := windowConfigOut{
+			WindowEffects:        w.WindowEffects,
+			Create:               w.Create,
 			Label:                w.Label,
 			Title:                w.Title,
 			Width:                w.Width,

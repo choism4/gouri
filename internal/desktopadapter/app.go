@@ -330,6 +330,34 @@ func (a *App) buildLocked(id uint64) error {
 	}
 	if configured {
 		context.Config, context.PackageInfo = converted.Config, converted.Package
+		if converted.Config.App.TrayIcon != nil {
+			context.BuildTray = func(h *tauri.AppHandle, cfg *tauriutils.TrayIconConfig) error {
+				img, err := a.decodeIcon(converted.TrayIconData)
+				if err != nil {
+					return fmt.Errorf("app.trayIcon: %w", err)
+				}
+				if img == nil {
+					return errors.New("app.trayIcon: missing embedded icon data")
+				}
+				id := "main"
+				if cfg.ID != nil {
+					id = *cfg.ID
+				}
+				b := tauri.NewTrayIconBuilderWithID(id).Icon(*img).IconAsTemplate(cfg.IconAsTemplate).ShowMenuOnLeftClick(cfg.ShowMenuOnLeftClick)
+				if cfg.Title != nil {
+					b.Title(*cfg.Title)
+				}
+				if cfg.Tooltip != nil {
+					b.Tooltip(*cfg.Tooltip)
+				}
+				icon, err := b.Build(h)
+				if err != nil {
+					return fmt.Errorf("app.trayIcon: %w", err)
+				}
+				icon.Close() // the app resource table retains its own handle
+				return nil
+			}
+		}
 		// tauri.App would make these windows when the loop is ready, also beside windows that
 		// already exist, and panic if one fails. Run makes them.
 		context.Config.App.Windows = slices.Clone(context.Config.App.Windows)
@@ -435,6 +463,9 @@ func (a *App) connect(context *tauri.Context, converted Application) (*tauri.App
 		}
 		a.mu.Unlock()
 		for _, o := range configured {
+			if o.Create != nil && !*o.Create {
+				continue
+			}
 			if _, err := a.createWindow(o); err != nil {
 				err = fmt.Errorf("create configured window %q: %w", o.Label, err)
 				a.mu.Lock()

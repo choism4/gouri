@@ -162,7 +162,7 @@ func printMigrateSummary(w io.Writer, r migrate.Report) {
 	fmt.Fprintf(w, "  Permissions: %d\n", len(r.Capabilities))
 
 	if len(r.Capabilities) > 0 {
-		fmt.Fprintln(w, "  Capability mappings:")
+		fmt.Fprintln(w, "  Capability mappings (static, subject to registration and scope):")
 		for _, c := range r.Capabilities {
 			status := c.GouriPlugin
 			if !c.Supported {

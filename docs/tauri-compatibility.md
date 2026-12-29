@@ -69,6 +69,28 @@ MySQL or PostgreSQL only; its pages use `@gouri-apps/tauri-compat`. The callback
 a Rust `Builder` have to be carried over by hand; it warns about them, and
 about plugins that have no counterpart.
 
+The generated command arguments keep the callback tokens for Tauri IPC
+channels. For example, port a Rust `on_event: Channel<Progress>` parameter
+using `ch, err := b.openChannel(ctx, args.OnEvent)` in the generated main
+package. Handle the error, call `ch.Send(progress)` for each update and
+call `ch.Close()` when the stream finishes. The helper uses the calling
+window from the runtime. Migration keeps existing main.go files, so an
+older entry point may need the helper from a freshly generated project.
+
+For Tauri v2, `gouri migrate` sets `app.tauriWindowDefaults`. An empty
+window list stays empty, explicit blank titles stay blank, and macOS title
+bar styles leave Linux decorations alone. A window with `create: false`
+remains in the configuration for the backend to create later. A window
+with `visible: false` still starts unless creation is disabled. Port any
+windows created by Rust setup code to Go. Otherwise an application without
+a startup window can run without opening a window.
+
+The generated configuration embeds the configured tray image. Re-run
+migration after changing the source image. Check migration warnings for
+unreadable images and implement tray event handlers and menus in Go.
+Development builds use `app.security.devCsp` when present. Production
+builds continue to use `app.security.csp`.
+
 `gouri migrate` also sets `app.useTauriOrigin`, so the pages keep the address
 that they have in Tauri (`tauri://localhost`, on Windows
 `http://tauri.localhost`), and with it their `localStorage` and IndexedDB and

@@ -51,6 +51,16 @@ func TestMain(m *testing.M) {
 
 func TestPortRealWindows(t *testing.T) {
 	guitest.Require(t)
+	runRealApp(t, "windows")
+}
+
+func TestConfiguredTrayStartup(t *testing.T) {
+	guitest.Require(t)
+	runRealApp(t, "tray")
+}
+
+func runRealApp(t *testing.T, mode string) {
+	t.Helper()
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
@@ -63,7 +73,7 @@ func TestPortRealWindows(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer os.RemoveAll(dir)
-	cmd.Env = append(os.Environ(), realEnv+"="+dir)
+	cmd.Env = append(os.Environ(), realEnv+"="+dir, "GOURI_PORT_MODE="+mode)
 	out, err := cmd.CombinedOutput()
 	if err != nil || !strings.Contains(string(out), "\nport windows: ok") {
 		t.Fatalf("%v\n%s", err, out)
@@ -95,6 +105,9 @@ func playRealWindows(dir string) error {
 	})
 	if err != nil {
 		return err
+	}
+	if os.Getenv("GOURI_PORT_MODE") == "tray" {
+		return checkTrayStartup(app, dir)
 	}
 	public := system(app)
 	if _, err := app.CreateWindow(core.WindowOptions{Label: "first", URL: "about:blank"}); err != nil {
