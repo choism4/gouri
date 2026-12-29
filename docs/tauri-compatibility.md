@@ -1773,6 +1773,16 @@ Migration recognizes direct builder and setup registrations with integer,
 boolean and string literals, including `std::sync::Mutex` and
 `std::sync::RwLock` around those values. `tauricmd.StaticStr` keeps a
 registered `&'static str` separate from an owned `String`.
+
+A managed `Vec<T>` becomes a Go slice, including inside a lock.
+`Vec<u8>` uses `tauricmd.Bytes` so JSON contains a number array.
+For `State<'_, Mutex<Vec<String>>>` the Go method receives
+`tauricmd.State[tauricmd.Mutex[[]string]]`. Migration recognizes
+`Vec::<String>::new()`, array literals in `Vec::from`, and `vec!`
+with known elements or a repeated scalar. The initializer determines
+the registration type. For example, `vec![0, 255]` registers `[]int32`
+and `vec![0, 255u8]` registers `tauricmd.Bytes`.
+
 A direct record or tuple constructor
 can supply those fields and static string slices without deriving Serde.
 For example, `struct Session(&'static str);` with `.manage(Session("desktop"))`

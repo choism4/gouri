@@ -41,10 +41,8 @@ func (idx *moduleTypes) resolveManagedType(m *rustModule, expr string, outer boo
 		return idx.resolveManagedType(m, args[0], false, seen)
 	}
 	path := m.importedPath(base)
-	if len(args) == 1 && (path == "std::vec::Vec" || path == "alloc::vec::Vec" || (path == "Vec" && idx.lookup(m, base) == nil)) {
-		if t := idx.resolveManagedType(m, args[0], false, seen); t == "u8" {
-			return "std::vec::Vec<u8>"
-		}
+	if len(args) == 1 && standardVector(path) && idx.lookup(m, base) == nil {
+		return "std::vec::Vec<" + idx.resolveManagedType(m, args[0], false, seen) + ">"
 	}
 	if len(args) == 1 && (path == "std::sync::Mutex" || path == "std::sync::RwLock") {
 		return path + "<" + idx.resolveManagedType(m, args[0], false, seen) + ">"
@@ -73,8 +71,6 @@ func managedScalar(s string) string {
 		return "float" + s[1:]
 	case "bool":
 		return "bool"
-	case "std::vec::Vec<u8>":
-		return "tauricmd.Bytes"
 	case "String", "std::string::String":
 		return "string"
 	}
@@ -103,6 +99,9 @@ func bindCommandStates(cmds []RustCommand, declared map[string]bool, structs []R
 		if concrete[rust] {
 			return rust
 		}
+		if inner, ok := unwrapGenericType(rust, "std::vec::Vec"); ok {
+			return managedSliceType(resolve(inner))
+		}
 		if inner, ok := unwrapGenericType(rust, "std::sync::Mutex", "std::sync::RwLock"); ok {
 			base, _, _ := strings.Cut(rust, "<")
 			return "tauricmd." + lastRustName(base) + "[" + resolve(inner) + "]"
@@ -128,6 +127,8 @@ func bindCommandStates(cmds []RustCommand, declared map[string]bool, structs []R
 				switch {
 				case concrete[name]:
 					p.GoType = name
+				case name == "std::vec::Vec<u8>":
+					p.GoType = "tauricmd.Bytes"
 				case managedScalar(name) != "":
 					p.GoType = managedScalar(name)
 				default:
@@ -264,6 +265,9 @@ func (b *pluginBuilder) managedValue(expr string) (typ, value string) {
 		if literal := b.label(expr); literal != "" {
 			return "string", literal
 		}
+	}
+	if typ, value := b.managedVector(expr); typ != "" {
+		return typ, value
 	}
 	return b.managedRecord(expr)
 }
