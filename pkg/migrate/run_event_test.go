@@ -90,6 +90,7 @@ fn main(){`
 		{"other receiver", strings.Replace(direct, "handle.exit", "another.exit", 1), nil, true},
 		{"unknown action", strings.Replace(direct, "handle.exit(23)", "save()", 1), nil, true},
 		{"restart", strings.Replace(direct, "handle.exit(23)", "handle.request_restart()", 1), []string{"request.PreventExit()", "app.RequestRestart()"}, false},
+		{"immediate restart", strings.Replace(direct, "handle.exit(23)", "handle.restart()", 1), []string{"request.PreventExit()", "app.Restart()"}, false},
 		{"restart argument", strings.Replace(direct, "handle.exit(23)", "handle.request_restart(false)", 1), nil, true},
 		{"dynamic code", strings.Replace(direct, "handle.exit(23)", "handle.exit(status())", 1), nil, true},
 		{"extra code", strings.Replace(direct, ");}", ");save();}", 1), nil, true},

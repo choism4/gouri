@@ -52,6 +52,7 @@ func TestSetupApplicationControls(t *testing.T) {
 
 func TestStandaloneAppControls(t *testing.T) {
 	for code, expected := range map[string]string{
+		`state.handle().restart();`:                                                 "handle.Restart()",
 		`state.handle().request_restart();`:                                         "handle.RequestRestart()",
 		`state.set_theme(Some(tauri::Theme::Dark));`:                                "handle.SetTheme(gourirt.Some(gourirt.ThemeDark))",
 		`state.handle().set_theme(Option::None);`:                                   "handle.SetTheme(nil)",

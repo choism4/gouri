@@ -8,6 +8,8 @@ import (
 func TestNativeSetupListeners(t *testing.T) {
 	for _, tc := range []struct{ src, expected string }{
 		{`let h=state.handle().clone();
+      state.once("apply",move |_|{h.restart();});`, `gourirt.Restart(app)`},
+		{`let h=state.handle().clone();
       state.listen("update",move |_|{h.request_restart();});`, `gourirt.RequestRestart(app)`},
 		{`let h=state.handle().clone();
       state.listen("in",move |ev|{let _=h.emit("out", ev.payload());});`, `events.Listen("in", func(event gourirt.Event)`},

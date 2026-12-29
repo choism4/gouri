@@ -218,8 +218,8 @@ func (h desktopListener) nativeAction(receiver, expr string) (string, bool) {
 		return "events.Unlisten(event.ID())", true
 	}
 	if win == nil && receiver == h.app {
-		if method, arg, end := setupNextMethod(expr, 0); method == "request_restart" && arg == "" && end == len(expr) {
-			return "gourirt.RequestRestart(app)", true
+		if method, arg, end := setupNextMethod(expr, 0); (method == "request_restart" || method == "restart") && arg == "" && end == len(expr) {
+			return "gourirt." + rustIdentToGoPascal(method) + "(app)", true
 		}
 	}
 	if win != nil && !win.nativeView {

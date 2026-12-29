@@ -14,7 +14,7 @@ import (
 func TestAppHandleRestartFromMenu(t *testing.T) {
 	goruntime.LockOSThread()
 	defer goruntime.UnlockOSThread()
-	if RequestRestart(nil) == nil {
+	if RequestRestart(nil) == nil || Restart(nil) == nil {
 		t.Fatal("accepted a missing application")
 	}
 	var restarts int

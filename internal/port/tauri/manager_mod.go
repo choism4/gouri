@@ -26,7 +26,7 @@ import (
 )
 
 type AppManager struct {
-	restart     atomic.Bool
+	restart     atomic.Pointer[restartRequest]
 	hooks       appHooks
 	plugins     pluginStore
 	key         string

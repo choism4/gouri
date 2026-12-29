@@ -318,10 +318,37 @@ type trackedResource struct{ onClose func() }
 func (t trackedResource) ResourceName() string { return "tracked" }
 func (t trackedResource) Close()               { t.onClose() }
 
+func TestRestartOnMainThread(t *testing.T) {
+	guitest.Headless(t, "runtimetest.Fake owns the event loop and the restart hooks only record events")
+	var trace []string
+	a, err := fakeBuilder().Build(&Context{
+		MainThread:     func() bool { return true },
+		ExitReturns:    true,
+		RestartProcess: func() error { trace = append(trace, "queued"); return nil },
+		RestartAndExit: func(tauriutils.Env) { trace = append(trace, "immediate") },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	a.table.Add(trackedResource{func() { trace = append(trace, "cleanup") }})
+	if err := a.app.Restart(); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(trace, ",") != "cleanup,immediate" {
+		t.Fatal(trace)
+	}
+}
+
 func TestRestartOrder(t *testing.T) {
 	guitest.Headless(t, "runtimetest.Fake owns the event loop and creates only in-memory windows")
 	var trace []string
-	a, e := fakeBuilder().Build(&Context{RestartProcess: func() error { trace = append(trace, "restart"); return nil }})
+	a, e := fakeBuilder().Build(&Context{
+		MainThread:     func() bool { return true },
+		ExitReturns:    true,
+		RestartProcess: func() error { trace = append(trace, "restart"); return nil },
+		RestartAndExit: func(tauriutils.Env) { trace = append(trace, "immediate") },
+	})
 	if e != nil {
 		t.Fatal(e)
 	}

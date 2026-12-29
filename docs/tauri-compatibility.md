@@ -1096,6 +1096,13 @@ on the app passed to a menu or tray callback. The request returns to
 the caller and the next process starts after cleanup with the same
 arguments.
 
+For `restart()` use `app.Restart()` or `gourirt.Restart(app)`. On the UI
+thread a standalone app cleans up and relaunches immediately, without
+delivering `ExitRequested` or `Exit`. On a worker goroutine the event loop
+delivers both before relaunch. A successful `Restart` terminates the
+process, including when running with `RunReturn`. Deferred code in the
+caller will not run.
+
 Call `PreventExit` during the callback. A restart request always
 continues. `RunEventExit` runs before final cleanup. Use
 `code, err := gourirt.RunReturn(app)` in place of `app.Run()` when

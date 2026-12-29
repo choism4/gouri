@@ -96,9 +96,13 @@ type Context struct {
 	DefaultIcon        *rt.Icon
 	GlobalScripts      []string
 	SetupAssets        func(*App) error
-	// ExitReturns is for an application whose process goes on after its event loop. RestartProcess then
-	// returns. Restart is RequestRestart on every thread and returns too, and after the end of the loop
-	// both and Exit give an error and leave the process alone.
+	// RestartAndExit is the non-returning restart path for a standalone
+	// desktop application. An embedded host can omit it and handle all
+	// restarts through RestartProcess at the end of its event loop.
+	RestartAndExit func(tauriutils.Env)
+	// ExitReturns lets the host continue after the event loop, including
+	// a queued RequestRestart. Without a RestartAndExit callback the
+	// host also receives explicit restarts through that same queue.
 	ExitReturns bool
 }
 

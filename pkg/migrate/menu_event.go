@@ -286,9 +286,9 @@ func (h desktopListener) receiverCall(receiver, expr string) (string, bool) {
 	}
 	a := menuArgs(expr[open+1 : end-1])
 	switch m[1] {
-	case "request_restart":
+	case "request_restart", "restart":
 		if receiver == "app" && len(a) == 0 && end == len(expr) {
-			return "gourirt.RequestRestart(app)", true
+			return "gourirt." + rustIdentToGoPascal(m[1]) + "(app)", true
 		}
 	case "exit":
 		if receiver == "app" && len(a) == 1 && end == len(expr) {
