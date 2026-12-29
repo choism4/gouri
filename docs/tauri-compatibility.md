@@ -1601,6 +1601,15 @@ fixed strings, optional product names and versions, and parsed literal
 package versions. Port changes computed at runtime in the same hook.
 The source configuration and Cargo metadata stay on disk unchanged.
 
+For `Context::config_mut().app.app_directories_override`, the migrator
+applies a shared root, individual directories or `None` before
+`app.Configure(cfg)`. The same paths are then available to backend
+commands and the frontend path API. It also translates the
+`if let Ok(dir) = std::env::var("MY_APP_DATA_DIR")` pattern with
+`AppDirectoriesOverride::Root(dir.into())`. The generated application
+reads the variable when it starts. An absent or non-Unicode variable
+leaves the existing configuration in place.
+
 ### Launch arguments and desktop OS information
 
 Use `launch := app.Env()` on a desktop `runtime.AppHandle` to get

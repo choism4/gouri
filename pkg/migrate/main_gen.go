@@ -136,6 +136,10 @@ func (b *MigratedBackend) openChannel(ctx context.Context, token string) (*ipc.C
 		run = "appStatus,err:=gourirt.RunReturn(app)\nif err!=nil {"
 		exit = "os.Exit(int(appStatus))\n"
 	}
+	utf8Import := ""
+	if strings.Contains(maskRustLiterals(pluginBlock.desktop.contextCode.config), "utf8.ValidString(") {
+		utf8Import = "\n\t\"unicode/utf8\""
+	}
 	slicesImport := ""
 	for _, v := range append(pluginBlock.desktop.managedValues(), desktopOptions) {
 		code := maskRustLiterals(v)
@@ -205,7 +209,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"os"
-	"runtime"` + slicesImport + `
+	"runtime"` + slicesImport + utf8Import + `
 	"strings"
 	"sync/atomic"
 	"time"
@@ -307,7 +311,7 @@ const smokeProbeScript = ` + "`" + `(function () {
 		os.Exit(1)
 	}
 
-` + pluginBlock.desktop.contextCode.windows + `
+` + pluginBlock.desktop.contextCode.config + `
 	distFS, err := fs.Sub(embeddedDist, "dist")
 	if err != nil {
 		logger.Error("sub_dist_failed", "error", err.Error())

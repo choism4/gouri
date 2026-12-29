@@ -22,6 +22,14 @@ func (b *pluginBuilder) contextChanges(name, body, masked string) (contextEdits,
 	icons := map[string]string{}
 	pos := 0
 	for pos < len(masked) {
+		start := skipSpacesAndNewlines(masked, pos)
+		if strings.HasPrefix(masked[start:], "if") {
+			if edit, n := b.contextEnvRoot(body[start:], paths); n != 0 {
+				code.WriteString(edit)
+				pos = start + n
+				continue
+			}
+		}
 		end := setupTerminator(masked[pos:])
 		if end < 0 {
 			break
@@ -73,6 +81,12 @@ func (b *pluginBuilder) contextChanges(name, body, masked string) (contextEdits,
 				return contextEdits{}, 0, false
 			}
 			paths[alias] = path
+		} else if path == contextDirectoriesPath {
+			edit := b.contextDirectories(strings.TrimSpace(right))
+			if edit == "" {
+				return contextEdits{}, 0, false
+			}
+			code.WriteString(edit)
 		} else if field == nil {
 			change := b.contextMetadataField(path, strings.TrimSpace(right))
 			if change == "" {
@@ -103,7 +117,7 @@ func (b *pluginBuilder) contextChanges(name, body, masked string) (contextEdits,
 			return contextEdits{}, 0, false
 		}
 	}
-	return contextEdits{windows: code.String(), metadata: metadata.String(), icon: icon, tray: tray}, pos, true
+	return contextEdits{config: code.String(), metadata: metadata.String(), icon: icon, tray: tray}, pos, true
 }
 
 func (b *pluginBuilder) contextWindowField(field, expr string) string {
