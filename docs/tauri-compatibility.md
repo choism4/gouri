@@ -1435,13 +1435,20 @@ true, or return false to cancel. For `gourirt.DownloadEventFinished`,
 check `Success` and the optional `Path`. On Linux the engine can send
 a completion with `Success` false after cancellation.
 
-For browser permissions, return `PermissionResponseAllow`,
-`PermissionResponseDeny` or `PermissionResponseDefault`. The original
-capability files still decide which IPC commands the page can call.
+Use `gourirt.WithOnPermissionRequest` to set the application's browser
+permission handler. The last registration wins. A webview's own
+`OnPermissionRequest` runs first. Returning `PermissionResponseAllow` or
+`PermissionResponseDeny` there decides the request. With
+`PermissionResponseDefault` or no local policy, the app handler runs.
+Default at the app level leaves the decision to the browser. A stored
+decision or a missing user gesture may keep a request from reaching either
+handler. The original capability files still govern IPC commands.
+
 Migration translates simple popup decisions based on the requested URL,
 constant download decisions and complete permission matches with a
-fallback. If a setup contains a policy it cannot translate, port that
-setup as a unit, keeping its original conditions and handlers.
+fallback. Permission conditions can compare the requesting view's label
+and the permission kind. If the report flags a policy, port the entire
+decision in Go, including its original conditions and fallback.
 
 ### Webview callbacks
 

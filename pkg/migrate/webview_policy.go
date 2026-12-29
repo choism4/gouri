@@ -23,8 +23,8 @@ func (b *pluginBuilder) webviewPolicy(method, expr string) string {
 			return "func(u gourirt.NavigationURL,_ gourirt.NewWindowFeatures)gourirt.NewWindowResponse{" + result + "}"
 		}
 	case "on_permission_request":
-		if result := b.permissionDecision(m[2], body); result != "" {
-			return "func(_ *gourirt.ManagedWebview,k gourirt.PermissionKind)gourirt.PermissionResponse{" + result + "}"
+		if result := b.permissionDecision(m[1], m[2], body); result != "" {
+			return "func(view *gourirt.ManagedWebview,k gourirt.PermissionKind)gourirt.PermissionResponse{" + result + "}"
 		}
 	}
 	return ""
@@ -76,10 +76,65 @@ func (b *pluginBuilder) permissionResult(expr string) string {
 	return ""
 }
 
-func (b *pluginBuilder) permissionDecision(name, expr string) string {
+func (b *pluginBuilder) permissionKind(expr string) string {
+	path := b.scope.pluginPath(strings.TrimSpace(expr))
+	kind, ok := strings.CutPrefix(path, "tauri::webview::PermissionKind::")
+	if ok {
+		switch kind {
+		case "Microphone", "Camera", "Geolocation", "Notifications", "ClipboardRead", "DisplayCapture", "Midi", "Sensors", "MediaKeySystemAccess", "LocalFonts", "WindowManagement", "PointerLock", "AutomaticDownloads", "FileSystemAccess", "Autoplay", "Other":
+			return "gourirt.PermissionKind" + kind
+		}
+	}
+	return ""
+}
+
+func (b *pluginBuilder) permissionTerm(view, kind, expr string) string {
+	if raw, ok := strings.CutPrefix(expr, "matches!"); ok {
+		raw = strings.TrimSpace(raw)
+		if !matchesOuterDelim(raw, '(', ')') {
+			return ""
+		}
+		arg, pat, ok := strings.Cut(strings.TrimSuffix(strings.TrimSpace(raw[1:len(raw)-1]), ","), ",")
+		if !ok || kind == "_" || strings.TrimSpace(arg) != kind {
+			return ""
+		}
+		var tests []string
+		for _, part := range strings.Split(pat, "|") {
+			v := b.permissionKind(part)
+			if v == "" {
+				return ""
+			}
+			tests = append(tests, "k=="+v)
+		}
+		return "(" + strings.Join(tests, "||") + ")"
+	}
+	m := callbackCompare.FindStringSubmatch(expr)
+	if m == nil || m[1] == "_" || (m[3] != "==" && m[3] != "!=") {
+		return ""
+	}
+	switch {
+	case m[1] == view && strings.HasPrefix(m[2], "label"):
+		if label := b.label(m[4]); label != "" {
+			return "view.Label()" + m[3] + label
+		}
+	case m[1] == kind && m[2] == "":
+		if variant := b.permissionKind(m[4]); variant != "" {
+			return "k" + m[3] + variant
+		}
+	}
+	return ""
+}
+
+func (b *pluginBuilder) permissionDecision(view, name, expr string) string {
+	// An unsupported term invalidates the whole rule, including the fallback.
+	result := func(source string) string {
+		return callbackDecision(name, strings.TrimSpace(source), func(_, expr string) string {
+			return predicateExpression("permission", expr, func(_, part string) string { return b.permissionTerm(view, name, part) })
+		}, b.permissionResult)
+	}
 	m := eventMatch.FindStringSubmatch(expr)
 	if m == nil {
-		return b.permissionResult(expr)
+		return result(expr)
 	}
 	if name == "_" || m[1] != name {
 		return ""
@@ -93,8 +148,8 @@ func (b *pluginBuilder) permissionDecision(name, expr string) string {
 	seen := map[string]bool{}
 	choices := splitTopLevel(strings.TrimSuffix(strings.TrimSpace(arms), ","), ',')
 	for i, arm := range choices {
-		pattern, result, ok := strings.Cut(arm, "=>")
-		code := b.permissionResult(result)
+		pattern, choice, ok := strings.Cut(arm, "=>")
+		code := result(choice)
 		if !ok || code == "" {
 			return ""
 		}
@@ -106,18 +161,12 @@ func (b *pluginBuilder) permissionDecision(name, expr string) string {
 		}
 		var kinds []string
 		for _, p := range strings.Split(pattern, "|") {
-			path := b.scope.pluginPath(strings.TrimSpace(p))
-			kind, ok := strings.CutPrefix(path, "tauri::webview::PermissionKind::")
-			if !ok || seen[kind] {
+			kind := b.permissionKind(p)
+			if kind == "" || seen[kind] {
 				return ""
 			}
-			switch kind {
-			case "Microphone", "Camera", "Geolocation", "Notifications", "ClipboardRead", "DisplayCapture", "Midi", "Sensors", "MediaKeySystemAccess", "LocalFonts", "WindowManagement", "PointerLock", "AutomaticDownloads", "FileSystemAccess", "Autoplay", "Other":
-				seen[kind] = true
-				kinds = append(kinds, "gourirt.PermissionKind"+kind)
-			default:
-				return ""
-			}
+			seen[kind] = true
+			kinds = append(kinds, kind)
 		}
 		out.WriteString("case " + strings.Join(kinds, ",") + ":" + code + "\n")
 	}

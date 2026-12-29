@@ -17,6 +17,7 @@ type ChannelInterceptor func(*tauri.Webview, uint32, int, ipc.InvokeResponseBody
 // them, end the application or replace callbacks.
 type Callbacks struct {
 	core.WindowLifecycleHooks
+	OnPermissionRequest          PermissionRequestHandler
 	ChannelInterceptor           ChannelInterceptor
 	WindowEvents                 []func(*tauri.Window, tauri.WindowEvent)
 	WebviewEvents                []func(*tauri.Webview, tauri.WebviewEvent)

@@ -9,7 +9,6 @@ import (
 var (
 	channelCall    = regexp.MustCompile(`\.\s*channel_interceptor\s*\(`)
 	channelClosure = regexp.MustCompile(`^(?:move\s+)?\|\s*([a-zA-Z_]\w*)\s*,\s*([a-zA-Z_]\w*)\s*,\s*([a-zA-Z_]\w*)\s*,\s*([a-zA-Z_]\w*)\s*,?\s*\|\s*(?:->\s*bool\s*)?`)
-	channelCompare = regexp.MustCompile(`(?s)^([a-zA-Z_]\w*)\s*(?:\.\s*(0|label\s*\(\s*\))\s*)?(==|!=|<=|>=|<|>)\s*(.+)$`)
 )
 
 // The last app-level interceptor replaces any previous one. Only transfer
@@ -28,7 +27,7 @@ func (b *pluginBuilder) channelInterceptor(source string) string {
 			body = strings.TrimSpace(strings.TrimSuffix(body[n:], ";"))
 		}
 	}
-	guard := b.channelDecision(m, body)
+	guard := predicateExpression("channel", body, func(_, part string) string { return b.channelDecision(m, part) })
 	if guard == "" {
 		return ""
 	}
@@ -60,7 +59,7 @@ func (b *pluginBuilder) channelDecision(params []string, expr string) string {
 		}
 		return ""
 	}
-	m := channelCompare.FindStringSubmatch(expr)
+	m := callbackCompare.FindStringSubmatch(expr)
 	if m == nil || m[1] == "_" {
 		return ""
 	}

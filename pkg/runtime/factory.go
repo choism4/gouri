@@ -97,6 +97,7 @@ type AppOptions struct {
 	TrayIconEvents               []TrayIconEventHandler
 	WindowEvents                 []WindowEventHandler
 	WebviewEvents                []WebviewEventHandler
+	OnPermissionRequest          PermissionRequestHandler
 	OnWebviewPageLoad            WebviewPageLoadHandler
 	OnWebviewProcessTerminate    func(Webview)
 	OnWindowCloseRequested       func(label string) bool

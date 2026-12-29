@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/internal/port/tauri"
 	port "github.com/choism4/gouri/internal/port/tauri/ipc"
 	"github.com/choism4/gouri/internal/port/tauriruntime/runtimetest"
@@ -18,6 +19,7 @@ import (
 )
 
 func TestAppChannelInterceptor(t *testing.T) {
+	guitest.Headless(t, "test channel interception on an in-memory runtime")
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	var view *tauri.Webview

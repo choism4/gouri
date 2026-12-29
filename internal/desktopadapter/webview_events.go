@@ -27,6 +27,12 @@ func NativePageEvent(label string, p tauri.PageLoadPayload) core.PageLoadEvent {
 func (a *App) connectWebviewEvents(b *tauri.Builder) (*tauri.Builder, error) {
 	var err error
 	hooks := a.opts.Hooks.get()
+	if fn := hooks.OnPermissionRequest; fn != nil {
+		b, err = b.OnPermissionRequest(PermissionPolicy(fn))
+		if err != nil {
+			return nil, err
+		}
+	}
 	if fn := hooks.ChannelInterceptor; fn != nil {
 		b, err = b.ChannelInterceptor(func(sender ipc.Webview, callback ipc.CallbackFn, index int, body ipc.InvokeResponseBody) bool {
 			// Migrated commands retain the originating document around the

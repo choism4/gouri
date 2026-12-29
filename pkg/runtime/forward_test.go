@@ -87,6 +87,7 @@ func TestAllAppOptionsForwarded(t *testing.T) {
 		return 200, nil, nil
 	}
 	full := AppOptions{
+		OnPermissionRequest:          collectOptions(WithOnPermissionRequest(func(*ManagedWebview, PermissionKind) PermissionResponse { return PermissionResponseDeny })).OnPermissionRequest,
 		ChannelInterceptor:           collectOptions(WithChannelInterceptor(func(Webview, uint32, int, InvokeResponseBody) bool { return true })).ChannelInterceptor,
 		Startup:                      collectOptions(WithInvokeInitializationScript("one")).Startup,
 		URISchemes:                   map[string]AsyncURIHandler{"custom-app": func(URISchemeContext, URIRequest, URISchemeResponder) {}},

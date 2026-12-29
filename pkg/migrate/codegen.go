@@ -336,7 +336,7 @@ func Run(opts Options) (Report, error) {
 			warnings = append(warnings, "port on_web_resource_request with OnWebResourceRequest on the original webview builder before Build")
 		}
 		if pluginBlock.desktop.manualPage || pluginBlock.desktop.pageCallbacks && len(mainWritten) == 0 {
-			warnings = append(warnings, "port the Rust webview callbacks in main.go, including the original page load order and navigation policy, OnNewWindow, OnDownload, OnPermissionRequest and WithOnWebviewProcessTerminate, before enabling the affected views")
+			warnings = append(warnings, "port the Rust webview callbacks in main.go, including the original page load order and navigation policy, OnNewWindow, OnDownload, OnPermissionRequest, WithOnPermissionRequest and WithOnWebviewProcessTerminate, before enabling the affected views")
 		}
 		if pluginBlock.desktop.manualState || len(mainWritten) == 0 && len(pluginBlock.desktop.managedValues()) > 0 {
 			warnings = append(warnings, "port Rust manage calls to gourirt.WithState in main.go, or gourirt.Manage during setup, using the types of the generated State arguments")

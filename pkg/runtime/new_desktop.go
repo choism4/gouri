@@ -109,6 +109,9 @@ func platformOptions(opts AppOptions) []desktopapp.Option {
 			out = append(out, desktopapp.WithOnWindowEvent(func(w *tauri.Window, e tauri.WindowEvent) { fn(w, e) }))
 		}
 	}
+	if fn := opts.OnPermissionRequest; fn != nil {
+		out = append(out, desktopapp.WithOnPermissionRequest(fn))
+	}
 	if fn := opts.ChannelInterceptor; fn != nil {
 		out = append(out, desktopapp.WithChannelInterceptor(func(view *tauri.Webview, callback uint32, index int, body InvokeResponseBody) bool {
 			return fn(commandWebview{view}, callback, index, body)

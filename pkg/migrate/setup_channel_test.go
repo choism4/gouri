@@ -23,7 +23,8 @@ fn main() {
 		{`|_,_,_,data| {matches!(data, tauri::ipc::InvokeResponseBody::Json(_))}`, `body.Kind == gourirt.InvokeResponseBodyJSON`},
 		{`|_,_,_,_| false`, `false`},
 		{`|_, _, i, body| { log(i, body); i == 1 }`, ""},
-		{`|_, _, i, _| i == 1 || i == 2`, ""},
+		{`|_, _, i, _| i == 1 || i == 2`, "(index == 1 || index == 2)"},
+		{`|_, _, i, _| i == 1 || opaque(i)`, ""},
 		{`|_, _, _, body| matches!(body, other::Raw(_))`, ""},
 		{`forward_messages`, ""},
 	} {

@@ -235,6 +235,11 @@ func WithOnWindowEvent(fn func(*tauri.Window, tauri.WindowEvent)) Option {
 	}
 }
 
+// WithOnPermissionRequest sets the application fallback for browser permissions.
+func WithOnPermissionRequest(fn desktopadapter.PermissionRequestHandler) Option {
+	return func(a *App) { a.hooks.Change(func(c *desktopadapter.Callbacks) { c.OnPermissionRequest = fn }) }
+}
+
 // WithChannelInterceptor installs the app's outgoing channel handler.
 func WithChannelInterceptor(fn desktopadapter.ChannelInterceptor) Option {
 	return func(a *App) { a.hooks.Change(func(c *desktopadapter.Callbacks) { c.ChannelInterceptor = fn }) }

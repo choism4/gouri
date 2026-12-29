@@ -2,6 +2,9 @@
 
 package runtime
 
+// PermissionRequestHandler is available on the desktop.
+type PermissionRequestHandler struct{}
+
 // ChannelInterceptor is available on the desktop.
 type ChannelInterceptor struct{}
 
