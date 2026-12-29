@@ -307,6 +307,15 @@ On Windows a layered child window needs Windows 8 or later in the manifest of th
 app. Tauri's default manifest names no system, so `src-tauri/build.rs` adds them,
 as `gouri build` does.
 
+## Window menu keys on Windows
+
+`menu-key` installs a menu bar through the JS API and focuses a text
+field. It presses Ctrl+Shift+K twice and records both the menu action
+and the page's trusted key events. The reference must have a native bar
+and receive K on both presses. The separate
+[Go menu check](../../port/reference/menu-adapter) covers the shortcuts
+of the public Go packages.
+
 ## The trace
 
 A scenario is a list of steps. After each gesture the runner waits until neither

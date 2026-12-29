@@ -329,7 +329,17 @@ func scenarios() []scenario {
 	list = append(list, stage6Scenarios()...)
 	list = append(list, imeScenarios()...)
 	list = append(list, nativeViewScenarios()...)
-	return append(list, scenario{name: "drag-command", windows: dragWindows(), title: "Moving the window from a mousedown command", do: dragCommand})
+	list = append(list, scenario{name: "drag-command", windows: dragWindows(), title: "Moving the window from a mousedown command", do: dragCommand})
+	if win {
+		list = append(list, scenario{name: "menu-key", title: "Window menu shortcut with focus in WebView2", do: func(r *run) {
+			r.activate()
+			r.step("install", r.page("main", "pageMenu", nil))
+			r.step("focus-field", r.click("main", "#text"))
+			r.step("press", r.chord('k', osinput.Ctrl|osinput.Shift))
+			r.step("press-again", r.chord('k', osinput.Ctrl|osinput.Shift))
+		}})
+	}
+	return list
 }
 
 // dragCommand uses the handle position, displacement and input timing of

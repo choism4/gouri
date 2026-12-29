@@ -199,6 +199,14 @@
    {"step": "activate"},
    {"step": "press", "events": ["host.close-requested", "host.destroyed"], "inputs": ["press F4 mod 4"]}
   ],
+  "menu-key": [
+   {"step": "place"},
+   {"step": "activate"},
+   {"step": "install", "facts": {"native.main.menuBar": true}},
+   {"step": "focus-field", "facts": {"page.main.dom.active": "text", "page.main.dom.hasFocus": true}},
+   {"step": "press", "events": ["runtime:main.menu-key"], "inputs": ["chord k mod 3"]},
+   {"step": "press-again", "events": ["runtime:main.menu-key"], "inputs": ["chord k mod 3"]}
+  ],
   "ctrl-w": [
    {"step": "place"},
    {"step": "activate"},
