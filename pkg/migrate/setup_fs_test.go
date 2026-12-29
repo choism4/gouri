@@ -37,6 +37,42 @@ func TestSetupFSScope(t *testing.T) {
 	vetGenerated(t, r.OutputDir)
 }
 
+const scopeAssetConfig = `{"identifier":"org.example.preview","app":{"security":{"assetProtocol":{"enable":true,"scope":[]}}}}`
+
+func TestSetupFSAndAssetScopes(t *testing.T) {
+	r, main := pluginApp(t, scopeAssetConfig, setupFSCargo, scopeSource(`
+ let previews=app.asset_protocol_scope();
+ let files=app.fs_scope();
+ let dir=app.path().app_data_dir()?.join("draft");
+ previews.allow_file(dir.join("a.txt"))?;
+ files.allow_file(dir.join("b.txt"))?;
+ previews.forbid_file(dir.join("b.txt"))?;
+ `))
+	for _, part := range []string{
+		`fileScope1, err := tauriplugin.AssetProtocolScope(app)`,
+		`fileScope2, err := tauriplugin.FSScope(app)`,
+		`fileScope1.AllowFile(gourirt.JoinPath(filePath3, "a.txt"))`,
+		`fileScope2.AllowFile(gourirt.JoinPath(filePath3, "b.txt"))`,
+		`fileScope1.ForbidFile(gourirt.JoinPath(filePath3, "b.txt"))`,
+	} {
+		if !strings.Contains(main, part) {
+			t.Fatalf("missing %s, warnings %v", part, r.Warnings)
+		}
+	}
+	vetGenerated(t, r.OutputDir)
+}
+
+func TestSetupFSAssetScopeWithoutFilePlugin(t *testing.T) {
+	cargo := strings.Replace(setupActionsCargo, `tauri="2"`, `tauri={version="2",features=["protocol-asset"]}`, 1)
+	r, main := pluginApp(t, scopeAssetConfig, cargo, desktopSetupSource(`
+ state.handle().asset_protocol_scope().allow_file(state.path().app_data_dir()?.join("preview.jpg"))?;
+ `))
+	if !strings.Contains(main, `tauriplugin.AssetProtocolScope(app)`) || strings.Contains(main, `tauriplugin.FSScope(app)`) || strings.Contains(main, `tauriplugin.FS(`) {
+		t.Fatalf("wrong scope, warnings %v", r.Warnings)
+	}
+	vetGenerated(t, r.OutputDir)
+}
+
 func TestSetupFSScopeRequiresCompleteCallback(t *testing.T) {
 	for _, body := range []string{
 		`s.forbid_file(runtime_file())?;`,

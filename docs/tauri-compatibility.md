@@ -1359,6 +1359,9 @@ whole before relying on their permissions.
 
 Use `tauriplugin.FSScope(app)` for `app.fs_scope()` and
 `tauriplugin.AssetProtocolScope(app)` for `app.asset_protocol_scope()`.
+The same setup translations work for `asset_protocol_scope()` with the
+asset protocol enabled, including when the fs plugin is absent. The
+runtime reads the existing asset protocol configuration.
 They return separate live scopes. An `AllowFile` in the first does not
 grant `asset://` access. A denial takes priority over an earlier grant.
 Pages still need the relevant command permissions. A backend can observe

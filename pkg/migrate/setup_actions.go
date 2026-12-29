@@ -81,7 +81,7 @@ func (b pluginBuilder) setupWindowCalls(body string, fn pluginFunction) []*setup
 		return nil
 	}
 	p := setupParser{pluginBuilder: &b, app: app, plugins: plugins}
-	if b.hasFS && fileScopeCall.MatchString(maskRustLiterals(rest[:end[0]])) {
+	if fileScopeCall.MatchString(maskRustLiterals(rest[:end[0]])) {
 		p.fsVars = map[string]fsBinding{}
 	}
 	steps, ok := p.block(rest[:end[0]], map[string]*setupStep{})

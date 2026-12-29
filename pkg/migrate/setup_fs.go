@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-var fileScopeCall = regexp.MustCompile(`\.\s*fs_scope\s*\(`)
+var fileScopeCall = regexp.MustCompile(`\.\s*(?:fs_scope|asset_protocol_scope)\s*\(`)
 
 // Scope, path and AppHandle locals live only in the block that introduced
 // them. The Go names come from the statement number, not the Rust source.
@@ -49,9 +49,20 @@ func (p *setupParser) fsStatement(stmt string, id int) (string, bool) {
 	var setup string
 	if receiver.kind == "app" {
 		method, arg, end := setupNextMethod(stmt, pos)
-		if method == "fs_scope" && arg == "" && p.hasFS {
+		getter := ""
+		switch method {
+		case "fs_scope":
+			if p.hasFS {
+				getter = "FSScope"
+			}
+		case "asset_protocol_scope":
+			// The manager owns this scope even without tauri-plugin-fs. Never
+			// substitute the plugin scope or change the asset protocol setting.
+			getter = "AssetProtocolScope"
+		}
+		if getter != "" && arg == "" {
 			handle := "fileScope" + index
-			setup = handle + ",err:=tauriplugin.FSScope(app)\nif err!=nil{return err}\n"
+			setup = handle + ",err:=tauriplugin." + getter + "(app)\nif err!=nil{return err}\n"
 			receiver = fsBinding{"scope", handle}
 			pos = end
 		}
