@@ -83,6 +83,24 @@ func newStoreBuilder(s *state, path string) *StoreBuilder {
 	return &StoreBuilder{state: s, path: path, serialize: s.defaultSerialize, deserialize: s.defaultDeserialize, autoSave: &after}
 }
 
+// valuesFromGo copies a store map using the same serde_json
+// features as values read from disk. Only the top level is a HashMap.
+func (s *state) valuesFromGo(values map[string]any) (map[string]any, error) {
+	if values == nil {
+		return map[string]any{}, nil
+	}
+	data, err := json.Marshal(values)
+	if err != nil {
+		return nil, err
+	}
+	return s.deserializeJSON(data)
+}
+
+// ValuesFromGo is used by defaults and per-file decoders.
+func (b *StoreBuilder) ValuesFromGo(values map[string]any) (map[string]any, error) {
+	return b.state.valuesFromGo(values)
+}
+
 // Defaults are the values of the keys that the file does not have.
 func (b *StoreBuilder) Defaults(defaults map[string]any) *StoreBuilder {
 	b.defaults = defaults
@@ -248,6 +266,26 @@ func (s *Store) emitChange(key string, value any, exists bool) {
 	_ = s.state.app.Emit("store://change", changePayload{s.path, s.state.ridForKey(s.key), key, value, exists})
 }
 
+// SetJSON accepts a Go-encoded value using the source application's
+// decimal, integer and object-order rules.
+func (s *Store) SetJSON(key string, data []byte) error {
+	value, err := s.state.jsonFeatures.ParseValue(data)
+	if err == nil {
+		s.Set(key, value)
+	}
+	return err
+}
+
+// GetJSON serializes the current value with the same number formatter as Save.
+func (s *Store) GetJSON(key string) ([]byte, bool, error) {
+	v, ok := s.Get(key)
+	if !ok {
+		return nil, false, nil
+	}
+	text, err := serdejson.MarshalWithRyu(v, s.state.jsonFeatures.Ryu)
+	return []byte(text), true, err
+}
+
 // Set puts a value of JSON under the key.
 func (s *Store) Set(key string, value any) {
 	s.mu.Lock()
@@ -296,6 +334,15 @@ func (s *Store) Clear() {
 	s.triggerAutoSave()
 }
 
+// serde_json::Map equality ignores insertion order, even with preserve_order.
+// Keep the actual order in both objects for reads, events and serialization.
+func equalStoreValue(a, b any) bool {
+	if reflect.DeepEqual(a, b) {
+		return true
+	}
+	return reflect.DeepEqual(serdejson.Generic(a), serdejson.Generic(b))
+}
+
 // Reset returns to the defaults. Without defaults it is Clear.
 func (s *Store) Reset() {
 	s.mu.Lock()
@@ -304,7 +351,7 @@ func (s *Store) Reset() {
 	} else {
 		for _, key := range slices.Sorted(maps.Keys(s.cache)) {
 			value, ok := s.defaults[key]
-			if !ok || !reflect.DeepEqual(value, s.cache[key]) {
+			if !ok || !equalStoreValue(value, s.cache[key]) {
 				s.emitChange(key, value, ok)
 			}
 		}

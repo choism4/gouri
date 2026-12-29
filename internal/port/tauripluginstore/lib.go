@@ -351,6 +351,12 @@ func NewBuilder() *Builder {
 	return b
 }
 
+// ValuesFromGo uses the running application's JSON features, which are
+// set during Initialize, after the named decoders have been registered.
+func (b *Builder) ValuesFromGo(values map[string]any) (map[string]any, error) {
+	return b.s.valuesFromGo(values)
+}
+
 // RegisterSerializeFn lets pages choose f by its name.
 func (b *Builder) RegisterSerializeFn(name string, f SerializeFn) *Builder {
 	b.s.serializeFns[name] = f

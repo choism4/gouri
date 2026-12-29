@@ -792,6 +792,14 @@ err = tauriplugin.RegisterShortcut(app, "CommandOrControl+Shift+K", func(pressed
 err = tauriplugin.MoveWindow(app, "main", tauriplugin.BottomRight)
 ```
 
+Go writes, defaults and deserializers use the source app's `serde_json`
+settings. To retain nested key order or a decimal token, pass a
+`json.RawMessage` to `Set` and read into a `json.RawMessage` with `Get`.
+Go maps have no insertion order. Numbers converted to a JavaScript
+`Number` or a Go `float64` may already have lost precision. Resetting
+an object whose keys are merely reordered restores its default order
+without emitting an extra change event.
+
 For a store with custom file formats, use
 `tauriplugin.StoreWithCodecs(tauriplugin.StoreCodecs{...})` in place of
 `tauriplugin.Store()`. Port the Rust serializer and deserializer callbacks

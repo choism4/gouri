@@ -576,3 +576,64 @@ func TestStoreJSONFeatures(t *testing.T) {
 		})
 	}
 }
+
+func TestStoreGoValuesUseSourceFeatures(t *testing.T) {
+	plugin := NewBuilder()
+	// A codec can be registered before the running app supplies its flags.
+	own := plugin.ValuesFromGo
+	c, app, _ := newClient(t, plugin)
+	c.s.jsonFeatures = serdejson.Features{PreserveOrder: true, ArbitraryPrecision: true}
+	const initial = `{"z":1844674407370955161500000,"a":[{"d":3,"a":1.0e-6}]}`
+	const reordered = `{"a":[{"a":1.0e-6,"d":3}],"z":1844674407370955161500000}`
+	opts := map[string]any{"object": json.RawMessage(initial)}
+	defaults, err := own(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := newStoreBuilder(c.s, "values.json").Defaults(defaults).DisableAutoSave().Build()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := func(text string) {
+		t.Helper()
+		raw, ok, err := s.GetJSON("object")
+		if err != nil || !ok || string(raw) != text {
+			t.Fatalf("got %s, %v, %v, want %s", raw, ok, err, text)
+		}
+	}
+	want(initial)
+	if err := s.SetJSON("object", []byte(reordered)); err != nil {
+		t.Fatal(err)
+	}
+	if events := app.got(); len(events) != 1 {
+		t.Fatalf("set events: %v", events)
+	}
+	want(reordered)
+	if err := s.Save(); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(strings.Fields(file(t, app, "values.json")), ""); got != `{"object":`+reordered+`}` {
+		t.Fatalf("saved %s", got)
+	}
+	if err := s.Reload(true); err != nil {
+		t.Fatal(err)
+	}
+	want(reordered)
+	s.Reset()
+	want(initial)
+	if events := app.got(); len(events) != 0 {
+		t.Fatalf("order alone changed the value: %v", events)
+	}
+	if err := s.SetJSON("object", []byte(`{"z":1844674407370955161500001,"a":[{"d":3,"a":1.0e-6}]}`)); err != nil {
+		t.Fatal(err)
+	}
+	app.got()
+	s.Reset()
+	if events := app.got(); len(events) != 1 {
+		t.Fatalf("large integer change lost: %v", events)
+	}
+	if err := s.SetJSON("object", []byte("{")); err == nil {
+		t.Fatal("accepted an incomplete value")
+	}
+	want(initial)
+}

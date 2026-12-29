@@ -342,7 +342,7 @@ func StoreWithCodecs(c StoreCodecs) Plugin {
 		b.DefaultSerializeFn(storeSerializeFn(c.DefaultSerialize))
 	}
 	if c.DefaultDeserialize != nil {
-		b.DefaultDeserializeFn(storeDeserializeFn(c.DefaultDeserialize))
+		b.DefaultDeserializeFn(storeDeserializeFn(c.DefaultDeserialize, b.ValuesFromGo))
 	}
 	for name, fn := range c.Serialize {
 		if fn != nil {
@@ -351,7 +351,7 @@ func StoreWithCodecs(c StoreCodecs) Plugin {
 	}
 	for name, fn := range c.Deserialize {
 		if fn != nil {
-			b.RegisterDeserializeFn(name, storeDeserializeFn(fn))
+			b.RegisterDeserializeFn(name, storeDeserializeFn(fn, b.ValuesFromGo))
 		}
 	}
 	return plugin(b.Build())
@@ -365,20 +365,13 @@ func storeSerializeFn(fn StoreSerializer) tauripluginstore.SerializeFn {
 	}
 }
 
-func storeDeserializeFn(fn StoreDeserializer) tauripluginstore.DeserializeFn {
+func storeDeserializeFn(fn StoreDeserializer, own func(map[string]any) (map[string]any, error)) tauripluginstore.DeserializeFn {
 	return func(data []byte) (map[string]any, error) {
 		values, err := fn(data)
 		if err != nil {
 			return nil, err
 		}
-		if values == nil {
-			return map[string]any{}, nil
-		}
-		v, err := toJSON(values)
-		if err != nil {
-			return nil, err
-		}
-		return v.(map[string]any), nil
+		return own(values)
 	}
 }
 
@@ -410,7 +403,7 @@ func OpenStore(app core.App, path string, opts ...StoreOption) (StoreFile, error
 		b.Serialize(storeSerializeFn(o.serialize))
 	}
 	if o.deserialize != nil {
-		b.Deserialize(storeDeserializeFn(o.deserialize))
+		b.Deserialize(storeDeserializeFn(o.deserialize, b.ValuesFromGo))
 	}
 	if o.createNew {
 		b.CreateNew()
@@ -419,11 +412,11 @@ func OpenStore(app core.App, path string, opts ...StoreOption) (StoreFile, error
 		b.OverrideDefaults()
 	}
 	if o.defaults != nil {
-		defaults, err := toJSON(o.defaults)
+		defaults, err := b.ValuesFromGo(o.defaults)
 		if err != nil {
 			return nil, err
 		}
-		b.Defaults(defaults.(map[string]any))
+		b.Defaults(defaults)
 	}
 	switch {
 	case o.manual:
@@ -477,7 +470,7 @@ func (s storeFile) Values() []any {
 // handing it to a caller, including nested arrays and objects.
 func cloneStoreValue(value any) any {
 	switch x := value.(type) {
-	case *serdejson.Object:
+	case *serdejson.Object, serdejson.Number:
 		return serdejson.Generic(x)
 	case map[string]any:
 		out := make(map[string]any, len(x))
@@ -497,33 +490,19 @@ func cloneStoreValue(value any) any {
 }
 
 func (s storeFile) Get(key string, into any) (bool, error) {
-	v, ok := s.Store.Get(key)
-	if !ok {
-		return false, nil
+	data, ok, err := s.Store.GetJSON(key)
+	if !ok || err != nil {
+		return ok, err
 	}
-	text, err := serdejson.Marshal(v)
-	if err != nil {
-		return true, err
-	}
-	return true, json.Unmarshal([]byte(text), into)
+	return true, json.Unmarshal(data, into)
 }
 
 func (s storeFile) Set(key string, value any) error {
-	v, err := toJSON(value)
-	if err == nil {
-		s.Store.Set(key, v)
-	}
-	return err
-}
-
-// toJSON makes the value that a page would have sent.
-func toJSON(value any) (any, error) {
 	data, err := json.Marshal(value)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	v, err := serdejson.Parse(data)
-	return serdejson.Generic(v), err
+	return s.Store.SetJSON(key, data)
 }
 
 // RegisterShortcut takes a shortcut from the system, for example "CommandOrControl+Shift+K", with the plugin
