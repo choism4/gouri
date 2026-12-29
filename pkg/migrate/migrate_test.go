@@ -145,7 +145,7 @@ func TestMigrateLegacyFixtureAndRunGeneratedTests(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CGO_ENABLED=0 go test ./... in generated dir failed: %v\nOutput:\n%s", err, string(output))
 	}
-	if !strings.Contains(string(output), "TestGreetStub") || !strings.Contains(string(output), "TestSummarizeProjectStub") {
+	if !strings.Contains(string(output), "TestGreetCommand") || !strings.Contains(string(output), "TestSummarizeProjectCommand") {
 		t.Errorf("expected generated tests to run, got output:\n%s", string(output))
 	}
 }

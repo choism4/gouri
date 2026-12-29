@@ -1393,6 +1393,15 @@ without a link and backends generated outside the project use the copies.
 The link refreshes configuration only. Changes to Rust handlers and plugin
 registrations still require corresponding Go code.
 
+When you rerun `gouri migrate`, it updates the command scaffold only if
+both `backend_migrated.go` and `backend_migrated_test.go` still match their
+generated contents. It keeps edited files together, reports them in
+`filesKept`, and also keeps older files it cannot identify as unchanged.
+To compare new Rust declarations with a port, pass `--out` with a fresh
+directory and merge the relevant changes. Generated tests check argument
+serialization and command signatures without executing the handlers. Add
+tests for the behavior of each ported command.
+
 ## Known incompatibilities (read before migrating)
 
 1. **Rust backend code does not carry over.** Commands are re-implemented in
