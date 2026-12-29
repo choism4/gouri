@@ -178,6 +178,9 @@ func TestWindowDisplaySnapshots(t *testing.T) {
 			if !ok {
 				t.Fatal("expected a webview")
 			}
+			if got, err := NewWindowBuilder(handle, "orphan").TransientFor(nil).Parent(parent).Build(); err == nil || got != nil {
+				t.Fatalf("a later parent hid an earlier error: %v, %v", got, err)
+			}
 			if view.Window() != parent || parent != handle.Windows()["editor"] || parent == first {
 				t.Fatal("wrong parent identity")
 			}

@@ -15,13 +15,13 @@ import (
 // WindowBuilder creates a native window with no initial webview. Use
 // NewWebviewWindowBuilder for the usual one-window, one-webview pair.
 type WindowBuilder struct {
-	source    any
-	label     string
-	config    *int
-	edits     []func(*tauri.WindowBuilder) *tauri.WindowBuilder
-	parent    Window
-	parentSet bool
+	source any
+	label  string
+	config *int
+	edits  []windowBuilderEdit
 }
+
+type windowBuilderEdit func(tauri.Manager, *tauri.WindowBuilder) (*tauri.WindowBuilder, error)
 
 // NewWindowBuilder corresponds to tauri::window::WindowBuilder::new.
 // source can be the running app, its AppHandle or a native handle.
@@ -44,6 +44,10 @@ func builderConfig(m tauri.Manager, index int) (*tauriutils.WindowConfig, error)
 }
 
 func (b *WindowBuilder) edit(f func(*tauri.WindowBuilder) *tauri.WindowBuilder) *WindowBuilder {
+	return b.tryEdit(func(_ tauri.Manager, w *tauri.WindowBuilder) (*tauri.WindowBuilder, error) { return f(w), nil })
+}
+
+func (b *WindowBuilder) tryEdit(f windowBuilderEdit) *WindowBuilder {
 	b.edits = append(b.edits, f)
 	return b
 }
@@ -51,8 +55,31 @@ func (b *WindowBuilder) edit(f func(*tauri.WindowBuilder) *tauri.WindowBuilder) 
 // Parent sets a native owner from this application. The original window
 // must still be alive when Build runs.
 func (b *WindowBuilder) Parent(parent Window) *WindowBuilder {
-	b.parent, b.parentSet = parent, true
-	return b
+	return b.linkParent(parent, (*tauri.WindowBuilder).Parent)
+}
+
+// Owner sets the owner of a window on Windows.
+func (b *WindowBuilder) Owner(owner Window) *WindowBuilder {
+	return b.linkParent(owner, (*tauri.WindowBuilder).Owner)
+}
+
+// TransientFor sets the transient parent on Linux.
+func (b *WindowBuilder) TransientFor(parent Window) *WindowBuilder {
+	return b.linkParent(parent, (*tauri.WindowBuilder).TransientFor)
+}
+
+func (b *WindowBuilder) linkParent(parent Window, link func(*tauri.WindowBuilder, *tauri.Window) (*tauri.WindowBuilder, error)) *WindowBuilder {
+	return b.tryEdit(func(m tauri.Manager, native *tauri.WindowBuilder) (*tauri.WindowBuilder, error) {
+		w := desktopWindow(parent)
+		if w == nil || m.GetWindow(w.Label()) != w {
+			return nil, &tauri.Error{Kind: tauri.ErrKindWindowNotFound}
+		}
+		return link(native, w)
+	})
+}
+
+func (b *WindowBuilder) InnerSizeConstraints(limits WindowSizeConstraints) *WindowBuilder {
+	return b.edit(func(w *tauri.WindowBuilder) *tauri.WindowBuilder { return w.InnerSizeConstraints(limits) })
 }
 
 // Build creates the window and registers it with the application manager.
@@ -75,19 +102,12 @@ func (b *WindowBuilder) Build() (Window, error) {
 		}
 	}
 	for _, edit := range b.edits {
-		native = edit(native)
-	}
-	if b.parentSet {
-		parent := desktopWindow(b.parent)
-		if parent == nil || m.GetWindow(parent.Label()) != parent {
-			native.Close()
-			return nil, &tauri.Error{Kind: tauri.ErrKindWindowNotFound}
-		}
-		var err error
-		native, err = native.Parent(parent)
+		next, err := edit(m, native)
 		if err != nil {
+			native.Close()
 			return nil, err
 		}
+		native = next
 	}
 	w, err := native.Build()
 	if err != nil {

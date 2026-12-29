@@ -401,7 +401,7 @@ func (p *setupParser) creation(body string, bindings map[string]*setupStep, pend
 			window.edits = append(window.edits, builderOption{value: ".Menu(" + root.expression() + ")"})
 			continue
 		}
-		if method[1] == "parent" {
+		if method[1] == "parent" || method[1] == "owner" || method[1] == "transient_for" {
 			name, borrowed := strings.CutPrefix(strings.TrimSpace(strings.TrimSuffix(arg, ",")), "&")
 			parent := bindings[strings.TrimSpace(name)]
 			if !borrowed || parent == nil {
@@ -412,7 +412,7 @@ func (p *setupParser) creation(body string, bindings map[string]*setupStep, pend
 			if !ok {
 				return nil, 0
 			}
-			window.edits = append(window.edits, builderOption{value: ".Parent(" + parent.use() + ")"})
+			window.edits = append(window.edits, builderOption{value: "." + rustIdentToGoPascal(method[1]) + "(" + parent.use() + ")"})
 			window.hasParent = true
 			continue
 		}
@@ -585,6 +585,25 @@ func (b *pluginBuilder) windowEdit(method, arg string) string {
 		if arg == "" {
 			return ""
 		}
+	case "inner_size_constraints":
+		arg = b.controlRecord(arg, "WindowSizeConstraints")
+		if arg == "" {
+			return ""
+		}
+	case "data_directory", "extensions_path":
+		if name, path, ok := b.call(arg); ok && (name == "std::path::PathBuf::from" || name == "std::path::Path::new") {
+			arg = path
+		}
+		arg = b.label(arg)
+		if arg == "" {
+			return ""
+		}
+	case "proxy_url":
+		arg = b.navigationLiteral(arg)
+		if arg == "" {
+			return ""
+		}
+		return ".ProxyURL(" + arg + ")"
 	case "position", "inner_size", "min_inner_size", "max_inner_size":
 		parts := splitTopLevel(arg, ',')
 		if len(parts) != 2 {
@@ -602,7 +621,7 @@ func (b *pluginBuilder) windowEdit(method, arg string) string {
 		"visible_on_all_workspaces", "skip_taskbar", "shadow", "transparent", "hidden_title",
 		"accept_first_mouse", "content_protected", "incognito", "zoom_hotkeys_enabled",
 		"browser_accelerator_keys", "browser_extensions_enabled", "general_autofill_enabled", "devtools", "allow_link_preview",
-		"drag_and_drop", "no_redirection_bitmap", "use_https_scheme":
+		"drag_and_drop", "no_redirection_bitmap", "use_https_scheme", "limit_navigations_to_app_bound_domains":
 		if arg != "true" && arg != "false" {
 			return ""
 		}

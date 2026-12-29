@@ -88,3 +88,59 @@ func TestSetupControlsDeferUnsupportedValues(t *testing.T) {
 		})
 	}
 }
+
+func TestWindowBuilderControls(t *testing.T) {
+	source := `use tauri::{LogicalUnit,PhysicalUnit,WindowSizeConstraints as Limits, Url, WebviewUrl, window::WindowBuilder as Frame, webview::WebviewBuilder as Child};
+use std::path::PathBuf;
+` + desktopSetupSource(`let owner=state.get_webview_window("main").unwrap();
+let preview=View::new(state,"panel",WebviewUrl::App("panel.html".into()))
+ .transient_for(&owner)?.title("Preview")
+ .inner_size_constraints(Limits{min_width:Some(LogicalUnit::new(311.5).into()),..Default::default()})
+ .data_directory(PathBuf::from("panel"))
+ .proxy_url(Url::parse("http://localhost:8000")?)
+ .extensions_path("extra")
+ .limit_navigations_to_app_bound_domains(true)
+ .build()?;
+let frame=Frame::new(state,"frame").inner_size_constraints(Limits{max_height:Some(PhysicalUnit::new(278).into()),..Default::default()}).build()?;
+let second=Frame::new(state,"second").owner(&frame)?.build()?;
+let child=Child::new("document",WebviewUrl::default())
+ .data_directory("document".into()).extensions_path("extra").proxy_url(Url::parse("http://localhost:8001").unwrap());
+second.add_child(child,tauri::LogicalPosition::new(0.,0.),tauri::LogicalSize::new(200.,119.))?;`)
+	r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, source)
+	for _, want := range []string{
+		`.TransientFor(window1).Title("Preview")`,
+		`.InnerSizeConstraints(gourirt.WindowSizeConstraints{MinWidth: gourirt.LogicalUnit(311.5)})`,
+		`.DataDirectory("panel").ProxyURL("http://localhost:8000").ExtensionsPath("extra").LimitNavigationsToAppBoundDomains(true)`,
+		`.InnerSizeConstraints(gourirt.WindowSizeConstraints{MaxHeight: gourirt.PhysicalUnit(278)})`,
+		`.Owner(window3).Build()`,
+		`.DataDirectory("document").ExtensionsPath("extra").ProxyURL("http://localhost:8001")`,
+	} {
+		var ok bool
+		_, main, ok = strings.Cut(main, want)
+		if !ok {
+			t.Fatalf("missing %q, warnings %v", want, r.Warnings)
+		}
+	}
+	vetGenerated(t, r.OutputDir)
+}
+
+func TestWindowBuilderDefersUnknownSettings(t *testing.T) {
+	for _, call := range []string{
+		`data_directory(other::PathBuf::from("extra"))`,
+		`data_directory(select_path())`,
+		`proxy_url(tauri::Url::parse("relative").unwrap())`,
+		`proxy_url(proxy())`,
+		`extensions_path(get_path())`,
+		`inner_size_constraints(loaded_limits)`,
+		`transient_for(&unknown)?`,
+		`owner(&get_window())?`,
+	} {
+		t.Run(call, func(t *testing.T) {
+			src := desktopSetupSource(`let w=state.get_webview_window("main").unwrap();w.hide()?;View::new(state,"tools",tauri::WebviewUrl::default()).` + call + `.build()?;`)
+			r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, src)
+			if strings.Contains(main, "gourirt.WithSetup(") || !strings.Contains(strings.Join(r.Warnings, "\n"), "WithSetup") {
+				t.Fatalf("partial setup or no warning for %s: %v", call, r.Warnings)
+			}
+		})
+	}
+}

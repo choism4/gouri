@@ -193,7 +193,7 @@ func (s childSetup) windowBuilder(stmt string, call []string) (string, int, bool
 				return "", 0, false
 			}
 			return expr + ".Build()", pos, fallible
-		case "parent":
+		case "parent", "owner", "transient_for":
 			fallible = true
 			name, borrowed := strings.CutPrefix(arg, "&")
 			parent, found := s.handles[strings.TrimSpace(name)]
@@ -202,9 +202,9 @@ func (s childSetup) windowBuilder(stmt string, call []string) (string, int, bool
 			if !ok || !borrowed || !found || parent.view {
 				return "", 0, false
 			}
-			expr += ".Parent(" + parent.step.use() + ")"
+			expr += "." + rustIdentToGoPascal(method) + "(" + parent.step.use() + ")"
 		case "center", "prevent_overflow", "prevent_overflow_with_margin", "focus", "theme", "title_bar_style", "title", "tabbing_identifier", "window_classname",
-			"position", "inner_size", "min_inner_size", "max_inner_size", "resizable", "visible", "focused", "focusable", "closable", "fullscreen", "maximized", "maximizable", "minimizable",
+			"position", "inner_size", "min_inner_size", "max_inner_size", "inner_size_constraints", "resizable", "visible", "focused", "focusable", "closable", "fullscreen", "maximized", "maximizable", "minimizable",
 			"decorations", "always_on_top", "always_on_bottom", "visible_on_all_workspaces", "skip_taskbar", "shadow", "transparent", "hidden_title", "content_protected", "drag_and_drop", "no_redirection_bitmap", "background_color":
 			edit := s.nativeEdit(method, arg)
 			if edit == "" {
@@ -261,7 +261,7 @@ func (s childSetup) webviewBuilder(stmt string) string {
 			expr += "." + rustIdentToGoPascal(method) + "(" + handler + ")"
 		case "auto_resize", "disable_drag_drop_handler", "enable_clipboard_access", "disable_javascript", "background_color",
 			"background_throttling", "scroll_bar_style", "on_new_window", "on_download", "on_permission_request", "on_navigation", "initialization_script", "initialization_script_for_all_frames",
-			"user_agent", "additional_browser_args", "profile_identifier", "data_store_identifier", "focused", "transparent", "accept_first_mouse", "incognito",
+			"user_agent", "additional_browser_args", "data_directory", "extensions_path", "proxy_url", "limit_navigations_to_app_bound_domains", "profile_identifier", "data_store_identifier", "focused", "transparent", "accept_first_mouse", "incognito",
 			"zoom_hotkeys_enabled", "browser_accelerator_keys", "browser_extensions_enabled", "general_autofill_enabled", "devtools", "allow_link_preview", "use_https_scheme":
 			edit := s.nativeEdit(method, arg)
 			if edit == "" {

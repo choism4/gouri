@@ -623,6 +623,16 @@ Windows uses the parent as the owner, Linux sets the transient parent,
 and macOS adds a child window. Parent handles belong to the original
 window. A replacement with the same label does not inherit the handle.
 Failure to obtain the parent stops configuration even for `BuildOptional`.
+For platform-specific relationships, `Owner` on Windows and `TransientFor`
+on Linux are available on both window builders. `InnerSizeConstraints`
+on each builder preserves logical and physical units independently.
+
+Migration transfers literal `data_directory`, `extensions_path` and
+`proxy_url` settings on both webview windows and child webviews. Paths
+use the same base as in the original process. Choose a matching working
+directory when using relative paths. The underlying webview engine
+determines support for these settings and for WebKit's
+`limit_navigations_to_app_bound_domains`.
 
 The lookup returns a `runtime.WebviewWindow`. Its `SetSize` and
 `SetPosition` methods accept logical or physical coordinates. For example,

@@ -118,6 +118,20 @@ func (w *ManagedWebviewWindow) parentWindow() *tauri.WebviewWindow {
 // Windows, the parent on macOS and the transient parent on Linux. A
 // missing parent is a configuration error even when using BuildOptional.
 func (b *WebviewWindowBuilder) Parent(parent WindowParent) *WebviewWindowBuilder {
+	return b.linkParent(parent, (*tauri.WebviewWindowBuilder).Parent)
+}
+
+// Owner sets the owner of a window on Windows.
+func (b *WebviewWindowBuilder) Owner(owner WindowParent) *WebviewWindowBuilder {
+	return b.linkParent(owner, (*tauri.WebviewWindowBuilder).Owner)
+}
+
+// TransientFor sets the transient parent on Linux.
+func (b *WebviewWindowBuilder) TransientFor(parent WindowParent) *WebviewWindowBuilder {
+	return b.linkParent(parent, (*tauri.WebviewWindowBuilder).TransientFor)
+}
+
+func (b *WebviewWindowBuilder) linkParent(parent WindowParent, link func(*tauri.WebviewWindowBuilder, *tauri.WebviewWindow) (*tauri.WebviewWindowBuilder, error)) *WebviewWindowBuilder {
 	b.edits = append(b.edits, func(app *tauri.AppHandle, w *tauri.WebviewWindowBuilder) (*tauri.WebviewWindowBuilder, error) {
 		var pair *tauri.WebviewWindow
 		if parent != nil {
@@ -126,9 +140,14 @@ func (b *WebviewWindowBuilder) Parent(parent WindowParent) *WebviewWindowBuilder
 		if pair == nil || pair.Window == nil || app.GetWindow(pair.Window.Label()) != pair.Window {
 			return nil, &tauri.Error{Kind: tauri.ErrKindWindowNotFound}
 		}
-		return w.Parent(pair)
+		return link(w, pair)
 	})
 	return b
+}
+
+// InnerSizeConstraints keeps the units supplied on each axis.
+func (b *WebviewWindowBuilder) InnerSizeConstraints(limits tauriruntime.WindowSizeConstraints) *WebviewWindowBuilder {
+	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder { return w.InnerSizeConstraints(limits) })
 }
 
 func (b *WebviewWindowBuilder) Center() *WebviewWindowBuilder {
@@ -372,6 +391,37 @@ func (b *WebviewWindowBuilder) NoRedirectionBitmap(enable bool) *WebviewWindowBu
 
 func (b *WebviewWindowBuilder) DragAndDrop(enable bool) *WebviewWindowBuilder {
 	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder { return w.DragAndDrop(enable) })
+}
+
+// DataDirectory passes a native path to the webview. It is independent
+// of the directory containing the frontend.
+func (b *WebviewWindowBuilder) DataDirectory(path string) *WebviewWindowBuilder {
+	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder { return w.DataDirectory(path) })
+}
+
+// ExtensionsPath sets the web extension directory on supported platforms.
+func (b *WebviewWindowBuilder) ExtensionsPath(path string) *WebviewWindowBuilder {
+	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder { return w.ExtensionsPath(path) })
+}
+
+// ProxyURL parses an absolute proxy URL when constructing the webview.
+// A malformed URL is a setup error even for BuildOptional.
+func (b *WebviewWindowBuilder) ProxyURL(raw string) *WebviewWindowBuilder {
+	b.edits = append(b.edits, func(_ *tauri.AppHandle, w *tauri.WebviewWindowBuilder) (*tauri.WebviewWindowBuilder, error) {
+		u, err := url.Parse(raw)
+		if err != nil {
+			return nil, err
+		}
+		return w.ProxyURL(u), nil
+	})
+	return b
+}
+
+// LimitNavigationsToAppBoundDomains sets WebKit's app-bound domain policy.
+func (b *WebviewWindowBuilder) LimitNavigationsToAppBoundDomains(limit bool) *WebviewWindowBuilder {
+	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder {
+		return w.LimitNavigationsToAppBoundDomains(limit)
+	})
 }
 
 func (b *WebviewWindowBuilder) AdditionalBrowserArgs(arguments string) *WebviewWindowBuilder {

@@ -68,6 +68,12 @@ func TestWebviewWindowBuilder(t *testing.T) {
 				t.Errorf("optional missing parent = %v, %v", got, err)
 			}
 		}
+		if got, err := NewWebviewWindowBuilder(app, "invalid", "index.html").ProxyURL("relative").BuildOptional(); err == nil || got != nil {
+			t.Errorf("invalid proxy returned %v, %v", got, err)
+		}
+		if got, err := NewWebviewWindowBuilder(app, "orphan", "index.html").Owner(nil).Parent(firstView).BuildOptional(); err == nil || got != nil {
+			t.Errorf("an earlier parent error was lost: %v, %v", got, err)
+		}
 		if _, err := newWindow.Build(); err == nil {
 			t.Error("duplicate label accepted")
 		}
