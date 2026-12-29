@@ -1389,6 +1389,12 @@ are separate. Implement `DropResource()` when the Go value also needs to
 release a handle at teardown. This hook runs for a registration still in
 the table at teardown. The caller owns a taken or replaced value.
 
+For an immediate process exit outside the normal event loop, call
+`appHandle.CleanupBeforeExit()` just before exiting. It releases the
+app, window and webview resources. Avoid further calls into the desktop
+runtime. Starting with Tauri 2.13, every table is detached before any
+of the registrations are dropped. Normal shutdown already runs cleanup.
+
 ### Images shared with a webview
 
 Use `gourirt.ResourcesFor(view)` on the invoking webview. A page can pass

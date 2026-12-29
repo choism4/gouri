@@ -99,6 +99,10 @@ type AppHandle interface {
 	Hide() error
 	Exit(code int32) error
 	RequestRestart() error
+	// CleanupBeforeExit releases native resources before an immediate
+	// process exit. Do not call more desktop APIs after it returns. Normal
+	// shutdown through Exit or RequestRestart already performs cleanup.
+	CleanupBeforeExit()
 }
 
 type appHandle struct{ *tauri.AppHandle }
