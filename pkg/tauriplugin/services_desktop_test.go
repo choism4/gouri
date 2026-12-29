@@ -10,9 +10,16 @@ import (
 )
 
 func TestDesktopServiceHandles(t *testing.T) {
-	app := build(t, Opener(), Notification())
+	app := build(t, Opener(), Notification(), Dialog())
 	h := app.(builtApp).handle.(*tauri.AppHandle)
 	v := h.GetWebview("main")
+	dialogs, err := DialogFor(v)
+	if err != nil || dialogs == nil {
+		t.Fatal("dialog", err)
+	}
+	if fromApp, err := DialogFor(app); err != nil || dialogs != fromApp {
+		t.Fatal("dialog not shared", err)
+	}
 	opened, err := OpenerFor(v)
 	if err != nil {
 		t.Fatal(err)

@@ -46,7 +46,7 @@ func newFake(t *testing.T) *fake {
 	}
 	t.Cleanup(app.Close)
 	f.Dialog = newDialog(app.Handle())
-	f.onMain = func(show func()) error { show(); return nil }
+	f.onMain = func(show, _ func()) error { show(); return nil }
 	f.Dialog.message = func(d rfd.AsyncMessageDialog) rfd.DialogFutureType[rfd.MessageDialogResult] {
 		f.message = d
 		return func() rfd.MessageDialogResult { return f.result }
@@ -302,7 +302,7 @@ func TestScopeOfFS(t *testing.T) {
 // A command that comes after the event loop has ended answers with the error of it.
 func TestAfterTheLoop(t *testing.T) {
 	f := newFake(t)
-	f.onMain = func(func()) error { return errors.New("the loop ended") }
+	f.onMain = func(func(), func()) error { return errors.New("the loop ended") }
 	for cmd, args := range map[string]string{"open": `{"options":{}}`, "save": `{"options":{}}`, "message": `{"message":""}`} {
 		if got, _ := f.invoke(t, cmd, args); got != `error "the loop ended"` {
 			t.Errorf("%s = %s", cmd, got)
@@ -315,7 +315,7 @@ func TestAfterTheLoop(t *testing.T) {
 func TestBlockingWorker(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		waiting, answer := make(chan struct{}), make(chan int, 1)
-		d := &Dialog{onMain: func(show func()) error {
+		d := &Dialog{onMain: func(show, _ func()) error {
 			show()
 			synctest.Wait()
 			select {
@@ -338,7 +338,7 @@ func TestBlockingWorker(t *testing.T) {
 // A panic is owned by the command's async resolver, including when the
 // dialog is polled by a separate worker.
 func TestBlockingPanic(t *testing.T) {
-	d := &Dialog{onMain: func(show func()) error { show(); return nil }}
+	d := &Dialog{onMain: func(show, _ func()) error { show(); return nil }}
 	const failure = "dialog failed"
 	defer func() {
 		if got := recover(); got != failure {
@@ -353,7 +353,7 @@ func TestBlockingPanic(t *testing.T) {
 func TestBlockingDispatchError(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		failed := errors.New("event loop ended")
-		d := &Dialog{onMain: func(show func()) error { show(); return failed }}
+		d := &Dialog{onMain: func(show, _ func()) error { show(); return failed }}
 		got, err := blocking(d, func() rfd.DialogFutureType[int] {
 			return func() int { return 10 }
 		})

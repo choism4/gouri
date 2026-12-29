@@ -240,21 +240,21 @@ func (api dialogAPI) messageButtons(cmd string, arg func(string, any) bool) (rfd
 }
 
 func (d *Dialog) messageCommand(window *tauri.Window, title *string, message string, kind *MessageDialogKind, buttons rfd.MessageButtons, boolean bool) (any, error) {
-	dialog := rfd.NewAsyncMessageDialog().SetTitle(d.app.PackageInfo().Name).SetDescription(message)
+	b := d.Message(message).Buttons(MessageDialogButtons(buttons))
 	if title != nil {
-		dialog = dialog.SetTitle(*title)
+		b = b.Title(*title)
 	}
 	if parent := windowHandle(window); parent != nil {
-		dialog = dialog.SetParent(*parent)
+		b.spec = b.spec.SetParent(*parent)
 	}
 	if kind != nil {
-		dialog = dialog.SetLevel(rfd.MessageLevel(*kind))
+		b = b.Kind(*kind)
 	}
-	result, err := d.showMessageDialog(dialog, buttons)
 	if boolean {
-		return accepted(result, buttons), err
+		return b.BlockingShow()
 	}
-	return messageDialogResult(result), err
+	result, err := b.BlockingShowWithResult()
+	return result.String(), err
 }
 
 // extendAPI mirrors the command list of each dialog release.

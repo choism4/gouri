@@ -7,7 +7,7 @@
 // Package tauriplugindialog translates the desktop half of tauri-plugin-dialog 2.8.4: the commands open, save
 // and message over the port of rfd. Earlier releases also have ask and confirm commands.
 //
-// What a Rust program calls on the dialog itself is not here, as Go programs have pkg/plugin for that.
+// Its managed Dialog also serves the backend builders exposed by pkg/tauriplugin.
 package tauriplugindialog
 
 import (
@@ -63,6 +63,7 @@ func Init() *tauri.Plugin {
 		},
 		Initialize: func(app *tauri.AppHandle, _ json.RawMessage) error {
 			*dialog = *newDialog(app)
+			tauri.Manage(app, dialog)
 			return nil
 		},
 		ExtendAPI: dialog.extendAPI,

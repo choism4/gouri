@@ -810,6 +810,13 @@ used by the original JS API. Read text or images in an async command so
 the app can process a request from the clipboard owner. Backend calls
 are trusted. Validate any path or URL supplied by a page before opening it.
 
+Use `dialogs, err := tauriplugin.DialogFor(window)` for `window.dialog()`.
+Call `dialogs.Message("Save?").Parent(window).Show(callback)` or
+`dialogs.File().SetParent(window).PickFile(callback)` on the main thread.
+In an async command the `Blocking` variants wait for the same results.
+`BlockingPickFiles` returns `*[]string` to preserve `null` on cancellation.
+Only frontend file commands add paths to the filesystem and asset scopes.
+
 Use `OpenStore` for `app.store(…)`, `RegisterShortcut` for
 `app.global_shortcut().on_shortcut(…)`, and `MoveWindow` for
 `window.move_window(…)`. `TrayIconAt` stands for `on_tray_event`, and

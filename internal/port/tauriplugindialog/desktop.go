@@ -7,6 +7,7 @@
 package tauriplugindialog
 
 import (
+	"errors"
 	"runtime"
 
 	"github.com/choism4/gouri/internal/port/rfd"
@@ -18,14 +19,14 @@ type Dialog struct {
 	app *tauri.AppHandle
 	api dialogAPI
 
-	onMain  func(func()) error
+	onMain  func(work, lost func()) error
 	message func(rfd.AsyncMessageDialog) rfd.DialogFutureType[rfd.MessageDialogResult]
 	open    func(d rfd.AsyncFileDialog, directory, multiple bool) rfd.DialogFutureType[[]string]
 	save    func(rfd.AsyncFileDialog) rfd.DialogFutureType[*string]
 }
 
 func newDialog(app *tauri.AppHandle) *Dialog {
-	return &Dialog{app: app, api: apiForVersion(app.PluginVersion("dialog")), onMain: app.RunOnMainThread, message: rfd.AsyncMessageDialog.Show, open: pick, save: rfd.AsyncFileDialog.SaveFile}
+	return &Dialog{app: app, api: apiForVersion(app.PluginVersion("dialog")), onMain: app.OnMainThread, message: rfd.AsyncMessageDialog.Show, open: pick, save: rfd.AsyncFileDialog.SaveFile}
 }
 
 // windowHandle is what HasWindowHandle gives the builders for a window. rfd reads none of it with GTK, but a
@@ -75,12 +76,16 @@ func blocking[T any](d *Dialog, show func() rfd.DialogFutureType[T]) (T, error) 
 			}()
 			r.value = dialog()
 		}()
-	})
+	}, func() { close(result) })
 	if err != nil {
 		var none T
 		return none, err
 	}
-	r := <-result
+	r, ok := <-result
+	if !ok {
+		var none T
+		return none, errors.New("the event loop ended before the dialog opened")
+	}
 	if r.failed != nil {
 		panic(r.failed)
 	}
@@ -108,15 +113,17 @@ func pick(d rfd.AsyncFileDialog, directory, multiple bool) rfd.DialogFutureType[
 	}
 }
 
-// showMessageDialog is show_message_dialog.
-func (d *Dialog) showMessageDialog(dialog rfd.AsyncMessageDialog, buttons rfd.MessageButtons) (rfd.MessageDialogResult, error) {
-	result, err := blocking(d, func() rfd.DialogFutureType[rfd.MessageDialogResult] { return d.message(dialog.SetButtons(buttons)) })
-	if err != nil {
-		return result, err
-	}
+// messageFuture corresponds to show_message_dialog. Translate the native
+// result in the worker, before handing it to either kind of caller.
+func (b MessageDialogBuilder) messageFuture() rfd.DialogFutureType[MessageDialogResult] {
+	poll := b.dialog.message(b.spec.SetButtons(b.buttons))
+	return func() MessageDialogResult { return MessageDialogResult(messageResult(poll(), b.buttons)) }
+}
+
+func messageResult(result rfd.MessageDialogResult, buttons rfd.MessageButtons) rfd.MessageDialogResult {
 	// on Linux rfd does not return rfd::MessageDialogResult::Custom, so we must map manually
-	custom := func(i int) (rfd.MessageDialogResult, error) {
-		return rfd.MessageDialogResult{Kind: rfd.ResultCustom, Label: buttons.Labels[i]}, nil
+	custom := func(i int) rfd.MessageDialogResult {
+		return rfd.MessageDialogResult{Kind: rfd.ResultCustom, Label: buttons.Labels[i]}
 	}
 	switch buttons.Kind {
 	case rfd.OkCustom:
@@ -140,5 +147,5 @@ func (d *Dialog) showMessageDialog(dialog rfd.AsyncMessageDialog, buttons rfd.Me
 			return custom(2)
 		}
 	}
-	return result, nil
+	return result
 }
