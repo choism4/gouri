@@ -249,26 +249,27 @@ func sendApplicationEvent(self o.ID, cmd o.SEL, event o.ID) {
 		defer recoverCallback("sendEvent:")
 	}
 	toSuper := func() { objc.SendSuperUintptrWithID(self, objc.Class("NSApplication"), cmd, event) }
-	objc.AutoreleasePool(func() {
-		if s := currentLoop; s != nil {
-			native := ID(event)
-			e := applicationEvent{kind: get[uint](native, "type"), flags: get[NSEventModifierFlags](native, "modifierFlags")}
-			// AppKit raises an exception if an event of another type is asked for these.
-			switch e.kind {
-			case 5, 6, 7, 27:
-				e.deltaX, e.deltaY = get[float64](native, "deltaX"), get[float64](native, "deltaY")
-			case 1, 2, 3, 4, 25, 26:
-				e.button = uint32(get[int](native, "buttonNumber"))
-			}
-			s.sendEvent(e, func() {
-				if window := send(ID(self), "keyWindow"); window != 0 {
-					send(ID(window), "sendEvent:", event)
-				}
-			}, toSuper)
-			return
+	// Like TaoApp::send_event, deliver into AppKit's current event pool.
+	// The responder and input method can still use autoreleased objects
+	// after the superclass returns and before AppKit finishes this event.
+	if s := currentLoop; s != nil {
+		native := ID(event)
+		e := applicationEvent{kind: get[uint](native, "type"), flags: get[NSEventModifierFlags](native, "modifierFlags")}
+		// AppKit raises an exception if an event of another type is asked for these.
+		switch e.kind {
+		case 5, 6, 7, 27:
+			e.deltaX, e.deltaY = get[float64](native, "deltaX"), get[float64](native, "deltaY")
+		case 1, 2, 3, 4, 25, 26:
+			e.button = uint32(get[int](native, "buttonNumber"))
 		}
-		toSuper()
-	})
+		s.sendEvent(e, func() {
+			if window := send(ID(self), "keyWindow"); window != 0 {
+				send(ID(window), "sendEvent:", event)
+			}
+		}, toSuper)
+		return
+	}
+	toSuper()
 }
 
 // State is owned by each indicator until its Objective-C dealloc.
