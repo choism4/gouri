@@ -388,6 +388,20 @@ Check these cases before relying on the callback.
   directory. Before 2.5.4 on Windows, a pipe inside an argument can
   split it into multiple arguments.
 
+For a link that starts the app, read `tauriplugin.OpenedURLs(app)`.
+A nil result means that no link was supplied. A later launch arrives
+through `tauriplugin.ListenOpenURLs`. Use the returned subscription ID
+or the callback's `OpenURLEvent.ID` with `AppHandle.Unlisten`. Each
+callback receives a separate list of URL strings. These events can also
+come from a webview. Validate the scheme and destination before use.
+
+Migration keeps direct `register_all`, `register` and `unregister` calls
+in setup, including supported platform guards. It also recognizes an
+`if let Some(urls) = app.deep_link().get_current()?` branch and
+`on_open_url` listeners with a captured app handle, window operations
+and event forwarding. Check the startup and second-launch paths separately.
+Custom routing or other callback logic needs a Go implementation.
+
 The `tauri-plugin-deep-link` version also affects the operating system's
 handler registration. On Windows, versions before 2.2.1 query the current
 user's registry and report a missing registration as an error. On Linux,
@@ -894,7 +908,7 @@ Use `OpenStore` for `app.store(…)`, `RegisterShortcut` for
 `app.global_shortcut().on_shortcut(…)`, and `MoveWindow` for
 `window.move_window(…)`. `TrayIconAt` stands for `on_tray_event`, and
 `SetAutostart` and `AutostartEnabled` for `app.autolaunch()`. `OpenedURLs`,
-`OnOpenURLs`, `RegisterScheme`, `RegisterSchemes`, `UnregisterScheme` and
+`OnOpenURLs`, `ListenOpenURLs`, `RegisterScheme`, `RegisterSchemes`, `UnregisterScheme` and
 `SchemeRegistered` stand for `app.deep_link()`. `CheckUpdate` is
 `app.updater()?.check()`; it returns an `Update` with `Download` and `Install`,
 and `RestoreUpdate` is `restore_update`. What Rust code gives to

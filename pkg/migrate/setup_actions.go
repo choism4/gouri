@@ -14,6 +14,7 @@ type setupStep struct {
 	plugin            setupRegistration
 	native            string
 	nativeGet         bool
+	openedURLs        bool
 	managed           string
 	id                int
 	optional, discard bool
@@ -98,6 +99,16 @@ func (p *setupParser) lookup(expr string) (label string, end int) {
 // to Option by .ok(). Do not strip ? from a preceding from_config call.
 func (p *setupParser) condition(expr, kind string, step *setupStep, bindings map[string]*setupStep, pending *localBuilder) int {
 	if kind == "Some" && pending == nil {
+		if p.deepLinks {
+			if m := deepLinkCurrent.FindStringSubmatch(expr); m != nil && m[1] == p.app {
+				end, ok := consumeBuilderResult(expr, len(m[0]))
+				if !ok {
+					return 0
+				}
+				step.openedURLs = true
+				return end
+			}
+		}
 		if label, end := p.lookup(expr); label != "" {
 			step.label = label
 			return end
@@ -238,7 +249,8 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 			}
 			var ok bool
 			step.present, pos, ok = p.braced(body, pos+n, child)
-			if !ok {
+			// A Vec<Url> cannot also be used as a window handle.
+			if !ok || step.openedURLs && step.handle != "" {
 				return nil, false
 			}
 			if otherwise := setupElse.FindStringIndex(body[pos:]); otherwise != nil {
@@ -280,6 +292,16 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 			continue
 		}
 		if pending == nil && len(menus.locals) == 0 {
+			if code := p.setupEmission(stmt, bindings); code != "" {
+				step.eventHandler = code
+				steps = append(steps, step)
+				continue
+			}
+			if code := p.changeScheme(stmt); code != "" {
+				step.eventHandler = code
+				steps = append(steps, step)
+				continue
+			}
 			if p.pluginStatement(stmt, step) {
 				steps = append(steps, step)
 				continue
@@ -520,7 +542,11 @@ func (b *pluginBuilder) setupAction(expr string, bindings map[string]*setupStep)
 	case "eval":
 		arg = b.script(arg, ".js", ".mjs", ".cjs")
 	case "set_title":
-		arg = b.label(arg)
+		if value := setupURLValue(arg, bindings, true); value != "" {
+			arg = value
+		} else {
+			arg = b.label(arg)
+		}
 	case "set_theme":
 		arg = b.setupTheme(arg)
 	case "set_title_bar_style":
@@ -620,6 +646,10 @@ func writeSetupSteps(code *strings.Builder, steps []*setupStep) {
 			if step.plugin.crate != "" {
 				code.WriteString("}\n")
 			}
+			continue
+		}
+		if step.openedURLs {
+			step.writeOpenedURLs(code)
 			continue
 		}
 		if step.managed != "" {

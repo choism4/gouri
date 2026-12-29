@@ -8,7 +8,7 @@ import (
 
 var (
 	setupInvocation    = regexp.MustCompile(`\.\s*setup\s*\(`)
-	listenerInvocation = regexp.MustCompile(`\.\s*(?:listen|listen_any|once|once_any|unlisten|on_open_url)\s*\(`)
+	listenerInvocation = regexp.MustCompile(`\.\s*(?:listen|listen_any|once|once_any|unlisten|on_open_url|emit|emit_to)\s*\(`)
 )
 
 func mentionsSetupListener(masked string) bool {
@@ -184,4 +184,39 @@ func (h desktopListener) nativePayload(expr string, raw bool) string {
 		}
 	}
 	return h.label(expr)
+}
+
+var setupEmitter = regexp.MustCompile(`^([a-zA-Z_]\w*)\s*(?:\.\s*handle\s*\(\s*\)\s*)?(\.\s*emit(?:_to)?\s*\()`)
+
+// Preserve the position of each emission in setup. In particular, an
+// app listener installed afterward must not receive an earlier payload.
+func (p *setupParser) setupEmission(stmt string, bindings map[string]*setupStep) string {
+	if decl := setupLet.FindStringSubmatch(stmt); decl != nil && decl[1] == "_" {
+		stmt = strings.TrimSpace(stmt[len(decl[0]):])
+	}
+	m := setupEmitter.FindStringSubmatchIndex(stmt)
+	if m == nil {
+		return ""
+	}
+	receiver, tail := stmt[m[2]:m[3]], stmt[m[4]:]
+	target := "app"
+	h := desktopListener{pluginBuilder: p.pluginBuilder, app: receiver, event: "_", boundValue: func(expr string) string {
+		return setupURLValue(expr, bindings, false)
+	}}
+	if receiver != p.app {
+		step := bindings[receiver]
+		if step == nil || step.openedURLs || strings.TrimSpace(stmt[m[3]:m[4]]) != "" {
+			return ""
+		}
+		target = step.use()
+		h.boundLabel = target + ".Label()"
+	}
+	call, discard := h.receiverCall(target, tail)
+	if call == "" {
+		return ""
+	}
+	if discard {
+		return "_=" + call + "\n"
+	}
+	return "if err:=" + call + ";err!=nil{return err}\n"
 }

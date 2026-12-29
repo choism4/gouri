@@ -35,7 +35,7 @@ var translatedPlugins = []translatedPlugin{
 	{name: "autostart", builder: true, source: "tauriplugin.Autostart()", module: "@tauri-apps/plugin-autostart", uses: `\bautolaunch\(\)|\btauri_plugin_autostart::init\([^)]*(Some|AppleScript)`,
 		hint: "the arguments of init go to tauriplugin.AutostartArgs, MacosLauncher::AppleScript is tauriplugin.AutostartAppleScript, and Go code uses tauriplugin.SetAutostart for app.autolaunch()"},
 	{name: "deep-link", source: "tauriplugin.DeepLink()", module: "@tauri-apps/plugin-deep-link", uses: `\bdeep_link\(\)`,
-		hint: "app.deep_link() of Rust code is tauriplugin.OpenedURLs, OnOpenURLs, RegisterScheme, RegisterSchemes and UnregisterScheme in Go"},
+		hint: "app.deep_link() of Rust code is tauriplugin.OpenedURLs, ListenOpenURLs, RegisterScheme, RegisterSchemes and UnregisterScheme in Go"},
 	{name: "dialog", source: "tauriplugin.Dialog()", module: "@tauri-apps/plugin-dialog"},
 	{name: "fs", source: "tauriplugin.FS()", module: "@tauri-apps/plugin-fs"},
 	{name: "persisted-scope", source: "tauriplugin.PersistedScope()", features: [][2]string{{"protocol-asset", "tauriplugin.PersistedAssetScope()"}}},
