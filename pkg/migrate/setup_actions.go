@@ -2,104 +2,178 @@ package migrate
 
 import (
 	"fmt"
+	"maps"
 	"regexp"
 	"strconv"
 	"strings"
 )
 
-// A statement creates or looks up a window, or calls one method on a
-// previously bound window. Keep generated handles independent of Rust names.
+// A step creates, looks up or changes one window. A conditional lookup has
+// separate steps for a matching window and a missing window.
 type setupStep struct {
-	build  *setupWindow
-	label  string
-	handle string
-	call   string
+	id              int
+	optional        bool
+	present, absent []*setupStep
+	build           *setupWindow
+	label           string
+	handle          string
+	call            string
 }
 
 var (
+	setupIfLet  = regexp.MustCompile(`^if\s+let\s+Some\s*\(\s*([a-zA-Z_]\w*)\s*\)\s*=\s*`)
+	setupElse   = regexp.MustCompile(`^\s*else\b`)
 	setupLet    = regexp.MustCompile(`^let\s+([a-zA-Z_]\w*)\s*=\s*`)
 	setupLookup = regexp.MustCompile(`^([a-zA-Z_]\w*)\s*\.\s*(?:handle\s*\(\s*\)\s*\.\s*)?get_webview_window\s*\(`)
 )
 
-// Keep the receiver of each call, even when a binding is shadowed later.
-// A lookup is evaluated where it occurs, including an unused unwrap.
-func (b *pluginBuilder) setupWindowCalls(body string) []setupStep {
+// A Rust binding is local to its block. A reference from a nested block must
+// still cause the original lookup or creation to keep its handle in Go.
+type setupParser struct {
+	*pluginBuilder
+	app  string
+	next int
+}
+
+func (b *pluginBuilder) setupWindowCalls(body string) []*setupStep {
 	prefix := setupClosure.FindStringSubmatch(body)
 	if prefix == nil {
 		return nil
 	}
-	app := prefix[1]
-	parts := splitTopLevel(body[len(prefix[0]):], ';')
-	if len(parts) < 2 || !setupReturn.MatchString(parts[len(parts)-1]) {
+	rest := body[len(prefix[0]):]
+	end := setupReturn.FindStringIndex(rest)
+	if end == nil {
 		return nil
 	}
-	var steps []setupStep
-	bindings := map[string]int{}
-	for _, statement := range parts[:len(parts)-1] {
-		stmt := strings.TrimSpace(statement)
+	p := setupParser{pluginBuilder: b, app: prefix[1]}
+	steps, ok := p.block(rest[:end[0]], map[string]*setupStep{})
+	if !ok {
+		return nil
+	}
+	return steps
+}
+
+// Accept only a lookup on the current application, not an arbitrary Option.
+func (p *setupParser) lookup(expr string) (label string, end int) {
+	m := setupLookup.FindStringSubmatch(expr)
+	if m == nil || m[1] != p.app {
+		return "", 0
+	}
+	open := len(m[0]) - 1
+	end, _ = matchBalanced(expr, open, '(', ')')
+	if end <= open+1 || expr[end-1] != ')' {
+		return "", 0
+	}
+	return p.label(strings.TrimSuffix(strings.TrimSpace(expr[open+1:end-1]), ",")), end
+}
+
+func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*setupStep, bool) {
+	var steps []*setupStep
+	masked := maskRustLiterals(body)
+	for pos := 0; ; {
+		pos = skipSpacesAndNewlines(body, pos)
+		if pos == len(body) {
+			return steps, true
+		}
+		p.next++
+		step := &setupStep{id: p.next}
+		if guard := setupIfLet.FindStringSubmatch(body[pos:]); guard != nil {
+			if guard[1] == p.app {
+				return nil, false
+			}
+			pos += len(guard[0])
+			label, n := p.lookup(body[pos:])
+			if label == "" {
+				return nil, false
+			}
+			step.label = label
+			step.optional = true
+			child := maps.Clone(bindings)
+			if guard[1] != "_" {
+				child[guard[1]] = step
+			}
+			var ok bool
+			step.present, pos, ok = p.braced(body, pos+n, child)
+			if !ok {
+				return nil, false
+			}
+			if otherwise := setupElse.FindStringIndex(body[pos:]); otherwise != nil {
+				step.absent, pos, ok = p.braced(body, pos+otherwise[1], maps.Clone(bindings))
+				if !ok {
+					return nil, false
+				}
+			}
+			steps = append(steps, step)
+			continue
+		}
+		n := strings.IndexByte(masked[pos:], ';')
+		if n < 0 {
+			return nil, false
+		}
+		stmt := strings.TrimSpace(body[pos : pos+n])
+		pos += n + 1
+		if stmt == "" {
+			continue
+		}
 		binding := ""
 		if decl := setupLet.FindStringSubmatch(stmt); decl != nil {
 			binding = decl[1]
-			if binding == app {
-				return nil
+			if binding == p.app {
+				return nil, false
 			}
 			stmt = stmt[len(decl[0]):]
 		}
-		i := len(steps)
-		tail := ""
-		if match := setupLookup.FindStringSubmatch(stmt); match != nil {
-			if match[1] != app {
-				return nil
-			}
-			open := len(match[0]) - 1
-			end, _ := matchBalanced(stmt, open, '(', ')')
-			if end <= open+1 || stmt[end-1] != ')' {
-				return nil
-			}
-			label := b.label(strings.TrimSuffix(strings.TrimSpace(stmt[open+1:end-1]), ","))
-			if label == "" || !strings.HasPrefix(strings.TrimSpace(stmt[end:]), ".") {
-				return nil
-			}
+
+		var receiver *setupStep
+		var tail string
+		if label, end := p.lookup(stmt); label != "" {
 			next, ok := consumeBuilderResult(stmt, end)
-			if !ok {
-				return nil
+			if !ok || !strings.HasPrefix(strings.TrimSpace(stmt[end:]), ".") {
+				return nil, false
 			}
-			steps = append(steps, setupStep{label: label})
+			step.label = label
+			steps = append(steps, step)
+			receiver = step
 			tail = strings.TrimSpace(stmt[next:])
 		} else if call := setupConstructor.FindStringSubmatch(stmt); call != nil {
-			w, ok := b.creation(app, stmt, call)
+			w, ok := p.creation(p.app, stmt, call)
 			if !ok {
-				return nil
+				return nil, false
 			}
-			steps = append(steps, setupStep{build: w})
+			step.build = w
+			steps = append(steps, step)
 		} else {
-			receiver, pos := readIdent(stmt, 0)
-			var ok bool
-			i, ok = bindings[receiver]
-			if !ok || binding != "" {
-				return nil
-			}
-			tail = strings.TrimSpace(stmt[pos:])
-			if tail == "" {
-				return nil
+			name, stop := readIdent(stmt, 0)
+			receiver = bindings[name]
+			tail = strings.TrimSpace(stmt[stop:])
+			if receiver == nil || tail == "" {
+				return nil, false
 			}
 		}
 		if tail != "" {
-			if binding != "" {
-				return nil
+			method := p.setupAction(tail)
+			if binding != "" || method == "" {
+				return nil, false
 			}
-			method := b.setupAction(tail)
-			if method == "" {
-				return nil
-			}
-			name := "window" + strconv.Itoa(i+1)
-			steps[i].handle = name
-			steps = append(steps, setupStep{handle: name, call: method})
+			receiver.handle = "window" + strconv.Itoa(receiver.id)
+			steps = append(steps, &setupStep{handle: receiver.handle, call: method})
 		} else if binding != "" && binding != "_" {
-			bindings[binding] = i
+			bindings[binding] = step
 		}
 	}
-	return steps
+}
+
+func (p *setupParser) braced(body string, pos int, bindings map[string]*setupStep) ([]*setupStep, int, bool) {
+	open := skipSpacesAndNewlines(body, pos)
+	if open >= len(body) || body[open] != '{' {
+		return nil, 0, false
+	}
+	end, _ := matchBalanced(body, open, '{', '}')
+	if end <= open+1 || body[end-1] != '}' {
+		return nil, 0, false
+	}
+	steps, ok := p.block(body[open+1:end-1], bindings)
+	return steps, end, ok
 }
 
 func (b *pluginBuilder) setupAction(expr string) string {
@@ -139,6 +213,50 @@ func (b *pluginBuilder) setupAction(expr string) string {
 	return rustIdentToGoPascal(match[1]) + "(" + arg + ")"
 }
 
+func writeSetupSteps(code *strings.Builder, steps []*setupStep) {
+	for _, step := range steps {
+		if step.call != "" {
+			fmt.Fprintf(code, "if err:=%s.%s;err!=nil{return fmt.Errorf(\"update window in setup: %%w\",err)}\n", step.handle, step.call)
+			continue
+		}
+		label := step.label
+		if w := step.build; w != nil {
+			var init string
+			if w.index >= 0 {
+				fmt.Fprintf(code, "if %d>=len(cfg.App.Windows){return fmt.Errorf(\"missing app.windows[%d] in setup\")}\n", w.index, w.index)
+				init = fmt.Sprintf("gourirt.WebviewWindowBuilderFromConfig(app,cfg.App.Windows[%d])", w.index)
+			} else {
+				init = fmt.Sprintf("gourirt.NewWebviewWindowBuilder(app,%s,%s)", w.label, w.url)
+			}
+			create := init + strings.Join(w.edits, "") + ".Build()"
+			if step.handle == "" {
+				fmt.Fprintf(code, "if _,err:=%s;err!=nil{return fmt.Errorf(\"create window in setup: %%w\",err)}\n", create)
+				continue
+			}
+			fmt.Fprintf(code, "%sCreated,err:=%s\nif err!=nil{return fmt.Errorf(\"create window in setup: %%w\",err)}\n", step.handle, create)
+			label = step.handle + "Created.ID()"
+		}
+		get := "gourirt.GetWebviewWindow(app," + label + ")"
+		if step.optional {
+			handle := step.handle
+			if handle == "" {
+				handle = "_"
+			}
+			fmt.Fprintf(code, "if %s,ok:=%s;ok{\n", handle, get)
+			writeSetupSteps(code, step.present)
+			if len(step.absent) != 0 {
+				code.WriteString("}else{\n")
+				writeSetupSteps(code, step.absent)
+			}
+			code.WriteString("}\n")
+		} else if step.handle == "" {
+			fmt.Fprintf(code, "if _,ok:=%s;!ok{return fmt.Errorf(\"window %%q missing in setup\",%s)}\n", get, label)
+		} else {
+			fmt.Fprintf(code, "%s,ok:=%s\nif !ok{return fmt.Errorf(\"window %%q missing in setup\",%s)}\n", step.handle, get, label)
+		}
+	}
+}
+
 func (s windowSetup) option() string {
 	if len(s.steps) == 0 {
 		return ""
@@ -147,35 +265,7 @@ func (s windowSetup) option() string {
 	code.WriteString(`
  opts=append(opts,gourirt.WithSetup(func(app core.App)error{
 `)
-	for _, step := range s.steps {
-		if step.call != "" {
-			fmt.Fprintf(&code, "if err:=%s.%s;err!=nil{return fmt.Errorf(\"update window in setup: %%w\",err)}\n", step.handle, step.call)
-			continue
-		}
-		label := step.label
-		if w := step.build; w != nil {
-			var init string
-			if w.index >= 0 {
-				fmt.Fprintf(&code, "if %d>=len(cfg.App.Windows){return fmt.Errorf(\"missing app.windows[%d] in setup\")}\n", w.index, w.index)
-				init = fmt.Sprintf("gourirt.WebviewWindowBuilderFromConfig(app,cfg.App.Windows[%d])", w.index)
-			} else {
-				init = fmt.Sprintf("gourirt.NewWebviewWindowBuilder(app,%s,%s)", w.label, w.url)
-			}
-			create := init + strings.Join(w.edits, "") + ".Build()"
-			if step.handle == "" {
-				fmt.Fprintf(&code, "if _,err:=%s;err!=nil{return fmt.Errorf(\"create window in setup: %%w\",err)}\n", create)
-				continue
-			}
-			fmt.Fprintf(&code, "%sCreated,err:=%s\nif err!=nil{return fmt.Errorf(\"create window in setup: %%w\",err)}\n", step.handle, create)
-			label = step.handle + "Created.ID()"
-		}
-		get := "gourirt.GetWebviewWindow(app," + label + ")"
-		if step.handle == "" {
-			fmt.Fprintf(&code, "if _,ok:=%s;!ok{return fmt.Errorf(\"window %%q missing in setup\",%s)}\n", get, label)
-		} else {
-			fmt.Fprintf(&code, "%s,ok:=%s\nif !ok{return fmt.Errorf(\"window %%q missing in setup\",%s)}\n", step.handle, get, label)
-		}
-	}
+	writeSetupSteps(&code, s.steps)
 	code.WriteString("return nil\n}))\n")
 	return code.String()
 }

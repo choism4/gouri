@@ -83,3 +83,62 @@ func TestSetupWindowActionRequiresCompleteSource(t *testing.T) {
 		})
 	}
 }
+
+func TestSetupIfLetSome(t *testing.T) {
+	const code = `let w = state.get_webview_window("main").unwrap();
+ if let Some(w) = state.get_webview_window("tools"){
+   w.set_title("inner; {")?;
+ } else {
+   w.set_title("outer; }")?;
+   let later=View::from_config(state, &state.config().app.windows[1])?.build()?;
+   if let Some(panel)=state.handle().get_webview_window("tools"){
+     later.center()?;
+     panel.show()?;
+   }
+ }
+ if let Some(_) = state.get_webview_window("preview"){
+    w.hide()?;
+ }
+ w.set_title("Main")?;`
+	r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, desktopSetupSource(code))
+	for _, want := range []string{
+		`window1, ok := gourirt.GetWebviewWindow(app, "main")`,
+		`if window2, ok := gourirt.GetWebviewWindow(app, "tools"); ok {`,
+		`window2.SetTitle("inner; {")`,
+		`} else {`,
+		`window1.SetTitle("outer; }")`,
+		`gourirt.WebviewWindowBuilderFromConfig(app, cfg.App.Windows[1]).Build()`,
+		`.Center()`, `.Show()`,
+		`if _, ok := gourirt.GetWebviewWindow(app, "preview"); ok {`,
+		`window1.Hide()`,
+		`window1.SetTitle("Main")`,
+	} {
+		var ok bool
+		_, main, ok = strings.Cut(main, want)
+		if !ok {
+			t.Fatalf("missing %q, warnings %v", want, r.Warnings)
+		}
+	}
+	vetGenerated(t, r.OutputDir)
+}
+
+func TestSetupIfLetDefersUnknownConditions(t *testing.T) {
+	for _, expr := range []string{
+		`if let Some(w)=other.get_webview_window("tools"){w.hide()?;}`,
+		`if let Some(w)=state.get_webview_window(current()){w.hide()?;}`,
+		`if let Some(w)=state.get_webview_window("tools"){w.hide()?;} w.show()?;`,
+		`if let Some(w)=state.get_webview_window("tools"){w.hide()?;} else {w.show()?;}`,
+		`if let Some(w)=state.get_webview_window("tools"){w.hide()?;} else if check() {main.show()?;}`,
+		`if let Some(w)=state.get_webview_window("tools"){w.hide()?;} else {app_hook()?;}`,
+		`if let Some(w)=state.get_webview_window("tools").filter(check){w.show()?;}`,
+		`if let Some(state)=state.get_webview_window("tools"){state.hide()?;}`,
+		`if let Some(w)=state.get_webview_window("tools"){let x=state.get_webview_window("main").unwrap();} x.hide()?;`,
+	} {
+		t.Run(expr, func(t *testing.T) {
+			r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, desktopSetupSource(`let main=state.get_webview_window("main").unwrap();main.set_title("first")?;`+expr))
+			if strings.Contains(main, "gourirt.WithSetup(") || !strings.Contains(strings.Join(r.Warnings, "\n"), "WithSetup") {
+				t.Fatalf("transferred partial optional setup: %v", r.Warnings)
+			}
+		})
+	}
+}

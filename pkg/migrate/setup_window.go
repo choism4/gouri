@@ -9,7 +9,7 @@ import (
 // Keep the configuration indices in source order. Looking up the options
 // at runtime also picks up changes to the platform-specific configuration.
 type windowSetup struct {
-	steps  []setupStep
+	steps  []*setupStep
 	manual bool
 }
 
@@ -24,7 +24,7 @@ var (
 	setupEntry       = regexp.MustCompile(`^\s*(?:main|run)\s*\(\s*\)\s*\{\s*`)
 	setupMethod      = regexp.MustCompile(`^\s*\.\s*(\w+)\s*\(`)
 	setupClosure     = regexp.MustCompile(`^\s*(?:move\s+)?\|\s*([a-zA-Z_]\w*)\s*\|\s*\{`)
-	setupReturn      = regexp.MustCompile(`^\s*Ok\s*\(\s*\(\s*\)\s*\)\s*\}\s*,?\s*$`)
+	setupReturn      = regexp.MustCompile(`\bOk\s*\(\s*\(\s*\)\s*\)\s*\}\s*,?\s*$`)
 	setupConstructor = regexp.MustCompile(`^\s*([a-zA-Z_]\w*(?:\s*::\s*\w+)*)\s*::\s*(from_config|new)\s*\(`)
 	setupNumber      = regexp.MustCompile(`^-?[0-9][0-9_]*(?:\.[0-9_]*)?(?:[eE][+-]?[0-9][0-9_]*)?(?:f64)?$`)
 	setupIndex       = regexp.MustCompile(`^(\w+)(?:\.handle\(\))?,&(\w+)\.config\(\)\.app\.windows\[([0-9]+)\],?$`)
@@ -75,7 +75,7 @@ func mentionsSetupWindow(m *rustModule, masked string) bool {
 	return false
 }
 
-func (b *pluginBuilder) directWindowSetup(fn pluginFunction, masked string) []setupStep {
+func (b *pluginBuilder) directWindowSetup(fn pluginFunction, masked string) []*setupStep {
 	m := b.scope
 	start := setupEntry.FindStringIndex(masked)
 	if start == nil || fn.conditional {
@@ -87,7 +87,7 @@ func (b *pluginBuilder) directWindowSetup(fn pluginFunction, masked string) []se
 		return nil
 	}
 	pos += len(builder[0])
-	var order []setupStep
+	var order []*setupStep
 	for {
 		method := setupMethod.FindStringSubmatch(masked[pos:])
 		if method == nil {

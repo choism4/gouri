@@ -444,9 +444,15 @@ callback uses `runtime.GetWebviewWindow(app, "main")` and returns an error
 if lookup fails. This call requires a single matching webview. Adding a
 child webview prevents that lookup until the child closes.
 
+For `if let Some(w) = app.get_webview_window("editor")` the generated
+callback checks for the window at that point in setup. It also keeps an
+optional `else` block. For instance, an app can show a window if it exists
+and build it from configuration otherwise. The two branches can refer to
+earlier windows. A local binding ends with its block.
+
 Use the result of a lookup or `.build()?` for later calls. Migration keeps
 the order of operations such as `hide`, `set_title`, `center`, `show` and
-`set_focus`. An unsupported call or a runtime condition leaves the entire
+`set_focus`. An unsupported call or an unrecognized condition leaves the entire
 callback for a manual port. For example, a Go setup hook can reveal a
 window that started with `visible: false`.
 
