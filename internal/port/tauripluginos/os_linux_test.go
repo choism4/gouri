@@ -56,6 +56,10 @@ func TestLocale(t *testing.T) {
 		{[4]string{"", "", "", "ko_KR.UTF-8"}, "ko-KR"},
 		{[4]string{"de_DE.UTF-8@euro:en_US", "fr_FR", "", ""}, "de-DE"},
 		{[4]string{"", "C", "", "en_US"}, "C"},
+		{[4]string{"\xff_XX", "C.UTF-8", "", "en_US"}, "C"},
+		{[4]string{"en_US.UTF-8:\xff", "fr_FR", "", ""}, "fr-FR"},
+		{[4]string{"", "zh_CN\xff", "ja_JP", "en_US"}, "ja-JP"},
+		{[4]string{"", "", "", "\xff"}, ""},
 		{[4]string{"", "", "fr_FR@dict", "en_US"}, "fr-FR"},
 		{[4]string{}, ""},
 	} {
