@@ -22,6 +22,7 @@ type launchListener struct {
 	*pluginBuilder
 	app, args, cwd string
 	links          string // OpenUrlEvent, instead of single-instance arguments
+	urls           string // URL list bound by RunEvent::Opened
 }
 
 // A second launch runs on the original process. In particular, the
@@ -54,7 +55,7 @@ func (b *pluginBuilder) instanceHandler(expr string) string {
 }
 
 func (h launchListener) windowName(name string) bool {
-	return name != "" && name != "_" && name != h.app && name != h.args && name != h.cwd && name != h.links
+	return name != "" && name != "_" && name != h.app && name != h.args && name != h.cwd && name != h.links && name != h.urls
 }
 
 func (h launchListener) block(body, window string) string {
@@ -66,7 +67,7 @@ func (h launchListener) block(body, window string) string {
 				return ""
 			}
 			expr := body[len(guard[0]):]
-			label, end := p.lookup(expr)
+			lookup, label, end := p.windowLookup(expr)
 			block, tail, ok := eventBlock(strings.TrimSpace(expr[end:]))
 			if label == "" || !ok {
 				return ""
@@ -75,7 +76,7 @@ func (h launchListener) block(body, window string) string {
 			if actions == "" {
 				return ""
 			}
-			fmt.Fprintf(&code, "if window,ok:=app.GetWebviewWindow(%s);ok{\n_ = window\n%s}\n", label, actions)
+			fmt.Fprintf(&code, "if window,ok:=app.%s(%s);ok{\n_ = window\n%s}\n", lookup, label, actions)
 			body = strings.TrimSpace(strings.TrimPrefix(tail, ";"))
 			continue
 		}
@@ -91,13 +92,13 @@ func (h launchListener) block(body, window string) string {
 				if window != "" || !h.windowName(decl[1]) {
 					return ""
 				}
-				label, end := p.lookup(stmt)
+				lookup, label, end := p.windowLookup(stmt)
 				stop, ok := consumeBuilderResult(stmt, end)
 				if label == "" || !ok || stop != len(stmt) || stmt[stop-1] == '?' {
 					return ""
 				}
 				window = decl[1]
-				fmt.Fprintf(&code, "window,ok:=app.GetWebviewWindow(%s)\nif !ok{panic(%q)}\n_ = window\n", label, "missing launch window")
+				fmt.Fprintf(&code, "window,ok:=app.%s(%s)\nif !ok{panic(%q)}\n_ = window\n", lookup, label, "missing launch window")
 				continue
 			}
 		}
@@ -116,12 +117,12 @@ func (h launchListener) block(body, window string) string {
 		// A chained lookup must happen at this call, even when a
 		// previous statement also looked up a window of the same label.
 		direct := false
-		if label, pos := p.lookup(stmt); label != "" {
+		if lookup, label, pos := p.windowLookup(stmt); label != "" {
 			stop, ok := consumeBuilderResult(stmt, pos)
 			if !ok || stmt[stop-1] == '?' {
 				return ""
 			}
-			fmt.Fprintf(&code, "{\nwindow,ok:=app.GetWebviewWindow(%s)\nif !ok{panic(%q)}\n", label, "missing launch window")
+			fmt.Fprintf(&code, "{\nwindow,ok:=app.%s(%s)\nif !ok{panic(%q)}\n", lookup, label, "missing launch window")
 			direct = true
 			tail = strings.TrimSpace(stmt[stop:])
 		}
@@ -182,6 +183,9 @@ func (h launchListener) payload(expr string) string {
 func (h launchListener) value(expr string) string {
 	s := strings.TrimPrefix(strings.Join(strings.Fields(expr), ""), "&")
 	s = strings.TrimSuffix(s, ".clone()")
+	if h.urls != "" && h.urls != "_" && s == h.urls {
+		return "request.URLs"
+	}
 	if h.links != "" {
 		if h.links != "_" {
 			switch s {

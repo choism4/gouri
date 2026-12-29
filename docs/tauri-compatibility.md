@@ -992,10 +992,18 @@ opts = append(opts, gourirt.WithRunEvent(func(app gourirt.AppHandle, event gouri
 
 Migration recognizes a direct `.build(…).expect(…).run(…)` chain
 and a built app bound to a local variable before `run` or `run_return`.
-A single `ExitRequested` branch can test `code.is_none()`,
-`code.is_some()` or a supported `cfg!` predicate, prevent the request
-and request a literal exit code. More complex callback bodies produce
-a warning. Port the whole callback to preserve the order of its actions.
+A run callback can match `Ready`, `Resumed`, `MainEventsCleared`,
+`Opened`, `Reopen`, `ExitRequested` and `Exit`. Each arm can look up a
+window, change its title or visibility and emit an event. On macOS a
+`Reopen` branch can test `has_visible_windows` before showing and
+focusing a window. `Opened` can forward its URL list to the frontend.
+
+Migration preserves supported platform conditions, the first matching
+arm and the difference between a match guard and an `if` in its body.
+`ExitRequested` can test `code.is_none()`, `code.is_some()` or a
+supported `cfg!` predicate, prevent the request and request a literal
+exit code. An unsupported arm leaves the entire callback for manual
+porting and produces a warning.
 
 Call `PreventExit` during the callback. A restart request always
 continues. `RunEventExit` runs before final cleanup. Use

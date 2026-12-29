@@ -59,6 +59,7 @@ func (b *pluginBuilder) labelCondition(body string, resolve func(string) string)
 type eventPattern struct {
 	variant, fields, body string
 	form                  byte
+	cfg, guard            string // target and match guard on a RunEvent arm
 }
 
 func parseEventVariant(expr string) (eventPattern, string, bool) {
@@ -85,6 +86,10 @@ func parseEventVariant(expr string) (eventPattern, string, bool) {
 }
 
 func eventArms(body, event string) []eventPattern {
+	return parseEventArms(body, event, nil)
+}
+
+func parseEventArms(body, event string, features *rustFeatures) []eventPattern {
 	if event == "_" || event == "" {
 		return nil
 	}
@@ -111,7 +116,26 @@ func eventArms(body, event string) []eventPattern {
 	}
 	var result []eventPattern
 	for !emptyMatchArm.MatchString(arms) {
+		var cfg string
+		if features != nil {
+			var ok bool
+			cfg, arms, ok = features.builderCondition(arms)
+			if !ok {
+				return nil
+			}
+		}
 		v, tail, ok := parseEventVariant(arms)
+		v.cfg = cfg
+		if features != nil && ok {
+			if at := runIf.FindStringIndex(tail); at != nil {
+				arrow := strings.Index(maskRustLiterals(tail), "=>")
+				if arrow <= at[1] {
+					return nil
+				}
+				v.guard = strings.TrimSpace(tail[at[1]:arrow])
+				tail = tail[arrow:]
+			}
+		}
 		if !ok || !strings.HasPrefix(tail, "=>") {
 			return nil
 		}
@@ -125,7 +149,7 @@ func eventArms(body, event string) []eventPattern {
 	return result
 }
 
-// Tray and run callbacks support a single struct variant.
+// Tray callbacks support a single struct variant.
 func singleEventPattern(body, event string) (eventPattern, bool) {
 	arms := eventArms(body, event)
 	if len(arms) != 1 || arms[0].form != '{' {

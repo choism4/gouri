@@ -1,6 +1,9 @@
 package migrate
 
 import (
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -53,6 +56,16 @@ fn main(){`
 		{"unresolved callback", strings.Replace(direct, condition, "callback", 1), []string{`window1.SetTitle("Background editor")`}, true},
 		{"different event", strings.Replace(direct, "Event::ExitRequested", "crate::Event::ExitRequested", 1), nil, true},
 		{"wrong sender", strings.Replace(direct, "api.prevent_exit", "other.prevent_exit", 1), nil, true},
+		{"mac reopen", strings.Replace(direct, condition, `|handle,e|match e {
+			#[cfg(target_os="macos")]
+			Event::Reopen{has_visible_windows,..}=>{if !has_visible_windows{if let Some(w)=handle.get_webview_window("main"){w.show().unwrap();let _=w.set_focus();}}},
+			Event::Ready =>{let w=handle.get_window("main").unwrap(); w.set_title("Ready").unwrap();},
+			_=>{}}`, 1), []string{`gourirt.RunEventReopen`, `runtime.GOOS == "darwin"`, `if !request.HasVisibleWindows`, `window.Show()`, `window.SetFocus()`, `gourirt.RunEventReady`, `app.GetWindow("main")`, `window.SetTitle("Ready")`}, false},
+		{"reopen pattern", strings.Replace(direct, condition, `|a,e| if let Event::Reopen{has_visible_windows: false,..}=e{let _=a.get_webview_window("main").unwrap().show();}`, 1), []string{`ok && !request.HasVisibleWindows`, `window.Show()`}, false},
+		{"missing field", strings.Replace(direct, condition, `|a,e| if let Event::Reopen{visible,..}=e{let _=a.get_window("main").unwrap().show();}`, 1), nil, true},
+		{"wrong guard", strings.Replace(direct, condition, `|a,e|match e{Event::Reopen{has_visible_windows,..} if !other=>{a.exit(0)},_=>{}}`, 1), nil, true},
+		{"unknown target", strings.Replace(direct, condition, `|a,e|match e{#[cfg(mystery)] Event::Ready=>{a.exit(0)},_=>{}}`, 1), nil, true},
+		{"unsupported secondary action", strings.Replace(direct, condition, `|a,e|match e{Event::Ready=>{a.exit(0)},Event::Resumed=>{save();},_=>{}}`, 1), nil, true},
 		{"other arm", strings.Replace(direct, "_=>{}", "Event::Exit=>{save();}, _=>{}", 1), nil, true},
 		{"unknown condition", strings.Replace(direct, "code.is_none()", "!allow_quit()", 1), nil, true},
 		{"other receiver", strings.Replace(direct, "handle.exit", "another.exit", 1), nil, true},
@@ -76,5 +89,75 @@ fn main(){`
 				vetGenerated(t, report.OutputDir)
 			}
 		})
+	}
+}
+
+// Exercise the generated callback without a native event loop. Opening URLs
+// and reopening a running application are platform-specific run events.
+func TestGeneratedRunEvents(t *testing.T) {
+	const source = `use tauri::{Builder,Manager,RunEvent,Emitter};
+fn main(){
+ Builder::default().build(tauri::generate_context!()).unwrap().run(move |app,ev| match ev{
+   RunEvent::Reopen{has_visible_windows:visible,..} if !visible=>{
+     if let Some(w)=app.get_webview_window("main"){w.show().unwrap();let _=w.set_focus();}
+   }
+   RunEvent::Reopen{..}=>{let _=app.emit("visible",true);}
+   RunEvent::Opened{urls:files,..}=>{let _=app.emit("files",files.clone());}
+   RunEvent::ExitRequested{code,..} if code.is_none()=>{let _=app.emit("last",());}
+   RunEvent::ExitRequested{..}=>{let _=app.emit("quit",());}
+   RunEvent::Resumed=>{let _=app.emit("resume",true);}
+   RunEvent::Exit=>{let _=app.emit("exit",());}
+   _=>{}
+ });
+}`
+	report, main := pluginApp(t, setupActionsConfig, setupActionsCargo, source)
+	const open = "gourirt.WithRunEvent("
+	offset := strings.Index(main, open)
+	if offset < 0 {
+		t.Fatalf("missing run handler: %v", report.Warnings)
+	}
+	offset += len(open)
+	end, _ := matchBalanced(main, offset-1, '(', ')')
+	if end <= offset+1 {
+		t.Fatal("incomplete run handler")
+	}
+	test := `package main
+import(
+ "reflect"
+ "testing"
+ gourirt "github.com/choism4/gouri/pkg/runtime"
+)
+type session struct{gourirt.AppHandle; events []any; window *editor}
+type editor struct{gourirt.WebviewWindow; app *session}
+func (s *session) GetWebviewWindow(label string)(gourirt.WebviewWindow,bool){return s.window,label=="main" && s.window!=nil}
+func (w *editor) Show()error{w.app.events=append(w.app.events,"show");return nil}
+func (w *editor) SetFocus()error{w.app.events=append(w.app.events,"focus");return nil}
+func (s *session) Emit(name string,payload any) error{s.events=append(s.events,name,payload);return nil}
+func TestSession(t *testing.T){
+ handler:=` + main[offset:end-1] + `
+ app:=&session{}
+ handler(app,gourirt.RunEventReopen{})
+ app.window=&editor{app:app}
+ handler(app,gourirt.RunEventReopen{})
+ handler(app,gourirt.RunEventReopen{HasVisibleWindows:true})
+ files:=[]string{"file:///one","file:///two"}
+ handler(app,gourirt.RunEventOpened{URLs:files})
+ handler(app,gourirt.RunEventResumed{})
+ handler(app,gourirt.RunEventExitRequested{})
+ code:=int32(0)
+ handler(app,gourirt.RunEventExitRequested{Code:&code})
+ handler(app,gourirt.RunEventExit{})
+ want:=[]any{"show","focus","visible",true,"files",files,"resume",true,"last",nil,"quit",nil,"exit",nil}
+ if !reflect.DeepEqual(app.events,want){t.Fatalf("got %v, want %v",app.events,want)}
+}
+`
+	if err := os.WriteFile(filepath.Join(report.OutputDir, "event_test.go"), []byte(test), 0644); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("go", "test", "-mod=mod", "-run", "^TestSession$", ".")
+	cmd.Dir = report.OutputDir
+	cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("run events: %v\n%s", err, out)
 	}
 }

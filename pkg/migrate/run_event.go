@@ -11,7 +11,7 @@ var (
 	runAfterBuild   = regexp.MustCompile(`\.\s*run(?:_return)?\s*\(`)
 	runBuildContext = regexp.MustCompile(`\.\s*build\s*\(\s*(?:::)?\s*(?:tauri\s*::\s*)?generate_context\s*!`)
 	runField        = regexp.MustCompile(`^(api|code)(?:\s*:\s*([a-zA-Z_]\w*))?$`)
-	exitIf          = regexp.MustCompile(`^if\s+`)
+	runIf           = regexp.MustCompile(`^if\s+`)
 )
 
 // Locate the builder and its own run call. A callback may be attached
@@ -84,13 +84,13 @@ func (b *pluginBuilder) runCall(fn pluginFunction, masked string) (args string, 
 	return args, method == "run_return", builderStart
 }
 
-type exitPattern struct {
-	app, api, code string
-	guard          string
+type runPattern struct {
+	app, api, code       string
+	guard, visible, urls string
 }
 
-func parseExitPattern(app, fields string) (exitPattern, bool) {
-	p := exitPattern{app: app}
+func parseExitPattern(app, fields string) (runPattern, bool) {
+	p := runPattern{app: app}
 	var hasCode, hasAPI bool
 	args := menuArgs(strings.TrimSuffix(fields, ","))
 	for i, field := range args {
@@ -151,33 +151,143 @@ func (b *pluginBuilder) runHandler(args string) (string, bool) {
 	if event == "_" || event == app {
 		return "", false
 	}
-	pattern, ok := singleEventPattern(body, event)
-	if !ok || b.scope.pluginPath(pattern.variant) != "tauri::RunEvent::ExitRequested" {
+	arms := parseEventArms(body, event, &b.scope.commandTarget.features)
+	if len(arms) == 0 {
 		return "", false
 	}
-	fields, ok := parseExitPattern(app, pattern.fields)
-	if !ok {
-		return "", false
+	var code strings.Builder
+	code.WriteString("func(handle gourirt.AppHandle,event gourirt.RunEvent){\n")
+	for _, pattern := range arms {
+		kind, ok := strings.CutPrefix(b.scope.pluginPath(pattern.variant), "tauri::RunEvent::")
+		if !ok {
+			return "", false
+		}
+		fields, ok := parseRunPattern(app, kind, pattern)
+		if !ok {
+			return "", false
+		}
+		var guard string
+		for _, test := range []string{pattern.cfg, fields.guard} {
+			if test != "" {
+				guard += " && " + test
+			}
+		}
+		if pattern.guard != "" {
+			test := b.runCondition(pattern.guard, fields)
+			if test == "" {
+				return "", false
+			}
+			guard += " && " + test
+		}
+		actions := b.runActions(pattern.body, fields)
+		if actions == "" && pattern.body != "" {
+			return "", false
+		}
+		request := "_"
+		if strings.Contains(guard+maskRustLiterals(actions), "request.") {
+			request = "request"
+		}
+		fmt.Fprintf(&code, "if %s,ok:=event.(gourirt.RunEvent%s);ok%s{\n%s", request, kind, guard, actions)
+		// Rust selects only the first matching arm. An if inside the
+		// selected body does not enable a later fallback for that variant.
+		if len(arms) > 1 {
+			code.WriteString("return\n")
+		}
+		code.WriteString("}\n")
 	}
-	actions := b.exitActions(pattern.body, fields)
-	if actions == "" {
-		return "", false
-	}
-	guard := ""
-	if fields.guard != "" {
-		guard = " && " + fields.guard
-	}
-	request := "request"
-	if guard == "" && !strings.Contains(actions, "request.") {
-		request = "_"
-	}
-	return "func(handle gourirt.AppHandle,event gourirt.RunEvent){\nif " + request + ",ok:=event.(gourirt.RunEventExitRequested);ok" + guard + "{\n" + actions + "}\n}", true
+	return code.String() + "}", true
 }
 
-func (b *pluginBuilder) exitActions(body string, p exitPattern) string {
+func parseRunPattern(app, kind string, arm eventPattern) (runPattern, bool) {
+	p := runPattern{app: app}
+	switch kind {
+	case "Ready", "Resumed", "MainEventsCleared", "Exit":
+		return p, arm.form == 0
+	case "ExitRequested":
+		if arm.form == '{' {
+			return parseExitPattern(app, arm.fields)
+		}
+	case "Reopen", "Opened":
+		if arm.form != '{' {
+			return p, false
+		}
+		key := "has_visible_windows"
+		if kind == "Opened" {
+			key = "urls"
+		}
+		fields := menuArgs(strings.TrimSuffix(arm.fields, ","))
+		if len(fields) > 0 && fields[len(fields)-1] == ".." {
+			fields = fields[:len(fields)-1]
+		}
+		if len(fields) == 0 {
+			return p, strings.TrimSpace(arm.fields) == ".."
+		}
+		if len(fields) != 1 {
+			return p, false
+		}
+		field, name, renamed := strings.Cut(fields[0], ":")
+		if strings.TrimSpace(field) != key {
+			return p, false
+		}
+		name = strings.TrimSpace(name)
+		if !renamed {
+			name = key
+		}
+		if name == "_" {
+			return p, true
+		}
+		if kind == "Reopen" && menuBool(name) {
+			p.guard = "request.HasVisibleWindows"
+			if name == "false" {
+				p.guard = "!" + p.guard
+			}
+			return p, true
+		}
+		if !eventBinding.MatchString(name) || name == app {
+			return p, false
+		}
+		if kind == "Opened" {
+			p.urls = name
+		} else {
+			p.visible = name
+		}
+		return p, true
+	}
+	return p, false
+}
+
+func (b *pluginBuilder) runCondition(cond string, p runPattern) string {
+	if raw, cfg := strings.CutPrefix(cond, "cfg!"); cfg && matchesOuterDelim(strings.TrimSpace(raw), '(', ')') {
+		raw = strings.TrimSpace(raw)
+		if guard, ok := b.scope.commandTarget.features.cfgExpr(raw[1:len(raw)-1], true); ok {
+			return guard
+		}
+		return ""
+	}
+	s := strings.Join(strings.Fields(cond), "")
+	if p.visible != "" {
+		switch s {
+		case p.visible:
+			return "request.HasVisibleWindows"
+		case "!" + p.visible:
+			return "!request.HasVisibleWindows"
+		}
+	}
+	if p.code != "" && p.code != "_" {
+		switch s {
+		case p.code + ".is_none()":
+			return "request.Code==nil"
+		case p.code + ".is_some()":
+			return "request.Code!=nil"
+		}
+	}
+	return ""
+}
+
+func (b *pluginBuilder) runActions(body string, p runPattern) string {
 	var code strings.Builder
 	for body = strings.TrimSpace(body); body != ""; {
-		if loc := exitIf.FindStringIndex(body); loc != nil {
+		if loc := runIf.FindStringIndex(body); loc != nil && !setupIfLet.MatchString(body) {
 			rest := body[loc[1]:]
 			at := strings.IndexByte(maskRustLiterals(rest), '{')
 			if at < 0 {
@@ -188,25 +298,11 @@ func (b *pluginBuilder) exitActions(body string, p exitPattern) string {
 			if !ok {
 				return ""
 			}
-			guard := ""
-			if raw, cfg := strings.CutPrefix(cond, "cfg!"); cfg && matchesOuterDelim(strings.TrimSpace(raw), '(', ')') {
-				raw = strings.TrimSpace(raw)
-				guard, ok = b.scope.commandTarget.features.cfgExpr(raw[1:len(raw)-1], true)
-				if !ok {
-					return ""
-				}
-			} else if p.code != "" && p.code != "_" {
-				switch strings.Join(strings.Fields(cond), "") {
-				case p.code + ".is_none()":
-					guard = "request.Code==nil"
-				case p.code + ".is_some()":
-					guard = "request.Code!=nil"
-				}
-			}
+			guard := b.runCondition(cond, p)
 			if guard == "" {
 				return ""
 			}
-			actions := b.exitActions(inner, p)
+			actions := b.runActions(inner, p)
 			if actions == "" {
 				return ""
 			}
@@ -229,7 +325,18 @@ func (b *pluginBuilder) exitActions(body string, p exitPattern) string {
 			}
 			fmt.Fprintf(&code, "if err:=handle.Exit(%d);err!=nil{panic(err)}\n", n)
 		default:
-			return ""
+			if p.app == "_" || p.app == "" {
+				return ""
+			}
+			// Resolve windows when the event arrives, with the same
+			// supported actions and payloads as a second launch.
+			h := launchListener{pluginBuilder: b, app: p.app, args: "_", cwd: "_", urls: p.urls}
+			actions := h.block(body, "")
+			if actions == "" {
+				return ""
+			}
+			code.WriteString("app:=handle\n" + actions)
+			return code.String()
 		}
 		body = strings.TrimSpace(body[end:])
 		if body != "" && !strings.HasPrefix(body, ";") {
