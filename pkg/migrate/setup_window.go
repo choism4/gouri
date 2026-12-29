@@ -159,7 +159,7 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 }
 
 func mentionsSetupWindow(m *rustModule, masked string) bool {
-	if strings.Contains(masked, "WindowBuilder") || strings.Contains(masked, "add_child") || strings.Contains(masked, "get_window") || strings.Contains(masked, "get_webview") || strings.Contains(masked, "from_config") {
+	if appControlCall.MatchString(masked) || strings.Contains(masked, "WindowBuilder") || strings.Contains(masked, "add_child") || strings.Contains(masked, "get_window") || strings.Contains(masked, "get_webview") || strings.Contains(masked, "from_config") {
 		return true
 	}
 	for _, call := range rustPluginCall.FindAllStringSubmatch(masked, -1) {

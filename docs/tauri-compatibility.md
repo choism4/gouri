@@ -1160,6 +1160,18 @@ Use its `GetWindow`, `GetWebview` and `GetWebviewWindow` methods to look
 up another label. `Windows()`, `Webviews()` and `WebviewWindows()` return
 independent maps. The values still operate on the original native objects.
 
+In setup, a literal `app.set_theme(Some(Theme::Dark))` changes the
+application theme at that step. The same call on `app.handle()` is
+supported. In Go, use `app.SetTheme(gourirt.Some(gourirt.ThemeDark))`
+and `app.SetTheme(nil)` to restore the system preference. A window's
+theme and a webview's CSS media query can report different values on Linux.
+
+Application setup also accepts literal device event filters. On macOS,
+it preserves calls to `set_activation_policy`, `set_dock_visibility`,
+`show` and `hide`. The app and its handle have different error behavior
+for the first two methods. Migration checks the result when the original
+handle call propagates an error.
+
 `app.PrimaryMonitor()`, `app.MonitorFromPoint(x, y)` and
 `app.AvailableMonitors()` return the same `tauricmd.Monitor` values as
 the window command helpers. This also works without an open window.

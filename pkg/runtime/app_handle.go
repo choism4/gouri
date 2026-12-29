@@ -9,6 +9,7 @@ import (
 	"github.com/choism4/gouri/internal/desktopadapter"
 	"github.com/choism4/gouri/internal/port/dpi"
 	"github.com/choism4/gouri/internal/port/tauri"
+	rt "github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/pkg/ipc/tauricmd"
 )
 
@@ -18,6 +19,25 @@ type Monitor = tauricmd.Monitor
 
 // PhysicalPositionF64 is a point in physical pixels, including fractional offsets.
 type PhysicalPositionF64 = dpi.PhysicalPositionF64
+
+// ActivationPolicy selects a macOS app's Dock and menu bar behavior.
+type ActivationPolicy = rt.ActivationPolicy
+
+const (
+	ActivationPolicyRegular    = rt.ActivationPolicyRegular
+	ActivationPolicyAccessory  = rt.ActivationPolicyAccessory
+	ActivationPolicyProhibited = rt.ActivationPolicyProhibited
+)
+
+// DeviceEventFilter controls the runtime's device event filter.
+// Unfocused is Tauri's default. Always filters out all device events.
+type DeviceEventFilter = rt.DeviceEventFilter
+
+const (
+	DeviceEventFilterAlways    = rt.DeviceEventFilterAlways
+	DeviceEventFilterUnfocused = rt.DeviceEventFilterUnfocused
+	DeviceEventFilterNever     = rt.DeviceEventFilterNever
+)
 
 // AppHandle is the live desktop application of a command, window or
 // webview. Its lifetime is independent of the invoking document. Each
@@ -59,6 +79,8 @@ type AppHandle interface {
 	AvailableMonitors() ([]Monitor, error)
 	CursorPosition() (PhysicalPositionF64, error)
 	SetTheme(*WindowTheme)
+	SetDeviceEventFilter(DeviceEventFilter)
+	SetActivationPolicy(ActivationPolicy) error
 	SetDockVisibility(bool) error
 	Show() error
 	Hide() error

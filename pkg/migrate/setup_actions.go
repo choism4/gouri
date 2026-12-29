@@ -24,7 +24,7 @@ type setupStep struct {
 	menu              *menuNode
 	menuAction        string
 	menuHandler       string
-	eventHandler      string
+	statement         string
 	trayHandler       string
 	build             *setupWindow
 	label             string
@@ -305,13 +305,18 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 			continue
 		}
 		if pending == nil && len(menus.locals) == 0 {
+			if code := p.appControl(stmt); code != "" {
+				step.statement = code
+				steps = append(steps, step)
+				continue
+			}
 			if code := p.setupEmission(stmt, bindings); code != "" {
-				step.eventHandler = code
+				step.statement = code
 				steps = append(steps, step)
 				continue
 			}
 			if code := p.changeScheme(stmt); code != "" {
-				step.eventHandler = code
+				step.statement = code
 				steps = append(steps, step)
 				continue
 			}
@@ -325,7 +330,7 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 				continue
 			}
 			if code, n := menus.nativeListener(stmt, body[pos:], masked[pos:], bindings); code != "" {
-				step.eventHandler = code
+				step.statement = code
 				steps = append(steps, step)
 				pos += n
 				continue
@@ -395,7 +400,7 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 					if code == "" {
 						return nil, false
 					}
-					step.eventHandler = code
+					step.statement = code
 					steps = append(steps, step)
 					continue
 				}
@@ -719,8 +724,8 @@ func writeSetupSteps(code *strings.Builder, steps []*setupStep) {
 			fmt.Fprintf(code, "gourirt.Manage(app,%s)\n", step.managed)
 			continue
 		}
-		if step.eventHandler != "" {
-			code.WriteString(step.eventHandler)
+		if step.statement != "" {
+			code.WriteString(step.statement)
 			continue
 		}
 		if step.tray != nil {
