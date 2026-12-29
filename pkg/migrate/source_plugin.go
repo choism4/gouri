@@ -18,6 +18,8 @@ type pluginProtocol struct {
 type sourcePlugin struct {
 	pageExpr, navigationExpr, windowExpr, viewExpr string
 	setupExpr, eventExpr, dropExpr                 string
+	configExpr                                     string
+	setup                                          *pluginSetupHook
 	protocols                                      []pluginProtocol
 	callbacks                                      []string
 	start, end, line, handler                      int
@@ -45,10 +47,17 @@ func (fn *pluginFunction) sourcePluginHandlers(masked string, m *rustModule, imp
 			continue
 		}
 		open := start[1] - 1
+		config := "()"
 		if masked[open] == '<' {
 			end, _ := matchBalanced(masked, open, '<', '>')
 			if end <= open+1 || end > len(masked) || masked[end-1] != '>' {
 				continue
+			}
+			args := menuArgs(body[open+1 : end-1])
+			if len(args) == 2 {
+				config = args[1]
+			} else if len(args) != 1 {
+				config = ""
 			}
 			next := pluginAfterGenerics.FindStringIndex(masked[end:])
 			if next == nil {
@@ -60,7 +69,7 @@ func (fn *pluginFunction) sourcePluginHandlers(masked string, m *rustModule, imp
 		if pos <= open+1 || pos > len(masked) || masked[pos-1] != ')' {
 			continue
 		}
-		p := &sourcePlugin{scope: scope, start: start[0], file: fn.file, line: line + strings.Count(body[:start[0]], "\n"), nameExpr: strings.TrimSuffix(strings.TrimSpace(body[open+1:pos-1]), ",")}
+		p := &sourcePlugin{scope: scope, configExpr: config, start: start[0], file: fn.file, line: line + strings.Count(body[:start[0]], "\n"), nameExpr: strings.TrimSuffix(strings.TrimSpace(body[open+1:pos-1]), ",")}
 		for {
 			method := setupMethod.FindStringSubmatch(masked[pos:])
 			if method == nil {
@@ -112,18 +121,18 @@ func (fn *pluginFunction) sourcePluginHandlers(masked string, m *rustModule, imp
 // A no-argument plugin factory can live in a different module from the
 // builder that installs it. Require the builder to be the returned value,
 // not one of several expressions under a condition or in a callback.
-var factoryBody = regexp.MustCompile(`^\s*(\w+)\s*(?:<[^{}();]*>)?\s*\(\s*\)\s*->\s*[^;{}]+\{`)
+var factoryBody = regexp.MustCompile(`^\s*(\w+)\s*(?:<[^{}();]*>)?\s*\(\s*\)\s*->\s*([^;{}]+)\{`)
 var factoryUse = regexp.MustCompile(`^\s*use\b[^;]+;`)
 var factoryCall = regexp.MustCompile(`^((?:[a-zA-Z_]\w*\s*::\s*)*[a-zA-Z_]\w*)\s*(?:::\s*<[^;{}()]*>)?\s*\(\s*\)$`)
 
-func (p *sourcePlugin) factory(body string) string {
+func (p *sourcePlugin) factory(body string) (name, config string) {
 	if !p.built {
-		return ""
+		return "", ""
 	}
 	prefix := body[:p.start]
 	m := factoryBody.FindStringSubmatch(prefix)
 	if m == nil {
-		return ""
+		return "", ""
 	}
 	prefix = prefix[len(m[0]):]
 	for {
@@ -137,12 +146,20 @@ func (p *sourcePlugin) factory(body string) string {
 	if strings.TrimSpace(prefix) == "return" {
 		tail = strings.TrimSpace(strings.TrimPrefix(tail, ";"))
 	} else if strings.TrimSpace(prefix) != "" {
-		return ""
+		return "", ""
 	}
 	if tail != "}" {
-		return ""
+		return "", ""
 	}
-	return m[1]
+	// Rust can infer the plugin config from a factory's return type
+	// even when neither the builder nor the callback names the type.
+	typ, args, found := strings.Cut(strings.TrimSpace(m[2]), "<")
+	if found && strings.HasSuffix(args, ">") && p.scope.pluginPath(strings.TrimSpace(typ)) == "tauri::plugin::TauriPlugin" {
+		if params := menuArgs(args[:len(args)-1]); len(params) == 2 {
+			config = params[1]
+		}
+	}
+	return m[1], config
 }
 
 // PluginStore::register removes a previous plugin of the same name and
@@ -191,8 +208,9 @@ func (p *sourcePlugin) resolveCallbacks(b pluginBuilder) {
 	}
 	p.callbacks = append(p.callbacks, protocols...)
 	if p.setupExpr != "" {
-		if code, ok := b.pluginSetupHandler(p.setupExpr); !ok || code != "" {
-			add("setup", "Setup", code)
+		p.setup = b.pluginSetupHandler(p.setupExpr, p.configExpr)
+		if p.setup == nil {
+			p.hooks = append(p.hooks, "setup")
 		}
 	}
 	if p.eventExpr != "" {
@@ -242,6 +260,7 @@ func (b *pluginBuilder) pluginDropHandler(expr string) (string, bool) {
 
 func resolveSourcePlugins(raw *rawRustScan, project string) {
 	symbols := defaultSymbols(raw.modules)
+	var records *stateRecords
 	factories := newRustSymbols[sourcePlugin](raw.modules)
 	var builders []*sourcePlugin
 	var functions *rustSymbols[protocolFunction]
@@ -259,6 +278,16 @@ func resolveSourcePlugins(raw *rawRustScan, project string) {
 					b.protocols = functions
 				}
 				p.name, _ = strconv.Unquote(b.label(p.nameExpr))
+				name, config := p.factory(fn.body)
+				if config != "" && (p.configExpr == "()" || p.configExpr == "_") {
+					p.configExpr = config
+				}
+				if p.setupExpr != "" {
+					if records == nil {
+						records = indexStateRecords(raw)
+					}
+					b.configRecords = records
+				}
 				p.resolveCallbacks(b)
 				if p.scriptExpr != "" {
 					p.script = b.script(p.scriptExpr, ".js", ".mjs")
@@ -269,7 +298,7 @@ func resolveSourcePlugins(raw *rawRustScan, project string) {
 				if _, all := fn.target.onDesktop(); !all {
 					continue
 				}
-				if name := p.factory(fn.body); name != "" {
+				if name != "" {
 					key := m.path + "::" + name
 					if _, seen := factories.paths[key]; seen {
 						factories.paths[key] = nil

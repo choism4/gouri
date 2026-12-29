@@ -575,10 +575,10 @@ func TestSourcePluginSetupCallback(t *testing.T) {
 		t.Fatal(err)
 	}
 	code := string(b)
-	if strings.Contains(strings.Join(r.Warnings, " "), "callbacks (setup)") || strings.Contains(main, `"route-result"`) || strings.Contains(main, `"Ready"`) || !strings.Contains(main, "gourirt.RegisterPlugin(") || strings.Count(code, "target.Setup(") != 2 {
+	if strings.Contains(strings.Join(r.Warnings, " "), "callbacks (setup)") || strings.Contains(main, `"route-result"`) || strings.Contains(main, `"Ready"`) || !strings.Contains(main, "gourirt.RegisterPlugin(") || strings.Count(code, "gourirt.PluginSetup(target,") != 2 {
 		t.Fatalf("plugin and application setup crossed: %v\n%s", r.Warnings, code)
 	}
-	for _, want := range []string{`NewPluginBuilder("early")`, "target.Setup(func(app gourirt.AppHandle, _ json.RawMessage)", `gourirt.Manage(app, tauricmd.StaticStr("a static string"))`, "gourirt.Manage(app, uint32(48))", `events.Listen("route"`, `"route-result"`, `NewPluginBuilder("late")`, "target.Setup(", `gourirt.GetWebviewWindow(app, "main")`, `SetTitle("Ready")`, "handle.SetDockVisibility(true)"} {
+	for _, want := range []string{`NewPluginBuilder("early")`, "gourirt.PluginSetup(target, func(app gourirt.AppHandle, api *gourirt.PluginAPI[gourirt.PluginUnit])", `gourirt.Manage(app, tauricmd.StaticStr("a static string"))`, "gourirt.Manage(app, uint32(48))", `events.Listen("route"`, `"route-result"`, `NewPluginBuilder("late")`, "gourirt.PluginSetup(target,", `gourirt.GetWebviewWindow(app, "main")`, `SetTitle("Ready")`, "handle.SetDockVisibility(true)"} {
 		_, rest, ok := strings.Cut(code, want)
 		if !ok {
 			t.Fatalf("missing %s in %s", want, code)
@@ -613,8 +613,115 @@ func TestSourcePluginSetupFallback(t *testing.T) {
 			t.Fatal(err)
 		}
 		warned := strings.Contains(strings.Join(r.Warnings, " "), `port plugin "test" callbacks (setup)`)
-		if warned != tt.manual || strings.Contains(string(b), "target.Setup(") || strings.Contains(main, "gourirt.WithSetup(") {
+		if warned != tt.manual || strings.Contains(string(b), "gourirt.PluginSetup(target,") == tt.manual || strings.Contains(main, "gourirt.WithSetup(") {
 			t.Errorf("callback %s: %v", tt.body, r.Warnings)
+		}
+	}
+}
+
+func TestSourcePluginConfigRecords(t *testing.T) {
+	const source = `mod primary{
+ #[derive(Clone,serde::Deserialize)]
+ pub struct Settings{pub name:String,pub active:bool}
+ pub fn install()->tauri::plugin::TauriPlugin<tauri::Wry,Settings>{
+  tauri::plugin::Builder::<tauri::Wry,Settings>::new("primary")
+   .setup(|app,api|{
+     use tauri::Manager;
+     let window=app.get_webview_window("main").unwrap();
+     window.set_title(&api.config().name)?;
+     window.set_decorations(api.config().active)?;
+     Ok(())
+   }).build()
+ }
+}
+mod other{
+ #[derive(Clone,serde::Deserialize)]
+ pub struct Settings{pub name:String}
+ pub fn install()->tauri::plugin::TauriPlugin<tauri::Wry,Settings>{
+   use tauri::{Manager,plugin::Builder as Extension};
+   Extension::new("other")
+    .setup(|app,api|{
+     let window=app.get_webview_window("preview").unwrap();
+     window.set_title(&api.config().name)?;
+     Ok(())
+    }).build()
+ }
+}
+fn main(){tauri::Builder::default()
+ .setup(|app|{
+  app.handle().plugin(primary::install())?;
+  app.handle().plugin(other::install())?;
+  Ok(())
+ })
+ .run(tauri::generate_context!()).unwrap()
+}`
+	r, _ := pluginApp(t, setupActionsConfig, setupActionsCargo, source)
+	b, err := os.ReadFile(filepath.Join(r.OutputDir, "backend_migrated.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	code := string(b)
+	for _, want := range []string{"type OtherSettings struct", "type Settings struct", `NewPluginBuilder("primary")`, "*gourirt.PluginAPI[Settings]", "SetTitle(api.Config().Name)", "SetDecorations(api.Config().Active)", `NewPluginBuilder("other")`, "*gourirt.PluginAPI[OtherSettings]", "SetTitle(api.Config().Name)"} {
+		_, rest, ok := strings.Cut(code, want)
+		if !ok {
+			t.Fatalf("missing %q: %v\n%s", want, r.Warnings, code)
+		}
+		code = rest
+	}
+	vetGenerated(t, r.OutputDir)
+}
+
+func TestSourcePluginConfigAccess(t *testing.T) {
+	const src = `use tauri::{Manager,Emitter,plugin::{PluginApi as Api,Builder as Plugin}};
+ #[derive(Clone,serde::Deserialize)]
+ #[serde(rename_all="camelCase")]
+ struct Settings{title:String,allow_resize:bool,count:u8}
+ fn main(){tauri::Builder::default()
+ .plugin(Plugin::<tauri::Wry,Settings>::new("notes")
+  .setup(move |app:&tauri::AppHandle,api:Api<tauri::Wry,Settings>|{
+   let cfg=api.config();
+   app.manage(cfg.clone());
+   if let Some(w)=api.app().get_webview_window("main"){
+    w.set_title(cfg.title.as_str())?;
+    w.set_resizable(cfg.allow_resize)?;
+   }
+   app.emit("api.app()",api.config().title.clone())?;
+   Ok(())
+  }).build())
+ .plugin(Plugin::<tauri::Wry,String>::new("caption")
+  .setup(|_,api|{
+   if let Some(w)=api.app().get_webview_window("dialog"){
+    w.set_title(api.config())?;
+   }
+   Ok(())
+  }).build())
+ .run(tauri::generate_context!()).unwrap()
+ }`
+	run := func(s string) (Report, string) {
+		t.Helper()
+		r, _ := pluginApp(t, setupActionsConfig, setupActionsCargo, s)
+		data, err := os.ReadFile(filepath.Join(r.OutputDir, "backend_migrated.go"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r, string(data)
+	}
+	r, code := run(src)
+	for _, want := range []string{"*gourirt.PluginAPI[Settings]", "gourirt.Manage(app, *api.Config())", `GetWebviewWindow(app, "main")`, "SetTitle(api.Config().Title)", "SetResizable(api.Config().AllowResize)", `app.Emit("api.app()", api.Config().Title)`, "*gourirt.PluginAPI[string]", `GetWebviewWindow(app, "dialog")`, "SetTitle(*api.Config())"} {
+		if !strings.Contains(code, want) {
+			t.Fatalf("missing %q: %v\n%s", want, r.Warnings, code)
+		}
+	}
+	vetGenerated(t, r.OutputDir)
+	for _, body := range []string{
+		`let cfg=other.config();`,
+		`let cfg=api.config();let cfg=app.get_webview_window("main").unwrap();`,
+		`let cfg=api.config();let api=app.get_webview_window("main").unwrap();`,
+		`let cfg=api.config();log(cfg);`,
+	} {
+		r, code := run(strings.Replace(src, "let cfg=api.config();", body, 1))
+		if strings.Contains(code, "*gourirt.PluginAPI[Settings]") || !strings.Contains(code, "*gourirt.PluginAPI[string]") || !strings.Contains(strings.Join(r.Warnings, " "), `port plugin "notes" callbacks (setup)`) {
+			t.Errorf("partial setup for %s: %v", body, r.Warnings)
 		}
 	}
 }

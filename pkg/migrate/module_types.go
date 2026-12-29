@@ -582,6 +582,16 @@ func (idx *moduleTypes) resolve(raw *rawRustScan) {
 			}
 		}
 	}
+	// A plugin configuration can be the only reference to an otherwise
+	// unused record with the same short name in another module.
+	for _, p := range raw.sourcePlugins {
+		if p.setup != nil && p.setup.recordPath != "" {
+			if rec := idx.paths[p.setup.recordPath]; rec != nil {
+				rec.used = true
+				p.setup.typ = rec.goName
+			}
+		}
+	}
 	for i := range raw.structs {
 		s := &raw.structs[i]
 		if s.used {

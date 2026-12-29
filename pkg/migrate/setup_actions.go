@@ -319,7 +319,7 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 				steps = append(steps, step)
 				continue
 			}
-			if !p.handleSetup && p.pluginStatement(stmt, step) {
+			if p.pluginConfig == nil && p.pluginStatement(stmt, step) {
 				steps = append(steps, step)
 				continue
 			}
@@ -577,13 +577,17 @@ func (b *pluginBuilder) windowAction(expr string, bindings map[string]*setupStep
 	case "set_resizable", "set_enabled", "set_decorations", "set_maximizable", "set_minimizable",
 		"set_closable", "set_shadow", "set_always_on_top", "set_always_on_bottom", "set_visible_on_all_workspaces",
 		"set_fullscreen", "set_simple_fullscreen", "set_cursor_grab", "set_skip_taskbar", "set_content_protected", "set_focusable", "set_ignore_cursor_events", "set_cursor_visible":
-		if arg = b.setupLiteral(arg, "bool"); arg == "" {
+		if val := b.configValue(arg, "bool"); val != "" {
+			arg = val
+		} else if arg = b.setupLiteral(arg, "bool"); arg == "" {
 			return "", false
 		}
 	case "eval":
 		arg = b.script(arg, ".js", ".mjs", ".cjs")
 	case "set_title":
-		if value := setupURLValue(arg, bindings, true); value != "" {
+		if value := b.configValue(arg, "string"); value != "" {
+			arg = value
+		} else if value := setupURLValue(arg, bindings, true); value != "" {
 			arg = value
 		} else {
 			arg = b.label(arg)

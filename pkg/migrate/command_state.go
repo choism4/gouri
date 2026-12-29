@@ -275,7 +275,11 @@ func (p *setupParser) managedStatement(stmt string) string {
 	if end != len(stmt) || end <= len(m[0]) || stmt[end-1] != ')' {
 		return ""
 	}
-	_, value := p.managedValue(stmt[len(m[0]) : end-1])
+	arg := stmt[len(m[0]) : end-1]
+	if value := p.configValue(arg, "manage"); value != "" {
+		return value
+	}
+	_, value := p.managedValue(arg)
 	return value
 }
 

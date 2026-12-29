@@ -257,7 +257,14 @@ command implementations under the same name and unknown hooks manually.
 A plugin's `setup(|app, api| …)` runs when that plugin initializes.
 Migration keeps supported state registration, event subscriptions,
 emissions and updates to existing windows in that callback. A later
-`setup` replaces the previous one. Use `PluginBuilder.Setup` to receive raw JSON.
+`setup` replaces the previous one. The generated code reads configuration
+at registration time. For example, a typed `PluginApi` can provide a
+window title and a resizable flag through `api.config()` or a leading
+`let cfg = api.config();` binding. Migration also recognizes
+`app.manage(api.config().clone())` with a known settings record.
+Check the migration report for callbacks that require a manual port.
+
+Use `PluginBuilder.Setup` to receive raw JSON.
 For typed configuration, `gourirt.PluginSetup` decodes `plugins.<name>`
 before calling the hook. Use `gourirt.PluginUnit` for Rust's default `()`.
 An absent section decodes as `null`. Invalid settings fail registration.

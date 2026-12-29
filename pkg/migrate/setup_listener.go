@@ -42,7 +42,7 @@ func (p *menuParser) nativeListener(stmt, rest, masked string, lookup func(strin
 	}
 	capture := ""
 	clone := p.app + ".handle().clone()"
-	if p.handleSetup {
+	if p.pluginConfig != nil {
 		clone = p.app + ".clone()"
 	}
 	if decl := setupLet.FindStringSubmatch(stmt); decl != nil && strings.Join(strings.Fields(stmt[len(decl[0]):]), "") == clone {
@@ -270,6 +270,9 @@ func (p *setupParser) setupEmission(stmt string, bindings map[string]*setupStep)
 	receiver, tail := stmt[m[2]:m[3]], stmt[m[4]:]
 	target := "app"
 	h := desktopListener{pluginBuilder: p.pluginBuilder, app: receiver, event: "_", boundValue: func(expr string) string {
+		if value := p.configValue(expr, "emit"); value != "" {
+			return value
+		}
 		return setupURLValue(expr, bindings, false)
 	}}
 	if receiver != p.app {

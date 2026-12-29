@@ -96,9 +96,10 @@ type pluginSetups map[string]pluginSetup
 type pluginBuilder struct {
 	protocols       *rustSymbols[protocolFunction]
 	deepLinks       bool
-	handleSetup     bool // plugin setup receives an AppHandle rather than an App
 	inSetup         bool
 	stateRecords    *stateRecords
+	configRecords   *stateRecords
+	pluginConfig    *setupConfig
 	project, file   string
 	plugin          translatedPlugin
 	scope           *rustModule

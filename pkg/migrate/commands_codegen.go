@@ -110,6 +110,9 @@ func emitSourcePlugin(buf *bytes.Buffer, plan normalizedCodegenPlan, p *sourcePl
 		}
 		fmt.Fprintf(buf, "target.%s(%s)\n", method, p.script)
 	}
+	if setup := p.setup; setup != nil {
+		fmt.Fprintf(buf, "gourirt.PluginSetup(target, func(app gourirt.AppHandle,api *gourirt.PluginAPI[%s])error{\n%sreturn nil\n})\n", setup.typ, setup.body)
+	}
 	for _, call := range p.callbacks {
 		fmt.Fprintf(buf, "target.%s\n", call)
 	}
