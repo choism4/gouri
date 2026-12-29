@@ -26,6 +26,8 @@ func collectSerdeStructOptions(s *moduleStruct, attrs []rustAttr) {
 			}
 			key, val, explicit := strings.Cut(part, "=")
 			switch strings.TrimSpace(key) {
+			case "tag", "into":
+				s.customOutput = true
 			case "transparent":
 				s.Shape = "transparent"
 			case "deny_unknown_fields":

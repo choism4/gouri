@@ -205,9 +205,20 @@ func ShellWithDecoder(lookup func(string) func([]byte) (string, error)) Plugin {
 // arguments and folder to started of the first one and ends. As in Tauri, add it before the other plugins. started does
 // not run on the main thread, and it does not bring a window forward by itself.
 func SingleInstance(started func(args []string, cwd string), opts ...SingleInstanceOption) Plugin {
+	if started == nil {
+		return SingleInstanceWithApp(nil, opts...)
+	}
+	return SingleInstanceWithApp(func(_ Manager, args []string, cwd string) { started(args, cwd) }, opts...)
+}
+
+// SingleInstanceWithApp passes the running instance to the callback,
+// as in tauri_plugin_single_instance::init. Use runtime.AppHandleFor
+// to look up the original window, including when it is currently hidden.
+// Treat forwarded arguments as input from another process.
+func SingleInstanceWithApp(started func(app Manager, args []string, cwd string), opts ...SingleInstanceOption) Plugin {
 	b := tauripluginsingleinstance.NewBuilder()
 	if started != nil {
-		b.Callback(func(_ *tauri.AppHandle, args []string, cwd string) { started(args, cwd) })
+		b.Callback(func(app *tauri.AppHandle, args []string, cwd string) { started(app, args, cwd) })
 	}
 	o := collect(opts)
 	if o.dbusID != "" {

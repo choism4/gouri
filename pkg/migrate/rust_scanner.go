@@ -97,8 +97,8 @@ func scanRustProjectWithCargo(srcTauriDir string, includeTests, forBackend bool,
 		for _, m := range combined.modules {
 			m.pluginAliases = aliases
 		}
-		builders = resolvePluginSetups(combined.modules, srcTauriDir)
 		records := indexStateRecords(&combined)
+		builders = resolvePluginSetups(combined.modules, srcTauriDir, records)
 		startup = resolveDesktopSetup(combined.modules, srcTauriDir, records)
 		records.include(&combined)
 	}
@@ -768,7 +768,7 @@ func parseStructFields(body string, structRenameAll serdeRename, skipNone, posit
 		var skipIf, defaultFunc string
 		var aliases, cfg []string
 		var hasDefault bool
-		var skipped, always, skipOut, skipIn, flatten bool
+		var skipped, always, skipOut, skipIn, flatten, customOutput bool
 		for _, fa := range fieldAttrs {
 			if fa == "serialize_always" {
 				always = true
@@ -803,6 +803,8 @@ func parseStructFields(body string, structRenameAll serdeRename, skipNone, posit
 					skipOut = true
 				case "skip_deserializing":
 					skipIn = true
+				case "with", "serialize_with":
+					customOutput = true
 				case "flatten":
 					flatten = true
 				case "skip_serializing_if":
@@ -838,6 +840,7 @@ func parseStructFields(body string, structRenameAll serdeRename, skipNone, posit
 			SkipSerializing:   skipOut,
 			SkipDeserializing: skipIn,
 			Flatten:           flatten,
+			customOutput:      customOutput,
 		})
 	}
 

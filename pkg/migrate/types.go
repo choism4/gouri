@@ -179,7 +179,8 @@ type RustStruct struct {
 
 // RustField represents a field inside a RustStruct.
 type RustField struct {
-	features rustFeatures // only when migrating a Cargo project
+	customOutput bool         // field serializer supplied by the application
+	features     rustFeatures // only when migrating a Cargo project
 
 	InputName         *string  `json:"inputName,omitempty"` // non-nil for a different deserialize key
 	bindingExpr       string   // binding type after resolving module imports

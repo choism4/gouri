@@ -16,6 +16,7 @@ type pluginSetup struct {
 	registrations   []commandTarget
 	before, call    string
 	unresolved      bool
+	instanceHandler bool
 	shortcutHandler bool
 	installerArgs   []string
 }
@@ -100,6 +101,7 @@ type pluginBuilder struct {
 	prefix          string // preceding Rust statements in the current function
 	symbols         rustSymbols[defaultItem]
 	opts            []builderOption
+	instanceCall    string
 	shortcutHandler bool
 	installerArgs   []string
 }
@@ -127,7 +129,7 @@ func consumeBuilderResult(body string, pos int) (int, bool) {
 	return end, true
 }
 
-func resolvePluginSetups(modules []*rustModule, project string) pluginSetups {
+func resolvePluginSetups(modules []*rustModule, project string, records *stateRecords) pluginSetups {
 	result := pluginSetups{}
 	registrations := map[string][]commandTarget{}
 	var indirect bool
@@ -150,10 +152,17 @@ func resolvePluginSetups(modules []*rustModule, project string) pluginSetups {
 			if !scope.pluginRegistrations(registrations, fn, masked, imports) {
 				indirect = true
 			}
-			// Both constructors take arguments, unlike Builder::new().
+			// These constructors take arguments, unlike Builder::new().
 			for _, m := range rustPluginCall.FindAllStringSubmatchIndex(masked, -1) {
 				local := scope.withImports(imports.at(m[0]))
 				switch local.pluginPath(body[m[2]:m[3]]) {
+				case "tauri_plugin_single_instance::init":
+					if _, seen := result["single-instance"]; seen || fn.conditional {
+						result["single-instance"] = pluginSetup{}
+						continue
+					}
+					b := pluginBuilder{scope: local, inSetup: fn.inSetup, plugin: known["tauri_plugin_single_instance::Builder"], symbols: items, stateRecords: records}
+					result["single-instance"] = b.instanceInit(body, masked, m[0], m[1]-1)
 				case "tauri_plugin_autostart::init":
 					if _, seen := result["autostart"]; seen || fn.conditional {
 						result["autostart"] = pluginSetup{unresolved: true}
@@ -177,7 +186,7 @@ func resolvePluginSetups(modules []*rustModule, project string) pluginSetups {
 				if !ok {
 					continue
 				}
-				b := pluginBuilder{scope: local, inSetup: fn.inSetup, plugin: plugin, symbols: items, project: project, file: fn.file}
+				b := pluginBuilder{scope: local, inSetup: fn.inSetup, plugin: plugin, symbols: items, project: project, file: fn.file, stateRecords: records}
 				conditionalSQL := plugin.name == "sql" && (fn.conditional || !directSQLPlugin(masked[:match[0]]))
 				conditionalBuilder := (plugin.name == "global-shortcut" || plugin.name == "single-instance" || plugin.name == "updater") && fn.conditional
 				if _, seen := result[plugin.name]; seen || conditionalSQL || conditionalBuilder || !b.chain(body, masked, match[0], match[1]) {
@@ -268,6 +277,13 @@ func (b *pluginBuilder) chain(body, masked string, start, pos int) bool {
 		}
 		arg := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(body[open+1:stop-1]), ","))
 		if method == "build" {
+			if b.plugin.name == "single-instance" {
+				if !b.startupRegistration(masked, start, stop) {
+					b.instanceCall = ""
+				} else if !seen["callback"] {
+					b.instanceCall = "tauriplugin.SingleInstance(nil)"
+				}
+			}
 			startup := b.plugin.name == "global-shortcut" || b.plugin.name == "updater"
 			configured := len(b.opts) > 0 || b.shortcutHandler || len(b.installerArgs) > 0
 			if startup && configured && !b.startupRegistration(masked, start, stop) {
@@ -294,6 +310,9 @@ func (b *pluginBuilder) chain(body, masked string, start, pos int) bool {
 			return false
 		}
 		seen[method] = true
+		if b.plugin.name == "single-instance" && method == "callback" && condition == "" {
+			b.instanceCall = b.instanceHandler(arg)
+		}
 		value, ok := b.option(method, arg)
 		if !ok {
 			return false
@@ -330,10 +349,15 @@ func (features rustFeatures) builderCondition(text string) (condition, rest stri
 }
 
 func (b *pluginBuilder) source() pluginSetup {
-	if len(b.opts) == 0 {
-		return pluginSetup{call: b.plugin.source}
-	}
 	if b.plugin.name == "single-instance" {
+		setup := pluginSetup{call: b.plugin.source}
+		if b.instanceCall != "" {
+			setup.call = b.instanceCall
+			setup.instanceHandler = true
+		}
+		if len(b.opts) == 0 {
+			return setup
+		}
 		// The first argument is the callback. Keep the D-Bus option
 		// separate from the options contributed by Cargo features.
 		option := b.opts[0]
@@ -343,7 +367,12 @@ func (b *pluginBuilder) source() pluginSetup {
 			before = fmt.Sprintf("\nvar instanceID tauriplugin.SingleInstanceOption\nif %s { instanceID = %s }\n", option.condition, value)
 			value = "instanceID"
 		}
-		return pluginSetup{before: before, call: strings.TrimSuffix(b.plugin.source, ")") + ", " + value + ")"}
+		setup.before = before
+		setup.call = strings.TrimSuffix(setup.call, ")") + ", " + value + ")"
+		return setup
+	}
+	if len(b.opts) == 0 {
+		return pluginSetup{call: b.plugin.source}
 	}
 	call := strings.TrimSuffix(b.plugin.source, "()")
 	variable := map[string]string{"window-state": "layoutOpts", "autostart": "loginOpts", "opener": "linkOpts", "log": "logOpts"}[b.plugin.name]
@@ -419,7 +448,7 @@ func (b *pluginBuilder) option(method, arg string) (string, bool) {
 	case "single-instance":
 		switch method {
 		case "callback":
-			// The report already asks for the application's callback.
+			// A custom callback does not invalidate a literal dbus_id.
 			return "", arg != ""
 		case "dbus_id":
 			if text := b.label(arg); text != "" {

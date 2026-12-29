@@ -78,6 +78,11 @@ func SingleInstance(func(args []string, cwd string), ...SingleInstanceOption) Pl
 	return Plugin{Name: "single-instance"}
 }
 
+// SingleInstanceWithApp does nothing on this system.
+func SingleInstanceWithApp(func(Manager, []string, string), ...SingleInstanceOption) Plugin {
+	return Plugin{Name: "single-instance"}
+}
+
 // SQLDriver is a placeholder on this system.
 type SQLDriver struct{}
 

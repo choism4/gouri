@@ -1,0 +1,271 @@
+package migrate
+
+import (
+	"fmt"
+	"regexp"
+	"slices"
+	"strings"
+)
+
+var instanceClosure = regexp.MustCompile(`^(?:move\s+)?\|\s*([a-zA-Z_]\w*)\s*,\s*([a-zA-Z_]\w*)\s*,\s*([a-zA-Z_]\w*)\s*,?\s*\|\s*`)
+
+func (b *pluginBuilder) instanceInit(body, masked string, start, open int) pluginSetup {
+	end, _ := matchBalanced(body, open, '(', ')')
+	if end <= open+1 || body[end-1] != ')' || !b.startupRegistration(masked, start, end) {
+		return pluginSetup{}
+	}
+	b.instanceCall = b.instanceHandler(body[open+1 : end-1])
+	return b.source()
+}
+
+type instanceListener struct {
+	*pluginBuilder
+	app, args, cwd string
+}
+
+// A second launch runs on the original process. In particular, the
+// window lookup belongs here, not in setup before the first window exists.
+func (b *pluginBuilder) instanceHandler(expr string) string {
+	expr = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(expr), ","))
+	m := instanceClosure.FindStringSubmatch(expr)
+	if m == nil {
+		return ""
+	}
+	h := instanceListener{b, m[1], m[2], m[3]}
+	body := strings.TrimSpace(expr[len(m[0]):])
+	if matchesOuterDelim(body, '{', '}') {
+		body = strings.TrimSpace(body[1 : len(body)-1])
+		if body == "" {
+			return "tauriplugin.SingleInstance(nil)"
+		}
+	}
+	if h.app == "_" || h.app == h.args || h.app == h.cwd || h.args == h.cwd && h.args != "_" {
+		return ""
+	}
+	code := h.block(body, "")
+	if code == "" {
+		return ""
+	}
+	return `tauriplugin.SingleInstanceWithApp(func(manager tauriplugin.Manager, args []string, cwd string){
+		app,err:=gourirt.AppHandleFor(manager)
+		if err!=nil{panic(err)}
+		` + code + "})"
+}
+
+func (h instanceListener) windowName(name string) bool {
+	return name != "" && name != "_" && name != h.app && name != h.args && name != h.cwd
+}
+
+func (h instanceListener) block(body, window string) string {
+	p := setupParser{pluginBuilder: h.pluginBuilder, app: h.app}
+	var code strings.Builder
+	for body != "" {
+		if guard := setupIfLet.FindStringSubmatch(body); guard != nil {
+			if guard[1] != "Some" || !h.windowName(guard[2]) || window != "" {
+				return ""
+			}
+			expr := body[len(guard[0]):]
+			label, end := p.lookup(expr)
+			block, tail, ok := eventBlock(strings.TrimSpace(expr[end:]))
+			if label == "" || !ok {
+				return ""
+			}
+			actions := h.block(block, guard[2])
+			if actions == "" {
+				return ""
+			}
+			fmt.Fprintf(&code, "if window,ok:=app.GetWebviewWindow(%s);ok{\n_ = window\n%s}\n", label, actions)
+			body = strings.TrimSpace(strings.TrimPrefix(tail, ";"))
+			continue
+		}
+		stmt := body
+		body = ""
+		if end := setupTerminator(maskRustLiterals(stmt)); end >= 0 {
+			body = strings.TrimSpace(stmt[end+1:])
+			stmt = strings.TrimSpace(stmt[:end])
+		}
+		if decl := setupLet.FindStringSubmatch(stmt); decl != nil {
+			stmt = strings.TrimSpace(stmt[len(decl[0]):])
+			if decl[1] != "_" {
+				if window != "" || !h.windowName(decl[1]) {
+					return ""
+				}
+				label, end := p.lookup(stmt)
+				stop, ok := consumeBuilderResult(stmt, end)
+				if label == "" || !ok || stop != len(stmt) || stmt[stop-1] == '?' {
+					return ""
+				}
+				window = decl[1]
+				fmt.Fprintf(&code, "window,ok:=app.GetWebviewWindow(%s)\nif !ok{panic(%q)}\n_ = window\n", label, "missing single-instance window")
+				continue
+			}
+		}
+		receiver, end := readIdent(stmt, 0)
+		tail := strings.TrimSpace(stmt[end:])
+		if receiver == "" || receiver != h.app && receiver != window {
+			return ""
+		}
+		target := "app"
+		var call string
+		var discard bool
+		// A chained lookup must happen at this call, even when a
+		// previous statement also looked up a window of the same label.
+		direct := false
+		if label, pos := p.lookup(stmt); label != "" {
+			stop, ok := consumeBuilderResult(stmt, pos)
+			if !ok || stmt[stop-1] == '?' {
+				return ""
+			}
+			fmt.Fprintf(&code, "{\nwindow,ok:=app.GetWebviewWindow(%s)\nif !ok{panic(%q)}\n", label, "missing single-instance window")
+			direct = true
+			tail = strings.TrimSpace(stmt[stop:])
+		}
+		if receiver == window || direct {
+			target = "window"
+			if method, ignore := h.eventWindowAction(tail); method != "" {
+				call, discard = "window."+method, ignore
+			}
+		}
+		if call == "" {
+			listener := desktopListener{pluginBuilder: h.pluginBuilder, app: receiver, event: "_", boundValue: h.payload}
+			if target == "window" && !direct {
+				listener.boundLabel = "window.Label()"
+			}
+			call, discard = listener.receiverCall(target, tail)
+			if call == "" {
+				return ""
+			}
+		}
+		if discard {
+			fmt.Fprintf(&code, "_ = %s\n", call)
+		} else {
+			fmt.Fprintf(&code, "if err:=%s;err!=nil{panic(err)}\n", call)
+		}
+		if direct {
+			code.WriteString("}\n")
+		}
+	}
+	return code.String()
+}
+
+// An argument vector, a working directory, and a tuple of those values
+// have different wire shapes. Never concatenate the arguments as text.
+func (h instanceListener) payload(expr string) string {
+	expr = strings.TrimSpace(strings.TrimPrefix(expr, "&"))
+	if matchesOuterDelim(expr, '(', ')') {
+		parts := menuArgs(strings.TrimSuffix(strings.TrimSpace(expr[1:len(expr)-1]), ","))
+		if len(parts) != 2 {
+			return ""
+		}
+		for i, part := range parts {
+			parts[i] = h.value(part)
+			if parts[i] == "" {
+				return ""
+			}
+		}
+		return "[]any{" + strings.Join(parts, ",") + "}"
+	}
+	if strings.Contains(expr, "!") {
+		return h.jsonPayload(expr)
+	}
+	if strings.Contains(expr, "{") {
+		return h.record(expr)
+	}
+	return h.value(expr)
+}
+
+func (h instanceListener) value(expr string) string {
+	s := strings.TrimPrefix(strings.Join(strings.Fields(expr), ""), "&")
+	s = strings.TrimSuffix(s, ".clone()")
+	if s == h.args && h.args != "_" {
+		return "args"
+	}
+	if h.cwd != "_" && (s == h.cwd || s == h.cwd+".as_str()") {
+		return "cwd"
+	}
+	return ""
+}
+
+// Resolve the declaration before accepting a struct literal. Its wire
+// keys are the Serialize names, which can differ from the Rust fields
+// and from the keys accepted by Deserialize.
+func (h instanceListener) record(expr string) string {
+	i := strings.IndexByte(expr, '{')
+	if i <= 0 || h.stateRecords == nil {
+		return ""
+	}
+	rec := h.stateRecords.lookup(h.scope, pathSeparator.ReplaceAllString(strings.TrimSpace(expr[:i]), "::"))
+	if rec == nil || rec.managed || rec.Shape != "" || rec.customOutput || !slices.ContainsFunc(rec.Derives, func(s string) bool { return lastRustName(s) == "Serialize" }) {
+		return ""
+	}
+	fields, rest, ok := eventBlock(expr[i:])
+	if !ok || rest != "" {
+		return ""
+	}
+	values := map[string]string{}
+	for _, pair := range menuArgs(strings.TrimSuffix(fields, ",")) {
+		name, value, assigned := strings.Cut(pair, ":")
+		name = strings.TrimSpace(name)
+		if !assigned {
+			value = name
+		}
+		v := h.value(value)
+		if v == "" || values[name] != "" {
+			return ""
+		}
+		values[name] = v
+	}
+	if len(values) != len(rec.Fields) {
+		return ""
+	}
+	var fieldsGo, valuesGo []string
+	keys := map[string]bool{}
+	for i, f := range rec.Fields {
+		v := values[f.RustName]
+		if v == "" || len(f.Cfg) > 0 || f.customOutput || f.Flatten || f.SkipSerializingIf != "" || f.SkipSerializing || f.Skipped {
+			return ""
+		}
+		typ := strings.Join(strings.Fields(f.RustType), "")
+		if v == "args" && typ != "Vec<String>" || v == "cwd" && typ != "String" {
+			return ""
+		}
+		if !eventKey.MatchString(f.JSONName) || keys[f.JSONName] {
+			return ""
+		}
+		keys[f.JSONName] = true
+		fieldsGo = append(fieldsGo, fmt.Sprintf("Value%d any `json:%q`", i, f.JSONName))
+		valuesGo = append(valuesGo, v)
+	}
+	return "struct{" + strings.Join(fieldsGo, ";") + "}{" + strings.Join(valuesGo, ",") + "}"
+}
+
+var eventKey = regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$`)
+
+// json! with string keys and the unmodified launch values.
+func (h instanceListener) jsonPayload(expr string) string {
+	name, raw, ok := strings.Cut(expr, "!")
+	if !ok || h.scope.pluginPath(strings.TrimSpace(name)) != "serde_json::json" {
+		return ""
+	}
+	raw = strings.TrimSpace(raw)
+	if !matchesOuterDelim(raw, '(', ')') {
+		return ""
+	}
+	fields, rest, ok := eventBlock(strings.TrimSpace(raw[1 : len(raw)-1]))
+	if !ok || rest != "" {
+		return ""
+	}
+	var items []string
+	keys := map[string]bool{}
+	for _, pair := range menuArgs(strings.TrimSuffix(fields, ",")) {
+		k, expr, has := strings.Cut(pair, ":")
+		key, ok := extractRustStringLiteral(strings.TrimSpace(k))
+		value := h.value(expr)
+		if !has || !ok || keys[key] || value == "" {
+			return ""
+		}
+		keys[key] = true
+		items = append(items, fmt.Sprintf("%q:%s", key, value))
+	}
+	return "map[string]any{" + strings.Join(items, ",") + "}"
+}

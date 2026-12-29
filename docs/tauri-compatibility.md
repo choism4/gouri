@@ -362,10 +362,23 @@ writes when updating an app from those versions.
 For `tauri-plugin-single-instance`, migration keeps the `semver` and
 `deep-link` features and a literal Linux `dbus_id`. Check the generated
 `tauriplugin.SingleInstanceSemver()`, `tauriplugin.ForwardDeepLinks()`
-and `tauriplugin.DBusID` options. Port the callback to Go, including any
-window activation. Keep `Cargo.lock` available during migration so an
-existing instance and a migrated one can communicate. Check these cases
-before relying on the callback:
+and `tauriplugin.DBusID` options. Keep `Cargo.lock` available during
+migration so an existing instance and a migrated one can communicate.
+
+For direct `init` and `Builder::callback` registrations, migration
+recognizes window lookups, show, unminimize, focus, title changes and
+`emit` or `emit_to` calls using the argument vector and working directory.
+This includes tuples, simple `Serialize` records with field renames,
+and `serde_json::json!` objects with literal keys. The original application
+receives the event and looks up its window on each launch. An empty
+callback does nothing beyond the plugin's own deep-link handling.
+
+Port custom conditions, logging, serializers or application logic as one
+callback with `tauriplugin.SingleInstanceWithApp`. Its first argument
+is a `tauriplugin.Manager`. Call `gourirt.AppHandleFor(manager)` to get
+the original app handle. The callback does not run on the main thread.
+Treat arguments and paths from another process as untrusted input.
+Check these cases before relying on the callback.
 
 - With plugin 2.2.1 through 2.3.0 and `zbus` 5.9 or later in the 5.x
   series, a new Linux process takes over the bus name. Both processes
@@ -990,7 +1003,7 @@ Keep the original host, request callback and window URL.
 | `plugin-autostart` | Partial | `tauriplugin.Autostart()` makes the same entry as Tauri, with the name of the application, so it finds the one of an earlier version made with Tauri. `pkg/plugin/autostart` names its entry after the identifier |
 | `plugin-window-state` | Partial | Built-in; audit saved-state coverage |
 | `plugin-deep-link` | Partial | `tauriplugin.DeepLink()` makes the same entries in the registry and in `~/.local/share/applications` as Tauri. On Windows and Linux a URL starts a second process; add `tauriplugin.ForwardDeepLinks()` to `SingleInstance` to pass it to the first, as the feature `deep-link` of the crate does. macOS takes the schemes from the bundle |
-| `plugin-single-instance` | Partial | Port the callback and check the version-specific forwarding behavior above. To bring the window forward, show it, unminimize it and set focus in the callback. |
+| `plugin-single-instance` | Partial | Simple launch callbacks keep the running app, window actions and payload. Check unsupported callback logic and version-specific forwarding behavior above. |
 | `plugin-updater` | Implemented | Minisign (Ed25519) signed updates via Tauri-format endpoints/`latest.json`; signatures are **mandatory** unless explicitly opted out via an unsafe API; keys interchangeable with `tauri signer`; updater artifacts verified in CI against tauri-plugin-updater's own code |
 | `plugin-store` | Partial | Built-in store; audit atomicity/options parity |
 | `plugin-sql` | Partial | `tauriplugin.SQL()` uses SQLite. `SQLDrivers` selects SQLite, MySQL and PostgreSQL in any combination. Uses SQLx 0.8.6 migration history and the original npm package. System SQLite versions can differ. Use `SQLLibrary` for the application’s own library and `OpenSQL` to access a pool from Go. Desktop coverage is described below. |

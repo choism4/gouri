@@ -24,7 +24,8 @@ type rustModule struct {
 }
 
 type moduleStruct struct {
-	defaultFunc string
+	customOutput bool // shape depends on a serde tag or an application conversion
+	defaultFunc  string
 	RustStruct
 	scope      *rustModule
 	rustName   string
