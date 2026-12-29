@@ -124,3 +124,37 @@ func TestBackendInvalidParents(t *testing.T) {
 		t.Fatal("accepted a nil callback")
 	}
 }
+
+func TestBackendBlockingSelectionsAndCallbacks(t *testing.T) {
+	f := newFake(t)
+	f.picked = []string{"notes", "draft"}
+	files := f.File()
+	for name, selectMany := range map[string]func() (*[]string, error){"files": files.BlockingPickFiles, "folders": files.BlockingPickFolders} {
+		values, err := selectMany()
+		if err != nil || values == nil || !reflect.DeepEqual(*values, f.picked) || f.kind != name {
+			t.Fatalf("%s: %v %v", name, values, err)
+		}
+		f.picked = nil
+		if canceled, err := selectMany(); err != nil || canceled != nil {
+			t.Fatalf("canceled %s: %v %v", name, canceled, err)
+		}
+		f.picked = []string{"notes", "draft"}
+	}
+	for name, show := range map[string]func(func(*string)) error{"file": files.PickFile, "folder": files.PickFolder, "save": files.SaveFile} {
+		ch := make(chan *string)
+		if err := show(func(v *string) { ch <- v }); err != nil {
+			t.Fatal(err)
+		}
+		if got := <-ch; got == nil || *got != "notes" || f.kind != name {
+			t.Fatalf("%s: %v", name, got)
+		}
+	}
+	f.result = rfd.MessageDialogResult{Kind: rfd.ResultYes}
+	answer := make(chan bool)
+	if err := f.Message("Save?").Buttons(MessageDialogButtons{Kind: rfd.YesNo}).Show(func(v bool) { answer <- v }); err != nil {
+		t.Fatal(err)
+	}
+	if !<-answer {
+		t.Fatal("Yes returned false")
+	}
+}
