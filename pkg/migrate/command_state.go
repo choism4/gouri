@@ -41,6 +41,11 @@ func (idx *moduleTypes) resolveManagedType(m *rustModule, expr string, outer boo
 		return idx.resolveManagedType(m, args[0], false, seen)
 	}
 	path := m.importedPath(base)
+	if len(args) == 1 && (path == "std::vec::Vec" || path == "alloc::vec::Vec" || (path == "Vec" && idx.lookup(m, base) == nil)) {
+		if t := idx.resolveManagedType(m, args[0], false, seen); t == "u8" {
+			return "std::vec::Vec<u8>"
+		}
+	}
 	if len(args) == 1 && (path == "std::sync::Mutex" || path == "std::sync::RwLock") {
 		return path + "<" + idx.resolveManagedType(m, args[0], false, seen) + ">"
 	}
@@ -68,6 +73,8 @@ func managedScalar(s string) string {
 		return "float" + s[1:]
 	case "bool":
 		return "bool"
+	case "std::vec::Vec<u8>":
+		return "tauricmd.Bytes"
 	case "String", "std::string::String":
 		return "string"
 	}
@@ -276,6 +283,9 @@ func (p *setupParser) managedStatement(stmt string) string {
 		return ""
 	}
 	arg := stmt[len(m[0]) : end-1]
+	if value := p.fileState(arg); value != "" {
+		return value
+	}
 	if value := p.configValue(arg, "manage"); value != "" {
 		return value
 	}

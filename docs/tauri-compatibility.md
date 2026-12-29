@@ -1360,6 +1360,15 @@ lookups. For a manual port, `gourirt.JoinPath` preserves Rust
 path components, including `..`. Check unsupported setup callbacks as a
 whole before relying on their permissions.
 
+Setup can use `fs().read_to_string(path)` or `fs().read(path)` to load
+a title or initialize `State<String>` and `State<Vec<u8>>`. The generated
+code uses `tauriplugin.FSFor(app)` for native reads. These reads do not
+grant webviews access to the file. Bytes use `tauricmd.Bytes`, so a
+command returning the stored vector sends an array of numbers to JS.
+Supported branches include `if let Ok(value)`, `is_ok`, `is_err`, and
+length or emptiness checks on the loaded value. A missing file can
+fall back to `unwrap_or_default()` or a literal string via `unwrap_or`.
+
 Use `tauriplugin.FSScope(app)` for `app.fs_scope()` and
 `tauriplugin.AssetProtocolScope(app)` for `app.asset_protocol_scope()`.
 The same setup translations work for `asset_protocol_scope()` with the

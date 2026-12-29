@@ -43,8 +43,22 @@ func (p *setupParser) readStoreValue(expr string, step *setupStep) int {
 	return end
 }
 
-var storeLengthComparison = regexp.MustCompile(`^(==|!=|>=|<=|>|<)\s*([0-9][0-9_]*(?:usize)?)$`)
+var setupLengthComparison = regexp.MustCompile(`^(==|!=|>=|<=|>|<)\s*([0-9][0-9_]*(?:usize)?)$`)
 var storeAsBool = regexp.MustCompile(`^\|\s*(\w+)\s*\|\s*(\w+)\s*\.\s*as_bool\s*\(\s*\)$`)
+
+// Rust String and Vec<u8> lengths and Store::length return usize. Keep
+// literal comparisons valid on 32-bit hosts.
+func lengthCondition(value, expr string) string {
+	cmp := setupLengthComparison.FindStringSubmatch(strings.TrimSpace(expr))
+	if cmp == nil {
+		return ""
+	}
+	count := strings.ReplaceAll(strings.TrimSuffix(cmp[2], "usize"), "_", "")
+	if n, err := strconv.ParseUint(count, 10, 31); err == nil {
+		return value + cmp[1] + strconv.FormatUint(n, 10)
+	}
+	return ""
+}
 
 // Evaluate preferences at startup, after all preceding writes. Only
 // accept complete predicates on known store handles.
@@ -71,13 +85,7 @@ func (p *setupParser) storeCondition(expr string, step *setupStep) bool {
 		if negate || arg != "" {
 			return false
 		}
-		if cmp := storeLengthComparison.FindStringSubmatch(strings.TrimSpace(expr[end:])); cmp != nil {
-			// Length returns int. Keep the literal valid on 32-bit hosts.
-			count := strings.ReplaceAll(strings.TrimSuffix(cmp[2], "usize"), "_", "")
-			if n, err := strconv.ParseUint(count, 10, 31); err == nil {
-				step.guard = handle + ".Length()" + cmp[1] + strconv.FormatUint(n, 10)
-			}
-		}
+		step.guard = lengthCondition(handle+".Length()", expr[end:])
 	case "get":
 		key := p.label(arg)
 		if key == "" {

@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-var fileScopeCall = regexp.MustCompile(`\.\s*(?:fs_scope|asset_protocol_scope)\s*\(`)
+var fsSetupCall = regexp.MustCompile(`\.\s*(?:fs|fs_scope|asset_protocol_scope)\s*\(`)
 
 // Scope, path and AppHandle locals live only in the block that introduced
 // them. The Go names come from the statement number, not the Rust source.
@@ -53,6 +53,12 @@ func (p *setupParser) scopeReceiver(expr string, index string) (fsBinding, int, 
 	}
 	var getter string
 	switch method {
+	case "fs":
+		if !p.hasFS {
+			return receiver, pos, ""
+		}
+		handle := "files" + index
+		return fsBinding{"files", handle}, end, handle + ",err:=tauriplugin.FSFor(app)\nif err!=nil{return err}\n"
 	case "fs_scope":
 		if !p.hasFS {
 			return receiver, pos, ""
@@ -95,7 +101,10 @@ func (p *setupParser) fsStatement(stmt string, id int) (string, bool) {
 			return code + "_=" + ref + "\n", true
 		}
 	}
-	if receiver.kind == "scope" {
+	if receiver.kind == "files" && pos != len(stmt) {
+		return p.bindFileRead(stmt, name, id)
+	}
+	if receiver.kind == "scope" || receiver.kind == "files" {
 		if bind {
 			if pos != len(stmt) {
 				return "", false
@@ -242,12 +251,18 @@ func (p *setupParser) fsCondition(expr string, step *setupStep) bool {
 	if p.fsVars == nil {
 		return false
 	}
+	if p.fileReadCondition(expr, step) {
+		return true
+	}
 	terms := 0
 	var setup strings.Builder
 	condition := predicateExpression(p.app, expr, func(_, test string) string {
 		terms++
 		receiver, pos, pre := p.scopeReceiver(test, fmt.Sprintf("%d_%d", step.id, terms))
 		setup.WriteString(pre)
+		if receiver.kind == "text" || receiver.kind == "bytes" {
+			return fileSizeCondition(receiver, test, pos)
+		}
 		if receiver.kind != "scope" {
 			return ""
 		}

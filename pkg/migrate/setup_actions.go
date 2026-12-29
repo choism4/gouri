@@ -34,6 +34,7 @@ type setupStep struct {
 	call              string
 	guard             string
 	guardSetup        string
+	fileRead          fsBinding
 }
 
 // Referencing a binding requires its lookup or creation to keep the handle.
@@ -83,7 +84,7 @@ func (b pluginBuilder) setupWindowCalls(body string, fn pluginFunction) []*setup
 		return nil
 	}
 	p := setupParser{pluginBuilder: &b, app: app, plugins: plugins}
-	if fileScopeCall.MatchString(maskRustLiterals(rest[:end[0]])) {
+	if fsSetupCall.MatchString(maskRustLiterals(rest[:end[0]])) {
 		p.fsVars = map[string]fsBinding{}
 	}
 	steps, ok := p.block(rest[:end[0]], map[string]*setupStep{})
@@ -110,6 +111,14 @@ func (p *setupParser) lookup(expr string) (label string, end int) {
 // A lookup returns Option. A build returns Result, which can be converted
 // to Option by .ok(). Do not strip ? from a preceding from_config call.
 func (p *setupParser) condition(expr, kind string, step *setupStep, bindings map[string]*setupStep, pending *localBuilder) int {
+	if pending == nil && p.fsVars != nil && kind == "Ok" {
+		if read, end := p.fsRead(expr, step.id); end != 0 {
+			step.guardSetup = read.code()
+			step.guard = read.errName() + "==nil"
+			step.fileRead = read.binding
+			return end
+		}
+	}
 	if p.hasStore && pending == nil {
 		if kind == "Some" {
 			if end := p.readStoreValue(expr, step); end != 0 {
@@ -295,10 +304,12 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 				pos += n
 				step.optional = true
 				if name != "_" {
-					if (step.storeCall != "" || step.storeRead != "") && eventHandle(name) != nil {
+					if (step.storeCall != "" || step.storeRead != "" || step.fileRead.kind != "") && eventHandle(name) != nil {
 						return nil, false
 					}
 					switch {
+					case step.fileRead.kind != "":
+						p.fsVars[name] = step.fileRead
 					case step.storeCall != "":
 						p.stores[name] = "store" + strconv.Itoa(step.id)
 					case step.storeRead != "":
@@ -318,6 +329,9 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 				pos = start + open
 			}
 			step.present, pos, ok = p.braced(body, pos, child)
+			if step.fileRead.kind != "" {
+				delete(p.fsVars, name)
+			}
 			if step.storeCall != "" {
 				delete(p.stores, name)
 			}
@@ -587,7 +601,10 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 			}
 		}
 		if tail != "" {
-			method, discard := p.windowAction(tail, bindings, p.app)
+			method, discard := p.fileTitle(tail)
+			if method == "" {
+				method, discard = p.windowAction(tail, bindings, p.app)
+			}
 			if (binding != "" && binding != "_") || method == "" {
 				return nil, false
 			}
