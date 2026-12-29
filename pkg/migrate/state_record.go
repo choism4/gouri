@@ -133,9 +133,9 @@ func (b *pluginBuilder) managedRecord(expr string) (string, string) {
 		}
 		if rec.managed {
 			f.GoType = typ
-		} else if strings.Contains(typ, "tauricmd.") || strings.HasPrefix(typ, "[]") {
+		} else if strings.Contains(typ, "tauricmd.") || strings.HasPrefix(typ, "[]") || strings.HasPrefix(typ, "map[") {
 			// Serde fields can have a different representation for the
-			// same Rust element type. Do not write a state-only slice there.
+			// same Rust element type. Keep state-only collections separate.
 			return "", ""
 		} else if typ != "string" && typ != "bool" {
 			// A Serde binding can use Go int for several Rust widths.
@@ -164,6 +164,17 @@ func (b *pluginBuilder) stateField(m *rustModule, rust, expr string) (string, st
 		}
 		typ := "tauricmd." + lastRustName(base) + "[" + nested + "]"
 		return typ, typ + "{Value:" + v + "}"
+	}
+	if generic && standardHashMap(base) {
+		inner, ok := unwrapGenericType(rust, strings.TrimSpace(raw))
+		if !ok {
+			return "", ""
+		}
+		key, value, ok := stateMapTypes(m, inner)
+		if !ok {
+			return "", ""
+		}
+		return b.managedMap(expr, key, value)
 	}
 	if generic && standardVector(base) {
 		inner, ok := unwrapGenericType(rust, strings.TrimSpace(raw))

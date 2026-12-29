@@ -41,6 +41,11 @@ func (idx *moduleTypes) resolveManagedType(m *rustModule, expr string, outer boo
 		return idx.resolveManagedType(m, args[0], false, seen)
 	}
 	path := m.importedPath(base)
+	if len(args) == 2 && standardHashMap(path) {
+		key := idx.resolveManagedType(m, args[0], false, seen)
+		value := idx.resolveManagedType(m, args[1], false, seen)
+		return rustHashMap + "<" + key + "," + value + ">"
+	}
 	if len(args) == 1 && standardVector(path) && idx.lookup(m, base) == nil {
 		return "std::vec::Vec<" + idx.resolveManagedType(m, args[0], false, seen) + ">"
 	}
@@ -98,6 +103,14 @@ func bindCommandStates(cmds []RustCommand, declared map[string]bool, structs []R
 		}
 		if concrete[rust] {
 			return rust
+		}
+		if inner, ok := unwrapGenericType(rust, rustHashMap); ok {
+			parts := menuArgs(inner)
+			if len(parts) == 2 {
+				if key := managedScalar(parts[0]); stateLiteralType(key) {
+					return "map[" + key + "]" + resolve(parts[1])
+				}
+			}
 		}
 		if inner, ok := unwrapGenericType(rust, "std::vec::Vec"); ok {
 			return managedSliceType(resolve(inner))
@@ -267,6 +280,9 @@ func (b *pluginBuilder) managedValue(expr string) (typ, value string) {
 		}
 	}
 	if typ, value := b.managedVector(expr, ""); typ != "" {
+		return typ, value
+	}
+	if typ, value := b.managedMap(expr, "", ""); typ != "" {
 		return typ, value
 	}
 	return b.managedRecord(expr)

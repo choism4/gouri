@@ -45,9 +45,9 @@ func (b *pluginBuilder) managedElements(items []string, rust string) (string, []
 	return typ, values
 }
 
-// Only repeat immutable scalar values. Repeating a Go slice or a value
-// containing one would share its backing storage across Rust clones.
-func repeatableState(t string) bool {
+// These immutable scalar literals can be compared as map keys and
+// repeated without sharing backing storage across Rust clones.
+func stateLiteralType(t string) bool {
 	switch t {
 	case "string", "tauricmd.StaticStr", "bool", "int", "int8", "int16", "int32", "int64", "uint", "uint8", "uint16", "uint32", "uint64":
 		return true
@@ -125,7 +125,7 @@ func (b *pluginBuilder) managedVector(expr, rust string) (string, string) {
 	if parts := splitTopLevel(body, ';'); len(parts) == 2 {
 		n := stateCount(parts[1])
 		elem, x := b.managedElements([]string{strings.TrimSpace(parts[0])}, rust)
-		if n == "" || !repeatableState(elem) {
+		if n == "" || !stateLiteralType(elem) {
 			return "", ""
 		}
 		typ := managedSliceType(elem)

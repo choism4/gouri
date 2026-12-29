@@ -1786,6 +1786,12 @@ record, a vector field also supplies its element type to `Vec::new()`,
 `Vec::with_capacity(n)`, `Default::default()` and vector literals.
 This also applies inside a `Mutex` or `RwLock`.
 
+A standard `HashMap<String, String>` is a Go `map[string]string`.
+The same lock and state rules apply to maps. For supported scalar
+types, migration keeps `HashMap::from` entries, typed empty maps and
+capacity hints. When the array has a duplicate key, the last entry
+wins. An unknown entry or a custom hasher needs a manual port.
+
 A direct record or tuple constructor
 can supply those fields and static string slices without deriving Serde.
 For example, `struct Session(&'static str);` with `.manage(Session("desktop"))`
