@@ -41,6 +41,9 @@ func (idx *moduleTypes) resolveManagedType(m *rustModule, expr string, outer boo
 		return idx.resolveManagedType(m, args[0], false, seen)
 	}
 	path := m.importedPath(base)
+	if !generic && (path == "tauri::Env" || path == "tauri::utils::Env" || path == "tauri_utils::Env") && idx.lookup(m, base) == nil && idx.enums.lookup(m, base) == nil {
+		return "tauri::Env"
+	}
 	if len(args) == 2 && standardHashMap(path) {
 		key := idx.resolveManagedType(m, args[0], false, seen)
 		value := idx.resolveManagedType(m, args[1], false, seen)
@@ -109,6 +112,9 @@ func bindCommandStates(cmds []RustCommand, declared map[string]bool, structs []R
 	resolve = func(rust string) string {
 		if name := assigned[rust]; name != "" {
 			return name
+		}
+		if rust == "tauri::Env" {
+			return "tauricmd.Env"
 		}
 		if t := managedScalar(rust); t != "" {
 			return t

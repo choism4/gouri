@@ -5,8 +5,14 @@ import (
 	"sync"
 
 	"github.com/choism4/gouri/internal/port/tauri"
+	"github.com/choism4/gouri/internal/port/tauriutils"
 	"github.com/choism4/gouri/pkg/ipc"
 )
+
+// Env is the launch state registered by the desktop runtime. A command
+// receives the shared state through State[Env]. Use Inner().Clone() before
+// modifying the arguments, just as with Manager::env.
+type Env = tauriutils.Env
 
 // StaticStr distinguishes &'static str from String in Tauri's type-indexed
 // state registry. Both hold immutable strings in Go.
