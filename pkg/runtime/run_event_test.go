@@ -8,7 +8,6 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/internal/port/tauri"
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/internal/port/tauriruntime/runtimetest"
@@ -16,7 +15,7 @@ import (
 )
 
 func TestRunEventExit(t *testing.T) {
-	guitest.Headless(t, "the event loop uses runtimetest.Fake")
+	// Exercise the fake event loop directly. No desktop app or window is created.
 	goruntime.LockOSThread()
 	defer goruntime.UnlockOSThread()
 	app, err := tauri.AdapterBuilderForTest(&runtimetest.Fake{}).Build(&tauri.Context{HostCreatesWindows: true})
