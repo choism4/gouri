@@ -667,6 +667,13 @@ a Windows taskbar overlay. Badge counts, badge labels, attention requests,
 effects and progress bars follow the native platform restrictions. A
 successful call can have no visible effect on an unsupported desktop.
 
+Migration also translates literal cursor, badge, attention, progress,
+fullscreen and size constraint calls on a setup window. It preserves
+`Some(0)` as a pointer to zero and `None` as nil. Use `gourirt.Some` when
+writing a pointer argument in Go. A literal `Url::parse("…")?` can supply
+`navigate`. Dynamic arguments or a struct update from a variable cause a
+setup warning so that the backend author can preserve the original order.
+
 A statement such as `let _ = view.hide();`, `view.hide();` or
 `view.hide().ok();` runs the call and discards its result. A trailing
 `?`, `.expect(...)` or `.unwrap()` still checks for an error, including

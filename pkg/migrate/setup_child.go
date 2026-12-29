@@ -289,13 +289,13 @@ func (s childSetup) nativeEdit(method, arg string) string {
 func (s *pluginBuilder) nativeAction(view bool, method, tail string) (string, bool) {
 	if view {
 		switch method {
-		case "show", "hide", "set_focus", "close", "reload", "eval", "set_zoom", "set_size", "set_position", "set_background_color":
+		case "show", "hide", "set_focus", "close", "reload", "eval", "navigate", "print", "clear_all_browsing_data", "set_zoom", "set_size", "set_position", "set_background_color":
 		default:
 			return "", false
 		}
 	} else {
 		switch method {
-		case "show_menu", "hide_menu", "remove_menu", "reload", "eval", "set_zoom", "set_theme", "on_window_event":
+		case "show_menu", "hide_menu", "remove_menu", "reload", "eval", "navigate", "print", "clear_all_browsing_data", "set_zoom", "set_theme", "on_window_event":
 			return "", false
 		}
 	}

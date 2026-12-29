@@ -528,14 +528,14 @@ func (b *pluginBuilder) setupAction(expr string, bindings map[string]*setupStep)
 		}
 		return "OnWindowEvent(" + handler + ")", true
 	case "show", "hide", "center", "set_focus", "maximize", "unmaximize", "minimize", "unminimize",
-		"close", "destroy", "reload", "show_menu", "hide_menu", "remove_menu":
+		"close", "destroy", "reload", "print", "clear_all_browsing_data", "start_dragging", "show_menu", "hide_menu", "remove_menu":
 		if arg != "" {
 			return "", false
 		}
 		return rustIdentToGoPascal(match[1]) + "()", discard
 	case "set_resizable", "set_enabled", "set_decorations", "set_maximizable", "set_minimizable",
 		"set_closable", "set_shadow", "set_always_on_top", "set_always_on_bottom", "set_visible_on_all_workspaces",
-		"set_fullscreen", "set_skip_taskbar", "set_content_protected", "set_focusable", "set_ignore_cursor_events", "set_cursor_visible":
+		"set_fullscreen", "set_simple_fullscreen", "set_cursor_grab", "set_skip_taskbar", "set_content_protected", "set_focusable", "set_ignore_cursor_events", "set_cursor_visible":
 		if arg != "true" && arg != "false" {
 			return "", false
 		}
@@ -570,8 +570,24 @@ func (b *pluginBuilder) setupAction(expr string, bindings map[string]*setupStep)
 		arg = setupFloat(arg)
 	case "set_size":
 		arg = b.setupGeometry(arg, "Size")
-	case "set_position":
+	case "set_position", "set_cursor_position":
 		arg = b.setupGeometry(arg, "Position")
+	case "set_cursor_icon":
+		arg = b.controlVariant(arg, "CursorIcon")
+	case "set_fullscreen_on_monitor":
+		arg = b.fullscreenPoint(arg)
+	case "set_badge_count":
+		arg = b.controlOption(arg, "i64")
+	case "set_badge_label":
+		arg = b.controlOption(arg, "String")
+	case "request_user_attention":
+		arg = b.controlOption(arg, "UserAttentionType")
+	case "set_size_constraints":
+		arg = b.controlRecord(arg, "WindowSizeConstraints")
+	case "set_progress_bar":
+		arg = b.controlRecord(arg, "ProgressBarState")
+	case "navigate":
+		arg = b.navigationLiteral(arg)
 	case "set_min_size", "set_max_size":
 		arg = b.sizeLimit(arg)
 	default:

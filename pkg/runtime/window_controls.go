@@ -11,6 +11,10 @@ import (
 	"github.com/choism4/gouri/internal/port/tauriutils"
 )
 
+// Some supplies a Rust Some(value) to a pointer parameter such as a
+// badge count. A nil parameter corresponds to None.
+func Some[T any](value T) *T { return &value }
+
 // WindowControls are the operations shared by a native Window and a
 // WebviewWindow. A child webview can use its current parent via Window().
 type WindowControls interface {
