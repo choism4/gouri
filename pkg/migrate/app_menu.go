@@ -11,7 +11,7 @@ var (
 	menuChange      = regexp.MustCompile(`\.\s*(set_menu|set_as_app_menu|set_as_window_menu|hide_menu|show_menu|remove_menu)\s*\(`)
 	appMenuListener = regexp.MustCompile(`\.\s*on_menu_event\s*\(`)
 	menuConstructor = regexp.MustCompile(`^([a-zA-Z_]\w*(?:\s*::\s*\w+)*)\s*::\s*(\w+)\s*\(`)
-	menuClosure     = regexp.MustCompile(`^\s*(?:move\s+)?\|\s*([a-zA-Z_]\w*)\s*\|\s*`)
+	menuClosure     = regexp.MustCompile(`^\s*(?:move\s*)?\|\s*([a-zA-Z_]\w*)\s*\|\s*`)
 )
 
 // Menu discovery also sees unconnected menus, tray items and local helpers.

@@ -6,7 +6,7 @@ import (
 )
 
 var (
-	appSetup         = regexp.MustCompile(`\.\s*setup\s*\(\s*(?:move\s+)?\|[^|]*\|\s*$`)
+	appSetup         = regexp.MustCompile(`\.\s*setup\s*\(\s*(?:move\s*)?\|[^|]*\|\s*$`)
 	desktopBlock     = regexp.MustCompile(`#\s*\[\s*cfg\s*\(\s*desktop\s*\)\s*\]\s*$`)
 	desktopAttribute = regexp.MustCompile(`#\s*\[\s*cfg\s*\(\s*desktop\s*\)\s*\]`)
 	pluginEnd        = regexp.MustCompile(`^\s*,?\s*\)`)

@@ -63,7 +63,7 @@ var (
 	resourceRequest  = regexp.MustCompile(`\.\s*on_web_resource_request\s*\(`)
 	setupEntry       = regexp.MustCompile(`^\s*(?:main|run)\s*\(\s*\)\s*\{\s*`)
 	setupMethod      = regexp.MustCompile(`^\s*\.\s*(\w+)\s*\(`)
-	setupClosure     = regexp.MustCompile(`^\s*(?:move\s+)?\|\s*([a-zA-Z_]\w*)\s*\|\s*\{`)
+	setupClosure     = regexp.MustCompile(`^\s*(?:move\s*)?\|\s*([a-zA-Z_]\w*)\s*\|\s*\{`)
 	setupReturn      = regexp.MustCompile(`\bOk\s*\(\s*\(\s*\)\s*\)\s*\}\s*,?\s*$`)
 	setupConstructor = regexp.MustCompile(`^\s*([a-zA-Z_]\w*(?:\s*::\s*\w+)*)\s*::\s*(from_config|new)\s*\(`)
 	setupNumber      = regexp.MustCompile(`^-?[0-9][0-9_]*(?:\.[0-9_]*)?(?:[eE][+-]?[0-9][0-9_]*)?(?:f64)?$`)

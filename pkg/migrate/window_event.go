@@ -8,7 +8,7 @@ import (
 
 var (
 	windowListener = regexp.MustCompile(`\.\s*on_window_event\s*\(`)
-	eventClosure   = regexp.MustCompile(`^(?:move\s+)?\|\s*([a-zA-Z_]\w*)\s*(?:,\s*([a-zA-Z_]\w*)\s*)?\|\s*`)
+	eventClosure   = regexp.MustCompile(`^(?:move\s*)?\|\s*([a-zA-Z_]\w*)\s*(?:,\s*([a-zA-Z_]\w*)\s*)?\|\s*`)
 	eventVariant   = regexp.MustCompile(`^([a-zA-Z_]\w*(?:\s*::\s*\w+)*)\s*`)
 	closeField     = regexp.MustCompile(`^api(?:\s*:\s*([a-zA-Z_]\w*))?(?:\s*,\s*\.\.)?\s*,?$`)
 	eventIfLet     = regexp.MustCompile(`^if\s+let\s+`)

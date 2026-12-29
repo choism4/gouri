@@ -8,7 +8,7 @@ import (
 
 var (
 	channelCall    = regexp.MustCompile(`\.\s*channel_interceptor\s*\(`)
-	channelClosure = regexp.MustCompile(`^(?:move\s+)?\|\s*([a-zA-Z_]\w*)\s*,\s*([a-zA-Z_]\w*)\s*,\s*([a-zA-Z_]\w*)\s*,\s*([a-zA-Z_]\w*)\s*,?\s*\|\s*(?:->\s*bool\s*)?`)
+	channelClosure = regexp.MustCompile(`^(?:move\s*)?\|\s*([a-zA-Z_]\w*)\s*,\s*([a-zA-Z_]\w*)\s*,\s*([a-zA-Z_]\w*)\s*,\s*([a-zA-Z_]\w*)\s*,?\s*\|\s*(?:->\s*bool\s*)?`)
 )
 
 // The last app-level interceptor replaces any previous one. Only transfer
