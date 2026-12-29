@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/migrate"
 )
@@ -99,6 +100,9 @@ func RegisterMigratedCommands(target router){
 		}); err != nil {
 			t.Fatal(err)
 		}
+		if !guitest.Enabled() {
+			return ""
+		}
 		out, err := exec.Command(bin).CombinedOutput()
 		if err != nil {
 			t.Fatalf("run: %v %s", err, out)
@@ -107,21 +111,25 @@ func RegisterMigratedCommands(target router){
 	}
 	first := build(true)
 	second := build(false)
-	for _, out := range []string{first, second} {
-		for _, want := range []string{"Renamed", "OnLinux", "org.example.override", "capabilities/.gitkeep"} {
-			if !strings.Contains(out, want) {
-				t.Errorf("missing %s from %s on %s", want, out, runtime.GOOS)
+	if !guitest.Enabled() {
+		t.Log("built both fixtures, skipping execution of compiled binaries")
+	} else {
+		for _, out := range []string{first, second} {
+			for _, want := range []string{"Renamed", "OnLinux", "org.example.override", "capabilities/.gitkeep"} {
+				if !strings.Contains(out, want) {
+					t.Errorf("missing %s from %s on %s", want, out, runtime.GOOS)
+				}
+			}
+			for _, stale := range []string{"Original", "StalePlatform", "old-grant", "old-handler", "BUILD_ONLY", "gouri.windows.conf.json"} {
+				if strings.Contains(out, stale) {
+					t.Errorf("embedded %s from %s", stale, out)
+				}
 			}
 		}
-		for _, stale := range []string{"Original", "StalePlatform", "old-grant", "old-handler", "BUILD_ONLY", "gouri.windows.conf.json"} {
-			if strings.Contains(out, stale) {
-				t.Errorf("embedded %s from %s", stale, out)
+		for _, grant := range []string{"new-grant", "new-handler", "nested/new.toml"} {
+			if !strings.Contains(first, grant) || strings.Contains(second, grant) {
+				t.Errorf("%s did not follow the grant\nfirst: %s\nsecond: %s", grant, first, second)
 			}
-		}
-	}
-	for _, grant := range []string{"new-grant", "new-handler", "nested/new.toml"} {
-		if !strings.Contains(first, grant) || strings.Contains(second, grant) {
-			t.Errorf("%s did not follow the grant\nfirst: %s\nsecond: %s", grant, first, second)
 		}
 	}
 	for file, want := range map[string]string{"main.go": main, "backend_migrated.go": handlers, core.ConfigFileName: "Original", "gouri.windows.conf.json": "StalePlatform", "capabilities/old/grants.json": "old-grant"} {
