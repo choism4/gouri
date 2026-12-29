@@ -514,6 +514,11 @@ func (b *pluginBuilder) windowEdit(method, arg string) string {
 		if arg == "" {
 			return ""
 		}
+	case "on_new_window", "on_download", "on_permission_request":
+		arg = b.webviewPolicy(method, arg)
+		if arg == "" {
+			return ""
+		}
 	case "on_navigation":
 		arg = b.navigationHandler(arg)
 		if arg == "" {

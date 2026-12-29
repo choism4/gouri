@@ -1003,6 +1003,32 @@ view also affects the other views. The custom protocol context still
 reports the requesting view's label. Migration reports callbacks whose
 bodies need to be ported to Go.
 
+### Popup, download and permission handlers
+
+Both webview builders accept `OnNewWindow`, `OnDownload` and
+`OnPermissionRequest`. These callbacks belong to the individual webview.
+For a popup, return `gourirt.NewWindowDeny{}`, `gourirt.NewWindowAllow{}`
+or `gourirt.NewWindowCreate{Window: child}`. To retain the opener and
+requested geometry, create the child inside the callback with
+`NewWebviewWindowBuilder(app, label, "about:blank").WindowFeatures(features).BuildManaged()`.
+Handle the build error before returning the window. A browser can block
+a popup before the callback runs if the page has no user gesture.
+
+A download callback receives a `*gourirt.ManagedWebview` and a
+`gourirt.WebviewDownloadEvent`. In the `gourirt.DownloadEventRequested`
+case you can set `*event.Destination` to an absolute path before returning
+true, or return false to cancel. For `gourirt.DownloadEventFinished`,
+check `Success` and the optional `Path`. On Linux the engine can send
+a completion with `Success` false after cancellation.
+
+For browser permissions, return `PermissionResponseAllow`,
+`PermissionResponseDeny` or `PermissionResponseDefault`. The original
+capability files still decide which IPC commands the page can call.
+Migration translates simple popup decisions based on the requested URL,
+constant download decisions and complete permission matches with a
+fallback. If a setup contains a policy it cannot translate, port that
+setup as a unit, keeping its original conditions and handlers.
+
 ### Webview callbacks
 
 `gourirt.WithOnWebviewPageLoad` receives a `gourirt.Webview` and the

@@ -7,7 +7,6 @@ import (
 	"slices"
 
 	"github.com/choism4/gouri/internal/port/http"
-	"github.com/choism4/gouri/internal/port/tauri"
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
 )
 
@@ -94,14 +93,4 @@ func WebResourceRequest(fn func(URIRequest, *URIResponse)) rt.WebResourceRequest
 		next.Extensions = out.Extensions
 		*out = next
 	}
-}
-
-// OnWebResourceRequest lets a webview window modify app asset responses.
-func (b *WebviewWindowBuilder) OnWebResourceRequest(fn func(URIRequest, *URIResponse)) *WebviewWindowBuilder {
-	if fn == nil {
-		return b
-	}
-	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder {
-		return w.OnWebResourceRequest(WebResourceRequest(fn))
-	})
 }

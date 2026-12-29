@@ -8,7 +8,7 @@ import (
 
 var (
 	pageParent     = regexp.MustCompile(`^\.\s*window\s*\(\s*\)\s*`)
-	pageCallback   = regexp.MustCompile(`\.\s*(?:on_page_load|on_document_title_changed|on_navigation|on_webview_event)\s*\(`)
+	pageCallback   = regexp.MustCompile(`\.\s*(?:on_page_load|on_document_title_changed|on_navigation|on_webview_event|on_new_window|on_permission_request|on_download)\s*\(`)
 	pageIfLet      = regexp.MustCompile(`^if\s+let\s+([\w:]+)\s*=\s*(\w+)\s*\.\s*event\s*\(\s*\)\s*`)
 	pageIfEvent    = regexp.MustCompile(`^if\s+(\w+)\s*\.\s*event\s*\(\s*\)\s*==\s*([\w:]+)\s*`)
 	navigationPart = regexp.MustCompile(`^([a-zA-Z_]\w*)\s*\.\s*(path|scheme|host_str|as_str)\s*\(\s*\)\s*`)

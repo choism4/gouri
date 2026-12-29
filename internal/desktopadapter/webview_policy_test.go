@@ -1,0 +1,74 @@
+//go:build (darwin && !ios) || windows || (linux && !android)
+
+package desktopadapter
+
+import (
+	"github.com/choism4/gouri/internal/guitest"
+	"github.com/choism4/gouri/internal/port/tauri"
+	rt "github.com/choism4/gouri/internal/port/tauriruntime"
+	"github.com/choism4/gouri/internal/port/tauriruntime/runtimetest"
+	"github.com/choism4/gouri/internal/port/tauriutils"
+	"github.com/choism4/gouri/internal/port/url"
+	"testing"
+)
+
+func TestWebviewNativePolicies(t *testing.T) {
+	guitest.Headless(t, "test webview decisions on an in-memory window")
+	app, err := tauri.AdapterBuilderForTest(&runtimetest.Fake{}).Build(&tauri.Context{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Close()
+	pair, err := tauri.NewWebviewWindowBuilder(app.Handle(), "destination", tauriutils.DefaultWebviewUrl()).Build()
+	if err != nil {
+		t.Fatal(err)
+	}
+	target, err := url.Parse("tauri://localhost/document?item=1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	features := rt.NewWindowFeatures{}
+	window := &ManagedWebviewWindow{pair}
+	fn := NewWindowPolicy(func(u NavigationURL, _ rt.NewWindowFeatures) NewWindowResponse {
+		if u.Path() != "/document" {
+			t.Errorf("url %s", u)
+		}
+		return NewWindowCreate{Window: window}
+	})
+	if got, ok := fn(target, features).(tauri.NewWindowCreate); !ok || got.Window != pair {
+		t.Fatalf("wrong destination %+v", got)
+	}
+	for _, resp := range []NewWindowResponse{NewWindowDeny{}, NewWindowCreate{}, nil} {
+		f := NewWindowPolicy(func(NavigationURL, rt.NewWindowFeatures) NewWindowResponse { return resp })
+		if _, ok := f(target, features).(tauri.NewWindowDeny); !ok {
+			t.Errorf("accepted %+v", resp)
+		}
+	}
+	dest := "suggested"
+	download := DownloadPolicy(func(view *ManagedWebview, e rt.DownloadEvent) bool {
+		if view.Label() != "destination" {
+			t.Error(view.Label())
+		}
+		d := e.(rt.DownloadEventRequested)
+		*d.Destination = "changed"
+		return true
+	})
+	if !download(pair.Webview, rt.DownloadEventRequested{URL: target, Destination: &dest}) || dest != "changed" {
+		t.Fatal("lost download decision")
+	}
+	for _, decision := range []rt.PermissionResponse{rt.PermissionResponseDeny, rt.PermissionResponseAllow, rt.PermissionResponseDefault} {
+		f := PermissionPolicy(func(v *ManagedWebview, kind rt.PermissionKind) rt.PermissionResponse {
+			if kind != rt.PermissionKindNotifications || v.Webview != pair.Webview {
+				t.Errorf("unexpected view or permission %v", kind)
+			}
+			return decision
+		})
+		if got := f(pair.Webview, rt.PermissionKindNotifications); got != decision {
+			t.Errorf("permission %s, want %s", got, decision)
+		}
+	}
+	f := PermissionPolicy(func(*ManagedWebview, rt.PermissionKind) rt.PermissionResponse { panic("handler failed") })
+	if f(pair.Webview, rt.PermissionKindCamera) != rt.PermissionResponseDeny {
+		t.Error("failed policy granted permission")
+	}
+}

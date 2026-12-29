@@ -24,6 +24,9 @@ view.set_zoom(1.25)?;
 let frame=Frame::new(app.handle(),"second").parent(&original)?.inner_size(800.0,450.0).visible(false).build()?;
 frame.add_child(View::new("editor",Url::App("index.html".into()))
  .initialization_script("window.opened = true;").use_https_scheme(true)
+ .on_new_window(|_,_| tauri::webview::NewWindowResponse::Deny)
+ .on_download(|_,_| false)
+ .on_permission_request(|_,_|tauri::webview::PermissionResponse::Default)
  .on_page_load(|v,p|{ let _=v.eval("window.loaded=true;"); })
  .on_document_title_changed(|v,t|{ let _=v.emit("title",&t); let _=v.window().set_title(&t); })
  .background_color(tauri::webview::Color(1,2,3,255)),
@@ -41,7 +44,11 @@ original.show()?;
 		`gourirt.WebviewBuilderFromConfig(1).AutoResize().Focused(false).Build(window1, gourirt.LogicalPosition{X: -1, Y: 2.5}, gourirt.PhysicalSize{Width: 450, Height: 380})`,
 		`window4.SetZoom(1.25)`,
 		`gourirt.NewWindowBuilder(app, "second").Parent(window1).InnerSize(800, 450).Visible(false).Build()`,
-		`gourirt.NewWebviewBuilder("editor", "index.html").InitializationScript("window.opened = true;").UseHTTPSScheme(true).OnPageLoad(func(view gourirt.Webview,`,
+		`gourirt.NewWebviewBuilder("editor", "index.html").InitializationScript("window.opened = true;").UseHTTPSScheme(true).OnNewWindow(func(u gourirt.NavigationURL,`,
+		`return gourirt.NewWindowDeny{}`,
+		`.OnDownload(func(*gourirt.ManagedWebview, gourirt.WebviewDownloadEvent) bool { return false }).OnPermissionRequest(`,
+		`return gourirt.PermissionResponseDefault`,
+		`.OnPageLoad(func(view gourirt.Webview,`,
 		`view.Emit("title", title)`, `view.Window().SetTitle(title)`,
 		`.BackgroundColor(gourirt.WindowColor{R: 1, G: 2, B: 3, A: 255}).Build(window6,`,
 		`gourirt.GetWindow(app, "container")`,
