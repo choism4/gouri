@@ -118,6 +118,11 @@ func (b *MigratedBackend) openChannel(ctx context.Context, token string) (*ipc.C
 	for _, driver := range pluginBlock.drivers {
 		pluginImport += "\n\t\"github.com/choism4/gouri/pkg/tauriplugin/" + driver + "\""
 	}
+	desktopOptions := pluginBlock.desktop.option()
+	menuHelper := ""
+	if strings.Contains(desktopOptions, "menuBool(") {
+		menuHelper = "func menuBool(value bool) *bool {return &value}\n\n"
+	}
 	menuComment := ""
 	if pluginBlock.desktop.menu == "" && (!pluginBlock.desktop.setMenu || len(pluginBlock.desktop.steps) == 0) {
 		menuComment = formatMenuGuidanceComments(menus)
@@ -241,7 +246,7 @@ const smokeProbeScript = ` + "`" + `(function () {
   }
 })();` + "`" + `
 
-func main() {
+` + menuHelper + `func main() {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 
@@ -352,7 +357,7 @@ func main() {
 			resp := protoRouter.Handle(ctx, method, rawURL, headers, body)
 			return resp.StatusCode, resp.Headers, resp.Data
 		}),
-	}` + targetOptions + pluginBlock.calls + pluginBlock.desktop.option() + menuComment + `
+	}` + targetOptions + pluginBlock.calls + desktopOptions + menuComment + `
 	if smokeMode {
 		opts = append(opts, gourirt.WithSmokeTest(timeout))
 		opts = append(opts, gourirt.WithInitScript(smokeProbeScript))

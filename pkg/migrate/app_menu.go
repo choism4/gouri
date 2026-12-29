@@ -57,8 +57,7 @@ func (b *pluginBuilder) applicationMenu(expr string) string {
 	if !p.complete(root) {
 		return ""
 	}
-	prefix, menu := root.expression()
-	return prefix + "opts=append(opts,gourirt.WithAppMenu(" + menu + "))\n"
+	return "\nopts=append(opts,gourirt.WithAppMenu(" + root.expression() + "))\n"
 }
 
 func (p *menuParser) complete(root *menuNode) bool {
@@ -115,32 +114,37 @@ func (p *menuParser) appRef(expr string) bool {
 
 // A setup call consumes the complete tree here. Do not move it earlier:
 // the builder menu may already be installed and windows can exist.
-func (p *menuParser) setMenu(stmt string) *menuNode {
+func (p *menuParser) setMenu(stmt string, bindings map[string]*setupStep) (*menuNode, *setupStep) {
 	if m := setupLet.FindStringSubmatch(stmt); m != nil && m[1] == "_" {
 		stmt = strings.TrimSpace(stmt[len(m[0]):])
 	}
 	match := appSetMenu.FindStringIndex(stmt)
-	if match == nil || !p.appRef(strings.TrimSpace(stmt[:match[0]])) {
-		return nil
+	if match == nil {
+		return nil, nil
+	}
+	target := strings.TrimSpace(stmt[:match[0]])
+	window := bindings[target]
+	if window == nil && !p.appRef(target) {
+		return nil, nil
 	}
 	open := match[1] - 1
 	end, _ := matchBalanced(stmt, open, '(', ')')
 	if end <= open+1 || stmt[end-1] != ')' {
-		return nil
+		return nil, nil
 	}
 	stop, ok := consumeBuilderResult(stmt, end)
 	if !ok || strings.TrimSpace(stmt[stop:]) != "" {
-		return nil
+		return nil, nil
 	}
 	args := menuArgs(stmt[open+1 : end-1])
 	if len(args) != 1 {
-		return nil
+		return nil, nil
 	}
 	root := p.value(args[0])
 	if !p.complete(root) {
-		return nil
+		return nil, nil
 	}
-	return root
+	return root, window
 }
 
 func menuArgs(expr string) []string {
@@ -425,9 +429,8 @@ func (p *menuParser) predefined(n *menuNode, method string, a []string, builder 
 	return ok
 }
 
-func (n *menuNode) expression() (string, string) {
+func (n *menuNode) expression() string {
 	var code strings.Builder
-	boolPtr := false
 	var write func(*menuNode)
 	write = func(n *menuNode) {
 		code.WriteString("{")
@@ -444,14 +447,12 @@ func (n *menuNode) expression() (string, string) {
 			fmt.Fprintf(&code, "Label:%s,", n.label)
 		}
 		if n.disabled {
-			boolPtr = true
 			code.WriteString("Enabled:menuBool(false),")
 		}
 		if n.key != "" {
 			fmt.Fprintf(&code, "Accelerator:%s,", n.key)
 		}
 		if n.kind == "CheckMenuItem" {
-			boolPtr = true
 			fmt.Fprintf(&code, "Checked:menuBool(%t),", n.checked)
 		}
 		if n.kind == "Menu" || n.kind == "Submenu" {
@@ -470,9 +471,5 @@ func (n *menuNode) expression() (string, string) {
 		code.WriteString("}")
 	}
 	write(n)
-	prefix := "\n"
-	if boolPtr {
-		prefix += "menuBool:=func(v bool)*bool{return &v}\n"
-	}
-	return prefix, "gourirt.AppMenu" + code.String()
+	return "gourirt.AppMenu" + code.String()
 }

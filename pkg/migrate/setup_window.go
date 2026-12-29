@@ -18,6 +18,7 @@ type desktopSetup struct {
 	manualMenu       bool
 	manualMenuEvents bool
 	setupMenuEvents  bool
+	windowMenu       bool
 	menuEvents       []string
 }
 
@@ -80,8 +81,8 @@ func resolveDesktopSetup(modules []*rustModule, project string) desktopSetup {
 	if builders > 1 {
 		plan = desktopSetup{}
 	}
-	plan.setMenu = hasSetMenu
-	plan.manualMenu = hasMenu && plan.menu == ""
+	plan.setMenu = hasSetMenu || plan.windowMenu
+	plan.manualMenu = plan.manualMenu || hasMenu && plan.menu == "" && !plan.windowMenu
 	plan.manualMenuEvents = hasMenuEvents && len(plan.menuEvents) == 0 && !plan.setupMenuEvents
 	plan.manual = hasSetup && len(plan.steps) == 0
 	if hasEvents && len(plan.events) == 0 && len(plan.steps) == 0 {
@@ -141,6 +142,7 @@ func (b *pluginBuilder) directDesktopSetup(fn pluginFunction, masked string) des
 				registered := len(appMenuListener.FindAllStringIndex(body, -1))
 				remainingMenus -= registered
 				plan.setupMenuEvents = registered > 0
+				plan.windowMenu = appMenuCall.MatchString(body)
 			}
 		case "menu":
 			if menu {
@@ -148,6 +150,7 @@ func (b *pluginBuilder) directDesktopSetup(fn pluginFunction, masked string) des
 			}
 			menu = true
 			plan.menu = b.applicationMenu(fn.body[open+1 : end-1])
+			plan.manualMenu = plan.menu == ""
 		case "on_menu_event":
 			if handler := b.menuHandler(fn.body[open+1 : end-1]); handler != "" {
 				plan.menuEvents = append(plan.menuEvents, handler)
@@ -194,7 +197,7 @@ type localBuilder struct {
 
 // creation returns the end of build(), or -1 when the expression ends
 // with an unconsumed builder. Only a local binding may keep that builder.
-func (p *setupParser) creation(body string, bindings map[string]*setupStep, pending *localBuilder) (*setupWindow, int) {
+func (p *setupParser) creation(body string, bindings map[string]*setupStep, pending *localBuilder, menus *menuParser) (*setupWindow, int) {
 	var window *setupWindow
 	var pos int
 	if pending != nil {
@@ -231,6 +234,18 @@ func (p *setupParser) creation(body string, bindings map[string]*setupStep, pend
 		pos = end
 		if method[1] == "build" && arg == "" {
 			break
+		}
+		if method[1] == "menu" {
+			if menus == nil {
+				menus = &menuParser{pluginBuilder: p.pluginBuilder, app: p.app}
+			}
+			root := menus.value(strings.TrimSpace(strings.TrimSuffix(arg, ",")))
+			if !menus.complete(root) {
+				return nil, 0
+			}
+			clear(menus.locals)
+			window.edits = append(window.edits, builderOption{value: ".Menu(" + root.expression() + ")"})
+			continue
 		}
 		if method[1] == "parent" {
 			name, borrowed := strings.CutPrefix(strings.TrimSpace(strings.TrimSuffix(arg, ",")), "&")

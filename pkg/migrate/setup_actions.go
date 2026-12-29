@@ -87,7 +87,7 @@ func (p *setupParser) condition(expr, kind string, step *setupStep, bindings map
 			return end
 		}
 	}
-	w, end := p.creation(expr, bindings, pending)
+	w, end := p.creation(expr, bindings, pending, nil)
 	if w == nil || end < 0 {
 		return 0
 	}
@@ -114,7 +114,7 @@ func (p *setupParser) builderBlock(body, condition string, bindings map[string]*
 		if !ok || strings.TrimSpace(lhs) != pending.name {
 			return false
 		}
-		if w, end := p.creation(strings.TrimSpace(expr), bindings, pending); w == nil || end >= 0 {
+		if w, end := p.creation(strings.TrimSpace(expr), bindings, pending, nil); w == nil || end >= 0 {
 			return false
 		}
 	}
@@ -251,8 +251,11 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 			continue
 		}
 		if pending == nil {
-			if root := menus.setMenu(stmt); root != nil {
+			if root, window := menus.setMenu(stmt, bindings); root != nil {
 				step.menu = root
+				if window != nil {
+					step.handle = window.use()
+				}
 				steps = append(steps, step)
 				clear(menus.locals)
 				continue
@@ -264,7 +267,15 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 				continue
 			}
 			if len(menus.locals) > 0 {
-				return nil, false
+				// The only other consumer of a complete tree is the
+				// immediately following window constructor.
+				rest := stmt
+				if decl := setupLet.FindStringIndex(rest); decl != nil {
+					rest = rest[decl[1]:]
+				}
+				if !setupConstructor.MatchString(rest) {
+					return nil, false
+				}
 			}
 			if handler := menus.setupListener(stmt); handler != "" {
 				step.menuHandler = handler
@@ -319,8 +330,8 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 				}
 				first = len(pending.window.edits)
 			}
-			w, end := p.creation(stmt, bindings, pending)
-			if w == nil || condition != "" && end >= 0 {
+			w, end := p.creation(stmt, bindings, pending, &menus)
+			if w == nil || len(menus.locals) != 0 || condition != "" && end >= 0 {
 				return nil, false
 			}
 			if end < 0 {
@@ -422,7 +433,7 @@ func (b *pluginBuilder) setupAction(expr string, bindings map[string]*setupStep)
 		}
 		return "OnWindowEvent(" + handler + ")", true
 	case "show", "hide", "center", "set_focus", "maximize", "unmaximize", "minimize", "unminimize",
-		"close", "destroy", "reload":
+		"close", "destroy", "reload", "show_menu", "hide_menu", "remove_menu":
 		if arg != "" {
 			return "", false
 		}
@@ -524,9 +535,12 @@ func writeSetupSteps(code *strings.Builder, steps []*setupStep) {
 			continue
 		}
 		if step.menu != nil {
-			prefix, menu := step.menu.expression()
-			// Scope the temporary bool helper to one installation.
-			fmt.Fprintf(code, "{%sif err:=gourirt.SetAppMenu(app,%s);err!=nil{return fmt.Errorf(\"set app menu in setup: %%w\",err)}\n}\n", prefix, menu)
+			menu := step.menu.expression()
+			install := "gourirt.SetAppMenu(app," + menu + ")"
+			if step.handle != "" {
+				install = step.handle + ".SetMenu(" + menu + ")"
+			}
+			fmt.Fprintf(code, "if err:=%s;err!=nil{return fmt.Errorf(\"set menu in setup: %%w\",err)}\n", install)
 			continue
 		}
 		if step.call != "" {

@@ -125,7 +125,7 @@ func TestSetupMenuNeedsCompleteTree(t *testing.T) {
 		`let x=Submenu::new(state,"X",true)?;state.set_menu(Menu::with_items(state,&[&x,&x])?)?;`,
 		`let bar=Menu::new(state)?;main.hide()?;state.set_menu(bar)?;`,
 		`let bar=Menu::new(state)?;foreign.set_menu(bar)?;`,
-		`let bar=Menu::new(state)?;main.set_menu(bar)?;`,
+		`let bar=Menu::new(state)?;let previous=main.set_menu(bar)?;`,
 		`state.set_menu(Menu::with_id(state,read_id())?)?;`,
 		`let old=state.set_menu(Menu::new(state)?)?;`,
 		`state.set_menu(Menu::new(state)?)?;record_state();`,
@@ -136,5 +136,62 @@ func TestSetupMenuNeedsCompleteTree(t *testing.T) {
 		if strings.Contains(main, "gourirt.SetAppMenu(") || strings.Contains(main, "gourirt.WithSetup(") || !strings.Contains(strings.Join(r.Warnings, " "), "SetAppMenu") {
 			t.Errorf("incomplete setup %s %v", fail, r.Warnings)
 		}
+	}
+}
+
+func TestSetupWindowMenu(t *testing.T) {
+	const bar = `
+let file=SubmenuBuilder::with_id(state,"file","File").text("open","Open").check("pin","Pinned").build()?;
+let menu=Menu::with_id_and_items(state,"bar",&[&file])?;
+`
+	for _, tt := range []struct {
+		name, body string
+		want       []string
+	}{
+		{"existing", `let main=state.get_webview_window("main").unwrap();let view=main.clone();` + bar + `
+view.set_menu(menu)?;
+state.set_menu(Menu::with_id(state,"new")?)?;
+main.hide_menu()?;
+view.show_menu()?;
+main.remove_menu()?;
+`, []string{`window1.SetMenu(gourirt.AppMenu{ID: "bar"`, `ID: "pin"`, `gourirt.SetAppMenu(app, gourirt.AppMenu{ID: "new"`, "window1.HideMenu()", "window1.ShowMenu()", "window1.RemoveMenu()"}},
+		{"builder", bar + `
+let other=View::from_config(state,&state.config().app.windows[1])?.menu(menu);
+let view=other.title("panel").build()?;
+view.set_title("ready")?;`, []string{`cfg.App.Windows[1]).Menu(gourirt.AppMenu{ID: "bar"`, `ID: "pin"`, `Title("panel").Build()`, `.SetTitle("ready")`}},
+		{"inline", `
+View::from_config(state,&state.config().app.windows[1])?
+.menu(Menu::with_id(state,"first")?)
+.menu(Menu::with_id(state,"second")?).build()?;`, []string{`.Menu(gourirt.AppMenu{ID: "first"`, `.Menu(gourirt.AppMenu{ID: "second"`, `.Build()`}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			source := `use tauri::menu::*;
+` + desktopSetupSource(tt.body)
+			r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, source)
+			warnings := strings.Join(r.Warnings, " ")
+			if strings.Contains(warnings, "WithAppMenu") || strings.Contains(warnings, "WithSetup") || strings.Contains(main, "Add gourirt.WithMenu(") || strings.Contains(main, "gourirt.WithAppMenu(") {
+				t.Fatal("wrong menu scope", warnings)
+			}
+			if strings.Count(main, "func menuBool(") > 1 {
+				t.Fatal("duplicate generated helper")
+			}
+			for _, want := range tt.want {
+				_, tail, ok := strings.Cut(main, want)
+				if !ok {
+					t.Fatalf("missing %s %v", want, r.Warnings)
+				}
+				main = tail
+			}
+		})
+	}
+}
+func TestUnsupportedBuilderMenuAlongsideWindowMenu(t *testing.T) {
+	source := `use tauri::menu::*;
+` + desktopSetupSource(`
+    View::from_config(state,&state.config().app.windows[1])?.menu(Menu::new(state)?).build()?;`)
+	source = strings.Replace(source, ".setup(", `.menu(|app|legacy(app)).setup(`, 1)
+	r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, source)
+	if !strings.Contains(strings.Join(r.Warnings, " "), "WithAppMenu") || !strings.Contains(main, ".Menu(gourirt.AppMenu{") {
+		t.Fatal("missing independent app menu warning", r.Warnings)
 	}
 }
