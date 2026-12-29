@@ -1108,3 +1108,22 @@ func TestMenuSchemaComesFromEachApp(t *testing.T) {
 		})
 	}
 }
+
+func TestPredefinedMenuByName(t *testing.T) {
+	guitest.Headless(t, "the menu manager is a fake")
+	s := newMenuApp(t, muda.TargetOSLinux)
+	h := s.app.AppHandle()
+	defer s.end()
+	for _, name := range append(slices.Clone(presets13.names), "close", "toggleFullscreen", "selectAll") {
+		q := need[*PredefinedMenuItem](t)(NewPredefinedMenuItem(h, name, nil))
+		q.Close()
+	}
+	x := need[*PredefinedMenuItem](t)(NewPredefinedMenuItem(h, "CloseWindow", ref("Close file")))
+	defer x.Close()
+	if got := need[string](t)(x.Text()); got != "Close file" {
+		t.Errorf("text %q", got)
+	}
+	if _, err := NewPredefinedMenuItem(h, "invalid", nil); err == nil {
+		t.Fatal("unknown menu name accepted")
+	}
+}

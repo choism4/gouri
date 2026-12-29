@@ -355,6 +355,26 @@ func makePredefinedSchema(include13 bool) predefinedSchema {
 
 var presets12, presets13 = makePredefinedSchema(false), makePredefinedSchema(true)
 
+// NewPredefinedMenuItem uses the same native constructors as a guest menu.
+// The name comes from a Go backend, so it can use all supported roles.
+func NewPredefinedMenuItem(m Manager, name string, text *string) (*PredefinedMenuItem, error) {
+	switch name {
+	case "close":
+		name = "CloseWindow"
+	case "toggleFullscreen":
+		name = "Fullscreen"
+	}
+	for i, key := range presets13.names {
+		if strings.EqualFold(key, name) {
+			if build := presets13.constructors[i]; build != nil {
+				return build(m, text)
+			}
+			return NewAbout(m, text, nil)
+		}
+	}
+	return nil, fmt.Errorf("unknown predefined menu item %q", name)
+}
+
 type predefined struct {
 	construct predefinedConstructor
 	about     *aboutPayload

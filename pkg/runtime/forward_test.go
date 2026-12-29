@@ -101,6 +101,7 @@ func TestAllAppOptionsForwarded(t *testing.T) {
 		SmokeTest:                    true,
 		SmokeTimeout:                 5 * time.Second,
 		DevMode:                      true,
+		AppMenu:                      &AppMenu{ID: "test"},
 		MenuItems:                    []core.MenuItem{{ID: "m1", Label: "File"}},
 		MenuHandler:                  func(string) {},
 		WindowEvents:                 []WindowEventHandler{func(EventWindow, WindowEvent) {}},
@@ -152,5 +153,21 @@ func TestAllAppOptionsForwarded(t *testing.T) {
 	}
 	if platformOptions(AppOptions{}) != nil {
 		t.Error("no option at all makes some")
+	}
+}
+
+func TestAppMenuSelection(t *testing.T) {
+	native := WithAppMenu(AppMenu{ID: "bar", Items: []core.MenuItem{{ID: "empty", Submenu: []core.MenuItem{}}}})
+	legacy := WithMenu([]core.MenuItem{{ID: "legacy"}})
+	a := collectOptions(legacy, native)
+	if a.MenuItems != nil || a.AppMenu == nil || a.AppMenu.ID != "bar" || a.AppMenu.Items[0].Submenu == nil {
+		t.Fatalf("native menu %#v", a.AppMenu)
+	}
+	b := collectOptions(native, legacy)
+	if b.AppMenu != nil || len(b.MenuItems) != 1 || b.MenuItems[0].ID != "legacy" {
+		t.Fatalf("Go menu %#v", b.MenuItems)
+	}
+	if collectOptions(WithAppMenu(AppMenu{})).AppMenu == nil {
+		t.Error("explicit empty menu removed")
 	}
 }

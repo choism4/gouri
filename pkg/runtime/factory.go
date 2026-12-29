@@ -85,6 +85,7 @@ type AppOptions struct {
 	SmokeTimeout                 time.Duration
 	DevMode                      bool
 	MenuItems                    []core.MenuItem
+	AppMenu                      *AppMenu
 	MenuHandler                  func(id string)
 	WindowEvents                 []WindowEventHandler
 	OnWindowCloseRequested       func(label string) bool
@@ -239,9 +240,30 @@ func WithDevMode(enabled bool) AppOption {
 	}
 }
 
+// AppMenu describes a desktop Tauri menu. Default selects Menu::default
+// on the target platform. Otherwise an empty ID requests an automatically
+// assigned ID and a non-nil empty submenu remains a submenu.
+type AppMenu struct {
+	ID      string
+	Items   []core.MenuItem
+	Default bool
+}
+
+// WithAppMenu installs a native Tauri menu before opening any windows.
+// Use the original accelerator strings, item IDs and predefined role names
+// (such as Copy and CloseWindow). A nil Checked means an ordinary item.
+// Without either menu option, only macOS supplies a default menu.
+func WithAppMenu(menu AppMenu) AppOption {
+	return func(o *AppOptions) {
+		o.MenuItems = nil
+		o.AppMenu = &menu
+	}
+}
+
 // WithMenu configures declarative application menu items.
 func WithMenu(items []core.MenuItem) AppOption {
 	return func(o *AppOptions) {
+		o.AppMenu = nil
 		o.MenuItems = append([]core.MenuItem(nil), items...)
 	}
 }
