@@ -428,8 +428,10 @@ variable before registration. Setup calls through `app.global_shortcut()` and
 or string constants. A `Shortcut::new` constructor can combine an explicit
 `Code` with Control, Alt, Shift and Super. Handler branches can use
 `shortcut.matches` together with a press or release test. A branch can
-test `is_registered`, including a negated
-test and an `else` block. The generated callbacks for `with_handler`,
+test `is_registered`, including a negated test and an `else` block.
+The setup callback may bind the shortcut service and individual shortcuts
+to local variables. A handler can compare those keys or match the two
+shortcut states, with a wildcard for an ignored arm. The generated callbacks for `with_handler`,
 `on_shortcut` and `on_shortcuts` can distinguish presses from releases,
 look up a window at delivery time, and emit the key name, event ID and
 press state. The local handler runs before the plugin-wide handler.

@@ -98,6 +98,7 @@ type pluginBuilder struct {
 	deepLinks       bool
 	hasStore        bool
 	hasShortcuts    bool
+	shortcutLocals  map[string]shortcutBinding
 	hasFS           bool
 	inSetup         bool
 	stateRecords    *stateRecords

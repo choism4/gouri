@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-var instanceClosure = regexp.MustCompile(`^(?:move\s+)?\|\s*([a-zA-Z_]\w*)\s*,\s*([a-zA-Z_]\w*)\s*,\s*([a-zA-Z_]\w*)\s*,?\s*\|\s*`)
+var instanceClosure = regexp.MustCompile(`^(?:move\s*)?\|\s*([a-zA-Z_]\w*)\s*,\s*([a-zA-Z_]\w*)\s*,\s*([a-zA-Z_]\w*)\s*,?\s*\|\s*`)
 
 func (b *pluginBuilder) instanceInit(body, masked string, start, open int) pluginSetup {
 	end, _ := matchBalanced(body, open, '(', ')')
@@ -58,7 +58,7 @@ func (b *pluginBuilder) instanceHandler(expr string) string {
 }
 
 func (h launchListener) windowName(name string) bool {
-	if h.shortcut != nil && (name == h.shortcut.key || name == h.shortcut.event) {
+	if h.shortcut != nil && (name == h.shortcut.key || name == h.shortcut.event || h.hasShortcutBinding(name)) {
 		return false
 	}
 	if h.desktop != nil && (name == h.desktop.api || h.desktop.values[name] != "") {
@@ -113,8 +113,13 @@ func (h launchListener) block(body, window string) string {
 			body = strings.TrimSpace(strings.TrimPrefix(tail, ";"))
 			continue
 		}
-		if h.shortcut != nil && strings.HasPrefix(body, "if ") {
-			branch, rest := h.shortcutBranch(body, window)
+		if h.shortcut != nil && (strings.HasPrefix(body, "if ") || strings.HasPrefix(body, "match ")) {
+			var branch, rest string
+			if strings.HasPrefix(body, "match ") {
+				branch, rest = h.shortcutMatch(body, window)
+			} else {
+				branch, rest = h.shortcutBranch(body, window)
+			}
 			if branch == "" {
 				return ""
 			}

@@ -213,3 +213,51 @@ func TestTypedShortcutDoesNotAssumeKeyNames(t *testing.T) {
 		}
 	}
 }
+
+func TestShortcutStateMatch(t *testing.T) {
+	r, main := pluginApp(t, setupActionsConfig, `[package]
+name="hotkeys"
+version="1.0.0"
+[dependencies]
+tauri-plugin-global-shortcut="2"
+`, `use tauri_plugin_global_shortcut::{Shortcut as Key,Modifiers,Code,ShortcutState as Phase,GlobalShortcutExt};
+ use tauri::Emitter;
+ fn main(){tauri::Builder::default().plugin(tauri_plugin_global_shortcut::Builder::new().build()).setup(|app|{
+ let keys=app.handle().global_shortcut();
+ let ctrl=Key::new(Some(Modifiers::CONTROL),Code::F7);
+ let other=Key::new(None,Code::F8);
+ keys.on_shortcuts([ctrl,other],move|app,key,event|{
+ if key==&ctrl{match event.state(){
+ Phase::Pressed=>{app.emit("start",event.id).unwrap();}
+ Phase::Released=>{let _=app.emit("end",key.to_string());}
+ }}
+ if *key==other{match event.state{Phase::Released=>app.emit("only","release").unwrap(),_=>{}}}
+ })?;
+ if keys.is_registered(other){keys.unregister(other)?;}
+ Ok(())}).run(tauri::generate_context!()).unwrap()}
+ `)
+	for _, want := range []string{`tauriplugin.RegisterShortcutEvents(app, []string{"control+F7", "F8"}`, `if shortcut.Shortcut == "control+F7"`, `if shortcut.Pressed {`, `app.Emit("start", shortcut.ID)`, `app.Emit("end", shortcut.Shortcut)`, `if shortcut.Shortcut == "F8"`, `app.Emit("only", "release")`, `tauriplugin.IsShortcutRegistered(app, "F8")`, `tauriplugin.UnregisterShortcut(app, "F8")`} {
+		if !strings.Contains(main, want) {
+			t.Errorf("missing %s: %v", want, r.Warnings)
+		}
+	}
+	vetGenerated(t, r.OutputDir)
+}
+
+func TestShortcutStateMatchRequiresKnownArms(t *testing.T) {
+	for _, statement := range []string{
+		`match event.state(){ShortcutState::Pressed=>{let _=app.emit("hit",event.id);},_=>{side_effect();}}`,
+		`match event.state(){ShortcutState::Pressed if ready()=>{let _=app.emit("hit",event.id);},_=>{}}`,
+		`match event.state(){other::State::Pressed=>{let _=app.emit("hit",event.id);},_=>{}}`,
+		`if shortcut==&foreign{app.emit("hit",event.id).unwrap();}`,
+		`if let Some(keys)=app.get_webview_window("main"){keys.show().unwrap();}`,
+	} {
+		main, _ := migrateShortcuts(t, `use tauri_plugin_global_shortcut::{ShortcutState,GlobalShortcutExt};
+ fn main(){tauri::Builder::default().plugin(tauri_plugin_global_shortcut::Builder::new().build()).setup(|app|{
+ let keys=app.global_shortcut();keys.on_shortcut("F7",|app,shortcut,event|{`+statement+`})?;
+ Ok(())}).run(tauri::generate_context!()).unwrap()}`)
+		if strings.Contains(main, "tauriplugin.RegisterShortcutEvents(") {
+			t.Errorf("unexpected conversion of %s", statement)
+		}
+	}
+}

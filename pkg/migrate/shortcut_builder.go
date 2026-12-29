@@ -37,6 +37,9 @@ func (p *setupParser) shortcutMethod(expr string) (string, string, int) {
 		return "", "", 0
 	}
 	root := setupPluginReceiver.FindStringSubmatch(expr)
+	if root != nil && root[2] == "" && p.shortcutLocals[root[1]].service {
+		return setupNextMethod(expr, len(root[0]))
+	}
 	if root == nil || root[1] != p.app {
 		return "", "", 0
 	}
@@ -204,6 +207,9 @@ func (b *pluginBuilder) typedShortcut(modifiers, code string) string {
 }
 
 func (b *pluginBuilder) shortcutName(expr string) string {
+	if binding, ok := b.shortcutLocals[strings.TrimSpace(expr)]; ok {
+		return binding.key
+	}
 	if name := b.label(expr); name != "" {
 		return name
 	}
@@ -239,6 +245,9 @@ func (h launchListener) shortcutTest(expr string) string {
 }
 
 func (h launchListener) shortcutPredicate(expr string) string {
+	if value := h.shortcutEqual(expr); value != "" {
+		return value
+	}
 	if name, pos := readIdent(expr, 0); name != "" && name != "_" && name == h.shortcut.key {
 		method, arg, end := setupNextMethod(expr, pos)
 		args := menuArgs(arg)
@@ -327,4 +336,122 @@ func (h launchListener) shortcutBranch(body, window string) (string, string) {
 		rest = after
 	}
 	return code + "\n", strings.TrimSpace(strings.TrimPrefix(rest, ";"))
+}
+
+// A setup binding can hold the manager's shortcut service or a Copy
+// value built from a Code. Neither needs a separate OS registration.
+type shortcutBinding struct {
+	service bool
+	key     string
+}
+
+func (b *pluginBuilder) hasShortcutBinding(name string) bool {
+	_, ok := b.shortcutLocals[name]
+	return ok
+}
+
+func (p *setupParser) shortcutBinding(expr string) (shortcutBinding, bool) {
+	expr = strings.TrimSpace(expr)
+	if root := setupPluginReceiver.FindStringSubmatch(expr); root != nil && root[1] == p.app {
+		method, arg, end := setupNextMethod(expr, len(root[0]))
+		if method == "global_shortcut" && arg == "" && end == len(expr) {
+			return shortcutBinding{service: true}, true
+		}
+	}
+	if name, _, ok := p.call(expr); ok && strings.TrimPrefix(name, "::") == shortcutCrate+"Shortcut::new" {
+		key := p.shortcutName(expr)
+		return shortcutBinding{key: key}, key != ""
+	}
+	return shortcutBinding{}, false
+}
+
+func (h launchListener) shortcutEqual(expr string) string {
+	op := "=="
+	lhs, rhs, ok := strings.Cut(expr, op)
+	if !ok {
+		op = "!="
+		lhs, rhs, ok = strings.Cut(expr, op)
+	}
+	if !ok || h.shortcut.key == "_" {
+		return ""
+	}
+	lhs, rhs = strings.TrimSpace(lhs), strings.TrimSpace(rhs)
+	if lhs == h.shortcut.key && strings.HasPrefix(rhs, "&") {
+		rhs = strings.TrimSpace(rhs[1:])
+	} else if !strings.HasPrefix(lhs, "*") || strings.TrimSpace(lhs[1:]) != h.shortcut.key {
+		return ""
+	}
+	key := h.shortcutLocals[rhs].key
+	if key == "" || rhs == h.app || rhs == h.shortcut.key || rhs == h.shortcut.event {
+		return ""
+	}
+	return "shortcut.Shortcut" + op + key
+}
+
+// Accept only exhaustive matches on the delivered state. If either arm
+// is unknown, keep the entire callback for the author to translate.
+func (h launchListener) shortcutMatch(body, window string) (string, string) {
+	open := strings.IndexByte(maskRustLiterals(body), '{')
+	if open < 0 || h.shortcut.event == "_" {
+		return "", ""
+	}
+	subject := strings.Join(strings.Fields(body[len("match "):open]), "")
+	if subject != h.shortcut.event+".state" && subject != h.shortcut.event+".state()" {
+		return "", ""
+	}
+	arms, rest, ok := eventBlock(body[open:])
+	if !ok {
+		return "", ""
+	}
+	branches := map[bool]string{}
+	for arms != "" {
+		name, tail, ok := strings.Cut(arms, "=>")
+		if !ok {
+			return "", ""
+		}
+		var pressed bool
+		switch strings.TrimPrefix(h.scope.pluginPath(strings.TrimSpace(name)), "::") {
+		case shortcutCrate + "ShortcutState::Pressed":
+			pressed = true
+		case shortcutCrate + "ShortcutState::Released":
+		case "_":
+			if len(branches) != 1 {
+				return "", ""
+			}
+			_, pressed = branches[false]
+		default:
+			return "", ""
+		}
+		if _, seen := branches[pressed]; seen {
+			return "", ""
+		}
+		tail = strings.TrimSpace(tail)
+		inner := ""
+		if strings.HasPrefix(tail, "{") {
+			inner, tail, ok = eventBlock(tail)
+			if !ok {
+				return "", ""
+			}
+		} else {
+			values := splitTopLevel(tail, ',')
+			if len(values) == 0 {
+				return "", ""
+			}
+			inner, tail = strings.TrimSpace(values[0]), tail[len(values[0]):]
+		}
+		code := ""
+		if inner != "" && inner != "()" {
+			code = h.block(inner, window)
+			if code == "" {
+				return "", ""
+			}
+		}
+		branches[pressed] = code
+		arms = strings.TrimSpace(strings.TrimPrefix(tail, ","))
+	}
+	if len(branches) != 2 || branches[true] == "" && branches[false] == "" {
+		return "", ""
+	}
+	result := "if shortcut.Pressed{\n" + branches[true] + "}else{\n" + branches[false] + "}\n"
+	return result, strings.TrimSpace(strings.TrimPrefix(rest, ";"))
 }

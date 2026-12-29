@@ -220,6 +220,14 @@ func setupTerminator(masked string) int {
 
 func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*setupStep, bool) {
 	body = strings.TrimSpace(body)
+	if p.hasShortcuts {
+		parent := p.shortcutLocals
+		p.shortcutLocals = maps.Clone(parent)
+		if p.shortcutLocals == nil {
+			p.shortcutLocals = map[string]shortcutBinding{}
+		}
+		defer func() { p.shortcutLocals = parent }()
+	}
 	if p.arcVars != nil {
 		parent := p.arcVars
 		p.arcVars = maps.Clone(parent)
@@ -312,7 +320,7 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 				pos += len(guard[0])
 				n := p.condition(body[pos:], guard[1], step, bindings, pending)
 				pending = nil
-				if name == p.app || p.arcVars[name] != "" || p.storeBinding(name) || p.fsVars[name].kind != "" || n == 0 {
+				if name == p.app || p.hasShortcutBinding(name) || p.arcVars[name] != "" || p.storeBinding(name) || p.fsVars[name].kind != "" || n == 0 {
 					return nil, false
 				}
 				pos += n
@@ -394,15 +402,27 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 			steps = append(steps, step)
 			continue
 		}
-		if p.arcVars != nil {
-			if decl := setupLet.FindStringSubmatch(stmt); decl != nil && decl[1] != "_" {
-				name := decl[1]
-				if p.arcVars[name] != "" {
-					return nil, false
+		if decl := setupLet.FindStringSubmatch(stmt); decl != nil && decl[1] != "_" && (p.arcVars != nil || p.hasShortcuts) {
+			name, value := decl[1], stmt[len(decl[0]):]
+			if p.arcVars[name] != "" || p.hasShortcutBinding(name) {
+				return nil, false
+			}
+			if pending == nil && len(menus.locals) == 0 {
+				conflicts := func() bool {
+					return name == p.app || p.storeBinding(name) || p.fsVars[name].kind != "" || eventHandle(name) != nil || native.builders[name] != ""
 				}
-				if pending == nil && len(menus.locals) == 0 {
-					if expr := p.arcBinding(stmt[len(decl[0]):]); expr != "" {
-						if name == p.app || p.storeBinding(name) || p.fsVars[name].kind != "" || eventHandle(name) != nil || native.builders[name] != "" {
+				if p.hasShortcuts {
+					if binding, ok := p.shortcutBinding(value); ok {
+						if conflicts() {
+							return nil, false
+						}
+						p.shortcutLocals[name] = binding
+						continue
+					}
+				}
+				if p.arcVars != nil {
+					if expr := p.arcBinding(value); expr != "" {
+						if conflicts() {
 							return nil, false
 						}
 						step.statement = p.defineArc(name, "sharedState", step.id, expr)
