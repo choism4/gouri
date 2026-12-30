@@ -809,3 +809,46 @@ func TestNativeWindowStateFilenames(t *testing.T) {
 		})
 	}
 }
+
+// Apps often forward CliExt::matches() or matches_from() from their own
+// command. Keep the same result as the plugin's guest command, including
+// the outer name/matches wrapper on every subcommand.
+func TestCommandLineResponse(t *testing.T) {
+	app, err := buildWith(t, tauriutils.PluginConfig{"cli": json.RawMessage(`{
+   "args":[{"name":"verbose","short":"v","global":true},{"name":"tag","takesValue":true,"multiple":true}],
+   "subcommands":{"book":{"subcommands":{"open":{"args":[{"name":"file","takesValue":true,"index":1}]}}}}
+ }`)}, CLI())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		argv []string
+		want string
+	}{
+		{[]string{"app"}, `{"args":{"verbose":{"value":false,"occurrences":0},"tag":{"value":null,"occurrences":0}},"subcommand":null}`},
+		{[]string{"app", "--tag", "첫", "--tag", "second", "book", "open", "문서.md", "-vv"}, `{
+   "args":{"verbose":{"value":true,"occurrences":2},"tag":{"value":["첫","second"],"occurrences":2}},
+   "subcommand":{"name":"book","matches":{"args":{},"subcommand":{"name":"open","matches":{"args":{"file":{"value":"문서.md","occurrences":1}},"subcommand":null}}}}
+  }`},
+		{[]string{"app", "--version"}, `{"args":{"version":{"value":null,"occurrences":0}},"subcommand":null}`},
+	} {
+		got, err := ParseCommandLine(app, test.argv)
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := json.Marshal(got)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var value, want any
+		if err := json.Unmarshal(data, &value); err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal([]byte(test.want), &want); err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(value, want) {
+			t.Errorf("arguments %q produced %s, want %s", test.argv, data, test.want)
+		}
+	}
+}

@@ -171,22 +171,24 @@ func StoreManualSave() StoreOption {
 
 // Arguments are what the plugin CLI has found in a command line. Args has an entry for each argument of plugins.cli, or
 // only "help" with the text as its value, or only "version".
+// The JSON shape matches tauri_plugin_cli::Matches, so an application
+// command can return this value directly to the original frontend.
 type Arguments struct {
-	Args       map[string]Argument
-	Subcommand *Subcommand // nil if there was none
+	Args       map[string]Argument `json:"args"`
+	Subcommand *Subcommand         `json:"subcommand"` // nil if there was none
 }
 
 // Argument is an argument of a command line. Value is a bool for one that takes no value, a []string for one with
 // "multiple", and else a string, or nil if it was not there.
 type Argument struct {
-	Value       any
-	Occurrences int
+	Value       any `json:"value"`
+	Occurrences int `json:"occurrences"`
 }
 
 // Subcommand is the subcommand of a command line with its own arguments.
 type Subcommand struct {
-	Name string
-	Arguments
+	Name      string `json:"name"`
+	Arguments `json:"matches"`
 }
 
 // SQLMigration is a step in the history of a database, see SQLMigrations. A step that is Down is only for the reader:
