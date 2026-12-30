@@ -9,17 +9,20 @@ import (
 	"time"
 )
 
-// Not part of Tauri. The key script sends a call again as a message when its request to the custom scheme fails, and it
-// cannot know whether the request was stopped before it came here or only its answer was lost. In the second case the
-// command must not run again. So a document remembers which calls its requests have started.
+// Not part of Tauri. The key script sends a call again as a message when its request to the custom scheme fails, and
+// it cannot know whether the request was stopped before it came here or only its answer was lost. The command must
+// run once in both cases. The message can even overtake the request, which may wait for its document or for the
+// checks. So whichever of the two passes its own checks first claims the call, and the other one never runs the
+// command. Two requests with the same callback do not stop each other, and neither do two messages.
 //
-// Each document has these limits. The answer of a finished call is kept for answerGrace, up to twice as
-// long, and all of them together have at most maxKeptAnswers bytes. Beyond that a repeat is rejected, because the command has run. The names of maxStartedCalls
-// calls are kept until the document ends. One more pushes out the call that finished first, and its repeat would run the
-// command again: that takes a page which hears of a failure only after so many later calls. While so many calls run at
-// the same time that none has finished, a further one is not remembered. The first two limits are those of
-// ipc.DirectInflightTracker, which does the same for the requests of Gouri's own bridge. That one knows a call by another
-// name and forgets it with its answer.
+// Each document has these limits. The answer to a request is kept for answerGrace, up to twice as long, and all of
+// them together have at most maxKeptAnswers bytes. Beyond that a repeat is rejected, because the command has run. The
+// names of maxStartedCalls calls are kept until the document ends. One more pushes out the oldest that has finished
+// or came as a message, and the other half of that call would run the command again: that takes a page which hears of
+// a failure, or a request which waits, only after so many later calls. While so many requests run at the same time
+// that none has finished, a further call is not remembered. The first two limits are those of
+// ipc.DirectInflightTracker, which does the same for the requests of Gouri's own bridge. That one knows a call by
+// another name and forgets it with its answer.
 const (
 	maxKeptAnswers  = 64 << 20
 	maxStartedCalls = 1 << 12
@@ -31,12 +34,12 @@ type callName struct {
 	command  string
 }
 
-// startedCalls are the calls that the requests of one document have started. The zero value is ready.
+// startedCalls are the calls that one document has started. The zero value is ready.
 type startedCalls struct {
 	mu       sync.Mutex
 	ended    bool
 	calls    map[callName]*startedCall
-	finished []*startedCall // the first one finished first
+	finished []*startedCall // and those that came as messages, the oldest first
 	stale    int            // how many of finished have lost their answer
 	old      int            // how many of finished lose it when the timer fires, stale or more
 	bytes    int            // of the answers in finished
@@ -47,39 +50,43 @@ type startedCalls struct {
 type startedCall struct {
 	of       *startedCalls
 	name     callName
+	message  bool // claimed by a message, whose answer is not kept
 	finished bool
 	kept     bool
 	answer   ProtocolReply
 	repeat   func(ProtocolReply) // waits for the answer
 }
 
-// begin notes that a request starts a command. The result can be nil, which finish and forget accept.
-func (s *startedCalls) begin(callback uint32, command string) *startedCall {
-	c := &startedCall{of: s, name: callName{callback, command}}
+// request claims a call for a request. It is false if a message has run the command already. The call can be nil,
+// which finish and forget accept.
+func (s *startedCalls) request(callback uint32, command string) (*startedCall, bool) {
+	name := callName{callback, command}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.ended {
-		return nil
-	}
-	for len(s.calls) >= maxStartedCalls {
-		if len(s.finished) == 0 {
-			return nil
+	if last := s.calls[name]; last != nil {
+		if last.message {
+			return nil, false
 		}
-		s.dropFirst()
+		// The page uses the callback again, so nobody asks for the last call any more.
+		last.repeat = nil
+		s.dropAnswer(last)
 	}
-	if s.calls == nil {
-		s.calls = map[callName]*startedCall{}
-	}
-	s.calls[c.name] = c
-	return c
+	return s.add(name), true
 }
 
-// again answers a repeated message, now or when the command has finished. It is false if no request of the document has
-// started this call.
-func (s *startedCalls) again(callback uint32, command string, respond func(ProtocolReply)) bool {
+// message claims a call for a message, or answers it, now or when the command has finished, if a request has claimed
+// the call before. It says whether it did that.
+func (s *startedCalls) message(callback uint32, command string, respond func(ProtocolReply)) (answered bool) {
+	name := callName{callback, command}
 	s.mu.Lock()
-	c := s.calls[callName{callback, command}]
+	c := s.calls[name]
 	if c == nil {
+		if c = s.add(name); c != nil {
+			c.message = true
+			s.queue(c)
+		}
+	}
+	if c == nil || c.message {
 		s.mu.Unlock()
 		return false
 	}
@@ -101,6 +108,32 @@ func (s *startedCalls) again(callback uint32, command string, respond func(Proto
 	return true
 }
 
+// add, queue, dropAnswer and dropFirst need the lock. The result of add is nil if there is no room.
+func (s *startedCalls) add(name callName) *startedCall {
+	if s.ended {
+		return nil
+	}
+	for len(s.calls) >= maxStartedCalls {
+		if len(s.finished) == 0 {
+			return nil
+		}
+		s.dropFirst()
+	}
+	if s.calls == nil {
+		s.calls = map[callName]*startedCall{}
+	}
+	c := &startedCall{of: s, name: name}
+	s.calls[name] = c
+	return c
+}
+
+func (s *startedCalls) queue(c *startedCall) {
+	if len(s.finished) >= maxStartedCalls {
+		s.dropFirst()
+	}
+	s.finished = append(s.finished, c)
+}
+
 func refusedRepeat(message string) ProtocolReply {
 	return ProtocolReply{IsErr: true, Body: ProtocolBody{Data: jsonString(message)}}
 }
@@ -112,20 +145,17 @@ func (c *startedCall) finish(answer ProtocolReply) {
 	}
 	s := c.of
 	s.mu.Lock()
-	if s.ended {
+	if s.calls[c.name] != c { // the document has ended, or the page has used the callback again
 		s.mu.Unlock()
 		return
 	}
 	repeat := c.repeat
 	c.repeat, c.finished = nil, true
-	if len(s.finished) >= maxStartedCalls {
-		s.dropFirst()
-	}
+	s.queue(c)
 	if s.bytes+len(answer.Body.Data) <= maxKeptAnswers {
 		c.answer, c.kept = answer, true
 		s.bytes += len(answer.Body.Data)
 	}
-	s.finished = append(s.finished, c)
 	if s.timer == nil {
 		s.timer = time.AfterFunc(cmp.Or(s.grace, answerGrace), s.expire)
 	}
@@ -135,7 +165,7 @@ func (c *startedCall) finish(answer ProtocolReply) {
 	}
 }
 
-// forget takes back begin: the command has not run after all.
+// forget takes back the claim of a request: the command has not run after all.
 func (c *startedCall) forget() {
 	if c == nil {
 		return
@@ -168,7 +198,6 @@ func (s *startedCalls) expire() {
 	}
 }
 
-// dropAnswer and dropFirst need the lock.
 func (s *startedCalls) dropAnswer(c *startedCall) {
 	s.bytes -= len(c.answer.Body.Data)
 	c.answer, c.kept = ProtocolReply{}, false

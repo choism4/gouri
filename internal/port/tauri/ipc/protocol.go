@@ -268,8 +268,12 @@ func (p Protocol) onMessage(view ProtocolView, req InvokeRequest, respond func(P
 	if req.scheme || req.Inline {
 		if calls := p.startedCalls(view, req.document); calls == nil {
 		} else if req.scheme {
-			call = calls.begin(req.Callback, req.Command)
-		} else if calls.again(req.Callback, req.Command, func(reply ProtocolReply) { p.deliver(view, &authorized, reply, respond, gone) }) {
+			var first bool
+			if call, first = calls.request(req.Callback, req.Command); !first {
+				gone() // the page has given up this request
+				return
+			}
+		} else if calls.message(req.Callback, req.Command, func(reply ProtocolReply) { p.deliver(view, &authorized, reply, respond, gone) }) {
 			return
 		}
 	}

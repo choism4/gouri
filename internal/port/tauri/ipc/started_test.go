@@ -4,13 +4,16 @@
 package ipc
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/choism4/gouri/internal/port/http"
+	rt "github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/internal/port/tauriutils/acl"
 	"github.com/choism4/gouri/internal/port/url"
 )
@@ -233,20 +236,27 @@ func TestRepeatWhoseAnswerIsNoLongerKept(t *testing.T) {
 func TestStartedCallsLimit(t *testing.T) {
 	s := startedCalls{grace: time.Hour}
 	answer := ProtocolReply{Body: ProtocolBody{Data: []byte("1")}}
-	long := s.begin(0, "watch")
+	begin := func(s *startedCalls, callback uint32, command string) *startedCall {
+		c, first := s.request(callback, command)
+		if !first {
+			t.Fatal("a request was stopped")
+		}
+		return c
+	}
+	long := begin(&s, 0, "watch")
 	for i := range uint32(maxStartedCalls + 10) {
-		s.begin(i+1, "save").finish(answer)
-		s.begin(1<<31, "same callback").finish(answer)
+		begin(&s, i+1, "save").finish(answer)
+		begin(&s, 1<<31, "same callback").finish(answer)
 	}
 	if len(s.calls) > maxStartedCalls || len(s.finished) > maxStartedCalls || s.bytes > len(s.finished) {
 		t.Fatal(len(s.calls), len(s.finished), s.bytes)
 	}
 	heard := 0
 	hear := func(ProtocolReply) { heard++ }
-	if s.again(1, "save", hear) || !s.again(maxStartedCalls+10, "save", hear) || heard != 1 {
+	if s.message(1, "save", hear) || !s.message(maxStartedCalls+10, "save", hear) || heard != 1 {
 		t.Fatal("not the oldest call was pushed out")
 	}
-	if !s.again(0, "watch", hear) || heard != 1 {
+	if !s.message(0, "watch", hear) || heard != 1 {
 		t.Fatal("a call that runs was pushed out")
 	}
 	long.finish(answer)
@@ -256,9 +266,9 @@ func TestStartedCallsLimit(t *testing.T) {
 
 	full := startedCalls{grace: time.Hour}
 	for i := range uint32(maxStartedCalls) {
-		full.begin(i, "watch")
+		begin(&full, i, "watch")
 	}
-	if full.begin(maxStartedCalls, "watch") != nil || len(full.calls) != maxStartedCalls {
+	if begin(&full, maxStartedCalls, "watch") != nil || len(full.calls) != maxStartedCalls {
 		t.Fatal("no limit for calls that run")
 	}
 }
@@ -325,4 +335,103 @@ func TestRepeatMeetsTheAnswer(t *testing.T) {
 		wait.Wait()
 		r.v.expect(t, 1, "1:1")
 	}
+}
+
+// slowPolicy holds up the first call that it judges.
+type slowPolicy struct {
+	judged        atomic.Bool
+	begun, resume chan struct{}
+}
+
+func (*slowPolicy) Scripts(_, _ string, generated, user []rt.InitializationScript) []rt.InitializationScript {
+	return append(generated, user...)
+}
+func (*slowPolicy) OwnDocument(string) bool      { return true }
+func (*slowPolicy) Refused(_, _, _, _, _ string) {}
+func (p *slowPolicy) Authorize(_, _, _, command string) (context.Context, string, error) {
+	if !p.judged.Swap(true) {
+		close(p.begun)
+		<-p.resume
+	}
+	return context.Background(), command, nil
+}
+
+func TestRepeatOvertakesTheChecks(t *testing.T) {
+	r := newRepeatPage(t)
+	policy := &slowPolicy{begun: make(chan struct{}), resume: make(chan struct{})}
+	r.p.Policy = policy
+	var status uint16
+	var wait sync.WaitGroup
+	wait.Go(func() { status = r.request("save", testDocument, 1) })
+	<-policy.begun
+	r.message("save", testDocument, 1)
+	close(policy.resume)
+	wait.Wait()
+	r.v.finish("1")
+	r.v.expect(t, 1, "1:1")
+	if status != 403 {
+		t.Fatal(status)
+	}
+}
+
+// Two requests wait for their document. While the first one is let in, the page gives up the second one.
+func TestRepeatOvertakesARequestThatWaits(t *testing.T) {
+	r := newRepeatPage(t)
+	r.d = NewDocuments("main")
+	r.p.Documents = func(ProtocolView) *Documents { return r.d }
+	policy := &slowPolicy{begun: make(chan struct{}), resume: make(chan struct{})}
+	r.p.Policy = policy
+	r.request("load", testDocument, 1)
+	r.request("save", testDocument, 3)
+	var wait sync.WaitGroup
+	wait.Go(func() { r.d.Announce(repeatSender, r.d.Prefix()+testDocument+":"+repeatSender.URL) })
+	<-policy.begun
+	r.message("save", testDocument, 3)
+	close(policy.resume)
+	wait.Wait()
+	r.v.finish("3")
+	r.v.finish("1")
+	r.v.expect(t, 2, "3:3")
+}
+
+// Requests and messages of the same call race. Whoever wins, the command runs once.
+func TestRepeatRacesWithItsRequest(t *testing.T) {
+	r := newRepeatPage(t, time.Hour)
+	var wait sync.WaitGroup
+	for i := range 500 {
+		wait.Go(func() { r.request("save", testDocument, i) })
+		wait.Go(func() { r.message("save", testDocument, i) })
+	}
+	wait.Wait()
+	r.v.expect(t, 500)
+}
+
+// A page whose policy blocks every request sends more messages than are remembered, and may use a callback again.
+func TestEveryBlockedMessageRunsOnce(t *testing.T) {
+	r := newRepeatPage(t)
+	const calls = 2*maxStartedCalls + 10
+	for i := range calls {
+		r.message("save", testDocument, i)
+	}
+	r.v.expect(t, calls)
+	r.message("save", testDocument, calls-1)
+	r.v.expect(t, calls+1)
+	if s := r.calls(); len(s.calls) != maxStartedCalls || len(s.finished) != maxStartedCalls || s.bytes != 0 || s.timer != nil {
+		t.Fatal(len(s.calls), len(s.finished), s.bytes, s.timer)
+	}
+}
+
+func TestACallbackUsedAgain(t *testing.T) {
+	r := newRepeatPage(t, time.Hour)
+	r.request("save", testDocument, 1)
+	r.message("save", testDocument, 1)
+	r.request("save", testDocument, 1)
+	r.v.finish(`"first"`)
+	r.v.expect(t, 2)
+	if n := r.calls().bytes; n != 0 {
+		t.Fatal("the answer of a call that nobody can ask for counts", n)
+	}
+	r.v.finish("2")
+	r.message("save", testDocument, 1)
+	r.v.expect(t, 2, "1:2")
 }
