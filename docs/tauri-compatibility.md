@@ -1406,7 +1406,11 @@ and release the child with `Drop` or `Kill`.
 For `tauri-plugin-positioner`, the migrator translates `move_window` and
 `move_window_constrained` for a window or webview window. This includes
 setup, supported listeners and windows looked up in app menu, tray and
-run callbacks. Use a `Position` variant or a typed constant. The nine
+run callbacks. A callback that gets a window with `if let Some` skips
+the action if that window is missing. A lookup with `unwrap` or `expect`
+requires the window at delivery time.
+
+Use a `Position` variant or a typed constant. The nine
 screen positions use the current monitor and the outer size at the
 moment of the call. That size can change during startup. Tray positions
 need the `tray-icon` feature, a registered plugin and the icon's location.

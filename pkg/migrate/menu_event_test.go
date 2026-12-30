@@ -181,3 +181,55 @@ func TestWindowMenuHandlerScope(t *testing.T) {
 		t.Fatal("lost independent window listener or warning", r.Warnings)
 	}
 }
+
+func TestRequiredMenuWindows(t *testing.T) {
+	for _, tc := range []struct {
+		name, body string
+		want       []string
+	}{
+		{"binding", `let w=a.get_webview_window("main").expect("main");let _=w.show();w.set_focus().unwrap();`, []string{`window := app.WebviewWindow("main")`, `if window == nil`, "window.Show()", "window.SetFocus()"}},
+		{"visibility", `let w=a.get_webview_window("tools").unwrap();if w.is_visible().unwrap(){let _=w.hide();}`, []string{`app.WebviewWindow("tools")`, "window.IsVisible()", "window.Hide()"}},
+		{"direct", `let _=a.get_webview_window("main").unwrap().hide(); a.get_webview_window("tools").expect("tools").show().unwrap();`, []string{`app.WebviewWindow("main")`, "_ = window.Hide()", `app.WebviewWindow("tools")`, "if err := window.Show()"}},
+		{"no result", `let w=a.get_webview_window("main");let _=w.show();`, nil},
+		{"foreign", `let w=b.get_webview_window("main").unwrap();let _=w.show();`, nil},
+		{"partial", `let w=a.get_webview_window("main").unwrap();let _=w.show();custom();`, nil},
+		{"wrong handle", `let w=a.get_webview_window("main").unwrap();let _=x.show();`, nil},
+		{"fallback", `let w=a.get_webview_window("main").unwrap_or_else(fallback);let _=w.show();`, nil},
+		{"unknown suffix", `let _=a.get_webview_window("main").unwrap().hide().map_err(report);`, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, menuHandlersSource(`.on_menu_event(|a,e|{`+tc.body+`})`))
+			if tc.want == nil {
+				if strings.Contains(main, "gourirt.WithOnMenuEvent(") {
+					t.Fatal("partially migrated a menu callback")
+				}
+				return
+			}
+			rest := main
+			for _, want := range tc.want {
+				_, after, ok := strings.Cut(rest, want)
+				if !ok {
+					t.Fatalf("missing %q in order, warnings %v", want, r.Warnings)
+				}
+				rest = after
+			}
+			vetGenerated(t, r.OutputDir)
+		})
+	}
+}
+
+func TestRequiredRunWindowEmits(t *testing.T) {
+	src := `use tauri::{Manager,Emitter,RunEvent};
+ fn main(){tauri::Builder::default().build(tauri::generate_context!()).unwrap()
+  .run(|app,event| match event{
+   RunEvent::MenuEvent(item)=>{
+    let w=app.get_webview_window("main").expect("main");
+    let _=w.emit("done",true);
+   },_=>{}
+  });}`
+	r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, src)
+	if !strings.Contains(main, `app.GetWebviewWindow("main")`) || !strings.Contains(main, `app.Emit("done", true)`) {
+		t.Fatalf("missing lookup or emission, warnings %v", r.Warnings)
+	}
+	vetGenerated(t, r.OutputDir)
+}

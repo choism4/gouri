@@ -154,26 +154,79 @@ func (h desktopListener) switchID(expr string) string {
 	return ""
 }
 
+// Resolve the window on delivery. An icon-specific callback first needs
+// tray.app_handle(), whereas a global callback already has an AppHandle.
+func (h desktopListener) callbackWindow(expr string) (label, tail string) {
+	if h.icon {
+		receiver, pos := readIdent(expr, 0)
+		match := trayHandle.FindStringIndex(expr[pos:])
+		if receiver != h.app || match == nil {
+			return "", ""
+		}
+		expr = h.app + expr[pos+match[1]:]
+	}
+	p := setupParser{pluginBuilder: h.pluginBuilder, app: h.app}
+	label, end := p.lookup(expr)
+	return label, strings.TrimSpace(expr[end:])
+}
+
+func (h desktopListener) requiredWindow(expr string) (label, tail string) {
+	label, tail = h.callbackWindow(expr)
+	if label == "" || !strings.HasPrefix(tail, ".") {
+		return "", ""
+	}
+	stop, ok := consumeBuilderResult(tail, 0)
+	if !ok {
+		return "", ""
+	}
+	return label, strings.TrimSpace(tail[stop:])
+}
+
+func (h desktopListener) requiredWindowCode(label string) string {
+	if h.run {
+		return "window,ok:=app.GetWebviewWindow(" + label + ")\nif !ok{panic(\"missing event window\")}\n_ = window\n"
+	}
+	return "window:=app.WebviewWindow(" + label + ")\nif window==nil{panic(\"missing event window\")}\n"
+}
+
+func (h desktopListener) callbackWindowCall(expr string) (string, bool) {
+	if method, drop := h.eventWindowAction(expr); method != "" {
+		return "window." + method, drop
+	}
+	if h.window {
+		return h.receiverCall("window", expr)
+	}
+	if call, drop := h.positionerCall(expr, nil); call != "" {
+		return call, drop
+	}
+	// Emissions use the app's registry, only after the window lookup.
+	if m := setupMethod.FindStringSubmatch(expr); m != nil && desktopEmission(m[1]) {
+		return h.receiverCall("app", expr)
+	}
+	return "", false
+}
+
 func (h desktopListener) actions(body string) string {
 	if h.window {
 		return h.windowActions(body, h.app)
+	}
+	if decl := setupLet.FindStringSubmatch(body); decl != nil && decl[1] != "_" {
+		label, tail := h.requiredWindow(body[len(decl[0]):])
+		if label == "" || !strings.HasPrefix(tail, ";") || decl[1] == h.event || decl[1] == h.app {
+			return ""
+		}
+		code := h.windowActions(strings.TrimSpace(tail[1:]), decl[1])
+		if code == "" {
+			return ""
+		}
+		return "{\n" + h.requiredWindowCode(label) + code + "\n}\n"
 	}
 	if m := setupIfLet.FindStringSubmatch(body); m != nil {
 		if m[1] != "Some" || m[2] == "_" {
 			return ""
 		}
-		expr := body[len(m[0]):]
-		if h.icon {
-			receiver, pos := readIdent(expr, 0)
-			match := trayHandle.FindStringIndex(expr[pos:])
-			if receiver != h.app || match == nil {
-				return ""
-			}
-			expr = h.app + expr[pos+match[1]:]
-		}
-		p := setupParser{pluginBuilder: h.pluginBuilder, app: h.app}
-		label, end := p.lookup(expr)
-		block, tail, ok := eventBlock(strings.TrimSpace(expr[end:]))
+		label, rest := h.callbackWindow(body[len(m[0]):])
+		block, tail, ok := eventBlock(rest)
 		if label == "" || !ok || tail != "" {
 			return ""
 		}
@@ -188,6 +241,7 @@ func (h desktopListener) actions(body string) string {
 	}
 	return h.statements(body, "")
 }
+
 func (h desktopListener) statements(body, window string) string {
 	var b strings.Builder
 	for _, stmt := range splitTopLevel(body, ';') {
@@ -207,6 +261,7 @@ func (h desktopListener) statements(body, window string) string {
 		}
 		expr := strings.TrimSpace(stmt[pos:])
 		var call string
+		direct := false
 		var discard bool
 		if h.native != nil {
 			call, discard = h.nativeAction(receiver, expr)
@@ -222,27 +277,17 @@ func (h desktopListener) statements(body, window string) string {
 			if receiver != window {
 				return ""
 			}
-			if method, drop := h.eventWindowAction(expr); method != "" {
-				call, discard = "window."+method, drop
-			} else if !h.window {
-				call, discard = h.positionerCall(expr, nil)
-			}
+			call, discard = h.callbackWindowCall(expr)
 			if call == "" {
-				// Window event emissions use the same manager as the app.
-				// Keep the window lookup as the precondition for both.
-				emitter := "window"
-				if !h.window {
-					m := setupMethod.FindStringSubmatch(expr)
-					if m == nil || !desktopEmission(m[1]) {
-						return ""
-					}
-					emitter = "app"
-				}
-				call, discard = h.receiverCall(emitter, expr)
-				if call == "" {
-					return ""
-				}
+				return ""
 			}
+		} else if label, tail := h.requiredWindow(stmt); label != "" {
+			call, discard = h.callbackWindowCall(tail)
+			if call == "" {
+				return ""
+			}
+			b.WriteString("{\n" + h.requiredWindowCode(label))
+			direct = true
 		} else {
 			if receiver != h.app {
 				return ""
@@ -264,6 +309,9 @@ func (h desktopListener) statements(body, window string) string {
 			fmt.Fprintf(&b, "_ = %s\n", call)
 		} else {
 			fmt.Fprintf(&b, "if err:=%s;err!=nil{panic(err)}\n", call)
+		}
+		if direct {
+			b.WriteString("}\n")
 		}
 	}
 	return b.String()
