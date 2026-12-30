@@ -77,6 +77,11 @@ var (
 // transfer just one call from a callback with other work or conditions.
 func resolveDesktopSetup(modules []*rustModule, project string, records *stateRecords, plugins pluginSetups) desktopSetup {
 	var plan desktopSetup
+	state := plugins["window-state"]
+	var hasWindowState bool
+	if len(state.registrations) == 1 && !state.guestOnly && !state.unresolved {
+		_, hasWindowState = state.registrations[0].onDesktop()
+	}
 	store := plugins["store"]
 	var hasStore bool
 	if len(store.registrations) == 1 && !store.guestOnly && !store.unresolved {
@@ -162,7 +167,7 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 			hasSetup = hasSetup || startup
 			hasNativeListeners = hasNativeListeners || native
 			hasEvents = hasEvents || listeners
-			b := pluginBuilder{scope: m, symbols: defaultSymbols(modules), project: project, file: fn.file, stateRecords: records, deepLinks: deepLinks, hasStore: hasStore, hasFS: hasFS, hasShortcuts: hasShortcuts}
+			b := pluginBuilder{scope: m, symbols: defaultSymbols(modules), project: project, file: fn.file, stateRecords: records, deepLinks: deepLinks, hasStore: hasStore, hasFS: hasFS, hasShortcuts: hasShortcuts, hasWindowState: hasWindowState}
 			if registrations > 0 {
 				b.protocols = protocolFunctions(modules)
 			}

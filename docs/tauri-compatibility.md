@@ -533,7 +533,17 @@ When porting code that saves a layout before hiding a window, call
 `tauriplugin.SaveWindowState(app, flags)`. Use
 `tauriplugin.RestoreWindowState(app, label, flags)` to restore selected
 properties. Both use the same cache as the page. The configured filename
-is available through `tauriplugin.WindowStateFilename(app)`.
+is available through `tauriplugin.WindowStateFilename(app)`. A relative
+name resolves from the app configuration directory. An absolute path
+replaces that directory. An explicit empty name leads to a save error.
+
+The setup translator keeps calls such as
+`app.handle().save_window_state(flags)?`, `window.restore_state(flags)?`,
+and `window.set_title(&app.handle().filename())?` when the plugin is
+registered for the desktop targets and the flags can be resolved. A
+restoration inside an `if let Some(window)` lookup stays conditional.
+A setup call that saves immediately can capture the position before
+the window manager places the window, just as it can with Tauri.
 
 In a generated desktop app, `RegisterMigratedCommands` registers the exact
 command names used by `invoke`. Check the list against `generate_handler!`

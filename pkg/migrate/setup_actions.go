@@ -462,6 +462,13 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 			}
 		}
 		if pending == nil && len(menus.locals) == 0 {
+			if p.hasWindowState {
+				if code := p.saveStateStatement(stmt); code != "" {
+					step.statement = code
+					steps = append(steps, step)
+					continue
+				}
+			}
 			if code := p.shortcutStatement(stmt); code != "" {
 				step.statement = code
 				steps = append(steps, step)
@@ -658,6 +665,12 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 			}
 		}
 		if tail != "" {
+			if p.hasWindowState && (binding == "" || binding == "_") {
+				if code := p.windowStateAction(tail, receiver); code != "" {
+					steps = append(steps, &setupStep{statement: code})
+					continue
+				}
+			}
 			method, discard := p.fileTitle(tail)
 			if method == "" {
 				method, discard = p.windowAction(tail, bindings, p.app)

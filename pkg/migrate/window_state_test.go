@@ -264,3 +264,50 @@ func TestWindowStateFlagMethods(t *testing.T) {
 		})
 	}
 }
+
+func TestWindowStateInSetup(t *testing.T) {
+	const header = `use tauri_plugin_window_state::{AppHandleExt, WindowExt,StateFlags as F};
+ fn main(){tauri::Builder::default()`
+	const plugin = `.plugin(tauri_plugin_window_state::Builder::default().with_filename("panels.json").skip_initial_state("editor").build())`
+	const start = `.setup(|app| {
+  let w=app.get_webview_window("editor").unwrap();
+ `
+	const end = `Ok(())}).run(tauri::generate_context!()).unwrap()}`
+	for _, tc := range []struct {
+		name, stmt string
+		want       []string
+	}{
+		{"both", `w.restore_state(F::SIZE.union(F::POSITION))?;app.handle().save_window_state(F::POSITION).expect("save");w.set_title(&app.handle().filename())?;`, []string{"if err := tauriplugin.RestoreWindowState(app, window", ".Label()", "if err := tauriplugin.SaveWindowState(app, tauriplugin.StatePosition)", "tauriplugin.WindowStateFilename(app)", ".SetTitle(filename)"}},
+		{"discard", `let _=app.handle().save_window_state(F::all());let _=w.restore_state(F::SIZE);`, []string{"_ = tauriplugin.SaveWindowState(app, tauriplugin.StateAll)", "_ = tauriplugin.RestoreWindowState(app, window", ".Label(), tauriplugin.StateSize)"}},
+		{"conditional", `if let Some(other)=app.get_webview_window("viewer"){other.restore_state(F::POSITION).unwrap();}`, []string{`"viewer"`, "tauriplugin.RestoreWindowState(app, window", ".Label(), tauriplugin.StatePosition)"}},
+		{"lookup", `app.get_webview_window("editor").unwrap().restore_state(F::POSITION)?;`, []string{"tauriplugin.RestoreWindowState(app, window", ".Label(), tauriplugin.StatePosition)"}},
+		{"unknown", `w.restore_state(settings())?;`, nil},
+		{"nested", `app.handle().save_window_state(F::all()).map_err(transform)?;`, nil},
+		{"unrelated", `other.handle().save_window_state(F::SIZE)?;`, nil},
+		{"foreign", `w.set_title(&other.filename())?;`, nil},
+		{"missing plugin", `w.restore_state(F::SIZE)?;`, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			src := header + plugin + start + tc.stmt + end
+			if tc.name == "missing plugin" {
+				src = header + start + tc.stmt + end
+			}
+			r, main := pluginApp(t, setupActionsConfig, windowCargo, src)
+			if tc.want == nil {
+				if strings.Contains(main, "tauriplugin.SaveWindowState(") || strings.Contains(main, "tauriplugin.RestoreWindowState(") || strings.Contains(main, "tauriplugin.WindowStateFilename(") {
+					t.Fatal("unresolved state action migrated")
+				}
+				return
+			}
+			rest := main
+			for _, want := range tc.want {
+				_, after, ok := strings.Cut(rest, want)
+				if !ok {
+					t.Fatalf("missing %q, warnings %q", want, r.Warnings)
+				}
+				rest = after
+			}
+			vetGenerated(t, r.OutputDir)
+		})
+	}
+}
