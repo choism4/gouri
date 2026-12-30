@@ -5,6 +5,7 @@
 // half and must stay equivalent.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[cfg(not(target_os="linux"))]
 mod native_view;
 
 use std::io::{BufRead, Write};
@@ -23,6 +24,9 @@ fn write_line(value: Value) {
 pub(crate) fn host(event: &str, data: Value) {
     write_line(json!({ "kind": "host", "event": event, "data": data }));
 }
+
+#[tauri::command]
+fn popup_case() -> usize { std::env::var("POPUP_CASE").unwrap().parse().unwrap() }
 
 #[tauri::command]
 fn trace_obs(window: tauri::WebviewWindow, doc: String, seq: u64, event: String, data: Value) {
@@ -251,8 +255,16 @@ fn main() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .invoke_handler(tauri::generate_handler![trace_obs, trace_reply, native_plugins, native_view::native_view])
+        .invoke_handler(tauri::generate_handler![popup_case, trace_obs, trace_reply, native_plugins])
         .setup(move |app| {
+            let calls = std::cell::Cell::new(0);
+            tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::App("popup.html".into()))
+                .title("opener")
+                .on_new_window(move |url,_| {
+                    calls.set(calls.get()+1);
+                    host("handler",json!({"url":url.as_str(),"call":calls.get()}));
+                    if popup_case()==5 {tauri::webview::NewWindowResponse::Deny} else {tauri::webview::NewWindowResponse::Allow}
+                }).build()?;
             if with_tray {
                 setup_tray(app)?;
             }

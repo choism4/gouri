@@ -78,3 +78,27 @@ jobs:
           name: macos-native-compare
           path: ${{ runner.temp }}/out
           if-no-files-found: warn
+
+  popup-parity:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    env:
+      CGO_ENABLED: '0'
+      GOURI_GUI_TESTS: '1'
+      CARGO_PROFILE_RELEASE_STRIP: 'none'
+      RUST_BACKTRACE: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: ./.github/actions/parity-tauri
+        with:
+          image: ${{ matrix.os }}
+      - shell: bash
+        run: |
+          clang -fobjc-arc -dynamiclib -framework AppKit -framework WebKit -o popup.dylib e2e/parity/probe/popup.m
+          python3 e2e/parity/popup.py
