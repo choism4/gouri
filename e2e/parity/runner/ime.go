@@ -174,8 +174,6 @@ func imeCandidate(r *run) {
 	r.step("type-on", r.types("rmf"))
 	r.step("open-again", candidates(open, true)) // further right, as the caret is
 	r.step("choose", candidates(r.types("1"), false))
-	r.step("idle", func() error { time.Sleep(2 * time.Second); return nil })
-	r.hover("move", "#text")
 }
 
 func (r *run) look() (image.Image, error) {
