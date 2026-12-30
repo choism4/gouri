@@ -65,6 +65,34 @@ func WebviewWindowBuilderFromConfig(app core.App, opts core.WindowOptions) *Webv
 	return &WebviewWindowBuilder{app: app, opts: opts, fromConfig: true}
 }
 
+// NativeBuilderConfig converts an independent copy for a window without
+// an initial webview, or a child webview. It must follow the same URL and
+// platform settings as WebviewWindowBuilderFromConfig on the owning app.
+func NativeBuilderConfig(app core.App, opts core.WindowOptions) (*tauriutils.WindowConfig, error) {
+	source, ok := app.(interface {
+		nativeBuilderConfig(core.WindowOptions) (*tauriutils.WindowConfig, error)
+	})
+	if !ok {
+		return nil, desktopowner.ErrUnavailable
+	}
+	return source.nativeBuilderConfig(opts)
+}
+
+func (a *App) nativeBuilderConfig(opts core.WindowOptions) (*tauriutils.WindowConfig, error) {
+	// The Gouri-only IPC switch belongs to the managed window. A child
+	// must not silently drop a restriction supplied by its caller.
+	if opts.DisableIPC {
+		return nil, fmt.Errorf("DisableIPC requires a managed webview window")
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	converted, err := ConvertWindow(&a.config, opts, a.opts.Settings)
+	if err != nil {
+		return nil, err
+	}
+	return &converted.Config, nil
+}
+
 // WebviewWindowBuilderFromConfigIndex selects an entry in the active
 // app.windows at build time, including an entry with create:false.
 func WebviewWindowBuilderFromConfigIndex(app core.App, index int) *WebviewWindowBuilder {

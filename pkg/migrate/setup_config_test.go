@@ -79,7 +79,7 @@ func TestSetupWindowConfigClones(t *testing.T) {
 			[]string{"if windowIndex1 >= 0", "windowOptions1 := cfg.App.Windows[windowIndex1]", "window.Decorations = &v", "FromConfig(app, windowOptions1)"}},
 		{`let mut c=state.config().app.windows[1].clone();c.label=next_label();View::from_config(state,&c)?.build()?;`, nil},
 		{`let mut c=state.config().app.windows[1].clone();c.width+=1.;View::from_config(state,&c)?.build()?;`, nil},
-		{`let mut c=state.config().app.windows[1].clone();c.title="X".into();tauri::window::WindowBuilder::from_config(state,&c)?.build()?;`, nil},
+		{`let mut c=state.config().app.windows[1].clone();c.title=custom_title();tauri::window::WindowBuilder::from_config(state,&c)?.build()?;`, nil},
 	}
 	for _, tc := range cases {
 		report, main := pluginApp(t, setupActionsConfig, setupActionsCargo, desktopSetupSource(tc.src))

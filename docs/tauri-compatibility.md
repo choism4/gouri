@@ -1123,7 +1123,11 @@ return err
 Migration also accepts `WindowBuilder::from_config` and
 `WebviewBuilder::from_config` with the same `app.windows` selectors.
 The Go equivalents are `WindowBuilderFromConfig(app, index)` and
-`WebviewBuilderFromConfig(index)`. Use `GetWindow(app, "main")` for
+`WebviewBuilderFromConfig(index)`. To build from an edited copy, use
+`WindowBuilderFromOptions(app, options)` or `WebviewBuilderFromOptions(options)`
+with the copied `core.WindowOptions`. The child uses the parent application's
+URL settings. Use a managed webview window for the Gouri-specific `DisableIPC`
+switch. Use `GetWindow(app, "main")` for
 the parent and `GetWebview(app, "document")` for the child. A child
 can change parents, so use `view.Window()` in a callback to find its
 current window. `WebviewsForWindow(frame)` returns its current children.

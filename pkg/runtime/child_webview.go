@@ -10,6 +10,7 @@ import (
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauriutils"
 	"github.com/choism4/gouri/internal/port/url"
+	"github.com/choism4/gouri/pkg/core"
 )
 
 // WindowBuilder creates a native window with no initial webview. Use
@@ -17,7 +18,7 @@ import (
 type WindowBuilder struct {
 	source any
 	label  string
-	config *int
+	config *builderConfig
 	edits  []windowBuilderEdit
 }
 
@@ -32,10 +33,25 @@ func NewWindowBuilder(source any, label string) *WindowBuilder {
 // WindowBuilderFromConfig uses a declaration in the active app.windows,
 // including one with create set to false. The index is zero-based.
 func WindowBuilderFromConfig(source any, index int) *WindowBuilder {
-	return &WindowBuilder{source: source, config: &index}
+	return &WindowBuilder{source: source, config: &builderConfig{index: index}}
 }
 
-func builderConfig(m tauri.Manager, index int) (*tauriutils.WindowConfig, error) {
+// WindowBuilderFromOptions creates a native window builder from a copy of
+// a declaration. Subsequent assignments to the original fields are local.
+func WindowBuilderFromOptions(source any, opts core.WindowOptions) *WindowBuilder {
+	return &WindowBuilder{source: source, config: &builderConfig{options: &opts}}
+}
+
+type builderConfig struct {
+	index   int
+	options *core.WindowOptions
+}
+
+func (c *builderConfig) resolve(m tauri.Manager) (*tauriutils.WindowConfig, error) {
+	if c.options != nil {
+		return desktopadapter.NativeBuilderConfig(webviewWindowApp(m), *c.options)
+	}
+	index := c.index
 	windows := m.Config().App.Windows
 	if index < 0 || index >= len(windows) {
 		return nil, fmt.Errorf("missing app.windows[%d]", index)
@@ -144,7 +160,7 @@ func (b *WindowBuilder) build(optional bool) (Window, error) {
 	if b.config == nil {
 		native = tauri.NewWindowBuilder(m, b.label)
 	} else {
-		cfg, err := builderConfig(m, *b.config)
+		cfg, err := b.config.resolve(m)
 		if err != nil {
 			return nil, err
 		}
@@ -319,7 +335,7 @@ type WebviewBuilder struct {
 	label  string
 	target WebviewURL
 	opener *NewWindowOpener
-	config *int
+	config *builderConfig
 	edits  []func(*tauri.WebviewBuilder) *tauri.WebviewBuilder
 	err    error
 }
@@ -340,7 +356,13 @@ func NewWebviewBuilderWithURL(label string, target WebviewURL) *WebviewBuilder {
 // WebviewBuilderFromConfig uses the webview settings at the given
 // app.windows index in the parent's application.
 func WebviewBuilderFromConfig(index int) *WebviewBuilder {
-	return &WebviewBuilder{config: &index}
+	return &WebviewBuilder{config: &builderConfig{index: index}}
+}
+
+// WebviewBuilderFromOptions creates a child webview builder from a copy
+// of a declaration. Build resolves URLs using the parent application.
+func WebviewBuilderFromOptions(opts core.WindowOptions) *WebviewBuilder {
+	return &WebviewBuilder{config: &builderConfig{options: &opts}}
 }
 
 func (b *WebviewBuilder) edit(f func(*tauri.WebviewBuilder) *tauri.WebviewBuilder) *WebviewBuilder {
@@ -365,7 +387,7 @@ func (b *WebviewBuilder) Build(parent Window, position WindowPosition, size Wind
 	if b.config == nil {
 		native = tauri.NewWebviewBuilder(b.label, b.target)
 	} else {
-		cfg, err := builderConfig(w, *b.config)
+		cfg, err := b.config.resolve(w)
 		if err != nil {
 			return nil, err
 		}

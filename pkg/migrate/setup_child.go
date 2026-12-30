@@ -213,14 +213,18 @@ func (s childSetup) windowBuilder(stmt string, call []string, menus *menuParser)
 	var expr string
 	if call[2] == "from_config" {
 		w, ok := s.setupWindow(s.app, "from_config", args)
-		if !ok || w.local != "" {
+		if !ok {
 			return "", 0, false
 		}
 		pos, ok = consumeBuilderResult(stmt, pos)
 		if !ok {
 			return "", 0, false
 		}
-		expr = fmt.Sprintf("gourirt.WindowBuilderFromConfig(app,%s)", w.index)
+		if w.local != "" {
+			expr = "gourirt.WindowBuilderFromOptions(app," + w.local + ")"
+		} else {
+			expr = fmt.Sprintf("gourirt.WindowBuilderFromConfig(app,%s)", w.index)
+		}
 	} else {
 		parts := menuArgs(args)
 		if len(parts) != 2 {
@@ -306,10 +310,14 @@ func (s childSetup) webviewBuilder(stmt string, popup *popupContext) string {
 	var expr string
 	if call[2] == "from_config" {
 		w, ok := s.setupWindow(s.app, "from_config", s.app+","+args)
-		if !ok || w.local != "" {
+		if !ok {
 			return ""
 		}
-		expr = fmt.Sprintf("gourirt.WebviewBuilderFromConfig(%s)", w.index)
+		if w.local != "" {
+			expr = "gourirt.WebviewBuilderFromOptions(" + w.local + ")"
+		} else {
+			expr = fmt.Sprintf("gourirt.WebviewBuilderFromConfig(%s)", w.index)
+		}
 	} else {
 		parts := menuArgs(args)
 		if len(parts) != 2 {
