@@ -251,23 +251,3 @@ jobs:
       - name: Build, install, probe and remove the installers
         shell: bash
         run: bash scripts/installers_smoke.sh
-      - name: Temporary repeat Intel DMG smoke runs (#361)
-        if: matrix.os == 'macos-15-intel'
-        shell: bash
-        run: |
-          set -euo pipefail
-          busy_hits=0
-          total=5
-          for i in $(seq 1 "$total"); do
-            echo "==> repeat Intel DMG build $i/$total"
-            log="$(mktemp)"
-            bash scripts/installers_smoke.sh 2>&1 | tee "$log"
-            if grep -qE "was busy after detach retries|was already detached after detach error" "$log"; then
-              busy_hits=$((busy_hits + 1))
-              echo "==> repeat $i/$total HIT busy recovery path"
-            else
-              echo "==> repeat $i/$total did not hit busy recovery path"
-            fi
-            rm -f "$log"
-          done
-          echo "==> repeat summary: $total/$total passed, $busy_hits/$total hit busy recovery path"
