@@ -436,6 +436,9 @@ func decodeTypedArg(v any, out reflect.Value, integer string) error {
 	case reflect.Slice:
 		seq, ok := v.([]any)
 		if !ok {
+			if visitor, ok := out.Addr().Interface().(interface{ sequenceExpectation() string }); ok {
+				return mismatch(visitor.sequenceExpectation())
+			}
 			return mismatch("a sequence")
 		}
 		out.Set(reflect.MakeSlice(typ, len(seq), len(seq)))
@@ -452,9 +455,9 @@ func decodeTypedArg(v any, out reflect.Value, integer string) error {
 			}
 		}
 		// Keep the ordinary element decoder (and its Rust width hints)
-		// before BTreeSet discards duplicates and orders the values.
-		if set, ok := out.Addr().Interface().(interface{ sortUnique() }); ok {
-			set.sortUnique()
+		// before sets discard duplicates or order their values.
+		if set, ok := out.Addr().Interface().(interface{ finishSet() }); ok {
+			set.finishSet()
 		}
 	case reflect.Map:
 		obj, ok := v.(*serdejson.Object)
@@ -622,7 +625,7 @@ func decodeNumber(token string, out reflect.Value, integer string) (bool, error)
 	return true, nil
 }
 
-// SetScalar lists the Go scalars used by generated BTreeSet bindings.
+// SetScalar lists the Go scalars used by generated set bindings.
 // Named Rust aliases are Go aliases of these types.
 type SetScalar interface {
 	bool | byte | int | uint | int64 | uint64 | string | serdejson.Int128 | serdejson.Uint128 | netip.Addr | netip.AddrPort
@@ -635,7 +638,7 @@ func compactOrdered[T cmp.Ordered](values []T) int {
 	return len(slices.Compact(values))
 }
 
-func (s *BTreeSet[T]) sortUnique() {
+func (s *BTreeSet[T]) finishSet() {
 	if len(*s) < 2 {
 		return
 	}
@@ -682,16 +685,20 @@ func (s *BTreeSet[T]) sortUnique() {
 // A Go implementation can build a result from an unsorted slice. Do not
 // reorder the caller's backing array or encode a set of u8 as base64.
 func (s BTreeSet[T]) MarshalJSON() ([]byte, error) {
-	if len(s) == 0 {
+	values := slices.Clone(s)
+	values.finishSet()
+	return marshalSet([]T(values))
+}
+
+func marshalSet[T SetScalar](values []T) ([]byte, error) {
+	if len(values) == 0 {
 		return []byte("[]"), nil
 	}
-	values := slices.Clone(s)
-	values.sortUnique()
-	switch any([]T(values)).(type) {
+	switch any(values).(type) {
 	case []netip.Addr, []netip.AddrPort:
-		return json.Marshal([]T(values))
+		return json.Marshal(values)
 	}
-	text, err := serdejson.Marshal([]T(values))
+	text, err := serdejson.Marshal(values)
 	return []byte(text), err
 }
 

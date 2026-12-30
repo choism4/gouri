@@ -214,7 +214,7 @@ func emitCommandGroup(buf *bytes.Buffer, plan normalizedCodegenPlan, plugin *sou
 func (p *normalizedCodegenPlan) appWireType(rust, goType string) string {
 	if !strings.Contains(rust, "::") && !strings.Contains(goType, "map[") && (!strings.Contains(rust, ";") || !strings.Contains(goType, "[]")) &&
 		!strings.Contains(rust, "OsStr") && !strings.Contains(rust, "CStr") &&
-		!strings.Contains(rust, "128") && !strings.Contains(rust, "Duration") && !strings.Contains(rust, "SystemTime") && !strings.Contains(rust, "BTreeSet") {
+		!strings.Contains(rust, "128") && !strings.Contains(rust, "Duration") && !strings.Contains(rust, "SystemTime") && !strings.Contains(rust, "Set") {
 		return goType
 	}
 	rust = stripRustRefAndLifetime(rust)
@@ -272,6 +272,22 @@ func (p *normalizedCodegenPlan) appWireType(rust, goType string) string {
 	if option, ok := unwrapGenericType(rust, "Option"); ok && strings.HasPrefix(goType, "*") {
 		return "*" + p.appWireType(option, goType[1:])
 	}
+	if elem, ok := unwrapGenericType(rust, "HashSet", "IndexSet"); ok && strings.HasPrefix(goType, "[]") {
+		kind, _, _ := strings.Cut(rust, "<")
+		kind = lastRustName(strings.TrimSpace(kind))
+		item := p.appWireType(elem, goType[2:])
+		switch p.keyScalarHint(elem) {
+		case "IpAddr", "Ipv4Addr", "Ipv6Addr":
+			item = "tauricmd.IPAddress"
+		case "SocketAddr", "SocketAddrV4", "SocketAddrV6":
+			item = "tauricmd.SocketAddress"
+		default:
+			if !p.setScalar(item) {
+				return "[]" + item
+			}
+		}
+		return "tauricmd." + kind + "[" + item + "]"
+	}
 	if elem, ok := unwrapGenericType(rust, "BTreeSet"); ok && strings.HasPrefix(goType, "[]") {
 		item := p.appWireType(elem, goType[2:])
 		if t := byteStringType(p.collectionScalar(elem)); t != "" {
@@ -288,7 +304,7 @@ func (p *normalizedCodegenPlan) appWireType(rust, goType string) string {
 		}
 		return "[]" + item
 	}
-	if elem, ok := unwrapGenericType(rust, "Vec", "VecDeque", "HashSet", "IndexSet", "ThinVec", "SmallVec"); ok && strings.HasPrefix(goType, "[]") {
+	if elem, ok := unwrapGenericType(rust, "Vec", "VecDeque", "ThinVec", "SmallVec"); ok && strings.HasPrefix(goType, "[]") {
 		if _, small := unwrapGenericType(rust, "SmallVec", "ThinVec"); small && len(elem) > 2 && strings.HasPrefix(elem, "[") && strings.HasSuffix(elem, "]") {
 			// Inline storage capacity does not restrict a vector's length.
 			elem = splitTopLevel(elem[1:len(elem)-1], ';')[0]
@@ -579,8 +595,11 @@ func (p *normalizedCodegenPlan) scalarHint(rust, goType string) string {
 			}
 			return withKeys(primitive)
 		}
-		if _, elem, ok := strings.Cut(goType, "tauricmd.BTreeSet["); ok {
-			goType = strings.TrimSuffix(elem, "]")
+		for _, set := range []string{"tauricmd.BTreeSet[", "tauricmd.HashSet[", "tauricmd.IndexSet["} {
+			if _, elem, ok := strings.Cut(goType, set); ok {
+				goType = strings.TrimSuffix(elem, "]")
+				break
+			}
 		}
 		if j := strings.LastIndexAny(goType, "]*"); j >= 0 {
 			goType = goType[j+1:]

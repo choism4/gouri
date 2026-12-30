@@ -611,9 +611,13 @@ below one billion when constructing a result in Go.
 
 Nonzero integer inputs retain their original widths and reject zero,
 including in map keys and collections. Return a nonzero value in Go.
-A scalar `BTreeSet` becomes `tauricmd.BTreeSet[T]`, a slice with sorted,
-unique values on input and output. For custom ordering, port the Rust
-`Ord` implementation and deduplication logic with the command.
+Sets of supported scalars discard duplicates on command input and
+output. `tauricmd.BTreeSet[T]` sorts the values, `tauricmd.IndexSet[T]`
+keeps insertion order and `tauricmd.HashSet[T]` keeps the first occurrence
+in Go. Rust does not guarantee a particular `HashSet` iteration order.
+For custom equality or ordering, port the Rust `Eq` and `Ord` logic
+with the command. Review signatures that previously used plain slices.
+A byte set is a JSON array, including when empty.
 
 An application binding for `[u8; 4]` uses `[4]byte`. The generator preserves
 literal lengths from 0 to 32, including nested arrays and arrays in aliases.

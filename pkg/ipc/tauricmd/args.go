@@ -29,6 +29,17 @@ func ParseUint128(text string) (Uint128, error) { return serdejson.ParseUint128(
 // BTreeSet carries ordered, unique scalar values in migrated app commands.
 type BTreeSet[T port.SetScalar] = port.BTreeSet[T]
 
+// HashSet deduplicates scalar command values. Its order is unspecified
+// in Rust, so Go retains the order first seen.
+type HashSet[T port.SetScalar] = port.HashSet[T]
+
+// IndexSet preserves the insertion order of unique scalar values.
+type IndexSet[T port.SetScalar] = port.IndexSet[T]
+
+// IPAddress and SocketAddress retain native equality for set elements.
+type IPAddress = netip.Addr
+type SocketAddress = netip.AddrPort
+
 // IPSet and SocketSet sort addresses in Rust Ord order, including when
 // the Go command builds a result from a new, unsorted slice.
 type IPSet = BTreeSet[netip.Addr]
