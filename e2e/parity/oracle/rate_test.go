@@ -124,7 +124,7 @@ func sending(runtime, scenario, words string) []*Trace {
 		var steps []Step
 		for i, name := range []string{"scale-up", "scale-back"} {
 			three := threeResizes[scenario+"/"+name]
-			s := step(name, nil)
+			s := step(name, facts{"page.main.dom.innerW": three[2].Data["w"], "page.main.dom.innerH": three[2].Data["h"]})
 			s.Streams["dom:main"] = three[:]
 			if word[i] == '0' {
 				s.Streams["dom:main"] = []Event{three[0], three[2]}
@@ -132,7 +132,7 @@ func sending(runtime, scenario, words string) []*Trace {
 			steps = append(steps, s)
 		}
 		t := traceOf(runtime, n+1, steps...)
-		t.Scenario = scenario
+		t.Scenario, t.OS = scenario, "windows"
 		out = append(out, t)
 	}
 	return out
@@ -140,33 +140,23 @@ func sending(runtime, scenario, words string) []*Trace {
 
 func times(n int, word string) string { return strings.Repeat(word+" ", n) }
 
-// TestAnEventThatNeverComesIsNoticed: run by run it may be missing, but Gouri has
-// to send it about as often as Tauri did in the recorded runs.
+// Even when the record fits Tauri, judge Gouri against this machine.
 func TestAnEventThatNeverComesIsNoticed(t *testing.T) {
-	const asEver = "11 10 01 11 10 01 11 10 01 00"
-	for _, c := range []struct{ scenario, tauri, gouri, often string }{
-		{"native-view-dpi", "11 10 01", "00 00 00", "less often"},
-		{"native-view-dpi", "00 00 11", "00 00 00", "less often"},
-		{"native-view-dpi", "11 10 01", "00 00 01", ""}, // three runs cannot show this
-		{"native-view-dpi", "11 10 01", "11 11 11", ""},
-		{"native-view-dpi", asEver, asEver, ""},
-		{"native-view-dpi", asEver, times(10, "00"), "less often"},
-		{"native-view-dpi", asEver, times(5, "01 00"), "less often"},
-		{"native-view-dpi", asEver, times(10, "01"), "less often"},
-		{"native-view-dpi", asEver, times(10, "10"), "less often"},
-		{"native-view-dpi", asEver, times(10, "11"), "more often"},
-		{"dpi", "10 10 00", "00 00 00", ""}, // nor this, which a fourth of the recorded runs do
-		{"dpi", "10 10 00", times(5, "00"), "less often"},
-		{"dpi", asEver, times(5, "11"), "more often"},
-	} {
-		res := Result{Name: c.scenario}
-		res.compare(committedRules(t), nil, sending("tauri", c.scenario, c.tauri), sending("gouri", c.scenario, c.gouri), map[string]bool{})
-		ok := res.Status == Same && len(res.Diffs) == 0
-		if c.often != "" {
-			ok = res.Status == Different && len(res.Diffs) == 1 && res.Diffs[0].Gouri == c.often
-		}
-		if !ok {
-			t.Errorf("%s, %s against %s is %s: %v", c.scenario, c.tauri, c.gouri, res.Status, res.Diffs)
+	const asEver = "11 10 01 11 10 01 11 10 01 00 "
+	for _, scenario := range []string{"native-view-dpi", "dpi"} {
+		for words, often := range map[string]string{
+			times(3, asEver): "", times(30, "00"): "less often", times(30, "01"): "less often",
+			times(30, "10"): "less often", times(30, "11"): "more often",
+		} {
+			res := Result{Name: scenario}
+			res.compareRates(committedRules(t), nil, sending("tauri", scenario, times(3, asEver)), sending("gouri", scenario, words), nil, map[string]bool{})
+			ok := res.Status == Same && len(res.Diffs) == 0
+			if often != "" {
+				ok = res.Status == Different && len(res.Diffs) == 1 && res.Diffs[0].Gouri == often
+			}
+			if !ok {
+				t.Errorf("%s, %s is %s: %v", scenario, words, res.Status, res.Diffs)
+			}
 		}
 	}
 }
@@ -174,16 +164,16 @@ func TestAnEventThatNeverComesIsNoticed(t *testing.T) {
 // TestARateCanBeTracked like any other difference, whatever runs show it.
 func TestARateCanBeTracked(t *testing.T) {
 	const known = `{"differences":[{"id":"K1","os":"windows","title":"A resize is missing","match":[{"at":["native-view-dpi/scale-up + scale-back"],` +
-		`"key":"events.dom:main.resize:~sent","values":[["as recorded","less often"]]}]}]}`
+		`"key":"events.dom:main.resize:~sent","values":[["same job","less often"]]}]}]}`
 	for gouri, want := range map[string]struct{ known, stale int }{
-		times(3, "00"): {1, 0}, times(10, "01"): {1, 0}, times(10, "11"): {0, 1}, "11 01 10": {0, 1},
+		times(30, "00"): {1, 0}, times(30, "01"): {1, 0}, times(30, "11"): {0, 1}, times(10, "11 01 10"): {0, 1},
 	} {
 		list, err := ParseKnown([]byte(known), "windows")
 		if err != nil {
 			t.Fatal(err)
 		}
 		res := Result{Name: "native-view-dpi"}
-		res.compare(committedRules(t), list, sending("tauri", res.Name, "11 10 01"), sending("gouri", res.Name, gouri), map[string]bool{})
+		res.compareRates(committedRules(t), list, sending("tauri", res.Name, times(10, "11 10 01")), sending("gouri", res.Name, gouri), nil, map[string]bool{})
 		if got := len(res.Diffs) - res.New; got != want.known || len(list.stale(map[string]bool{res.Name: true})) != want.stale {
 			t.Errorf("%s: %d known, stale %v", gouri, got, list.stale(map[string]bool{res.Name: true}))
 		}
@@ -228,19 +218,19 @@ func TestALostRunSentNothing(t *testing.T) {
 	}
 }
 
-// TestARepetitionJudgesWhatTheRecordCannot, but not a rate that is judged already.
+// A rate and a difference in one of three runs both need repetition.
 func TestARepetitionJudgesWhatTheRecordCannot(t *testing.T) {
 	const scenario = "native-view-dpi"
 	for name, c := range map[string]struct{ tauri, gouri, status string }{
 		"another machine":  {"00 00 00", "00 00 00", Inconclusive},
-		"another rate":     {"11 10 01", "00 00 00", Different},
+		"another rate":     {"11 10 01", "00 00 00", Inconclusive},
 		"nothing of these": {"11 10 01", "11 10 01", Inconclusive},
 	} {
 		gouri := sending("gouri", scenario, c.gouri)
 		gouri[1].Steps[0].Facts["value"] = 1. // which alone would be repeated
 		res := Result{Name: scenario}
 		res.compare(committedRules(t), nil, sending("tauri", scenario, c.tauri), gouri, map[string]bool{})
-		if want := name != "another rate"; res.Again != want || res.Status != c.status {
+		if !res.Again || res.Status != c.status {
 			t.Errorf("%s: %s, again %v, %v", name, res.Status, res.Again, res.Reasons)
 		}
 	}
@@ -256,7 +246,7 @@ func TestTheReportShowsEveryRun(t *testing.T) {
 	for _, row := range []string{
 		"| native-view-dpi | V17 | `dom:main.resize` | 33 runs, scale-up: 22, scale-back: 23 | 11 10 01 | 1.0000 | 00 00 00 | 0.0014 |\n",
 		", WebView2 158.0.0.0. This job ran on win 2, WebView2 159.0.1.0.\n",
-		"| native-view-dpi | scale-up + scale-back | `events.dom:main.resize:~sent` | `as recorded` | `less often` | 3/3 |",
+		"These columns are diagnostic.",
 	} {
 		if !strings.Contains(md, row) {
 			t.Errorf("no row %q in\n%s", row, md)
@@ -530,7 +520,7 @@ func TestTheTauriRunsBesideJudge(t *testing.T) {
 		if res.Status != c.status || often != c.often || res.Again {
 			t.Errorf("Tauri %s, Gouri %s: %s, %v, %v", c.tauri, c.gouri, res.Status, res.Diffs, res.Reasons)
 		}
-		if said := strings.Contains((&Report{OS: "windows", Results: []Result{res}}).Markdown(), "So the Tauri runs of this job judge Gouri"); said != (c.status != Inconclusive && !strings.HasPrefix(c.tauri, "11 10")) {
+		if said := strings.Contains((&Report{OS: "windows", Results: []Result{res}}).Markdown(), "the Tauri runs of this job judge Gouri"); said != (c.status != Inconclusive) {
 			t.Errorf("Tauri %s, Gouri %s: the report says so: %v", c.tauri, c.gouri, said)
 		}
 	}

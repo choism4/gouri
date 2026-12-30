@@ -92,7 +92,7 @@ jobs:
           GATE4_EXTRA_TCC: kTCCServiceScreenCapture
         run: bash e2e/gate4/ci/macos-grant-input.sh "$PWD/parity-out/runner"
       - name: Install Virtual Display Driver 26.12.3
-        if: runner.os == 'Windows' && matrix.scenario == 'dpi-two-displays'
+        if: runner.os == 'Windows' && inputs.only == '^dpi-two-displays$'
         shell: pwsh
         run: ./scripts/windows_virtual_display.ps1
       - name: Record
@@ -216,7 +216,7 @@ jobs:
     # Also if the comparison is red for something else, for example a blocked scenario.
     if: ${{ !cancelled() && needs.report.outputs.again != '' && needs.report.outputs.again != '[]' }}
     runs-on: ${{ inputs.os }}
-    timeout-minutes: 45
+    timeout-minutes: ${{ inputs.goos == 'windows' && contains(fromJSON('["dpi", "native-view-dpi", "dpi-two-displays"]'), matrix.scenario) && 29 || 45 }}
     strategy:
       fail-fast: false
       max-parallel: 3
@@ -224,7 +224,9 @@ jobs:
         scenario: ${{ fromJSON(needs.report.outputs.again) }}
     env:
       PARITY_ONLY: ^${{ matrix.scenario }}$
-      PARITY_RUNS: 16
+      # On Windows the three scale scenarios took 11, 16 and 18 minutes
+      # respectively with these sample sizes in run 52815903903.
+      PARITY_RUNS: ${{ inputs.goos == 'windows' && (matrix.scenario == 'dpi-two-displays' && 24 || contains(fromJSON('["dpi", "native-view-dpi"]'), matrix.scenario) && 30) || 16 }}
       PARITY_RATES: 1
     steps:
       - uses: actions/checkout@v4

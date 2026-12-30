@@ -46,13 +46,12 @@ type Rate struct {
 	// TauriChance and GouriChance are the chances of the runs, see chance.
 	TauriChance float64 `json:"tauriChance"`
 	GouriChance float64 `json:"gouriChance"`
-	// Beside is the chance of the Gouri runs compared with the Tauri runs of the same job. In a repetition it decides
-	// if those do not fit the record. It is nil if so few of them sent the event that a Gouri which never does would not stand out.
+	// Beside is the chance of the Gouri runs compared with the Tauri runs of the same job.
+	// It decides in a repetition. It is nil if a complete loss would not stand out.
 	Beside *float64 `json:"beside,omitempty"`
 
-	tauriOdd  int  // runs with another sequence than the rule describes
-	gouriMore bool // it came more often than recorded
-	moreHere  bool // it came more often than in the Tauri runs of this job
+	tauriOdd int  // runs with another sequence than the rule describes
+	moreHere bool // it came more often than in the Tauri runs of this job
 }
 
 const (
@@ -133,7 +132,7 @@ func rates(rules *Rules, tauri, gouri []*Trace) []Rate {
 			Image: tauri[0].Image, WebView: tauri[0].webView(), Tauri: rule.words(tauri), Gouri: rule.words(gouri)}
 		rate.tauriOdd = len(tauri) - len(rate.Tauri)
 		rate.TauriChance, _ = chance(rule.recorded.words, rate.Tauri)
-		rate.GouriChance, rate.gouriMore = chance(rule.recorded.words, rate.Gouri)
+		rate.GouriChance, _ = chance(rule.recorded.words, rate.Gouri)
 		rate.beside()
 		out = append(out, rate)
 	}
@@ -196,7 +195,7 @@ func (r Rate) diff(scenario string, runs int, more bool) Diff {
 		often = "more often"
 	}
 	return Diff{Scenario: scenario, Step: strings.Join(r.Steps, " + "), Key: "events." + r.Event + ":~sent", unit: "rate." + r.Event,
-		Tauri: "as recorded", Gouri: often, Seen: runs, Runs: runs}
+		Tauri: "same job", Gouri: often, Seen: runs, Runs: runs}
 }
 
 // repairable says that only the machine of this job is unlike those of the record. A

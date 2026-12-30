@@ -333,8 +333,8 @@ func TestAListedDifferenceHidesNoPair(t *testing.T) {
 // and another value in one of three runs.
 func TestAListedRateDoesNotDecideAboutOthers(t *testing.T) {
 	const scenario = "native-view-dpi"
-	for listed, again := range map[string]bool{`[]`: false,
-		`[{"id":"K9","os":"windows","title":"a listed rate","scenarios":["native-view-dpi"],"match":[{"at":["native-view-dpi/scale-up + scale-back"],"key":"events.dom:main.resize:~sent","values":[["as recorded","less often"]]}]}]`: true} {
+	for _, listed := range []string{`[]`,
+		`[{"id":"K9","os":"windows","title":"a listed rate","scenarios":["native-view-dpi"],"match":[{"at":["native-view-dpi/scale-up + scale-back"],"key":"events.dom:main.resize:~sent","values":[["same job","less often"]]}]}]`} {
 		known, err := ParseKnown([]byte(`{"differences":`+listed+`}`), "windows")
 		if err != nil {
 			t.Fatal(err)
@@ -343,8 +343,8 @@ func TestAListedRateDoesNotDecideAboutOthers(t *testing.T) {
 		gouri[1].Steps[0].Facts["value"] = 1.
 		res := Result{Name: scenario}
 		res.compare(committedRules(t), known, sending("tauri", scenario, "11 10 01"), gouri, map[string]bool{})
-		if res.Again != again {
-			t.Errorf("listed %v: again %v, %v", again, res.Again, res.Diffs)
+		if !res.Again {
+			t.Errorf("listed %v: again %v, %v", listed, res.Again, res.Diffs)
 		}
 	}
 }

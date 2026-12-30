@@ -33,7 +33,7 @@ type Rule struct {
 	Gouri any `json:"gouri,omitempty"`
 	// Observed lists what Tauri was seen to do. Kind "values": one tuple per
 	// observation with a value for each key, null for JSON null and "(absent)"
-	// for a missing key. Kind "sequences": one event list per observation. Kind
+	// for a missing key. Kinds "sequences" and "sampled": one event list per observation. Kind
 	// "skipped": for each step in At a list of three events in a row.
 	Values    [][]any   `json:"values,omitempty"`
 	Sequences [][]Event `json:"sequences,omitempty"`
@@ -66,6 +66,8 @@ const (
 	KindCascade = "cascade"
 	// KindSequences allows any two of the observed sequences of the named events.
 	KindSequences = "sequences"
+	// KindSampled compares how often each exact, ordered stream occurred.
+	KindSampled = "sampled"
 	// KindSkipped allows the middle one of three events in a row to be missing.
 	// Everything else is compared in its place. See Recorded for how often.
 	KindSkipped = "skipped"
@@ -206,6 +208,16 @@ func (r *Rule) check() error {
 			return fmt.Errorf("cascade needs even number of keys (anchor x, y then pairs)")
 		}
 		return exact()
+	case KindSampled:
+		if len(r.Keys) != 1 || len(r.steps()) != 1 || len(r.At) != 1 || len(r.Sequences) < 2 {
+			return fmt.Errorf("sample one event at one exact step with at least two sequences")
+		}
+		for _, seq := range r.Sequences {
+			if len(seq) == 0 || shown(seq[len(seq)-1]) != shown(r.Sequences[0][len(r.Sequences[0])-1]) {
+				return fmt.Errorf("sampled sequences must agree on the final event")
+			}
+		}
+		fallthrough
 	case KindSequences:
 		if len(r.Sequences) < 2 {
 			return fmt.Errorf("list at least two observed sequences")
@@ -447,6 +459,21 @@ func (r *Rule) matchesCascade(a, b view) bool {
 		}
 	}
 	return true
+}
+
+// sampledStream requires the entire stream on both sides to match a
+// recorded sequence. This retains order, multiplicity and every payload.
+func (r *Rules) sampledStream(place, stream string, want, got []Event) *Rule {
+	for _, rule := range r.of(KindSampled, place) {
+		key, _, _ := strings.Cut(rule.Keys[0], ".")
+		observed := func(events []Event) bool {
+			return slices.ContainsFunc(rule.Sequences, func(seq []Event) bool { return reflect.DeepEqual(seq, events) })
+		}
+		if key == stream && observed(want) && observed(got) {
+			return rule
+		}
+	}
+	return nil
 }
 
 // loosen brings both sides of a stream into the form the event rules compare.

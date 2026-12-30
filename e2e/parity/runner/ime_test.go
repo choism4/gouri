@@ -256,3 +256,27 @@ func TestHangulModeReadRetriesWithoutToggling(t *testing.T) {
 		})
 	}
 }
+
+func TestCandidatePanelAfterChoice(t *testing.T) {
+	for name, panel := range map[string]string{"same": "", "hidden": "NSPanel", "visible": "NSPanel (visible)"} {
+		t.Run(name, func(t *testing.T) {
+			rec := recorded(t, "darwin", "ime-candidate", 3)
+			for i, tr := range rec.traces {
+				s := &tr.Steps[slices.IndexFunc(tr.Steps, func(s oracle.Step) bool { return s.Name == "choose" })]
+				s.OtherWindows = []map[string]any{{"systemClass": "TUINSWindow", "owner": map[string]any{"pid": 100 + i}}}
+				s.Facts["native.otherWindows"] = "TUINSWindow"
+				if tr.Runtime == "gouri" && panel != "" {
+					s.Facts["native.otherWindows"] = panel + ", TUINSWindow"
+					s.OtherWindows = append(s.OtherWindows, map[string]any{"systemClass": "NSPanel", "visible": panel != "NSPanel"})
+				}
+			}
+			want := 0
+			if panel != "" {
+				want = exitFindings
+			}
+			if code, why := rec.report("-only", "^ime-candidate$"); code != want {
+				t.Fatalf("exit %d, want %d: %s", code, want, why)
+			}
+		})
+	}
+}
