@@ -124,7 +124,7 @@ func (p serdePlan) needsFieldDecoder(s RustStruct) bool {
 		return true
 	}
 	for _, f := range s.Fields {
-		if !f.Skipped && !f.SkipDeserializing && (f.platform != "" || f.Flatten || f.explicitKey() || f.InputName != nil || len(f.Aliases) > 0 || f.Default) {
+		if !f.Skipped && !f.SkipDeserializing && (f.platform != "" || f.timestamp != "" || f.Flatten || f.explicitKey() || f.InputName != nil || len(f.Aliases) > 0 || f.Default) {
 			return true
 		}
 	}
@@ -142,7 +142,10 @@ func (p serdePlan) field(b *bytes.Buffer, f RustField, dest string) {
 	if f.DefaultJSON != "" {
 		fmt.Fprintf(b, "DefaultJSON:%q,", f.DefaultJSON)
 	}
-	if hint := p.plan.scalarHint(f.RustType, f.GoType); hint != "" {
+	if f.timestamp != "" && strings.HasPrefix(f.GoType, "*") && !f.Default {
+		b.WriteString("Required:true,")
+	}
+	if hint := p.plan.fieldHint(f); hint != "" {
 		fmt.Fprintf(b, "Integer:%q,", hint)
 	}
 	if f.Flatten {

@@ -6,9 +6,13 @@ package ipc
 import (
 	"errors"
 	"fmt"
+	"math"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/choism4/gouri/internal/port/serdejson"
 )
 
 // The default chrono 0.4 serde visitors parse from a string. Preserve
@@ -291,4 +295,55 @@ func chronoArgument(text, hint string) (string, error) {
 		return date, nil
 	}
 	return date + "T" + chronoClock(hour, minute, second, nanos) + zone, nil
+}
+
+// Unix timestamp adapters use integers, with a unit-specific error for
+// DateTime<Utc> and a common one for NaiveDateTime. Perform the range
+// check in epoch seconds to avoid an intermediate nanosecond overflow.
+func chronoTimestamp(v any, hint string) (int64, error) {
+	h, naive := strings.CutPrefix(hint, "naive_")
+	unit := strings.TrimPrefix(h, "ts_")
+	expected := "a unix timestamp"
+	if !naive {
+		expected += " in " + unit
+	}
+	var value int64
+	switch n := v.(type) {
+	case int64:
+		value = n
+	case uint64:
+		if n > math.MaxInt64 {
+			return 0, fmt.Errorf("value is not a legal timestamp: %d", n)
+		}
+		value = int64(n)
+	case serdejson.Number:
+		i, err := strconv.ParseInt(n.String(), 10, 64)
+		if err != nil {
+			return 0, errors.New("invalid number")
+		}
+		value = i
+	default:
+		return 0, InvalidType(v, expected)
+	}
+	var perSecond int64
+	switch unit {
+	case "seconds":
+		perSecond = 1
+	case "milliseconds":
+		perSecond = 1000
+	case "microseconds":
+		perSecond = 1000000
+	case "nanoseconds":
+		return value, nil
+	default:
+		return 0, errors.New("unsupported timestamp unit")
+	}
+	// Both limits are whole seconds. All values up to microsecond
+	// resolution fit in int64 throughout chrono's calendar.
+	minSec := time.Date(-262143, 1, 1, 0, 0, 0, 0, time.UTC).Unix()
+	endSec := time.Date(262143, 1, 1, 0, 0, 0, 0, time.UTC).Unix()
+	if value < minSec*perSecond || value >= endSec*perSecond {
+		return 0, fmt.Errorf("value is not a legal timestamp: %d", value)
+	}
+	return value, nil
 }

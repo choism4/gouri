@@ -624,6 +624,14 @@ the host time zone. These rules apply to chrono's default serde
 representation. Go commands that construct their own replies should
 format the returned strings the same way.
 
+A field annotated with `#[serde(with = "chrono::serde::ts_milliseconds")]`
+uses an `int64` count of milliseconds since the Unix epoch. The bindings
+also handle seconds, microseconds and nanoseconds and the corresponding
+`chrono::naive::serde` adapters. An `_option` adapter uses `*int64` and
+accepts JSON null. Add `#[serde(default)]` to allow an omitted key. Keep
+the original unit when returning a value and account for JavaScript's
+safe integer range when passing high-precision timestamps.
+
 The generated handlers decode named arguments in declaration order. Missing
 required values, null, a key in the wrong case and an out-of-range integer
 can produce different errors. Test invalid calls as well as successful ones.

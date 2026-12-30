@@ -180,6 +180,8 @@ type RustStruct struct {
 // RustField represents a field inside a RustStruct.
 type RustField struct {
 	customOutput bool         // field serializer supplied by the application
+	serdeModule  string       // path supplied to serde(with = ...)
+	timestamp    string       // recognized numeric chrono adapter
 	features     rustFeatures // only when migrating a Cargo project
 
 	InputName         *string  `json:"inputName,omitempty"` // non-nil for a different deserialize key

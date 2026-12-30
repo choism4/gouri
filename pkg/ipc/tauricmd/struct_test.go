@@ -2,6 +2,7 @@ package tauricmd
 
 import (
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -120,6 +121,34 @@ func TestPositionalStructs(t *testing.T) {
 			}
 		} else if err == nil || err.Error() != tc.failure {
 			t.Errorf("%s: %v, want %s", tc.data, err, tc.failure)
+		}
+	}
+}
+
+func TestOptionWithCustomDeserializer(t *testing.T) {
+	for _, tc := range []struct {
+		input         string
+		required, def bool
+		want          string
+	}{
+		{`{}`, false, false, "nil"},
+		{`{}`, true, false, "missing field `at`"},
+		{`{}`, true, true, "nil"},
+		{`{"at":null}`, true, false, "nil"},
+		{`{"at":0}`, true, false, "0"},
+		{`{"at":-123}`, true, false, "-123"},
+		{`{"at":"0"}`, true, false, `invalid type: string "0", expected a unix timestamp in milliseconds`},
+	} {
+		var at *int64
+		err := DecodeStruct([]byte(tc.input), "Packet", false, Field{Name: "at", Dest: &at, Integer: "ts_milliseconds", Required: tc.required, Default: tc.def})
+		result := "nil"
+		if err != nil {
+			result = err.Error()
+		} else if at != nil {
+			result = strconv.FormatInt(*at, 10)
+		}
+		if result != tc.want {
+			t.Errorf("%+v got %q", tc, result)
 		}
 	}
 }

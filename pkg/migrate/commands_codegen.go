@@ -430,7 +430,17 @@ func (p *normalizedCodegenPlan) useSequenceTypes() bool {
 	}
 	for _, s := range p.structs {
 		for i := range s.Fields {
-			convert(s.Fields[i].RustType, &s.Fields[i].GoType)
+			f := &s.Fields[i]
+			if hint := p.timestampHint(*f); hint != "" {
+				f.timestamp = hint
+				if strings.HasPrefix(f.GoType, "*") {
+					f.GoType = "*int64"
+				} else {
+					f.GoType = "int64"
+				}
+				continue
+			}
+			convert(f.RustType, &f.GoType)
 		}
 	}
 	for i := range p.commands {
@@ -678,4 +688,40 @@ func (p *normalizedCodegenPlan) keyScalarHint(rust string) string {
 		return name
 	}
 	return ""
+}
+
+// Keep chrono's Unix timestamp adapters numeric, including the distinction
+// between a missing field and an explicit null for an _option adapter.
+func (p *normalizedCodegenPlan) timestampHint(f RustField) string {
+	if f.serdeModule == "" {
+		return ""
+	}
+	prefix, unit, found := strings.Cut(f.serdeModule, "::ts_")
+	if !found {
+		return ""
+	}
+	unit, optional := strings.CutSuffix(unit, "_option")
+	if optional != strings.HasPrefix(f.GoType, "*") {
+		return ""
+	}
+	switch unit {
+	case "seconds", "milliseconds", "microseconds", "nanoseconds":
+	default:
+		return ""
+	}
+	kind := p.scalarHint(f.RustType, f.GoType)
+	switch {
+	case prefix == "chrono::serde" && kind == "DateTimeUtc":
+		return "ts_" + unit
+	case prefix == "chrono::naive::serde" && kind == "NaiveDateTime":
+		return "naive_ts_" + unit
+	}
+	return ""
+}
+
+func (p *normalizedCodegenPlan) fieldHint(f RustField) string {
+	if f.timestamp != "" {
+		return f.timestamp
+	}
+	return p.scalarHint(f.RustType, f.GoType)
 }

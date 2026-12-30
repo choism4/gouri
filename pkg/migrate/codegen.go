@@ -970,10 +970,10 @@ func generateBackendGoWithFallback(
 
 	// Reflective decoding of the argument record must use the same
 	// scalar and version hints as the live command and nested structs.
-	writeField := func(name, goType, rustType, tag, comment string) {
+	writeField := func(name, goType, hint, tag, comment string) {
 		extra := ""
 		if appCommands {
-			if hint := plan.scalarHint(rustType, goType); hint != "" {
+			if hint != "" {
 				extra = fmt.Sprintf(" tauriInt:%q", hint)
 			}
 		}
@@ -1003,7 +1003,7 @@ func generateBackendGoWithFallback(
 			} else if omitSerdeField(f) {
 				tag += ",omitempty"
 			}
-			writeField(f.GoName, goType, f.RustType, tag, comment)
+			writeField(f.GoName, goType, plan.fieldHint(f), tag, comment)
 		}
 		buf.WriteString("}\n\n")
 		serde.methods(&buf, s)
@@ -1062,7 +1062,7 @@ func generateBackendGoWithFallback(
 				if tag != "" && tag != "-" && omitOption(p.Optional, goType, p.RustType) {
 					tag += ",omitempty"
 				}
-				writeField(p.GoName, goType, p.RustType, tag, comment)
+				writeField(p.GoName, goType, plan.scalarHint(p.RustType, goType), tag, comment)
 			}
 			buf.WriteString("}\n\n")
 		}

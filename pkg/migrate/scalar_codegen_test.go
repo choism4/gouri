@@ -124,3 +124,31 @@ func TestUUIDVisitorFromLockedMember(t *testing.T) {
 		}
 	}
 }
+
+func TestChronoTimestampFieldAdapters(t *testing.T) {
+	scan := ParseRustSourceWithOptions("src/lib.rs", `
+ use chrono::{DateTime, Utc, NaiveDateTime};
+ use chrono::serde::ts_milliseconds as millis;
+ #[derive(serde::Serialize,serde::Deserialize)]
+ struct Packet {
+   #[serde(with="chrono::serde::ts_seconds")] seconds:DateTime<Utc>,
+   #[serde(with="millis")] millis:DateTime<Utc>,
+   #[serde(with="chrono::serde::ts_microseconds_option")] micros:Option<DateTime<Utc>>,
+   #[serde(default,with="chrono::naive::serde::ts_nanoseconds_option")] nanos:Option<NaiveDateTime>,
+   #[serde(with="calendar::ts_seconds")] other:DateTime<Utc>,
+   day:chrono::NaiveDate,
+ }
+ #[tauri::command]fn inspect(value:Packet)->Packet{value}
+ `, false)
+	plan := normalizeCodegenInputs(scan.Structs, scan.Enums, scan.TypeAliases, scan.Commands, true)
+	plan.useSequenceTypes()
+	if len(plan.structs) != 1 || len(plan.structs[0].Fields) != 6 {
+		t.Fatalf("packet: %+v", scan.Warnings)
+	}
+	for i, want := range []string{"int64/ts_seconds", "int64/ts_milliseconds", "*int64/ts_microseconds", "*int64/naive_ts_nanoseconds", "string/DateTimeUtc", "string/NaiveDate"} {
+		f := plan.structs[0].Fields[i]
+		if got := f.GoType + "/" + plan.fieldHint(f); got != want {
+			t.Errorf("%s got %s, want %s", f.GoName, got, want)
+		}
+	}
+}

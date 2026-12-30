@@ -766,7 +766,7 @@ func parseStructFields(body string, structRenameAll serdeRename, skipNone, posit
 		}
 
 		var renameOverride serdeRename
-		var skipIf, defaultFunc string
+		var skipIf, defaultFunc, serdeModule string
 		var aliases, cfg []string
 		var hasDefault bool
 		var skipped, always, skipOut, skipIn, flatten, customOutput bool
@@ -806,6 +806,9 @@ func parseStructFields(body string, structRenameAll serdeRename, skipNone, posit
 					skipIn = true
 				case "with", "serialize_with":
 					customOutput = true
+					if strings.TrimSpace(key) == "with" {
+						serdeModule = value
+					}
 				case "flatten":
 					flatten = true
 				case "skip_serializing_if":
@@ -842,6 +845,7 @@ func parseStructFields(body string, structRenameAll serdeRename, skipNone, posit
 			SkipDeserializing: skipIn,
 			Flatten:           flatten,
 			customOutput:      customOutput,
+			serdeModule:       serdeModule,
 		})
 	}
 

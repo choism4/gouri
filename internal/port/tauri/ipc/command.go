@@ -376,6 +376,13 @@ func decodeTypedArg(v any, out reflect.Value, integer string) error {
 		}
 		return u.UnmarshalJSON([]byte(text))
 	}
+	if out.Kind() == reflect.Int64 && (strings.HasPrefix(integer, "ts_") || strings.HasPrefix(integer, "naive_ts_")) {
+		n, err := chronoTimestamp(v, integer)
+		if err == nil {
+			out.SetInt(n)
+		}
+		return err
+	}
 	if n, ok := v.(serdejson.Number); ok {
 		if handled, err := decodeNumber(n.String(), out, integer); handled {
 			return err

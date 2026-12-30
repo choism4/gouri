@@ -536,6 +536,9 @@ func (idx *moduleTypes) resolve(raw *rawRustScan) {
 		}
 		for j := range s.Fields {
 			f := &s.Fields[j]
+			if f.serdeModule != "" {
+				f.serdeModule = s.scope.pluginPath(strings.TrimPrefix(f.serdeModule, "::"))
+			}
 			expr := idx.expression(s.scope, f.RustType, s.generics)
 			resolveFieldType(f, expr, s.generics)
 		}

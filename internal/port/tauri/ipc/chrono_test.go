@@ -4,8 +4,11 @@
 package ipc
 
 import (
+	"fmt"
+	"math"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestChronoNaiveArguments(t *testing.T) {
@@ -85,5 +88,47 @@ func TestChronoDateTimeArguments(t *testing.T) {
 	}
 	if _, err := stringArgument(false, "DateTimeLocal"); err == nil || err.Error() != "invalid type: boolean `false`, expected an RFC 3339 formatted date and time string" {
 		t.Fatal(err)
+	}
+}
+
+func TestChronoUnixTimestamp(t *testing.T) {
+	lo := time.Date(-262143, 1, 1, 0, 0, 0, 0, time.UTC).Unix()
+	hi := time.Date(262143, 1, 1, 0, 0, 0, 0, time.UTC).Unix()
+	for unit, scale := range map[string]int64{"seconds": 1, "milliseconds": 1000, "microseconds": 1000000, "nanoseconds": 1000000000} {
+		for _, prefix := range []string{"", "naive_"} {
+			hint := prefix + "ts_" + unit
+			expected := "a unix timestamp"
+			if prefix == "" {
+				expected += " in " + unit
+			}
+			var n int64
+			for _, bad := range []any{true, "17", nil, 1.5} {
+				err := DecodeValueWithInteger(bad, &n, hint)
+				if err == nil || !strings.HasSuffix(err.Error(), ", expected "+expected) {
+					t.Fatalf("%s %v: %v", hint, bad, err)
+				}
+			}
+			values := []int64{-1, 0, 1, 1582804800 * scale}
+			if unit == "nanoseconds" {
+				values = append(values, math.MinInt64, math.MaxInt64)
+			} else {
+				values = append(values, lo*scale, hi*scale-1)
+				for _, bad := range []int64{lo*scale - 1, hi * scale} {
+					err := DecodeValueWithInteger(bad, &n, hint)
+					if err == nil || err.Error() != fmt.Sprintf("value is not a legal timestamp: %d", bad) {
+						t.Errorf("%s %d: %v", hint, bad, err)
+					}
+				}
+			}
+			for _, v := range values {
+				err := DecodeValueWithInteger(v, &n, hint)
+				if err != nil || n != v {
+					t.Errorf("%s %d: %d %v", hint, v, n, err)
+				}
+			}
+			if err := DecodeValueWithInteger(uint64(42), &n, hint); err != nil || n != 42 {
+				t.Errorf("unsigned %s: %v", hint, err)
+			}
+		}
 	}
 }

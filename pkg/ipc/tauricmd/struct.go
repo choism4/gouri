@@ -18,6 +18,7 @@ type Field struct {
 	Aliases     []string
 	Integer     string // Original integer widths or char, including map key hints.
 	Default     bool
+	Required    bool // a custom deserializer requires the key even for an Option
 	DefaultJSON string
 	Flatten     bool
 	Keys        []string // named keys consumed by a flattened struct
@@ -37,7 +38,7 @@ func (f Field) missing() error {
 	}
 	v := reflect.ValueOf(f.Dest).Elem()
 	if !f.Default {
-		if v.Kind() == reflect.Pointer {
+		if v.Kind() == reflect.Pointer && !f.Required {
 			return nil
 		}
 		return fmt.Errorf("missing field `%s`", f.Name)
