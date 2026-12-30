@@ -296,10 +296,22 @@ func (h desktopListener) receiverCall(receiver, expr string) (string, bool) {
 				return fmt.Sprintf("app.Exit(%d)", code), true
 			}
 		}
-	case "emit", "emit_to", "emit_str", "emit_str_to":
+	case "emit", "emit_to", "emit_str", "emit_str_to", "emit_filter", "emit_str_filter":
 		raw := strings.HasPrefix(m[1], "emit_str")
-		if raw && receiver != "events" {
+		filtered := strings.HasSuffix(m[1], "_filter")
+		if (raw || filtered) && receiver != "events" {
 			return "", false
+		}
+		var filter string
+		if filtered {
+			if len(a) != 3 {
+				return "", false
+			}
+			filter = h.eventFilter(a[2])
+			if filter == "" {
+				return "", false
+			}
+			a = a[:2]
 		}
 		var target string
 		if strings.HasSuffix(m[1], "_to") {
@@ -354,6 +366,9 @@ func (h desktopListener) receiverCall(receiver, expr string) (string, bool) {
 			payload = h.label(payload)
 		}
 		if payload != "" {
+			if filtered {
+				return fmt.Sprintf("%s.%s(%s,%s,%s)", receiver, rustIdentToGoPascal(m[1]), event, payload, filter), discard
+			}
 			if raw {
 				if target == "" {
 					return fmt.Sprintf("%s.EmitStr(%s,%s)", receiver, event, payload), discard

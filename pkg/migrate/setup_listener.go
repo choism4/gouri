@@ -8,7 +8,7 @@ import (
 
 var (
 	setupInvocation    = regexp.MustCompile(`\.\s*setup\s*\(`)
-	listenerInvocation = regexp.MustCompile(`\.\s*(?:listen|listen_any|once|once_any|unlisten|on_open_url|emit(?:_str)?(?:_to)?)\s*\(`)
+	listenerInvocation = regexp.MustCompile(`\.\s*(?:listen|listen_any|once|once_any|unlisten|on_open_url|emit(?:_str)?(?:_to|_filter)?)\s*\(`)
 )
 
 func mentionsSetupListener(masked string) bool {
@@ -260,7 +260,7 @@ func (h desktopListener) nativePayload(expr string, raw bool) string {
 	return h.label(expr)
 }
 
-var setupEmitter = regexp.MustCompile(`^([a-zA-Z_]\w*)\s*(?:\.\s*handle\s*\(\s*\)\s*)?(\.\s*emit(?:_str)?(?:_to)?\s*\()`)
+var setupEmitter = regexp.MustCompile(`^([a-zA-Z_]\w*)\s*(?:\.\s*handle\s*\(\s*\)\s*)?(\.\s*emit(?:_str)?(?:_to|_filter)?\s*\()`)
 
 // Preserve the position of each emission in setup. In particular, an
 // app listener installed afterward must not receive an earlier payload.
@@ -291,7 +291,7 @@ func (p *setupParser) setupEmission(stmt string, bindings map[string]*setupStep)
 	// The generated setup receives a core.App. Resolve its native event
 	// registry for methods that do not belong to the core interface.
 	emitter := target
-	if strings.Contains(stmt[m[4]:m[5]], "emit_str") {
+	if name := stmt[m[4]:m[5]]; strings.Contains(name, "emit_str") || strings.Contains(name, "_filter") {
 		emitter = "events"
 	}
 	call, discard := h.receiverCall(emitter, tail)

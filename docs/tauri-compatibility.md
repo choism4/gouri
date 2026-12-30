@@ -121,6 +121,12 @@ return events.EmitFilter("progress", percent, func(t gourirt.EventTarget) bool {
 })
 ```
 
+Startup code and native listeners can migrate `emit_filter` and
+`emit_str_filter` with boolean predicates, comparisons to a fixed
+`EventTarget`, and simple `matches!` or `match` expressions that test
+target kinds and labels. A computed label or unsupported arm leaves
+the setup for a manual port.
+
 Menu and tray migration recognizes `emit_to` with a static label or Tauri
 `EventTarget` constructor. It uses the same listener registry as the JS
 API. An unresolved target leaves the callback for a manual port.
