@@ -716,7 +716,7 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 					return nil, false
 				}
 				delete(bindings, binding)
-				if step.native != "" || step.call != "" {
+				if step.native != "" || step.call != "" || step.statement != "" {
 					steps = append(steps, step)
 				}
 				continue
@@ -796,10 +796,16 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 			}
 		}
 		if tail != "" {
-			if p.hasWindowState && (binding == "" || binding == "_") {
-				if code := p.windowStateAction(tail, receiver); code != "" {
+			if binding == "" || binding == "_" {
+				if code := p.positionerAction(tail, receiver); code != "" {
 					steps = append(steps, &setupStep{statement: code})
 					continue
+				}
+				if p.hasWindowState {
+					if code := p.windowStateAction(tail, receiver); code != "" {
+						steps = append(steps, &setupStep{statement: code})
+						continue
+					}
 				}
 			}
 			method, discard := p.fileTitle(tail)
@@ -1075,6 +1081,11 @@ func writeSetupSteps(code *strings.Builder, steps []*setupStep) {
 			fmt.Fprintf(code, "gourirt.Manage(app,%s)\n", step.managed)
 			continue
 		}
+		if step.native != "" {
+			step.writeNative(code)
+			code.WriteString(step.statement)
+			continue
+		}
 		if step.statement != "" {
 			code.WriteString(step.statement)
 			continue
@@ -1097,10 +1108,6 @@ func writeSetupSteps(code *strings.Builder, steps []*setupStep) {
 		}
 		if step.menu != nil || step.menuAction != "" {
 			step.writeMenu(code)
-			continue
-		}
-		if step.native != "" {
-			step.writeNative(code)
 			continue
 		}
 		if step.call != "" {

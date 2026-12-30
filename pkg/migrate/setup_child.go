@@ -107,11 +107,20 @@ func (s childSetup) statement(step *setupStep, binding, stmt string, menus *menu
 		end = stop
 		label := s.label(arg)
 		next, ok := consumeBuilderResult(stmt, end)
-		if label == "" || !ok || strings.TrimSpace(stmt[next:]) != "" || !strings.HasPrefix(strings.TrimSpace(stmt[end:]), ".") {
+		if label == "" || !ok || !strings.HasPrefix(strings.TrimSpace(stmt[end:]), ".") {
 			return true, false
 		}
 		view = m[2] == "get_webview"
 		step.nativeGet = true
+		if tail := strings.TrimSpace(stmt[next:]); tail != "" {
+			if view || bound {
+				return true, false
+			}
+			step.statement = s.positionerAction(tail, step)
+			if step.statement == "" {
+				return true, false
+			}
+		}
 		expr = "gourirt." + rustIdentToGoPascal(m[2]) + "(app," + label + ")"
 	} else if call := setupConstructor.FindStringSubmatch(stmt); call != nil {
 		switch s.scope.pluginPath(call[1]) {
@@ -142,6 +151,12 @@ func (s childSetup) statement(step *setupStep, binding, stmt string, menus *menu
 		if method[1] != "add_child" {
 			if bound {
 				return true, false
+			}
+			if !target.nativeView {
+				if code := s.positionerAction(tail, target); code != "" {
+					step.statement = code
+					return true, true
+				}
 			}
 			if target.nativeView && method[1] == "reparent" {
 				step.call, step.discard = s.reparent(tail)

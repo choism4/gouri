@@ -614,8 +614,8 @@ func TrayIconAt(app Manager, x, y, width, height float64) error {
 	return err
 }
 
-// MoveWindow moves a window with the plugin Positioner. A position beside the tray needs TrayIconAt, or handleIconState
-// of a page, before.
+// MoveWindow moves a window on its current screen. Positions beside the
+// tray require Positioner and a previous TrayIconAt or handleIconState call.
 func MoveWindow(app Manager, label string, to Position) error {
 	return moveWindow(app, label, to, false)
 }
@@ -626,7 +626,7 @@ func MoveWindowConstrained(app Manager, label string, to Position) error {
 }
 
 func moveWindow(app Manager, label string, to Position, constrained bool) error {
-	tray, handle, err := find[*tauripluginpositioner.Tray](app, "positioner")
+	handle, err := applicationHandle(app)
 	if err != nil {
 		return err
 	}
@@ -637,5 +637,15 @@ func moveWindow(app Manager, label string, to Position, constrained bool) error 
 	if to > TrayBottomCenter {
 		return fmt.Errorf("tauriplugin: %d is not a position", to)
 	}
-	return tray.MoveWindow(window, tauripluginpositioner.Position(to), constrained)
+	// The WindowExt trait is available without registering the guest API.
+	// Only positions relative to a tray icon need state from the plugin.
+	if to <= Center {
+		var screen tauripluginpositioner.Tray
+		return screen.MoveWindow(window, tauripluginpositioner.Position(to), false)
+	}
+	tray, ok := tauri.TryState[*tauripluginpositioner.Tray](handle)
+	if !ok {
+		return missingPlugin("positioner")
+	}
+	return (*tray.Inner()).MoveWindow(window, tauripluginpositioner.Position(to), constrained)
 }

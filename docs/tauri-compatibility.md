@@ -1403,6 +1403,13 @@ Their boundaries depend on the pipe reader. To handle bytes directly,
 use `events, child, err := cmd.Spawn()`, check the error, drain `events`
 and release the child with `Drop` or `Kill`.
 
+For `tauri-plugin-positioner`, the migrator translates `move_window` and
+`move_window_constrained` in setup for a window or webview window. Use a
+`Position` variant or a typed constant. The nine screen positions use
+the current monitor and the outer size at the moment of the call. That
+size can change during startup. Tray positions need the `tray-icon`
+feature, a registered plugin and the icon's location.
+
 Use `OpenStore` for `app.store(…)`, `RegisterShortcut` for
 `app.global_shortcut().on_shortcut(…)`, and `MoveWindow` for
 `window.move_window(…)`. `TrayIconAt` stands for `on_tray_event`, and

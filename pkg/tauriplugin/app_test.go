@@ -398,6 +398,22 @@ func TestNativeWindowState(t *testing.T) {
 	}
 }
 
+func TestMoveWindowWithoutTrayPlugin(t *testing.T) {
+	// WindowExt can use a screen position without init() when compiled
+	// without the tray-icon feature.
+	app := build(t)
+	if err := MoveWindow(app, "main", BottomRight); err != nil {
+		t.Fatal(err)
+	}
+	got, err := app.(builtApp).handle.(*tauri.AppHandle).GetWindow("main").OuterPosition()
+	if err != nil || got.X != 1120 || got.Y != 480 {
+		t.Errorf("position = %v, %v", got, err)
+	}
+	if err := MoveWindow(app, "main", TrayCenter); err == nil || !strings.Contains(err.Error(), "does not have the plugin positioner") {
+		t.Errorf("tray without plugin: %v", err)
+	}
+}
+
 func TestMoveWindow(t *testing.T) {
 	app := build(t, Positioner())
 	at := func() [2]int32 {
@@ -638,7 +654,9 @@ func TestAppWithoutThePlugin(t *testing.T) {
 			_, restored := RestoreUpdate(a, nil)
 			return errors.Join(checked, restored)
 		},
-		"positioner": func(a core.App) error { return errors.Join(TrayIconAt(a, 0, 0, 0, 0), MoveWindow(a, "main", Center)) },
+		"positioner": func(a core.App) error {
+			return errors.Join(TrayIconAt(a, 0, 0, 0, 0), MoveWindow(a, "main", TrayCenter))
+		},
 	}
 	for plugin, call := range calls {
 		if err := call(app); err == nil || !strings.Contains(err.Error(), "does not have the plugin "+plugin) {
