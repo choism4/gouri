@@ -6,7 +6,7 @@ All notable changes to Gouri are documented in this file.
 
 ### Added
 
-- Host external HTTP and HTTPS pages in isolated macOS child webviews with `darwin.IsolatedWebviews`. Tabs share ephemeral storage within a profile and receive no application IPC handlers or initialization scripts.
+- Host external HTTP and HTTPS pages in isolated macOS child webviews with `darwin.IsolatedWebviews`. Use `Preload` to load background tabs without changing the visible tab. Tabs share ephemeral storage within a profile and receive no application IPC handlers or initialization scripts.
 
 ## [v0.13.0] - 2026-12-30
 

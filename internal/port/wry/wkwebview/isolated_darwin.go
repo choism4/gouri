@@ -150,6 +150,16 @@ func (t *IsolatedWebviews) Navigate(key IsolatedWebviewID, raw string) error {
 // Show places the child above the parent WKWebView. initialURL is used only
 // when creating a new view. The host must be the live WindowWKWebView handle.
 func (t *IsolatedWebviews) Show(host uintptr, key IsolatedWebviewID, initialURL string, r WebviewPlacement) error {
+	return t.place(host, key, initialURL, r, true)
+}
+
+// Preload starts loading a new child in the background without changing
+// which child is visible. An existing child keeps its page and visibility.
+func (t *IsolatedWebviews) Preload(host uintptr, key IsolatedWebviewID, initialURL string, r WebviewPlacement) error {
+	return t.place(host, key, initialURL, r, false)
+}
+
+func (t *IsolatedWebviews) place(host uintptr, key IsolatedWebviewID, initialURL string, r WebviewPlacement, foreground bool) error {
 	owner := objc.ID(host)
 	if owner == 0 || key.ID == "" {
 		return errors.New("missing child or owner")
@@ -184,11 +194,17 @@ func (t *IsolatedWebviews) Show(host uintptr, key IsolatedWebviewID, initialURL 
 			t.Close(key)
 			return err
 		}
+	} else if !foreground {
+		return nil
 	}
-	for k, other := range t.views {
-		if k != key {
-			other.Send(objc.RegisterName("setHidden:"), true)
+	if foreground {
+		for k, other := range t.views {
+			if k != key {
+				other.Send(objc.RegisterName("setHidden:"), true)
+			}
 		}
+	} else {
+		view.Send(objc.RegisterName("setHidden:"), true)
 	}
 	view.Send(objc.RegisterName("setFrame:"), frame)
 	if objc.Send[float64](view, objc.RegisterName("pageZoom")) != zoom {
@@ -197,7 +213,9 @@ func (t *IsolatedWebviews) Show(host uintptr, key IsolatedWebviewID, initialURL 
 	if view.Send(objc.RegisterName("superview")) != owner {
 		owner.Send(objc.RegisterName("addSubview:positioned:relativeTo:"), view, int(1), objc.ID(0))
 	}
-	view.Send(objc.RegisterName("setHidden:"), false)
+	if foreground {
+		view.Send(objc.RegisterName("setHidden:"), false)
+	}
 	return nil
 }
 
