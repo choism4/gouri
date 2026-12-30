@@ -1,0 +1,66 @@
+name: Probe 371 Windows (temporary)
+
+on:
+  push:
+    branches: [loop/371-file-input-cancel]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: probe-371-win-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CGO_ENABLED: "0"
+  GOURI_GUI_TESTS: "1"
+
+jobs:
+  probe-win:
+    name: Verify file chooser on Windows
+    runs-on: windows-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Enforce LF line endings on checkout
+        shell: bash
+        run: git config --global core.autocrlf input
+
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+
+      - name: Verify the chooser handshake
+        shell: bash
+        run: |
+          set -euo pipefail
+          BIN="$RUNNER_TEMP/gate4.test.exe"
+          export GATE4_APP_BIN="$RUNNER_TEMP/gate4-app.exe"
+          go test -c -tags gate4 -o "$BIN" ./e2e/gate4
+          cp e2e/gate4/app/dist/app.js "$RUNNER_TEMP/plain.js"
+          for mode in burst traced plain; do
+            case $mode in
+              burst) n=12; git show 1c92837ab:e2e/gate4/app/dist/app.js > e2e/gate4/app/dist/app.js ;;
+              traced) n=50; git show b8243d12f:e2e/gate4/app/dist/app.js > e2e/gate4/app/dist/app.js ;;
+              plain) n=50; cp "$RUNNER_TEMP/plain.js" e2e/gate4/app/dist/app.js ;;
+            esac
+            go build -o "$GATE4_APP_BIN" ./e2e/gate4/app
+            cd e2e/gate4
+            fail=0
+            for i in $(seq 1 "$n"); do
+              if ! "$BIN" -test.v -test.count=1 -test.timeout=90s -test.run '^TestFileInputDialogCancel$' > "$RUNNER_TEMP/test.log" 2>&1; then
+                cat "$RUNNER_TEMP/test.log"
+                fail=$((fail+1))
+              fi
+              if [ "$fail" -gt 3 ]; then exit 1; fi
+            done
+            echo "$mode SUMMARY: $fail of $n failed"
+            cd ../..
+          done
