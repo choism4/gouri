@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/choism4/gouri/pkg/core"
@@ -82,5 +83,37 @@ func TestWithWindows(t *testing.T) {
 	}
 	if len(cfg.App.Windows) != 1 || cfg.App.Windows[0].Label != "a" || cfg.App.Windows[0].IsVisible() {
 		t.Fatalf("windows not replaced: %+v", cfg.App.Windows)
+	}
+}
+
+// TestDefaultSampleAppHasNoUnstableFeature guards the default parity sample
+// app against enabling Tauri's `unstable` feature, which changes the main
+// webview from WindowContent to WindowChild across every scenario.
+func TestDefaultSampleAppHasNoUnstableFeature(t *testing.T) {
+	cargo, err := os.ReadFile("src-tauri/Cargo.toml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range strings.Split(string(cargo), "\n") {
+		trim := strings.TrimSpace(line)
+		if strings.HasPrefix(trim, "tauri =") && strings.Contains(trim, `"unstable"`) {
+			t.Fatalf("src-tauri/Cargo.toml enables tauri unstable feature: %s", trim)
+		}
+		if strings.HasPrefix(trim, "default =") && strings.Contains(trim, `"unstable"`) {
+			t.Fatalf("src-tauri/Cargo.toml enables unstable in default features: %s", trim)
+		}
+	}
+	var raw struct {
+		Build struct {
+			TauriFeatures struct {
+				Unstable bool `json:"unstable"`
+			} `json:"tauriFeatures"`
+		} `json:"build"`
+	}
+	if err := json.Unmarshal(embeddedConfig, &raw); err != nil {
+		t.Fatal(err)
+	}
+	if raw.Build.TauriFeatures.Unstable {
+		t.Fatal("gouri.conf.json enables build.tauriFeatures.unstable")
 	}
 }

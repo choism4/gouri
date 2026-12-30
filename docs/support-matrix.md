@@ -107,6 +107,30 @@ Notes:
 - Engine behavior tracks the distro's WebKitGTK version, which can lag
   upstream WebKit significantly on LTS releases.
 
+## Multi-display DPI transitions
+
+Verified against Tauri on the default configuration (no `unstable`, no child
+webview) via `e2e/parity` scenario `dpi-two-displays` (`.github/workflows/parity-system.yml`,
+`Parity` run `52736823859`), moving a window between two active displays via
+`setPosition` and a real title-bar drag:
+
+- **macOS `amd64` (`macos-15-intel`, real `1x` + `CGVirtualDisplay` `2x`):**
+  3/3 Tauri & Gouri matched on `monitorCount`, `devicePixelRatio` (`1` ↔ `2`),
+  `scaleFactor`, `innerSize`/`outerSize` (`640x480` ↔ `1280x960`),
+  `outerPosition`, `WKWebView` bounds, `tauri://scale-change`, and
+  `NSWindowDidChangeBackingProperties@main`. Only intermediate drag-frame
+  move samples varied (Tauri 29 varying values; `B04`/`B05` in
+  `e2e/parity/allowed.json`).
+- **Windows `amd64` (`windows-latest`, `1x` `1024x768` + pinned
+  `VirtualDisplayDriver 26.12.3` `1.25x` `1920x1080`,
+  `scripts/windows_virtual_display.ps1`):** 3/3 Tauri & Gouri matched on
+  `monitorCount`, `devicePixelRatio` (`1` ↔ `1.25`), `scaleFactor`,
+  `innerSize` (`640x480` ↔ `802x602`), `outerSize` (`656x519` ↔ `820x649`),
+  `outerPosition`, `WRY_WEBVIEW#1` bounds, `tauri://scale-change`, and
+  `tauri://resize`. Same `dom.resize` variation seen in both (e.g.
+  `api-to-scale-2` without transient `(512,384)`: Tauri 8/13, Gouri 7/12 in
+  the repeat job; 0 findings before an unrelated clipboard flake on run 13).
+
 ## Not yet verified
 
 The items below have no end-to-end CI or hardware evidence today and must
@@ -116,10 +140,13 @@ not be treated as verified:
   (`TestDMGAndNotarizeCommandFlow` in `cmd/gouri/bundle_release_test.go`).
   Real `xcrun notarytool submit`, `stapler`, and `spctl` checks against
   Apple's notarization service are not verified in CI.
-- **Moving a window between two monitors with different scales:** parity
-  DPI tests (`e2e/parity/README.md`, `e2e/parity/allowed.json`) change the
-  display scale on a single/main display rather than moving a window across
-  two monitors with different scale factors.
+- **Moving a window between two monitors with different scales (remaining
+  cases):** child webviews across two displays with different scales
+  (`unstable` feature, kept out of the default parity sample app so
+  existing scenarios continue comparing `WindowContent`), Linux
+  (`scale_other.go` returns a constraint), two physical monitors, Windows
+  scale factors other than `1.0x`/`1.25x`, and macOS `arm64` are not
+  verified.
 - **Input methods (IME) on Linux, and for Japanese and Chinese:**
   `e2e/parity/runner/ime_other.go` returns `errPlatform` on Linux, and the
   parity IME helpers (`e2e/parity/runner/ime_darwin.go`,
