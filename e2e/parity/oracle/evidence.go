@@ -306,7 +306,7 @@ func checkSteps(ex *Expected, plan []Planned, effects Effects, t *Trace, referen
 		}
 		if reference {
 			// An identical stale last event in both apps is no evidence of the
-			// final size. Gouri is checked against this validated Tauri result.
+			// final size. compareStep checks Gouri against its own viewport.
 			if t.OS == "windows" && scaleStep(t.Scenario, s.Name) && !finalResize(s) {
 				problem("%s: last page resize does not give the final viewport", s.Name)
 			}
@@ -433,8 +433,8 @@ func Unanswered(query string) string { return query + unanswered }
 func finalResize(s *Step) bool {
 	events := s.Streams["dom:main"]
 	for i := len(events) - 1; i >= 0; i-- {
-		if e := events[i]; e.Name == "resize" {
-			return e.Data["trusted"] == true && e.Data["w"] == lookup(s.Facts, "page.main.dom.innerW") && e.Data["h"] == lookup(s.Facts, "page.main.dom.innerH")
+		if e := events[i]; e.Name == "resize" && e.Data["trusted"] == true {
+			return e.Data["w"] == lookup(s.Facts, "page.main.dom.innerW") && e.Data["h"] == lookup(s.Facts, "page.main.dom.innerH")
 		}
 	}
 	return false

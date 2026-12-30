@@ -21,7 +21,7 @@ type Diff struct {
 	Run      int    `json:"run,omitempty"` // the deviating Tauri run (Variance only)
 
 	unit    string // the fact, or the stream the event is in
-	strict  bool   // a single wrong final state or invalid resize stream suffices
+	strict  bool   // a single wrong final state suffices
 	sampled bool   // compare the rates even if all three runs differ
 }
 
@@ -179,14 +179,14 @@ func compareRun(rules *Rules, ref, sub *Trace) []Diff {
 		case i >= len(ref.Steps):
 			out = append(out, Diff{Step: sub.Steps[i].Name, Key: "step", unit: "step", Tauri: render(Absent), Gouri: render(reached)})
 		default:
-			out = append(out, compareStep(rules, sub.OS, sub.Scenario, &ref.Steps[i], &sub.Steps[i])...)
+			out = append(out, compareStep(rules, sub, &ref.Steps[i], &sub.Steps[i])...)
 		}
 	}
 	return out
 }
 
-func compareStep(rules *Rules, goos, scenario string, ref, sub *Step) []Diff {
-	place := scenario + "/" + sub.Name
+func compareStep(rules *Rules, trace *Trace, ref, sub *Step) []Diff {
+	place := trace.Scenario + "/" + sub.Name
 	var out []Diff
 	if ref.Name != sub.Name {
 		out = append(out, Diff{Key: "step", unit: "step", Tauri: render(ref.Name), Gouri: render(sub.Name)})
@@ -222,11 +222,23 @@ func compareStep(rules *Rules, goos, scenario string, ref, sub *Step) []Diff {
 		}
 	}
 	out = rules.dropObserved(place, a, b, out)
+	scale := trace.OS == "windows" && scaleStep(trace.Scenario, sub.Name)
 	for i := range out {
 		out[i].Step = sub.Name
-		if goos == "windows" && scaleStep(scenario, sub.Name) && !out[i].sampled {
-			out[i].strict = geometry(out[i].Key) || strings.HasPrefix(out[i].Key, "events.dom:main.resize")
+		if scale {
+			out[i].strict = geometry(out[i].Key)
+			// Alignment can pair an intermediate resize with the final one.
+			// Keep those differences for the ordinary frequency test.
+			if strings.HasPrefix(out[i].Key, "events.dom:main.resize") {
+				out[i].sampled = true
+			}
 		}
+	}
+	// Validate the subject's own viewport independently of event alignment.
+	// The reference has already passed the same check in checkSteps.
+	if scale && trace.Runtime == "gouri" && !finalResize(sub) {
+		const key = "events.dom:main.resize:final"
+		out = append(out, Diff{Step: sub.Name, Key: key, unit: key, strict: true, Tauri: "matches viewport", Gouri: "missing or stale"})
 	}
 	return out
 }

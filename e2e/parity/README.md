@@ -114,8 +114,8 @@ The first comparison can still fail immediately in these cases.
 
 * a difference that shows in all three Gouri runs, except for the measured
   [resize sequences](#events-that-a-run-may-leave-out)
-* a single wrong final window geometry, scale or invalid page resize during
-  a Windows scale change, even in the repetition
+* a single wrong final size, position or scale during a Windows scale change,
+  or a missing or stale last trusted page resize, even in the repetition
 * a Gouri that crashes, ends too early or with another exit code, does not do what the
   next step needs, or whose page gives no answer where that of Tauri does. A Gouri run
   that could not be recorded to the end counts as well, because an app that hangs or
@@ -433,8 +433,15 @@ three runs agree. The two apps alternate on one machine.
   showed both intermediate sizes, or just one, followed by the same final
   resize in every return drag. Only exact listed streams qualify.
 
-One wrong final size, position, scale or unlisted resize is still a difference.
-The last Tauri page resize must report the final viewport. The two larger
+Each app’s last trusted resize must give its own final viewport. A missing
+or stale final resize invalidates the Tauri evidence or fails Gouri, even
+once. Final size, position and scale also stay strict. Unlisted intermediate
+resizes and orders appear as varying values in the ordinary repetition test.
+In [run 52820538063](https://github.com/choism4/gouri/actions/runs/52820538063),
+one of 24 Gouri runs and no Tauri run repeated 512×384 before returning to
+640×480 at `api-to-scale-1`. Replaying those samples gives the same verdict
+for both apps. Planting more duplicates in successive Gouri runs first
+produces a difference at 9 of 24 (adjusted p = 0.0043). The two larger
 samples fit in 29-minute jobs on the measured hosts.
 
 ### How often the repetition detects a loss
@@ -454,6 +461,14 @@ with replacement for each app. To plant a loss, independently remove optional
 native-view events or replace the return drag stream with the observed form
 that has only the second intermediate size. These estimates depend on the
 sampled machines. A halving can still escape detection.
+
+For the **whole two-display scenario**, resample all steps of the 48 traces
+from run 52820538063 together. Drawing 24 launch pairs with replacement
+and randomly exchanging sides within each pair produced 68 false alarms
+in 2,000 trials (3.40%). Drawing 24 traces per app independently with
+replacement from the pooled traces produced 29 in 2,000 (1.45%). The 1%
+test threshold does not guarantee a 1% false alarm rate for the full
+scenario. These estimates cover only the variation seen in one job.
 
 ### Historical baseline
 

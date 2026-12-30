@@ -124,7 +124,7 @@ func sending(runtime, scenario, words string) []*Trace {
 		var steps []Step
 		for i, name := range []string{"scale-up", "scale-back"} {
 			three := threeResizes[scenario+"/"+name]
-			s := step(name, nil)
+			s := step(name, facts{"page.main.dom.innerW": three[2].Data["w"], "page.main.dom.innerH": three[2].Data["h"]})
 			s.Streams["dom:main"] = three[:]
 			if word[i] == '0' {
 				s.Streams["dom:main"] = []Event{three[0], three[2]}

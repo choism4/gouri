@@ -2,6 +2,7 @@ package oracle
 
 import (
 	"os"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -81,7 +82,7 @@ func TestRecordedCrossDisplayResize(t *testing.T) {
 			t.Errorf("%s: %s, want %s: %v", words, r.Status, want, r.Diffs)
 		}
 	}
-	for _, key := range []string{"page.main.dom.innerW", "page.main.api.window.scaleFactor", "page.main.api.window.outerPosition.x", "native.main.frame[1]", "last", "order", "extra"} {
+	for _, key := range []string{"page.main.dom.innerW", "page.main.api.window.scaleFactor", "page.main.api.window.outerPosition.x", "native.main.frame[1]", "last", "missing", "untrusted"} {
 		for _, repeat := range []bool{false, true} {
 			tauri, gouri := dragRows("tauri", a), dragRows("gouri", a)
 			s := &gouri[5].Steps[0]
@@ -89,10 +90,10 @@ func TestRecordedCrossDisplayResize(t *testing.T) {
 			switch key {
 			case "last":
 				events[2] = resized(641, 480)
-			case "order":
-				events[0], events[1] = events[1], events[0]
-			case "extra":
-				s.Streams["dom:main"] = append(events, events[2])
+			case "missing":
+				delete(s.Streams, "dom:main")
+			case "untrusted":
+				events[2].Data["trusted"] = false
 			default:
 				s.Facts[key] = 1.
 			}
@@ -135,5 +136,97 @@ func TestSampledSequenceRequiresCommonEnd(t *testing.T) {
 		if r.check() == nil {
 			t.Errorf("accepted %v", seq)
 		}
+	}
+}
+
+// Run 52820538063, in launch-pair order. Each word gives the intermediate
+// resizes of the two API moves and the two drags. Tauri 6 duplicated B on
+// the return drag. Gouri 15 duplicated B on the API return.
+func displayRuns(runtime, rows string) []*Trace {
+	var runs []*Trace
+	for i, row := range strings.Fields(rows) {
+		var steps []Step
+		for j, word := range strings.Split(row, "/") {
+			name := []string{"api-to-scale-2", "api-to-scale-1", "drag-to-scale-2-released", "drag-to-scale-1-released"}[j]
+			a, b := resized(640, 480), resized(512, 384)
+			if j == 2 {
+				a, b = resized(804, 610), resized(802, 602)
+			}
+			if j == 3 {
+				a = resized(511, 378)
+			}
+			last := resized(642, 482)
+			if j%2 == 1 {
+				last = resized(640, 480)
+			}
+			s := step(name, facts{"page.main.dom.innerW": last.Data["w"], "page.main.dom.innerH": last.Data["h"]})
+			var events []Event
+			for _, which := range word {
+				if which == 'A' {
+					events = append(events, a)
+				} else {
+					events = append(events, b)
+				}
+			}
+			s.Streams["dom:main"] = append(events, last)
+			steps = append(steps, s)
+		}
+		tr := traceOf(runtime, i+1, steps...)
+		tr.OS, tr.Scenario = "windows", "dpi-two-displays"
+		runs = append(runs, tr)
+	}
+	return runs
+}
+
+func TestReturnResizeFrequency(t *testing.T) {
+	rules := committedRules(t)
+	tauri := displayRuns("tauri", `AB/B/AB/A A/B/AB/B A/B/B/AB AB/B/A/AB AB/B/AB/B AB/B/AB/ABB
+A/B/B/AB AB/B/A/AB AB/B/AB/AB AB/B/AB/A AB/B/B/AB AB/B/A/AB
+A/B/AB/A A/B/AB/AB AB/B/AB/AB AB/B/AB/AB AB/B/AB/AB AB/B/AB/AB
+AB/B/AB/AB AB/B/A/B A/B/AB/AB AB/B/B/A AB/B/AB/A AB/B/AB/AB`)
+	gouri := displayRuns("gouri", `AB/B/A/AB AB/B/AB/A AB/B/AB/AB AB/B/AB/A AB/B/AB/AB A/B/AB/AB
+AB/B/AB/AB A/B/AB/AB AB/B/B/AB A/B/AB/A A/B/AB/B AB/B/AB/AB
+A/B/AB/AB AB/B/AB/AB A/BB/AB/AB AB/B/B/B A/B/B/AB A/B/AB/AB
+A/B/A/AB AB/B/AB/AB A/B/B/AB AB/B/AB/AB A/B/AB/A AB/B/AB/AB`)
+
+	// Keep the original duplicate and plant more in successive runs.
+	for n := 1; n <= 12; n++ {
+		if n > 1 {
+			gouri[(14+n-1)%24].Steps[1].Streams["dom:main"] = gouri[14].Steps[1].Streams["dom:main"]
+		}
+		r := Result{Name: "dpi-two-displays"}
+		r.compareRates(rules, nil, tauri, gouri, nil, map[string]bool{})
+		at := slices.IndexFunc(r.Repeat.Values, func(o Often) bool {
+			return o.Step == "api-to-scale-1" && o.Key == "events.dom:main.resize#2:w" && o.Value == "512" && o.Tauri == 0 && o.Gouri == n
+		})
+		if at < 0 {
+			t.Fatalf("%d duplicates missing from report", n)
+		}
+		want := Same
+		if n >= 9 {
+			want = Different
+		}
+		if p := r.Repeat.Values[at].Chance; r.Status != want || r.Again || (p < unlikely) != (n >= 9) {
+			t.Errorf("%d duplicates: %s p=%.4f, want %s", n, r.Status, p, want)
+		}
+	}
+}
+
+func TestUnlistedIntermediateOrder(t *testing.T) {
+	rules := committedRules(t)
+	tauri, gouri := dragRows("tauri", times(24, "AB")), dragRows("gouri", times(24, "AB"))
+	for i := 0; i < 3; i++ {
+		events := gouri[i].Steps[0].Streams["dom:main"]
+		events[0], events[1] = events[1], events[0]
+	}
+	first := Result{Name: "dpi-two-displays"}
+	first.compare(rules, nil, tauri[:3], gouri[:3], map[string]bool{})
+	if first.Status != Inconclusive || !first.Again {
+		t.Errorf("first: %s, again %v", first.Status, first.Again)
+	}
+	repeat := Result{Name: "dpi-two-displays"}
+	repeat.compareRates(rules, nil, tauri, gouri, nil, map[string]bool{})
+	if repeat.Status != Same || len(repeat.Repeat.Values) == 0 {
+		t.Errorf("repeat: %s, %v", repeat.Status, repeat.Repeat)
 	}
 }
