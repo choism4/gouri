@@ -561,6 +561,9 @@ func TestOpenWindow(t *testing.T) {
 			t.Fatalf("%s: %#x, windows %v", name, created, popups)
 		}
 		p := f.o(popups[0])
+		if f.o(created).ui != p.delegate {
+			t.Error("the popup has no close delegate")
+		}
 		if p.frame != c.frame || p.mask != c.mask || p.content != created || !p.visible || f.o(created).frame != c.frame {
 			t.Errorf("%s: %+v", name, p)
 		}

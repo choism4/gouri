@@ -464,6 +464,7 @@ func (s *session) delegates() error {
 	}
 	var w nativeWindow
 	var v, own *InnerWebView
+	var popupCalls *[]string
 	var answer func(wry.NewWindowFeatures) wry.NewWindowResponse
 	allowDownload := true
 	o := attributes(func(o *options) {
@@ -491,7 +492,11 @@ func (s *session) delegates() error {
 			events <- fmt.Sprint("downloaded ", url, " ", path == nil, " ", ok)
 		}
 		o.NewWindowReqHandler = func(url string, f wry.NewWindowFeatures) wry.NewWindowResponse {
-			events <- fmt.Sprintf("window %s %v", url, f.Size)
+			if popupCalls != nil {
+				*popupCalls = append(*popupCalls, url)
+			} else {
+				events <- fmt.Sprintf("window %s %v", url, f.Size)
+			}
 			return answer(f)
 		}
 		o.OnWebContentProcessTerminateHandler = func() { events <- "terminated" }
@@ -612,12 +617,9 @@ func (s *session) delegates() error {
 	} {
 		name := tc.open + " / " + tc.close
 		var calls []string
-		var original func(string, wry.NewWindowFeatures) wry.NewWindowResponse
 		onMain(func() {
-			oHandler := uiDelegates[v.uiDelegate]
-			original = oHandler.newWindowReqHandler
-			oHandler.newWindowReqHandler = func(url string, _ wry.NewWindowFeatures) wry.NewWindowResponse {
-				calls = append(calls, url)
+			popupCalls = &calls
+			answer = func(wry.NewWindowFeatures) wry.NewWindowResponse {
 				if tc.close == "deny" {
 					return wry.NewWindowResponseDeny{}
 				}
@@ -626,7 +628,7 @@ func (s *session) delegates() error {
 		})
 		eval("window.p = "+tc.open+"; p === null", fmt.Sprint(tc.close == "deny"))
 		onMain(func() {
-			uiDelegates[v.uiDelegate].newWindowReqHandler = original
+			popupCalls = nil
 			s.check(len(calls) == 1 && (calls[0] == "" || calls[0] == "about:blank"), "%s handler %q", name, calls)
 		})
 		id := popup()
@@ -692,7 +694,13 @@ func (s *session) delegates() error {
 		next("served by own")
 		next("own ready true true tauri://localhost/d")
 		s.check(until(func() bool { url, _ := own.URL(); return url == "tauri://localhost/d" }), "it shows the page")
-		onMain(func() { err = own.Close(); other.close() })
+		inOpener("p.close(); 1")
+		eval("p.closed", "true")
+		onMain(func() {
+			s.check(get[bool](other.id, "isVisible"), "the application still owns its window")
+			err = own.Close()
+			other.close()
+		})
 		s.check(err == nil, "it closes, %v", err)
 	}
 
