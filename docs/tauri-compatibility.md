@@ -771,6 +771,11 @@ The generator follows a local binding and preserves both branches of an
 stops startup if the declaration is missing. A computed index or an unknown
 predicate leaves the callback for manual migration.
 
+For `WebviewWindowBuilder::from_config`, a local mutable clone can also
+override fields such as `title`, `label`, `url` and `width` before creation.
+Later edits to the clone leave the original declaration and windows
+already created from it unchanged.
+
 New windows take a literal label
 and a `WebviewUrl`. Windows and child webviews can use `default()`, an
 `App` path, or an explicit `External` or `CustomProtocol` URL. The last two

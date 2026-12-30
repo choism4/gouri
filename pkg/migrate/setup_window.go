@@ -53,7 +53,7 @@ type desktopSetup struct {
 
 type setupWindow struct {
 	// A nonempty index selects ::from_config.
-	index         string
+	setupConfigBinding
 	constructor   string
 	edits         []builderOption
 	discard       bool
@@ -575,8 +575,8 @@ func (b *setupParser) setupWindow(app, constructor, args string) (setupWindow, b
 		if owner != app && owner != app+".handle()" {
 			return setupWindow{}, false
 		}
-		index := b.requiredWindowIndex(parts[1])
-		return setupWindow{index: index}, index != ""
+		ref := b.configSource(parts[1])
+		return setupWindow{setupConfigBinding: ref}, ref.index != ""
 	}
 	parts := splitTopLevel(strings.TrimSuffix(strings.TrimSpace(args), ","), ',')
 	if len(parts) != 3 {

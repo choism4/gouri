@@ -64,10 +64,6 @@ func windowClone(expr string, pos int) int {
 // An unwrapped selection is required. Unknown predicates and fallbacks
 // leave the setup callback for the developer to port as a unit.
 func (p *setupParser) requiredWindowIndex(expr string) string {
-	expr = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(expr), "&"))
-	if base, end := readIdent(expr, 0); base != "" && p.configVars[base] != "" && windowClone(expr, end) == len(expr) {
-		return p.configVars[base]
-	}
 	if base := setupWindowList.FindStringSubmatch(expr); base != nil && base[1] == p.app {
 		if m := setupWindowAt.FindStringSubmatch(expr[len(base[0]):]); m != nil {
 			end := windowClone(expr, len(base[0])+len(m[0]))
@@ -132,4 +128,53 @@ func checkedWindowIndex(code *strings.Builder, index string, id int) string {
 	code.WriteString(setup)
 	fmt.Fprintf(code, "if !(%s){return fmt.Errorf(\"missing app.windows[%%d] in setup\",%s)}\n", guard, name)
 	return name
+}
+
+// The index names the source declaration. A mutable Rust clone gets its
+// own Go value before the next statement, including any subsequent clone.
+type setupConfigBinding struct {
+	index string
+	local string
+}
+
+var (
+	mutableConfig    = regexp.MustCompile(`^let\s+mut\s+`)
+	optionalConfig   = regexp.MustCompile(`^if\s+let\s+(Some)\s*\(\s*mut\s+([a-zA-Z_]\w*)\s*\)\s*=\s*`)
+	configAssignment = regexp.MustCompile(`^([a-zA-Z_]\w*)\s*\.\s*(\w+)\s*=\s*`)
+)
+
+func (p *setupParser) configSource(expr string) setupConfigBinding {
+	expr = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(expr), "&"))
+	if base, end := readIdent(expr, 0); base != "" && windowClone(expr, end) == len(expr) {
+		return p.configVars[base]
+	}
+	return setupConfigBinding{index: p.requiredWindowIndex(expr)}
+}
+
+func (ref setupConfigBinding) copyTo(code *strings.Builder, id int) setupConfigBinding {
+	source := ref.local
+	if source == "" {
+		source = "cfg.App.Windows[" + ref.index + "]"
+	}
+	ref.local = "windowOptions" + strconv.Itoa(id)
+	fmt.Fprintf(code, "%s:=%s\n_=%s\n", ref.local, source, ref.local)
+	return ref
+}
+
+// contextWindowField replaces entire optional fields and size values,
+// so editing a copy never writes through a pointer into the declaration.
+func (p *setupParser) configEdit(stmt string) (string, bool) {
+	match := configAssignment.FindStringSubmatch(stmt)
+	if match == nil || p.configVars[match[1]].index == "" {
+		return "", false
+	}
+	local := p.configVars[match[1]].local
+	if local == "" {
+		return "", true
+	}
+	edit := p.contextWindowField(match[2], strings.TrimSpace(stmt[len(match[0]):]))
+	if edit == "" {
+		return "", true
+	}
+	return fmt.Sprintf("{\nwindow:=&%s\n%s\n}\n", local, edit), true
 }

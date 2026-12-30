@@ -63,7 +63,7 @@ type setupParser struct {
 	arcVars     map[string]string
 	fsVars      map[string]fsBinding
 	cliVars     map[string]string
-	configVars  map[string]string
+	configVars  map[string]setupConfigBinding
 	fsWindows   map[string]*setupStep
 	*pluginBuilder
 	app  string
@@ -240,7 +240,7 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 		parent := p.configVars
 		p.configVars = maps.Clone(parent)
 		if p.configVars == nil {
-			p.configVars = make(map[string]string)
+			p.configVars = make(map[string]setupConfigBinding)
 		}
 		defer func() { p.configVars = parent }()
 	}
@@ -347,12 +347,22 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 			}
 			child := maps.Clone(bindings)
 			var name string
-			if guard := setupIfLet.FindStringSubmatch(body[pos:]); guard != nil {
+			guard := setupIfLet.FindStringSubmatch(body[pos:])
+			var configCopy strings.Builder
+			mutable := false
+			if guard == nil {
+				guard = optionalConfig.FindStringSubmatch(body[pos:])
+				mutable = guard != nil
+			}
+			if guard != nil {
 				name = guard[2]
 				pos += len(guard[0])
 				n := p.condition(body[pos:], guard[1], step, bindings, pending)
 				pending = nil
-				if name == p.app || p.hasShortcutBinding(name) || p.arcVars[name] != "" || p.storeBinding(name) || p.fsVars[name].kind != "" || p.cliVars[name] != "" || p.configVars[name] != "" || n == 0 {
+				if mutable && step.windowConfig == "" {
+					return nil, false
+				}
+				if name == p.app || p.hasShortcutBinding(name) || p.arcVars[name] != "" || p.storeBinding(name) || p.fsVars[name].kind != "" || p.cliVars[name] != "" || p.configVars[name].index != "" || n == 0 {
 					return nil, false
 				}
 				pos += n
@@ -363,7 +373,11 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 					}
 					switch {
 					case step.windowConfig != "":
-						p.configVars[name] = step.windowConfig
+						ref := setupConfigBinding{index: step.windowConfig}
+						if mutable {
+							ref = ref.copyTo(&configCopy, step.id)
+						}
+						p.configVars[name] = ref
 					case step.cliValue != "":
 						p.cliVars[name] = step.cliValue
 					case step.fileRead.kind != "":
@@ -388,6 +402,9 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 			}
 			step.present, pos, ok = p.braced(body, pos, child)
 			if step.windowConfig != "" {
+				if configCopy.Len() > 0 {
+					step.present = append([]*setupStep{{statement: configCopy.String()}}, step.present...)
+				}
 				delete(p.configVars, name)
 			}
 			if step.cliValue != "" {
@@ -446,7 +463,7 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 		}
 		if decl := setupLet.FindStringSubmatch(stmt); decl != nil && decl[1] != "_" && (p.arcVars != nil || p.hasShortcuts || p.hasCLI || p.configVars != nil) {
 			name, value := decl[1], stmt[len(decl[0]):]
-			if p.arcVars[name] != "" || p.hasShortcutBinding(name) || p.cliVars[name] != "" || p.configVars[name] != "" {
+			if p.arcVars[name] != "" || p.hasShortcutBinding(name) || p.cliVars[name] != "" || p.configVars[name].index != "" {
 				return nil, false
 			}
 			if pending == nil && len(menus.locals) == 0 {
@@ -454,12 +471,18 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 					return name == p.app || p.storeBinding(name) || p.fsVars[name].kind != "" || eventHandle(name) != nil || native.builders[name] != ""
 				}
 				if p.configVars != nil {
-					if selected := p.requiredWindowIndex(value); selected != "" {
+					if selected := p.configSource(value); selected.index != "" {
 						if conflicts() {
 							return nil, false
 						}
 						var code strings.Builder
-						p.configVars[name] = checkedWindowIndex(&code, selected, step.id)
+						if selected.local == "" {
+							selected.index = checkedWindowIndex(&code, selected.index, step.id)
+						}
+						if mutableConfig.MatchString(stmt) || selected.local != "" && !strings.HasPrefix(value, "&") {
+							selected = selected.copyTo(&code, step.id)
+						}
+						p.configVars[name] = selected
 						step.statement = code.String()
 						if step.statement != "" {
 							steps = append(steps, step)
@@ -496,6 +519,16 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 						continue
 					}
 				}
+			}
+		}
+		if p.configVars != nil && pending == nil && len(menus.locals) == 0 {
+			if code, handled := p.configEdit(stmt); handled {
+				if code == "" {
+					return nil, false
+				}
+				step.statement = code
+				steps = append(steps, step)
+				continue
 			}
 		}
 		if p.fsVars != nil {
@@ -1043,7 +1076,9 @@ func writeSetupSteps(code *strings.Builder, steps []*setupStep) {
 		label := step.label
 		if w := step.build; w != nil {
 			var init string
-			if w.index != "" {
+			if w.local != "" {
+				init = "gourirt.WebviewWindowBuilderFromConfig(app," + w.local + ")"
+			} else if w.index != "" {
 				index := checkedWindowIndex(code, w.index, step.id)
 				init = fmt.Sprintf("gourirt.WebviewWindowBuilderFromConfig(app,cfg.App.Windows[%s])", index)
 			} else {

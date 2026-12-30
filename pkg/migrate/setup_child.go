@@ -213,7 +213,7 @@ func (s childSetup) windowBuilder(stmt string, call []string, menus *menuParser)
 	var expr string
 	if call[2] == "from_config" {
 		w, ok := s.setupWindow(s.app, "from_config", args)
-		if !ok {
+		if !ok || w.local != "" {
 			return "", 0, false
 		}
 		pos, ok = consumeBuilderResult(stmt, pos)
@@ -306,7 +306,7 @@ func (s childSetup) webviewBuilder(stmt string, popup *popupContext) string {
 	var expr string
 	if call[2] == "from_config" {
 		w, ok := s.setupWindow(s.app, "from_config", s.app+","+args)
-		if !ok {
+		if !ok || w.local != "" {
 			return ""
 		}
 		expr = fmt.Sprintf("gourirt.WebviewBuilderFromConfig(%s)", w.index)

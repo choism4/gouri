@@ -62,3 +62,40 @@ func TestSetupWindowConfigBindings(t *testing.T) {
 		}
 	}
 }
+
+func TestSetupWindowConfigClones(t *testing.T) {
+	cases := []struct {
+		src  string
+		want []string
+	}{
+		{`let mut copy=state.config().app.windows[1].clone();
+          copy.width=427.;copy.label="left".into();
+          let mut second=copy.clone();
+          second.title="Next".to_owned();
+          View::from_config(state,&second)?.build()?;
+          View::from_config(state,&copy)?.build()?;`,
+			[]string{"windowOptions1 := cfg.App.Windows[1]", "window := &windowOptions1", "427", `window.Label = "left"`, "windowOptions4 := windowOptions1", "window := &windowOptions4", `window.Title = "Next"`, "FromConfig(app, windowOptions4)", "FromConfig(app, windowOptions1)"}},
+		{`if let Some(mut w)=state.config().app.windows.get(1).cloned(){w.decorations=false; View::from_config(state,&w)?.build()?;}`,
+			[]string{"if windowIndex1 >= 0", "windowOptions1 := cfg.App.Windows[windowIndex1]", "window.Decorations = &v", "FromConfig(app, windowOptions1)"}},
+		{`let mut c=state.config().app.windows[1].clone();c.label=next_label();View::from_config(state,&c)?.build()?;`, nil},
+		{`let mut c=state.config().app.windows[1].clone();c.width+=1.;View::from_config(state,&c)?.build()?;`, nil},
+		{`let mut c=state.config().app.windows[1].clone();c.title="X".into();tauri::window::WindowBuilder::from_config(state,&c)?.build()?;`, nil},
+	}
+	for _, tc := range cases {
+		report, main := pluginApp(t, setupActionsConfig, setupActionsCargo, desktopSetupSource(tc.src))
+		if tc.want == nil {
+			if strings.Contains(main, "gourirt.WithSetup(") || !strings.Contains(strings.Join(report.Warnings, " "), "WithSetup") {
+				t.Errorf("partial copy for %s %v", tc.src, report.Warnings)
+			}
+			continue
+		}
+		for _, part := range tc.want {
+			_, rest, ok := strings.Cut(main, part)
+			if !ok {
+				t.Errorf("missing %q in %s %v", part, tc.src, report.Warnings)
+				break
+			}
+			main = rest
+		}
+	}
+}
