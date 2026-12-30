@@ -71,3 +71,43 @@ func TestUnknownEventFilterKeepsWholeSetupManual(t *testing.T) {
 		}
 	}
 }
+
+func TestFilteredDesktopCallbacks(t *testing.T) {
+	for _, tc := range []struct {
+		name, source string
+		want         []string
+	}{
+		{"application", `use tauri::{Manager, Emitter};
+ fn main(){
+ let app=tauri::Builder::default().build(tauri::generate_context!()).unwrap();
+ app.run(move|h,event|match event{
+   tauri::RunEvent::Ready=>{
+     let _=h.emit_filter("ready",true,|t|matches!(t,tauri::EventTarget::App));
+     if let Some(win)=h.get_webview_window("main"){
+       win.emit_str_to("main","resume","true".into()).unwrap();
+     }
+   },_=>{}
+ });
+ }`, []string{`gourirt.EventsFor(app)`, `events.EmitFilter("ready", true`, `target.Kind == gourirt.TargetApp`, `gourirt.EventsFor(window)`, `events.EmitStrTo(gourirt.EventTarget{Kind: gourirt.TargetAnyLabel, Label: "main"}, "resume", "true")`}},
+		{"menu", menuHandlersSource(`.on_menu_event(|app,e|{
+    let _=app.emit_filter("picked",e.id().as_ref(),|t|matches!(t,tauri::EventTarget::Window{label} if label=="main"));
+    app.emit_str_filter("chosen",r#"{"pick":1}"#.into(),|_|true).unwrap();
+  })`), []string{`gourirt.EventsFor(app)`, `events.EmitFilter("picked", id`, `target.Label == "main"`, `events.EmitStrFilter("chosen", "{\"pick\":1}"`}},
+		{"close", withWindowEvents(`.on_window_event(|w,e|{
+   if let Event::CloseRequested{api,..}=e{
+    api.prevent_close();
+    let _=w.emit_filter("closing",w.label(),|t|*t==tauri::EventTarget::window("main"));
+   }
+  })`), []string{`request.PreventClose()`, `events.EmitFilter("closing", window.Label()`, `gourirt.TargetWindow`}},
+		{"download", strings.Replace(downloadSetup, `view.emit("finished", success)`, `view.emit_filter("finished",success,|t|matches!(t,tauri::EventTarget::WebviewWindow{..}))`, 1), []string{`events.EmitFilter("finished", e.Success`, `target.Kind == gourirt.TargetWebviewWindow`}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, tc.source)
+			for _, want := range tc.want {
+				if !strings.Contains(main, want) {
+					t.Fatalf("missing %q: %v\n%s", want, r.Warnings, main)
+				}
+			}
+		})
+	}
+}

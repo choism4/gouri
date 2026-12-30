@@ -127,9 +127,11 @@ Startup code and native listeners can migrate `emit_filter` and
 target kinds and labels. A computed label or unsupported arm leaves
 the setup for a manual port.
 
-Menu and tray migration recognizes `emit_to` with a static label or Tauri
-`EventTarget` constructor. It uses the same listener registry as the JS
-API. An unresolved target leaves the callback for a manual port.
+Menu, tray, window, download and lifecycle callbacks use the same
+listener registry as the JS API. They can use the same filters and send
+literal JSON. Migration recognizes `emit_to` with a static label or a
+Tauri `EventTarget` constructor. An unresolved target leaves the callback
+for a manual port.
 
 The [window commands](../internal/port/tauri/window_plugin.go) include
 `workArea` in monitor information starting with Tauri 2.6. Placement uses

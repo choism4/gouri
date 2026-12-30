@@ -414,7 +414,7 @@ func (b *pluginBuilder) eventStatements(arm *desktopEventArm, statements string,
 		if method == nil {
 			return ""
 		}
-		emit := method[1] == "emit" || method[1] == "emit_to"
+		emit := desktopEmission(method[1])
 		var call string
 		var discard bool
 		if emit {

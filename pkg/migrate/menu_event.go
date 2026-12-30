@@ -225,12 +225,12 @@ func (h desktopListener) statements(body, window string) string {
 			if method, drop := h.eventWindowAction(expr); method != "" {
 				call, discard = "window."+method, drop
 			} else {
-				// Window.emit and emit_to use the same manager as the app.
+				// Window event emissions use the same manager as the app.
 				// Keep the window lookup as the precondition for both.
 				emitter := "window"
 				if !h.window {
 					m := setupMethod.FindStringSubmatch(expr)
-					if m == nil || (m[1] != "emit" && m[1] != "emit_to") {
+					if m == nil || !desktopEmission(m[1]) {
 						return ""
 					}
 					emitter = "app"
@@ -274,6 +274,24 @@ func (h desktopListener) isBoundLabel(expr string) bool {
 	return s == h.app+".label()"
 }
 
+func desktopEmission(method string) bool {
+	switch method {
+	case "emit", "emit_to", "emit_str", "emit_str_to", "emit_filter", "emit_str_filter":
+		return true
+	}
+	return false
+}
+
+// Menu, tray and lifecycle callbacks can receive narrower handle interfaces.
+// Keep the call's error behavior and look up the registry at dispatch time.
+func registryCall(receiver, method string, args ...string) string {
+	call := method + "(" + strings.Join(args, ",") + ")"
+	if receiver == "events" {
+		return "events." + call
+	}
+	return "func()error{events,err:=gourirt.EventsFor(" + receiver + ");if err!=nil{return err};return events." + call + "}()"
+}
+
 func (h desktopListener) receiverCall(receiver, expr string) (string, bool) {
 	m := setupMethod.FindStringSubmatch(expr)
 	if m == nil {
@@ -296,12 +314,12 @@ func (h desktopListener) receiverCall(receiver, expr string) (string, bool) {
 				return fmt.Sprintf("app.Exit(%d)", code), true
 			}
 		}
-	case "emit", "emit_to", "emit_str", "emit_str_to", "emit_filter", "emit_str_filter":
-		raw := strings.HasPrefix(m[1], "emit_str")
-		filtered := strings.HasSuffix(m[1], "_filter")
-		if (raw || filtered) && receiver != "events" {
+	default:
+		if !desktopEmission(m[1]) {
 			return "", false
 		}
+		raw := strings.HasPrefix(m[1], "emit_str")
+		filtered := strings.HasSuffix(m[1], "_filter")
 		var filter string
 		if filtered {
 			if len(a) != 3 {
@@ -367,16 +385,16 @@ func (h desktopListener) receiverCall(receiver, expr string) (string, bool) {
 		}
 		if payload != "" {
 			if filtered {
-				return fmt.Sprintf("%s.%s(%s,%s,%s)", receiver, rustIdentToGoPascal(m[1]), event, payload, filter), discard
+				return registryCall(receiver, rustIdentToGoPascal(m[1]), event, payload, filter), discard
 			}
 			if raw {
 				if target == "" {
-					return fmt.Sprintf("%s.EmitStr(%s,%s)", receiver, event, payload), discard
+					return registryCall(receiver, "EmitStr", event, payload), discard
 				}
-				if strings.HasPrefix(target, `"`) || target == h.boundLabel {
+				if strings.HasPrefix(target, `"`) || target == h.boundLabel || target == "delivery.Label" {
 					target = "gourirt.EventTarget{Kind:gourirt.TargetAnyLabel,Label:" + target + "}"
 				}
-				return fmt.Sprintf("%s.EmitStrTo(%s,%s,%s)", receiver, target, event, payload), discard
+				return registryCall(receiver, "EmitStrTo", target, event, payload), discard
 			}
 			if target != "" {
 				return fmt.Sprintf("gourirt.EmitTo(%s,%s,%s,%s)", receiver, target, event, payload), discard

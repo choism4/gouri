@@ -151,7 +151,7 @@ func (b *pluginBuilder) downloadBranch(view string, arm *desktopEventArm, source
 		}
 		receiver, end := readIdent(call, 0)
 		method, _, _ := setupNextMethod(call, end)
-		if view == "_" || receiver != view || method != "emit" && method != "emit_to" {
+		if view == "_" || receiver != view || !desktopEmission(method) {
 			return ""
 		}
 		action := b.eventStatements(arm, stmt, func(name string) string {

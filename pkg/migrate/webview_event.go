@@ -178,7 +178,7 @@ func (b *pluginBuilder) viewObserver(receiver, arg, body, typ, payload string, w
 			if method, drop := b.nativeAction(false, m[1], call); method != "" {
 				action, discard = "view.Window()."+method, drop
 			}
-		case m[1] == "emit" || m[1] == "emit_to":
+		case desktopEmission(m[1]):
 			if m[1] == "emit" && len(params) == 2 {
 				name := b.label(params[0])
 				data := compact(params[1])
