@@ -165,6 +165,18 @@
    {"step": "scale-up", "darwin": {"facts": {"page.main.dom.dpr": 2}}, "windows": {"facts": {"page.main.dom.dpr": 1.25}}},
    {"step": "scale-back", "facts": {"page.main.dom.dpr": 1}}
   ],
+  "dpi-two-displays": [
+   {"step": "place"},
+   {"step": "activate"},
+   {"step": "add-display", "facts": {"page.main.api.monitorCount": 2}},
+   {"step": "api-to-scale-2", "darwin": {"facts": {"page.main.dom.dpr": 2}}, "windows": {"facts": {"page.main.dom.dpr": 1.25}}},
+   {"step": "api-to-scale-1", "facts": {"page.main.dom.dpr": 1}},
+   {"step": "drag-to-scale-2-held", "facts": {"process.alive": true}, "inputs": ["down 0", "drag 0"]},
+   {"step": "drag-to-scale-2-released", "darwin": {"facts": {"page.main.dom.dpr": 2}}, "windows": {"facts": {"page.main.dom.dpr": 1.25}}, "inputs": ["up 0"]},
+   {"step": "drag-to-scale-1-held", "facts": {"process.alive": true}, "inputs": ["down 0", "drag 0"]},
+   {"step": "drag-to-scale-1-released", "facts": {"page.main.dom.dpr": 1}, "inputs": ["up 0"]},
+   {"step": "remove-display", "darwin": {"facts": {"page.main.api.monitorCount": 1}}, "windows": {"facts": {"page.main.api.monitorCount": 2}}}
+  ],
   "menu-minimize": [
    {"step": "place"},
    {"step": "activate"},

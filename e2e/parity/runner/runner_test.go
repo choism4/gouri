@@ -58,6 +58,8 @@ func TestScenarioShards(t *testing.T) {
 						want = 1
 					case "ime-candidate":
 						want = 3
+					case "dpi-two-displays":
+						want = 4
 					}
 				}
 				if got := scenarioShard(goos, s.name, i, count); got != want {

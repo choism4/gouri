@@ -194,9 +194,11 @@ In particular:
   hook no code, so `app/main.go` writes `exit` after `Run` returns and always
   reports the code as null. A Gouri that exits with a wrong code from such a
   request shows only in the exit code of the process;
-* the sample app enables the Tauri features `tray-icon` and `image-png`, and
-  links serde and serde_json itself. A default Tauri app can be built with other
-  features of the shared crates.
+* the sample app enables the Tauri features `tray-icon`, `image-png`,
+  `protocol-asset`, and `macos-private-api` (and does **not** enable
+  `unstable`, so the main webview uses the default `WindowContent` layout),
+  and links serde and serde_json itself. A default Tauri app can be built
+  with other features of the shared crates.
 
 ### Tray callbacks
 

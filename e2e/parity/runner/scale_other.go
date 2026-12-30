@@ -8,3 +8,7 @@ func changeScale() (func() error, error) {
 }
 
 func (r *run) toMainDisplay() error { return nil }
+
+func addSecondDisplay() (displayRect, displayRect, func() error, error) {
+	return displayRect{}, displayRect{}, nil, constraint{"there is no second display to move to on this system"}
+}

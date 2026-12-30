@@ -107,6 +107,21 @@ Notes:
 - Engine behavior tracks the distro's WebKitGTK version, which can lag
   upstream WebKit significantly on LTS releases.
 
+## Multi-display DPI transitions
+
+`e2e/parity` scenario `dpi-two-displays` (wired into
+`.github/workflows/parity-system.yml`, default configuration without
+`unstable` and without child webviews) moves a window between two active
+displays with different scale factors via both `setPosition` and a real
+title-bar drag, recording `tauri://scale-change`, inner/outer size,
+position, and `devicePixelRatio`:
+
+- **macOS `amd64` (`macos-15-intel`):** real `1x` display beside a
+  `CGVirtualDisplay` `2x` display.
+- **Windows `amd64` (`windows-latest`):** `1x` `1024x768` primary beside a
+  pinned `VirtualDisplayDriver 26.12.3` `1.25x` `1920x1080` secondary
+  (`scripts/windows_virtual_display.ps1`).
+
 ## Not yet verified
 
 The items below have no end-to-end CI or hardware evidence today and must
@@ -116,10 +131,13 @@ not be treated as verified:
   (`TestDMGAndNotarizeCommandFlow` in `cmd/gouri/bundle_release_test.go`).
   Real `xcrun notarytool submit`, `stapler`, and `spctl` checks against
   Apple's notarization service are not verified in CI.
-- **Moving a window between two monitors with different scales:** parity
-  DPI tests (`e2e/parity/README.md`, `e2e/parity/allowed.json`) change the
-  display scale on a single/main display rather than moving a window across
-  two monitors with different scale factors.
+- **Moving a window between two monitors with different scales (remaining
+  cases):** child webviews across two displays with different scales
+  (`unstable` feature, kept out of the default parity sample app so
+  existing scenarios continue comparing `WindowContent`), Linux
+  (`scale_other.go` returns a constraint), two physical monitors, Windows
+  scale factors other than `1.0x`/`1.25x`, and macOS `arm64` are not
+  verified.
 - **Input methods (IME) on Linux, and for Japanese and Chinese:**
   `e2e/parity/runner/ime_other.go` returns `errPlatform` on Linux, and the
   parity IME helpers (`e2e/parity/runner/ime_darwin.go`,
