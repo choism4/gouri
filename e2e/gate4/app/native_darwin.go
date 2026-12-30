@@ -5,79 +5,10 @@ package main
 import (
 	"errors"
 	"fmt"
-	"os"
 
 	"github.com/choism4/gouri/internal/port/sys/objc"
 	pureobjc "github.com/ebitengine/purego/objc"
 )
-
-func objcClassName(id pureobjc.ID) string {
-	if id == 0 {
-		return ""
-	}
-	return objc.GoString(id.Send(objc.Sel("className")))
-}
-
-func objcWinTitle(win pureobjc.ID) string {
-	if win == 0 {
-		return ""
-	}
-	return objc.GoString(win.Send(objc.Sel("title")))
-}
-
-func probeState() (any, error) {
-	out := map[string]any{"selfPID": os.Getpid()}
-	objc.DispatchMainSync(func() {
-		app := pureobjc.ID(objc.Class("NSApplication")).Send(objc.Sel("sharedApplication"))
-		out["isActive"] = objc.SendBool(app, objc.Sel("isActive"))
-		out["isHidden"] = objc.SendBool(app, objc.Sel("isHidden"))
-		ws := pureobjc.ID(objc.Class("NSWorkspace")).Send(objc.Sel("sharedWorkspace"))
-		if fm := ws.Send(objc.Sel("frontmostApplication")); fm != 0 {
-			out["frontmost"] = map[string]any{
-				"pid":      int(objc.SendUintptr(fm, objc.Sel("processIdentifier"))),
-				"bundleID": objc.GoString(fm.Send(objc.Sel("bundleIdentifier"))),
-				"name":     objc.GoString(fm.Send(objc.Sel("localizedName"))),
-			}
-		}
-		describe := func(win pureobjc.ID) map[string]any {
-			if win == 0 {
-				return nil
-			}
-			fr := win.Send(objc.Sel("firstResponder"))
-			sheets := win.Send(objc.Sel("sheets"))
-			var sheetCount uintptr
-			if sheets != 0 {
-				sheetCount = objc.SendUintptr(sheets, objc.Sel("count"))
-			}
-			frame := objc.SendRect(win, objc.Sel("frame"))
-			return map[string]any{
-				"class":          objcClassName(win),
-				"title":          objcWinTitle(win),
-				"visible":        objc.SendBool(win, objc.Sel("isVisible")),
-				"key":            objc.SendBool(win, objc.Sel("isKeyWindow")),
-				"main":           objc.SendBool(win, objc.Sel("isMainWindow")),
-				"sheet":          objc.SendBool(win, objc.Sel("isSheet")),
-				"hasSheetParent": win.Send(objc.Sel("sheetParent")) != 0,
-				"sheets":         sheetCount,
-				"level":          int(objc.SendUintptr(win, objc.Sel("level"))),
-				"windowNumber":   int(objc.SendUintptr(win, objc.Sel("windowNumber"))),
-				"firstResponder": objcClassName(fr),
-				"frame":          fmt.Sprintf("%.0f,%.0f %.0fx%.0f", frame.Origin.X, frame.Origin.Y, frame.Size.Width, frame.Size.Height),
-			}
-		}
-		out["keyWindow"] = describe(app.Send(objc.Sel("keyWindow")))
-		out["mainWindow"] = describe(app.Send(objc.Sel("mainWindow")))
-		out["modalWindow"] = describe(app.Send(objc.Sel("modalWindow")))
-		wins := app.Send(objc.Sel("windows"))
-		n := objc.SendUintptr(wins, objc.Sel("count"))
-		list := make([]map[string]any, 0, n)
-		for i := uintptr(0); i < n; i++ {
-			list = append(list, describe(wins.Send(objc.Sel("objectAtIndex:"), i)))
-		}
-		out["windows"] = list
-	})
-	return out, nil
-}
 
 // Losing the main window's key status can precede the arrival of the
 // out-of-process file picker. Inspect the actual panel that receives keys.

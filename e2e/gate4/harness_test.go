@@ -103,7 +103,6 @@ func requireInput(t *testing.T) osinput.Injector {
 
 // Msg is one stdout line from the harness app.
 type Msg struct {
-	TS    string          `json:"ts"`
 	Kind  string          `json:"kind"`
 	Label string          `json:"label"`
 	Event string          `json:"event"`
@@ -114,9 +113,6 @@ type Msg struct {
 }
 
 func (m Msg) String() string {
-	if m.TS != "" {
-		return fmt.Sprintf("[%s] %s %s %s %s", m.TS, m.Kind, m.Label, m.Event, string(m.Data))
-	}
 	return fmt.Sprintf("%s %s %s %s", m.Kind, m.Label, m.Event, string(m.Data))
 }
 
@@ -244,25 +240,23 @@ func (a *App) shutdown() {
 			<-a.exited
 		}
 	}
-	if a.t.Failed() || os.Getenv("GATE4_DUMP_PASS") == "1" {
-		if a.t.Failed() {
-			if head := crashHead(a.stderr.String()); head != "" {
-				a.t.Logf("---- harness app crash ----\n%s", head)
-			}
-			a.t.Logf("---- harness app stderr (tail) ----\n%s", tail(a.stderr.String(), 6000))
+	if a.t.Failed() {
+		if head := crashHead(a.stderr.String()); head != "" {
+			a.t.Logf("---- harness app crash ----\n%s", head)
 		}
+		a.t.Logf("---- harness app stderr (tail) ----\n%s", tail(a.stderr.String(), 6000))
 		a.mu.Lock()
 		var b strings.Builder
 		start := 0
-		if len(a.msgs) > 120 {
-			start = len(a.msgs) - 120
+		if len(a.msgs) > 80 {
+			start = len(a.msgs) - 80
 		}
 		for _, m := range a.msgs[start:] {
 			b.WriteString(m.String())
 			b.WriteByte('\n')
 		}
 		a.mu.Unlock()
-		a.t.Logf("---- harness app messages (last 120) ----\n%s", b.String())
+		a.t.Logf("---- harness app messages (last 80) ----\n%s", b.String())
 	}
 }
 
