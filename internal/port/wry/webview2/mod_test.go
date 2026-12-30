@@ -1632,3 +1632,31 @@ func TestDefaultWindowProcSetFocus(t *testing.T) {
 		equal(t, "calls", s.calls, []string{"GetWindow"})
 	})
 }
+
+// SetParent can deliver messages after changing the native parent. A failed
+// nested move must leave the successful move in charge of the subclass.
+func TestFailedNestedReparent(t *testing.T) {
+	for _, op := range []string{"SetParent", "SendMessageW"} {
+		t.Run(op, func(t *testing.T) {
+			s := newScene(false)
+			w := s.mustOpen(t)
+			second, third := s.sys.addParent(2, 2), s.sys.addParent(3, 3)
+			s.sys.on[op] = func() {
+				s.sys.fail["SetParent"] = WindowsError{Code: -1}
+				defer delete(s.sys.fail, "SetParent")
+				if err := w.Reparent(third); err == nil {
+					t.Fatal("nested SetParent succeeded")
+				}
+			}
+			equal(t, "outer move", w.Reparent(second), nil)
+			equal(t, "native parent", s.sys.windows[w.HWND()].parent, second)
+			equal(t, "subclasses", []int{
+				s.sys.slots(s.parent), s.sys.slots(second), s.sys.slots(third),
+			}, []int{0, 1, 0})
+			s.sys.resize(second, 30, 20)
+			equal(t, "bounds", s.controller().bounds, RECT{Right: 30, Bottom: 20})
+			_ = w.Close()
+			s.sys.checkReleased(t)
+		})
+	}
+}
