@@ -102,8 +102,8 @@ func (r *run) activate() {
 	})
 }
 
-func (r *run) hover(name, selector string) {
-	r.step(name, func() error {
+func (r *run) hover(selector string) func() error {
+	return func() error {
 		p, err := r.element("main", selector)
 		if err != nil {
 			return err
@@ -114,7 +114,7 @@ func (r *run) hover(name, selector string) {
 		}
 		time.Sleep(100 * time.Millisecond)
 		return r.in.Move(p.X, p.Y)
-	})
+	}
 }
 
 func (r *run) edge(pick func(rect) point) func() (point, error) {
@@ -142,8 +142,8 @@ func scenarios() []scenario {
 			do:      func(r *run) {}},
 		{name: "chrome", title: "Default window chrome, icon and cursor", do: func(r *run) {
 			r.activate()
-			r.hover("hover-pointer", "#cursor-pointer")
-			r.hover("hover-text", "#cursor-text")
+			r.step("hover-pointer", r.hover("#cursor-pointer"))
+			r.step("hover-text", r.hover("#cursor-text"))
 			r.step("hover-right-edge", func() error {
 				w, err := r.window("main")
 				if err != nil {

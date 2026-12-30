@@ -79,9 +79,20 @@ func recorded(t *testing.T, goos, name string, runs int) *recording {
 					does(&step, effects[i-1])
 				}
 				for _, rule := range allowed.List {
-					if at := slices.Index(rule.At, name+"/"+p.Name); at >= 0 && rule.Kind == oracle.KindSkipped {
+					if at := slices.Index(rule.At, name+"/"+p.Name); at >= 0 && (rule.Kind == oracle.KindSkipped || rule.Kind == oracle.KindSampled) {
 						stream, _, _ := strings.Cut(rule.Keys[0], ".")
 						step.Streams[stream] = append(step.Streams[stream], rule.Sequences[at]...)
+					}
+				}
+				if goos == "windows" && name == "dpi-two-displays" && p.Name == "api-to-scale-1" {
+					step.Streams["dom:main"] = []oracle.Event{
+						{Name: "resize", Data: map[string]any{"w": 512, "h": 384, "trusted": true}},
+						{Name: "resize", Data: map[string]any{"w": 640, "h": 480, "trusted": true}},
+					}
+				}
+				for _, e := range step.Streams["dom:main"] {
+					if e.Name == "resize" {
+						step.Facts["page.main.dom.innerW"], step.Facts["page.main.dom.innerH"] = e.Data["w"], e.Data["h"]
 					}
 				}
 				x.Steps = append(x.Steps, step)
@@ -513,8 +524,21 @@ func TestEveryScenarioCanBeSame(t *testing.T) {
 				all.traces = append(all.traces, x)
 			}
 		}
-		if code, why := all.report("-runs", "1"); code != 0 {
+		again := filepath.Join(t.TempDir(), "again.json")
+		if code, why := all.report("-runs", "1", "-again", again); code != 0 {
 			t.Errorf("%s: exit code %d: %.600s", goos, code, why)
+		}
+		data, err := os.ReadFile(again)
+		var got, want []string
+		if err != nil || json.Unmarshal(data, &got) != nil {
+			t.Fatalf("reading repeats: %s (%v)", data, err)
+		}
+		if goos == "windows" {
+			want = []string{"dpi", "dpi-two-displays", "native-view-dpi"}
+		}
+		slices.Sort(got)
+		if !slices.Equal(got, want) {
+			t.Errorf("%s repeats %v, want %v", goos, got, want)
 		}
 	}
 }

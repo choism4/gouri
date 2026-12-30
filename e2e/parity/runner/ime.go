@@ -173,7 +173,15 @@ func imeCandidate(r *run) {
 	r.step("close", candidates(r.press1(osinput.KeyEscape, 0), false))
 	r.step("type-on", r.types("rmf"))
 	r.step("open-again", candidates(open, true)) // further right, as the caret is
-	r.step("choose", candidates(r.types("1"), false))
+	choose := candidates(r.types("1"), false)
+	r.step("choose", func() error {
+		if err := choose(); err != nil || !mac {
+			return err
+		}
+		// After checking the screen, give AppKit another event in the field.
+		// Its hidden ViewBridge panel can survive idle polling until then.
+		return r.hover("#text")()
+	})
 }
 
 func (r *run) look() (image.Image, error) {

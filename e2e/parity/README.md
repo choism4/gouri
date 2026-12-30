@@ -38,7 +38,7 @@ The job summary has one row per scenario:
 * **same**: every Gouri run equals one whole Tauri run, after the allowed
   differences below. After a [repetition](#repetitions): no value came so much more
   often in one app than in the other that chance hardly explains it.
-* **different**: at least one value of every Gouri run was in no Tauri run. A
+* **different**: a consistent difference, a fault one run proves, or a significant rate difference. A
   tracked difference still reads "different"; tracking only stops it from
   failing CI a second time.
 * **inconclusive**: the evidence does not allow a verdict, and the job fails. If a
@@ -98,7 +98,7 @@ Gouri. That failed 93 of 884 times on macOS and 82 of 1060 on Windows. The Gouri
 runs failed 90 and 79 times. With some 45 scenarios in a job, the check was red
 whatever Gouri did.
 
-So a scenario that differs in some runs only is recorded again, with 16 runs of each
+So a scenario that differs in some runs only is recorded again, usually with 16 runs of each
 app, and judged by how often each value came. The runs are divided at random among
 two apps 9999 times. If the values are as far apart as here in less than 1 % of the
 divisions, Gouri is different and the job "Repeat" fails. One of these values is
@@ -110,10 +110,12 @@ is a new difference, the same is asked about every two values that vary: Tauri m
 both or neither where Gouri has one of them. These are two questions with a limit of
 1 % each, so equal apps can come out different in up to 2 % of the repetitions.
 
-Two things are not left to a repetition. They fail at once, also in one run of 16:
+The first comparison can still fail immediately in these cases.
 
-* a difference that shows in every one of three Gouri runs. By chance that happens to
-  about one scenario in 1500, so to one full run on both systems in 18;
+* a difference that shows in all three Gouri runs, except for the measured
+  [resize sequences](#events-that-a-run-may-leave-out)
+* a single wrong final size, position or scale during a Windows scale change,
+  or a missing or stale last trusted page resize, even in the repetition
 * a Gouri that crashes, ends too early or with another exit code, does not do what the
   next step needs, or whose page gives no answer where that of Tauri does. A Gouri run
   that could not be recorded to the end counts as well, because an app that hangs or
@@ -279,6 +281,16 @@ method asks the app where the caret is, so a wrong answer shows as another place
 A change smaller than any candidate window does not count. Anything larger does,
 whatever it is: compare the box and look at the screenshot.
 
+On macOS, after checking that the candidate has disappeared from the screen,
+the runner moves the pointer within the field in both apps. The input method's
+hidden panel can stay in the app's window list through idle polling until the
+next event. [Tauri also showed a hidden panel after selection](https://github.com/choism4/gouri/actions/runs/52738907420/job/163237768736).
+In [the pointer experiment](https://github.com/choism4/gouri/actions/runs/52800041662),
+the window number, frame and class (`NSPanel.ViewBridge.rendezvous`) matched
+the panel that had just shown the candidates. The trace keeps these details
+in each step's `otherWindows`. The comparison still checks every entry in
+`native.otherWindows`, including hidden panels.
+
 On Windows the font of the Korean text can change during a job, for both apps at
 once. In [this one](https://github.com/choism4/gouri/actions/runs/51648590058) it did
 so 25 minutes after Korean first came into the language list, and from then on the
@@ -371,6 +383,7 @@ event or a value altogether:
 | `tolerance` | a number is off by at most this much |
 | `values` | both show one of the listed observations, all keys taken together |
 | `sequences` | both show one of the listed event sequences, payloads included |
+| `sampled` | the repetition finds comparable rates for the complete listed event streams |
 | `skipped` | one did not send the middle one of three listed events in a row |
 | `reordered` | the same occurrences of an event came in another order |
 | `unordered` | an event came at another place among the others |
@@ -398,23 +411,70 @@ the origin of the page; the report lists them in a section of their own.
 
 ## Events that a run may leave out
 
-A `skipped` event is one that Tauri itself sends in some runs only. Run by run it
-may be missing, so an app that never sends it would pass. The report therefore
-compares how often the event came with the Tauri runs of earlier jobs, which
-`recorded.json` keeps for each such rule: a link to each job, its commit, and for
-each of its runs a digit per step, 1 if the run sent the event and 0 if not.
+Three runs can all miss an intermediate resize on one machine. In the
+[85 Windows reports](oracle/testdata/v17.txt) from [#374](https://github.com/choism4/gouri/issues/374),
+this happened twice in Tauri and four times in Gouri. Comparing three such runs
+with the older 33 Tauri runs gives 0.0014 even for Tauri itself.
 
-If the runs of this job were like the recorded ones, how often would they stand out
-this much? The report draws as many runs out of all of them, in every possible way,
-and counts those that stand out at least as much in one step or in both together,
-whichever is less likely. Below 1 % it is a difference. That is one difference
-for the rule, whatever steps show it, at a place such as `native-view-dpi/scale-up +
-scale-back`, with the key `events.dom:main.resize:~sent` and the values `as recorded`
-and `less often` or `more often`. They do not depend on the numbers of a job, so
-`known_differences.json` can list them.
+The Windows comparison sends these scenarios to the repeat job even when the
+three runs agree. The two apps alternate on one machine.
 
-What a number of runs can show follows from the recorded runs. This is the
-percentage of jobs that would report a Gouri which
+* `dpi` and `native-view-dpi` run 30 times each per app. A `skipped` rule
+  identifies an optional middle resize between two required events. A digit
+  per step records its presence (1) or absence (0). An exact permutation test
+  draws whole runs from both apps, keeping the two steps together. It considers
+  the counts at each step and their sum, correcting for taking the most extreme
+  of the three. Below 1% the rate differs. If the Tauri sample cannot distinguish
+  a total loss, the result is inconclusive. The old `recorded.json` rates remain
+  visible as diagnostics.
+* `dpi-two-displays` runs 24 times per app. A `sampled` rule compares the
+  frequencies of complete ordered streams using the [repetition test](#repetitions).
+  [Run 52815903903](https://github.com/choism4/gouri/actions/runs/52815903903)
+  showed both intermediate sizes, or just one, followed by the same final
+  resize in every return drag. Only exact listed streams qualify.
+
+Each app’s last trusted resize must give its own final viewport. A missing
+or stale final resize invalidates the Tauri evidence or fails Gouri, even
+once. Final size, position and scale also stay strict. Unlisted intermediate
+resizes and orders appear as varying values in the ordinary repetition test.
+In [run 52820538063](https://github.com/choism4/gouri/actions/runs/52820538063),
+one of 24 Gouri runs and no Tauri run repeated 512×384 before returning to
+640×480 at `api-to-scale-1`. Replaying those samples gives the same verdict
+for both apps. Planting more duplicates in successive Gouri runs first
+produces a difference at 9 of 24 (adjusted p = 0.0043). The two larger
+samples fit in 29-minute jobs on the measured hosts.
+
+### How often the repetition detects a loss
+
+These are simulations of the resize comparison alone. Misses include all trials
+without a finding. A partial loss leaves the stated fraction of normal deliveries.
+
+| Sample | False alarms | Misses at half rate | Misses at quarter rate | Misses at zero |
+| --- | ---: | ---: | ---: | ---: |
+| Native view, 30 per app | 31/2000 | 890/2000 | 68/2000 | 0/2000 |
+| Return drag, 24 per app | 9/1000 | 558/1000 | 73/1000 | 0/1000 |
+
+For the native view, draw ten paired jobs with replacement from the 85 reports,
+randomly exchanging sides within each job. Keep all three runs of a job together.
+For the return drag, draw from the 48 observed streams in the paired job above
+with replacement for each app. To plant a loss, independently remove optional
+native-view events or replace the return drag stream with the observed form
+that has only the second intermediate size. These estimates depend on the
+sampled machines. A halving can still escape detection.
+
+For the **whole two-display scenario**, resample all steps of the 48 traces
+from run 52820538063 together. Drawing 24 launch pairs with replacement
+and randomly exchanging sides within each pair produced 68 false alarms
+in 2,000 trials (3.40%). Drawing 24 traces per app independently with
+replacement from the pooled traces produced 29 in 2,000 (1.45%). The 1%
+test threshold does not guarantee a 1% false alarm rate for the full
+scenario. These estimates cover only the variation seen in one job.
+
+### Historical baseline
+
+For comparison, these percentages show how often the old fixed record alone
+would flag an independent sample with each planted fault. The test
+`TestTheReadmeSaysWhatRunsCanShow` recomputes this table from `recorded.json`.
 
 | | `native-view-dpi`, 3 runs | 5 runs | 10 runs | `dpi`, 3 runs | 5 runs | 10 runs |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -426,54 +486,8 @@ percentage of jobs that would report a Gouri which
 | always sends it in `scale-back` | 0.0 | 0.0 | 1.8 | 0.0 | 15.7 | 100.0 |
 | sends it as Tauri does | 0.0 | 0.1 | 0.1 | 0.0 | 0.2 | 0.3 |
 
-So the three runs of a pull request or of the weekly job show one thing: that Gouri
-never sends the event in `native-view-dpi` at all. They do not show that it is missing
-in one of the two steps only, or that it always comes. In `dpi` they show nothing of
-the kind, because a fourth of the Tauri runs has the event in neither step. Ten runs
-show all of it but an event that is missing in `scale-back` of `dpi`, where two thirds
-of the Tauri runs leave it out, or that always comes in one of the steps where most
-of them send it.
-
-These faults, planted into copies of recorded Gouri runs, were reported as often as
-that. Without a fault none of the recorded jobs was: neither Tauri in 35 jobs nor
-Gouri in 20, each compared with the record without that job. The table takes all runs
-for independent, but those of one job are somewhat alike. Three or five runs out of
-one of the jobs with ten did not fit the other jobs in 1.7 % and 2.6 % of all choices
-for Tauri, and in none for Gouri. So expect up to 3 % instead of the last row. In the
-[first job after the record](https://github.com/choism4/gouri/actions/runs/51648590058)
-both apps sent the event in `dpi` less often than recorded, each with a chance of 4 %.
-
-The Tauri runs of the job are compared with the recorded ones in the same way. If
-they do not fit, Gouri is not judged by the record, because the machine may be unlike
-the recorded ones: in the
-[job of 26 December 2026](https://github.com/choism4/gouri/actions/runs/51838567334)
-Tauri sent the event in 7 of 32 steps, and in 45 of 66 of the record, with the same
-image and the same WebView2. Then the scenario is repeated, mostly on another machine.
-If Tauri fits the record there, the record judges. If not, the 12 to 16 Tauri runs of
-the repetition do, with the same test and limit, and the report says so. If they sent
-the event so seldom that a Gouri which never does would not stand out from them, or
-have a sequence that the rule does not describe, the scenario is inconclusive.
-
-These few runs show less than the record. In that job equal apps would be as far apart
-as Tauri and Gouri were with a chance of 23 %. These faults were planted into its
-recorded Gouri runs:
-
-| Gouri | Chance | |
-| --- | ---: | --- |
-| never sends the event | 0.7 % | different |
-| sends it once in 32 steps | 3.7 % | not noticed |
-| never sends it in `scale-up` | 18 % | not noticed |
-| never sends it in `scale-back` | 33 % | not noticed |
-
-A machine like that also stays a nuisance: about four of ten repetitions of equal apps
-on it would be red, mostly without a verdict because Tauri sent the event too seldom.
-
-The table further up says as well how seldom a few runs notice that the record does not
-fit. The report therefore also names the runner image and
-the WebView2 version (what the user agent tells) of the record and of the job.
-
-A record stays as it is until then: the jobs it has judged do not enter it. To record
-Tauri anew, when it no longer fits or WebView2 has another version:
+To refresh the diagnostic record on a new image or WebView2 version, follow
+these steps.
 
 1. Run the workflow for the scenarios of the rule with 10 runs until there are at
    least 30 Tauri runs on one image.

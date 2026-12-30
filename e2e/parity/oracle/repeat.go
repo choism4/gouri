@@ -59,12 +59,16 @@ const (
 	somewhere = "(any difference)"
 )
 
-// fatal is a difference that a single run proves: Gouri crashed, ended too early or
+// A single strict DPI mismatch proves a difference. The other fatal cases
+// are when Gouri crashed, ended too early or
 // with another code, did not do what the next step needs, or its page gave no answer
 // where that of Tauri does. No run of either app did that in the jobs of 25 December,
 // about 1600 of each. An app that still runs where it should have ended is not among
 // them, because one Tauri run did.
 func fatal(d Diff) bool {
+	if d.strict {
+		return true
+	}
 	switch d.Key {
 	case "step":
 		return true
@@ -75,7 +79,7 @@ func fatal(d Diff) bool {
 }
 
 // certain says that no repetition is needed to call d a new difference.
-func certain(d Diff) bool { return d.Known == "" && (d.Seen == d.Runs || fatal(d)) }
+func certain(d Diff) bool { return d.Known == "" && (d.Seen == d.Runs && !d.sampled || fatal(d)) }
 
 // again says whether only a repetition can judge the scenario: something differs,
 // but nothing in every Gouri run, and nothing that is fatal.
