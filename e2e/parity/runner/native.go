@@ -20,8 +20,9 @@ type nativeWindow struct {
 
 // nativeState is one reading of the ruler: Windows for aiming, Facts for the trace.
 type nativeState struct {
-	Windows map[string]*nativeWindow
-	Facts   map[string]any
+	Windows      map[string]*nativeWindow
+	Facts        map[string]any
+	OtherWindows []map[string]any
 }
 
 type nativeEvent struct {

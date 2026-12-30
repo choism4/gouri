@@ -586,7 +586,7 @@
    {"step": "close", "facts": {"ime.candidate.shown": false}, "inputs": ["press Escape"]},
    {"step": "type-on", "events": ["dom:main.beforeinput", "dom:main.input"], "inputs": ["type \"rmf\""]},
    {"step": "open-again", "facts": {"ime.candidate.shown": true}, "darwin": {"inputs": ["press Return"]}, "windows": {"inputs": ["press Hanja"]}},
-   {"step": "choose", "facts": {"ime.candidate.shown": false}, "inputs": ["type \"1\""]}
+   {"step": "choose", "facts": {"ime.candidate.shown": false}, "inputs": ["type \"1\""], "darwin": {"inputs": ["move"]}}
   ],
   "native-view": [
    {"step": "place"},

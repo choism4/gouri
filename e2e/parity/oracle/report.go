@@ -42,8 +42,8 @@ type Result struct {
 	// values (a wrong style flag shows in every scenario).
 	Repeated int `json:"repeated"`
 	New      int `json:"new"`
-	// Again: the runs differ, but not in a way that always shows. Equal apps do
-	// that too, so only a repetition with many runs can tell, see repeat.go.
+	// Again requests a repetition for intermittent differences or a known
+	// variable rate, even if all runs of this job happened to agree.
 	Again bool `json:"again,omitempty"`
 	// Repeat is the verdict of such a repetition.
 	Repeat *Repeat `json:"repeat,omitempty"`
@@ -155,19 +155,29 @@ func (res *Result) without(lost []string) {
 func (res *Result) judge(rules *Rules, known knownList, tauri, gouri []*Trace, shown map[string]bool) {
 	res.Rates = rates(rules, tauri, gouri)
 	var often []Diff
+	// The historical runs describe the variation. Only a repetition of both
+	// apps on the same machine decides its rate, even when all three agree.
+	if res.Repeat == nil && !slices.ContainsFunc(res.Diffs, certain) {
+		for _, rule := range rules.List {
+			if rule.Kind == KindSampled && strings.HasPrefix(rule.At[0], res.Name+"/") {
+				res.Again = true
+			}
+		}
+	}
 	for _, r := range res.Rates {
-		switch why := r.outdated(); {
-		case why == "":
-			if r.GouriChance < unlikely {
-				often = append(often, r.diff(res.Name, len(gouri), r.gouriMore))
+		switch {
+		case !r.repairable():
+			res.Reasons = append(res.Reasons, r.outdated())
+			res.Again = false
+		case res.Repeat == nil:
+			if why := r.outdated(); why != "" {
+				res.Reasons = append(res.Reasons, why)
 			}
-		case r.Beside != nil && res.Repeat != nil: // the few runs of a first job do not acquit
-			if *r.Beside < unlikely {
-				often = append(often, r.diff(res.Name, len(gouri), r.moreHere))
-			}
-		default:
-			res.Reasons = append(res.Reasons, why)
-			res.Again = res.Repeat == nil && r.repairable() && !slices.ContainsFunc(res.Diffs, certain)
+			res.Again = !slices.ContainsFunc(res.Diffs, certain)
+		case r.Beside == nil:
+			res.Reasons = append(res.Reasons, fmt.Sprintf("too few %s events in Tauri to detect complete loss (%s)", r.Event, r.Rule))
+		case *r.Beside < unlikely:
+			often = append(often, r.diff(res.Name, len(gouri), r.moreHere))
 		}
 	}
 	known.mark(often)
@@ -409,14 +419,14 @@ func (r *Report) Markdown() string {
 				e.Recorded.Runs, strings.Join(sent, ", "), strings.Join(e.Tauri, " "), e.TauriChance, strings.Join(e.Gouri, " "), e.GouriChance))
 			machines = append(machines, fmt.Sprintf("- %s was recorded on %s, WebView2 %s. This job ran on %s, WebView2 %s.\n",
 				e.Rule, e.Recorded.Image, e.Recorded.WebView, e.Image, e.WebView))
-			if e.outdated() != "" && e.Beside != nil && res.Repeat != nil {
-				machines = append(machines, fmt.Sprintf("- Tauri itself does not fit the record of %s on this machine. So the Tauri runs of this job judge Gouri: chance %.4f.\n", e.Rule, *e.Beside))
+			if e.Beside != nil && res.Repeat != nil {
+				machines = append(machines, fmt.Sprintf("- %s: the Tauri runs of this job judge Gouri, chance %.4f.\n", e.Rule, *e.Beside))
 			}
 		}
 	}
 	if len(rates) > 0 {
 		fmt.Fprintf(&b, "\n### Events that a run may leave out\n\nEach run has a digit per step: 1 if it sent the event, 0 if not. The chance is that of equal apps "+
-			"to stand out this much from the recorded Tauri runs. Below %g, Gouri is different, or the record no longer fits Tauri.\n\n"+
+			"to stand out this much from the recorded Tauri runs. These columns are diagnostic. Only a chance below %g against Tauri in the repetition is a difference.\n\n"+
 			"| Scenario | Rule | Event | Recorded Tauri runs that sent it | Tauri runs here | Chance | Gouri runs here | Chance |\n| --- | --- | --- | --- | --- | ---: | --- | ---: |\n%s\n%s",
 			unlikely, strings.Join(rates, ""), strings.Join(machines, ""))
 	}
