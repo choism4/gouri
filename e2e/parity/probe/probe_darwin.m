@@ -247,15 +247,6 @@ static NSDictionary *window(NSWindow *w) {
 }
 
 static NSDictionary *snapshot(void) {
-  static NSPanel *extra;
-  NSString *marker = [NSString stringWithFormat:@"%s.panel", getenv("PARITY_PROBE_SOCKET")];
-  if (!extra && [NSFileManager.defaultManager fileExistsAtPath:marker]) {
-    extra = [[NSPanel alloc] initWithContentRect:NSMakeRect(1100, 200, 140, 80)
-      styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:NO];
-    extra.title = @"Control";
-    extra.level = NSFloatingWindowLevel;
-    [extra orderFrontRegardless];
-  }
   NSApplication *app = NSApp;
   if (!app) return @{ @"error": @"no NSApplication yet" };
   NSMutableDictionary *out = [NSMutableDictionary dictionary];
