@@ -1091,7 +1091,7 @@ func TestPageLoadPanics(t *testing.T) {
 // The fake checks every retain and release, including those inside delegate
 // callbacks. Hold the sender and receiver as WebKit may for a late message.
 func TestPopupCloseOrders(t *testing.T) {
-	for _, first := range []string{"script", "title bar", "quit", "during callback"} {
+	for _, first := range []string{"script", "title bar", "quit", "before notification", "during callback"} {
 		t.Run(first, func(t *testing.T) {
 			f := newFake(t)
 			v, w := f.webview(allowWindows)
@@ -1116,9 +1116,13 @@ func TestPopupCloseOrders(t *testing.T) {
 					f.closePopup(popups[0])
 				case "quit":
 					ClosePopups()
-				case "during callback":
+				case "before notification", "during callback":
+					reenterAt := "ViewRemoveFromSuperview"
+					if first == "before notification" {
+						reenterAt = "WindowClose"
+					}
 					f.onCall = func(_ int, name string) {
-						if name == "ViewRemoveFromSuperview" {
+						if name == reenterAt {
 							f.onCall = nil
 							popupDidClose(delegate, view)
 							ClosePopups()
@@ -1130,7 +1134,8 @@ func TestPopupCloseOrders(t *testing.T) {
 					}
 				}
 				popupDidClose(delegate, view)
-				if !f.o(popups[0]).closed || f.o(popups[1]).closed != (first == "quit" || first == "during callback") {
+				quit := first == "quit" || first == "before notification" || first == "during callback"
+				if !f.o(popups[0]).closed || f.o(popups[1]).closed != quit {
 					t.Errorf("unexpected open windows %v", f.popups())
 				}
 				ClosePopups()

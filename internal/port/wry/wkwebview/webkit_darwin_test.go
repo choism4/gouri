@@ -61,6 +61,37 @@ func TestNativeClasses(t *testing.T) {
 	}
 }
 
+type popupCloseRecorder struct {
+	appkit
+	closed []ID
+}
+
+func (r *popupCloseRecorder) WindowClose(window ID) { r.closed = append(r.closed, window) }
+
+// Exercise the real notification registration and selector without opening a
+// window. Sending setDelegate: to nil is a no-op. Only close is intercepted.
+func TestNativePopupTermination(t *testing.T) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	recorder := &popupCloseRecorder{appkit: mac}
+	mac = recorder
+	defer func() { mac = recorder.appkit }()
+	sys.AutoreleasePool(func() {
+		entry := &newWindow{nsWindow: 1}
+		delegate := newWryNSWindowDelegate(&newWindows{}, entry)
+		if delegate == 0 {
+			t.Fatal("could not create the popup delegate")
+		}
+		defer sys.Release(delegate)
+		mac.WindowSetDelegate(0, delegate)
+		center := ID(send(class("NSNotificationCenter"), "defaultCenter"))
+		send(center, "postNotificationName:object:", objc.NSString("NSApplicationWillTerminateNotification"), obj(0))
+		if len(recorder.closed) != 1 || recorder.closed[0] != entry.nsWindow {
+			t.Errorf("termination closed %v, want the popup once", recorder.closed)
+		}
+	})
+}
+
 // TestNativeExceptions makes the real WebKit raise the exceptions that upstream catches. An exception that got
 // through would end the program. WebKit ends it too if a configuration is made away from the main thread, so this
 // is a child process. It has no window and no web view.

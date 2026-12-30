@@ -242,6 +242,7 @@ func (f *fake) WindowClose(window ID) {
 	if f.live(window, "close").closed {
 		f.errorf("second native close")
 	}
-	f.log = append(f.log, "WindowClose")
+	// AppKit may run another callback before posting windowWillClose:.
+	f.on("WindowClose")()
 	f.closePopup(window)
 }

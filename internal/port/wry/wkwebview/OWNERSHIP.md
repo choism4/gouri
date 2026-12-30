@@ -118,6 +118,17 @@ The list of windows is shared with the delegates of the windows in it, as upstre
 the web view that opened it was closed. Each entry owns one window, web view and delegate. Both the NSWindow
 delegate and the WKWebView UI delegate are weak references to that same object.
 
+Installing the UI delegate also changes two permission defaults for allowed popups. This is a reading of
+[WebKit main][setter], not a measurement on a shipping macOS version. For requests that reach the
+[default UI client][defaults], WebKit silently grants storage access and refuses device orientation and motion
+access. The popup delegate implements neither permission method, so the Cocoa UI client instead prompts for
+[storage access][storage] and, when enabled, [device orientation and motion][motion].
+
+[setter]: https://github.com/WebKit/WebKit/blob/717218dfd56d132a020e98f6e99066b0dfaec56e/Source/WebKit/UIProcess/API/Cocoa/WKWebView.mm#L1081-L1088
+[defaults]: https://github.com/WebKit/WebKit/blob/717218dfd56d132a020e98f6e99066b0dfaec56e/Source/WebKit/UIProcess/API/APIUIClient.h#L171-L214
+[storage]: https://github.com/WebKit/WebKit/blob/717218dfd56d132a020e98f6e99066b0dfaec56e/Source/WebKit/UIProcess/Cocoa/UIDelegate.mm#L574-L579
+[motion]: https://github.com/WebKit/WebKit/blob/717218dfd56d132a020e98f6e99066b0dfaec56e/Source/WebKit/UIProcess/Cocoa/UIDelegate.mm#L1309-L1320
+
 Unlike wry 0.57.4, the popup delegate handles `webViewDidClose:`. It asks AppKit to close only its own window
 and keeps the sending web view alive through WebKit’s call. AppKit termination and runtime shutdown also
 request a close. Repeated requests during a close do nothing. The title bar and all these paths converge on
