@@ -65,11 +65,13 @@ func (a *App) traceChooser() {
 			dest := int32(field(event, targetPID))
 			var buf [256]byte
 			name(dest, &buf[0], uint32(len(buf)))
+			// proc_name can leave nonzero bytes after the first NUL.
+			process, _, _ := bytes.Cut(buf[:], []byte{0})
 			action := "down"
 			if kind == up {
 				action = "up"
 			}
-			lines = append(lines, fmt.Sprintf("%s Escape %s to %s (%d)", time.Now().Format("15:04:05.000"), action, bytes.TrimRight(buf[:], "\x00"), dest))
+			lines = append(lines, fmt.Sprintf("%s Escape %s to %s (%d)", time.Now().Format("15:04:05.000"), action, process, dest))
 		}
 		return event
 	})
