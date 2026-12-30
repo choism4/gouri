@@ -764,7 +764,14 @@ dispatch or additional application logic in Go.
 
 Migration can transfer a sequence of `WebviewWindowBuilder::from_config` and `WebviewWindowBuilder::new`
 calls to a new `main.go`. Configuration indices refer to the active
-platform's `app.windows` at startup. New windows take a literal label
+platform's `app.windows` at startup. The selection can use an index,
+`first()`, `last()`, `get(index)` or `iter().find(|w| w.label == "tools")`.
+The generator follows a local binding and preserves both branches of an
+`if let Some(...)` selection. A required selection such as `get(1).unwrap()`
+stops startup if the declaration is missing. A computed index or an unknown
+predicate leaves the callback for manual migration.
+
+New windows take a literal label
 and a `WebviewUrl`. Windows and child webviews can use `default()`, an
 `App` path, or an explicit `External` or `CustomProtocol` URL. The last two
 accept a valid literal or string constant parsed with `Url::parse` or
@@ -1103,7 +1110,7 @@ return err
 ```
 
 Migration also accepts `WindowBuilder::from_config` and
-`WebviewBuilder::from_config` with literal `app.windows` indices.
+`WebviewBuilder::from_config` with the same `app.windows` selectors.
 The Go equivalents are `WindowBuilderFromConfig(app, index)` and
 `WebviewBuilderFromConfig(index)`. Use `GetWindow(app, "main")` for
 the parent and `GetWebview(app, "document")` for the child. A child

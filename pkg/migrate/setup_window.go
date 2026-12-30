@@ -52,8 +52,8 @@ type desktopSetup struct {
 }
 
 type setupWindow struct {
-	// A negative index selects ::new instead of ::from_config.
-	index         int
+	// A nonempty index selects ::from_config.
+	index         string
 	constructor   string
 	edits         []builderOption
 	discard       bool
@@ -69,7 +69,6 @@ var (
 	setupReturn      = regexp.MustCompile(`\bOk\s*\(\s*\(\s*\)\s*\)\s*\}\s*,?\s*$`)
 	setupConstructor = regexp.MustCompile(`^\s*([a-zA-Z_]\w*(?:\s*::\s*\w+)*)\s*::\s*(from_config|new)\s*\(`)
 	setupNumber      = regexp.MustCompile(`^-?[0-9][0-9_]*(?:\.[0-9_]*)?(?:[eE][+-]?[0-9][0-9_]*)?(?:f64)?$`)
-	setupIndex       = regexp.MustCompile(`^(\w+)(?:\.handle\(\))?,&(\w+)\.config\(\)\.app\.windows\[([0-9]+)\],?$`)
 )
 
 // A setup callback can delay creation or choose windows at runtime.
@@ -557,7 +556,7 @@ func (p *setupParser) startWindow(body string, call []string) (*setupWindow, int
 		return nil, 0, false
 	}
 	pos := end
-	if window.index >= 0 {
+	if window.index != "" {
 		pos, ok = consumeBuilderResult(body, pos)
 		if !ok {
 			return nil, 0, false
@@ -566,14 +565,18 @@ func (p *setupParser) startWindow(body string, call []string) (*setupWindow, int
 	return &window, pos, true
 }
 
-func (b *pluginBuilder) setupWindow(app, constructor, args string) (setupWindow, bool) {
+func (b *setupParser) setupWindow(app, constructor, args string) (setupWindow, bool) {
 	if constructor == "from_config" {
-		match := setupIndex.FindStringSubmatch(strings.Join(strings.Fields(args), ""))
-		if match == nil || match[1] != app || match[2] != app {
+		parts := menuArgs(args)
+		if len(parts) != 2 {
 			return setupWindow{}, false
 		}
-		idx, err := strconv.ParseUint(match[3], 10, 31)
-		return setupWindow{index: int(idx)}, err == nil
+		owner := strings.Join(strings.Fields(parts[0]), "")
+		if owner != app && owner != app+".handle()" {
+			return setupWindow{}, false
+		}
+		index := b.requiredWindowIndex(parts[1])
+		return setupWindow{index: index}, index != ""
 	}
 	parts := splitTopLevel(strings.TrimSuffix(strings.TrimSpace(args), ","), ',')
 	if len(parts) != 3 {
@@ -584,7 +587,7 @@ func (b *pluginBuilder) setupWindow(app, constructor, args string) (setupWindow,
 		return setupWindow{}, false
 	}
 	init := b.setupWebviewBuilder(parts[1], parts[2], false)
-	return setupWindow{index: -1, constructor: init}, init != ""
+	return setupWindow{constructor: init}, init != ""
 }
 
 // WebviewUrl in Rust is an enum. In particular External need not be an

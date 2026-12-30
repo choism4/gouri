@@ -114,7 +114,7 @@ func (c *popupContext) create(b *pluginBuilder, branch string) string {
 		}
 		expr := strings.TrimSpace(stmt[len(decl[0]):])
 		w, n := p.creation(expr, nil, pending, nil, c)
-		if w == nil || w.index >= 0 {
+		if w == nil || w.index != "" {
 			return ""
 		}
 		if n < 0 {
@@ -146,7 +146,7 @@ func (c *popupContext) create(b *pluginBuilder, branch string) string {
 		}
 	} else {
 		w, n := p.creation(value, nil, pending, nil, c)
-		if w == nil || w.index >= 0 || n < 0 {
+		if w == nil || w.index != "" || n < 0 {
 			return ""
 		}
 		if tail, discard, ok := setupResult(value, n); !ok || discard || tail != "" {

@@ -220,7 +220,7 @@ func (s childSetup) windowBuilder(stmt string, call []string, menus *menuParser)
 		if !ok {
 			return "", 0, false
 		}
-		expr = fmt.Sprintf("gourirt.WindowBuilderFromConfig(app,%d)", w.index)
+		expr = fmt.Sprintf("gourirt.WindowBuilderFromConfig(app,%s)", w.index)
 	} else {
 		parts := menuArgs(args)
 		if len(parts) != 2 {
@@ -309,7 +309,7 @@ func (s childSetup) webviewBuilder(stmt string, popup *popupContext) string {
 		if !ok {
 			return ""
 		}
-		expr = fmt.Sprintf("gourirt.WebviewBuilderFromConfig(%d)", w.index)
+		expr = fmt.Sprintf("gourirt.WebviewBuilderFromConfig(%s)", w.index)
 	} else {
 		parts := menuArgs(args)
 		if len(parts) != 2 {
