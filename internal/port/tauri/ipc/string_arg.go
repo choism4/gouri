@@ -44,7 +44,7 @@ func stringArgument(value any, hint string) (string, error) {
 		return "", InvalidType(value, stringExpectation(hint))
 	}
 	switch hint {
-	case "NaiveDate", "NaiveTime", "NaiveDateTime":
+	case "NaiveDate", "NaiveTime", "NaiveDateTime", "DateTimeLocal", "DateTimeUtc", "DateTimeFixedOffset":
 		return chronoArgument(text, hint)
 	case "char":
 		_, err := rustChar(text)
@@ -137,6 +137,8 @@ func stringExpectation(hint string) string {
 		return "a formatted time string"
 	case "NaiveDateTime":
 		return "a formatted date and time string"
+	case "DateTimeLocal", "DateTimeUtc", "DateTimeFixedOffset":
+		return "an RFC 3339 formatted date and time string"
 	case "char":
 		return "a character"
 	case "PathBuf", "SafePathBuf":

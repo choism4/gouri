@@ -38,6 +38,14 @@ func commandTestSample(b *bytes.Buffer, dst, typ, hint string) {
 			value = "https://example.org/"
 		case "Uuid", "UuidBefore120", "Uuid120", "Uuid1230", "Uuid1232":
 			value = "00000000-0000-0000-0000-000000000000"
+		case "NaiveDate":
+			value = "1970-01-01"
+		case "NaiveTime":
+			value = "00:00:00"
+		case "NaiveDateTime":
+			value = "1970-01-01T00:00:00"
+		case "DateTimeUtc", "DateTimeFixedOffset", "DateTimeLocal":
+			value = "1970-01-01T00:00:00Z"
 		case "IpAddr", "Ipv4Addr":
 			value = "127.0.0.1"
 		case "Ipv6Addr":

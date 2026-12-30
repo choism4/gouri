@@ -618,7 +618,11 @@ If you keep a previous `main.go`, pass the synchronous command names to
 A command that takes a chrono `NaiveDate`, `NaiveTime` or `NaiveDateTime`
 receives a validated, normalized string in Go. For example, `"8:03"`
 becomes `"08:03:00"`. A combined date and time needs a capital `T` and
-a seconds field. These rules apply to chrono's default serde representation.
+a seconds field. `DateTime<Utc>` converts the instant to UTC,
+`DateTime<FixedOffset>` retains the offset and `DateTime<Local>` uses
+the host time zone. These rules apply to chrono's default serde
+representation. Go commands that construct their own replies should
+format the returned strings the same way.
 
 The generated handlers decode named arguments in declaration order. Missing
 required values, null, a key in the wrong case and an out-of-range integer

@@ -14,7 +14,9 @@ func bindingPath(path string) bool {
 		return true
 	}
 	switch path {
-	case "serde_json::Number", "std::time::Duration", "core::time::Duration", "std::time::SystemTime",
+	case "chrono::DateTime", "chrono::Utc", "chrono::Local", "chrono::FixedOffset",
+		"chrono::offset::Utc", "chrono::offset::Local", "chrono::offset::FixedOffset",
+		"serde_json::Number", "std::time::Duration", "core::time::Duration", "std::time::SystemTime",
 		"std::collections::BTreeSet", "alloc::collections::BTreeSet", "std::collections::BTreeMap", "alloc::collections::BTreeMap",
 		"std::collections::HashMap", "std::collections::HashSet", "std::collections::VecDeque", "alloc::collections::VecDeque",
 		"std::vec::Vec", "alloc::vec::Vec", "std::option::Option", "core::option::Option", "std::boxed::Box", "alloc::boxed::Box",

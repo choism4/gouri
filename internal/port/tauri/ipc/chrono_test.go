@@ -53,3 +53,37 @@ func TestChronoNaiveArguments(t *testing.T) {
 		}
 	}
 }
+
+func TestChronoDateTimeArguments(t *testing.T) {
+	for _, tc := range []struct {
+		kind, in, want string
+		err            error
+	}{
+		{"DateTimeUtc", "2024-03-01 00:45:56+0900", "2024-02-29T15:45:56Z", nil},
+		{"DateTimeUtc", "2024-01-01T0:3:4.9+05:45", "2023-12-31T18:18:04.900Z", nil},
+		{"DateTimeUtc", "1969-12-31T23:59:59.90000000-03:30", "1970-01-01T03:29:59.900Z", nil},
+		{"DateTimeUtc", "2017-01-01T08:59:60.6+09:00", "2016-12-31T23:59:60.600Z", nil},
+		{"DateTimeUtc", "0000-01-01T00:00:00+03:00", "-0001-12-31T21:00:00Z", nil},
+		{"DateTimeUtc", "+010000-01-01T00:00:00+01:00", "9999-12-31T23:00:00Z", nil},
+		{"DateTimeFixedOffset", "2024-3-1t4:5:6 utc", "2024-03-01T04:05:06Z", nil},
+		{"DateTimeFixedOffset", "2024-03-01T12:34:56-00:00", "2024-03-01T12:34:56Z", nil},
+		{"DateTimeFixedOffset", "2024-03-01T12:34:56−03:30", "2024-03-01T12:34:56-03:30", nil},
+		{"DateTimeFixedOffset", "2024-03-01T12:34:56.1234567890+02 30", "2024-03-01T12:34:56.123456789+02:30", nil},
+		{"DateTimeUtc", "2024-01-01T01:02:03", "", errChronoShort},
+		{"DateTimeUtc", "2024-01-01T01:02:03+01", "", errChronoShort},
+		{"DateTimeUtc", "2024-01-01T01:02:03+24:00", "", errChronoRange},
+		{"DateTimeUtc", "2024-01-01T01:02:03+03:60", "", errChronoRange},
+		{"DateTimeLocal", "2024-01-01T01:02:03+03:00:00", "", errChronoLong},
+		{"DateTimeFixedOffset", "2024-01-01T01:02:03+1:00", "", errChronoInvalid},
+		{"DateTimeFixedOffset", "2024-01-01T01:02Z", "", errChronoInvalid},
+		{"DateTimeFixedOffset", "-262143-01-01T00:00:00+01:00", "", errChronoRange},
+	} {
+		got, err := stringArgument(tc.in, tc.kind)
+		if got != tc.want || err != tc.err {
+			t.Errorf("%s %q got %q, %v, want %q, %v", tc.kind, tc.in, got, err, tc.want, tc.err)
+		}
+	}
+	if _, err := stringArgument(false, "DateTimeLocal"); err == nil || err.Error() != "invalid type: boolean `false`, expected an RFC 3339 formatted date and time string" {
+		t.Fatal(err)
+	}
+}

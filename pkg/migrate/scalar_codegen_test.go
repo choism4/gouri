@@ -16,6 +16,11 @@ func TestImportedScalarBindings(t *testing.T) {
  use tauri::Url as Link;
  use uuid::Uuid as Id;
  use chrono::{NaiveDate as Day, naive::NaiveTime as Clock};
+ use chrono::{DateTime as When, offset::Utc as Zone, Local as System};
+ type Instant=When<chrono::FixedOffset>;
+ #[tauri::command] fn moment(input: When<Zone>)->When<Zone> {input}
+ #[tauri::command] fn local(input: Vec<When<System>>)->Vec<When<System>> {input}
+ #[tauri::command] fn stamp(input: Option<Instant>)->Option<Instant> {input}
  #[tauri::command] fn calendar(input: Vec<Option<Day>>)->Vec<Option<Day>> {input}
  #[tauri::command] fn calendar_time(input: Lookup<Day,Clock>)->Lookup<Day,Clock> {input}
  #[tauri::command] fn meeting(input: chrono::NaiveDateTime)->chrono::NaiveDateTime {input}
@@ -39,6 +44,9 @@ func TestImportedScalarBindings(t *testing.T) {
 	want := map[string][2]string{
 		"total":         {"json.Number", ""},
 		"calendar":      {"[]*string", "NaiveDate"},
+		"moment":        {"string", "DateTimeUtc"},
+		"local":         {"[]string", "DateTimeLocal"},
+		"stamp":         {"*Instant", "DateTimeFixedOffset"},
 		"calendar_time": {"map[string]string", "NaiveDate:NaiveTime"},
 		"meeting":       {"string", "NaiveDateTime"},
 		"addresses":     {"tauricmd.IPSet", "IpAddr"},

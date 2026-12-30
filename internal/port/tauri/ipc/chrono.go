@@ -139,6 +139,7 @@ func chronoDate(year, month, day int) string {
 		return fmt.Sprintf("%04d-%02d-%02d", year, month, day)
 	}
 }
+
 func chronoClock(hour, minute, second, nanos int) string {
 	clock := fmt.Sprintf("%02d:%02d:%02d", hour, minute, second)
 	switch {
@@ -153,18 +154,99 @@ func chronoClock(hour, minute, second, nanos int) string {
 	}
 }
 
+// FromStr for DateTime accepts a relaxed RFC 3339 spelling. Offset
+// minutes are mandatory even when a colon is omitted.
+func (p *chronoParser) zonePair() int {
+	if p.err != nil {
+		return 0
+	}
+	if len(p.rest) < 2 {
+		p.err = errChronoShort
+		return 0
+	}
+	a, b := p.rest[0], p.rest[1]
+	if a < '0' || a > '9' || b < '0' || b > '9' {
+		p.err = errChronoInvalid
+		return 0
+	}
+	p.rest = p.rest[2:]
+	return int(a-'0')*10 + int(b-'0')
+}
+
+func (p *chronoParser) offset() int {
+	p.space()
+	if p.err != nil {
+		return 0
+	}
+	if p.rest == "" {
+		p.err = errChronoShort
+		return 0
+	}
+	if len(p.rest) >= 3 && strings.EqualFold(p.rest[:3], "UTC") {
+		p.rest = p.rest[3:]
+		return 0
+	}
+	sign := 1
+	switch {
+	case p.rest[0] == 'Z' || p.rest[0] == 'z':
+		p.rest = p.rest[1:]
+		return 0
+	case p.rest[0] == '+':
+		p.rest = p.rest[1:]
+	case p.rest[0] == '-':
+		p.rest = p.rest[1:]
+		sign = -1
+	case strings.HasPrefix(p.rest, "−"):
+		p.rest = p.rest[len("−"):]
+		sign = -1
+	default:
+		p.err = errChronoInvalid
+		return 0
+	}
+	h := p.zonePair()
+	p.rest = strings.TrimLeftFunc(p.rest, func(c rune) bool { return c == ':' || unicode.IsSpace(c) })
+	m := p.zonePair()
+	if m >= 60 {
+		p.err = errChronoRange
+	}
+	return sign * (h*3600 + m*60)
+}
+
+func chronoZone(offset int) string {
+	if offset == 0 {
+		return "Z"
+	}
+	sign := "+"
+	if offset < 0 {
+		sign = "-"
+		offset = -offset
+	}
+	minutes := (offset + 30) / 60
+	return fmt.Sprintf("%s%02d:%02d", sign, minutes/60, minutes%60)
+}
+
 func chronoArgument(text, hint string) (string, error) {
 	p := chronoParser{rest: text}
-	var year, month, day, hour, minute, second, nanos int
+	var year, month, day, hour, minute, second, nanos, offset int
+	zoned := hint == "DateTimeUtc" || hint == "DateTimeLocal" || hint == "DateTimeFixedOffset"
 	if hint != "NaiveTime" {
 		year, month, day = p.date()
 	}
 	if hint == "NaiveDateTime" {
 		p.space()
 		p.literal('T')
+	} else if zoned {
+		if p.rest != "" && (p.rest[0] == 't' || p.rest[0] == ' ') {
+			p.rest = p.rest[1:]
+		} else {
+			p.literal('T')
+		}
 	}
 	if hint != "NaiveDate" {
 		hour, minute, second, nanos = p.clock(hint == "NaiveTime")
+	}
+	if zoned {
+		offset = p.offset()
 	}
 	if p.err != nil {
 		return "", p.err
@@ -180,9 +262,33 @@ func chronoArgument(text, hint string) (string, error) {
 	if year < -262143 || year > 262142 || time.Date(year, time.Month(month), day, 0, 0, 0, 0, time.UTC).Day() != day {
 		return "", errChronoRange
 	}
+	var zone string
+	if zoned {
+		if offset <= -86400 || offset >= 86400 {
+			return "", errChronoRange
+		}
+		// Leap seconds are represented separately from the wall clock.
+		// Go would otherwise normalize :60 into the following minute.
+		instant := time.Date(year, time.Month(month), day, hour, minute, min(second, 59), nanos, time.UTC).Add(-time.Duration(offset) * time.Second)
+		if instant.Year() < -262143 || instant.Year() > 262142 {
+			return "", errChronoRange
+		}
+		if hint != "DateTimeFixedOffset" {
+			if hint == "DateTimeLocal" {
+				instant = instant.Local()
+			}
+			year, month, day = instant.Year(), int(instant.Month()), instant.Day()
+			hour, minute = instant.Hour(), instant.Minute()
+			if second != 60 {
+				second = instant.Second()
+			}
+			_, offset = instant.Zone()
+		}
+		zone = chronoZone(offset)
+	}
 	date := chronoDate(year, month, day)
 	if hint == "NaiveDate" {
 		return date, nil
 	}
-	return date + "T" + chronoClock(hour, minute, second, nanos), nil
+	return date + "T" + chronoClock(hour, minute, second, nanos) + zone, nil
 }

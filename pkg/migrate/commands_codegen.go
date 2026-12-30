@@ -485,6 +485,19 @@ func (p *normalizedCodegenPlan) collectionScalar(rust string) string {
 // validation, canonical spelling and type errors in values and map keys.
 func stringScalarHint(rust string) string {
 	name := strings.TrimPrefix(rust, "::")
+	if base, _, ok := strings.Cut(name, "<"); ok && (strings.TrimSpace(base) == "DateTime" || strings.TrimSpace(base) == "chrono::DateTime") {
+		zone, ok := unwrapGenericType(name, "DateTime")
+		if ok {
+			switch zone {
+			case "Utc", "chrono::Utc", "chrono::offset::Utc":
+				return "DateTimeUtc"
+			case "Local", "chrono::Local", "chrono::offset::Local":
+				return "DateTimeLocal"
+			case "FixedOffset", "chrono::FixedOffset", "chrono::offset::FixedOffset":
+				return "DateTimeFixedOffset"
+			}
+		}
+	}
 	switch kind := tauriWindowName(name); kind {
 	case "u32", "ProgressBarStatus", "WebviewUrl", "WindowEffect", "WindowEffectState", "SafePathBuf", "CursorIcon", "UserAttentionType", "Theme", "TitleBarStyle":
 		return kind
