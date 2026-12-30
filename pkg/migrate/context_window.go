@@ -127,7 +127,7 @@ func (b *pluginBuilder) contextChanges(name, body, masked string) (contextEdits,
 func (b *pluginBuilder) contextWindowField(field, expr string) string {
 	target := "window." + rustIdentToGoPascal(field)
 	switch field {
-	case "title":
+	case "title", "label":
 		if value := b.label(expr); value != "" {
 			return target + "=" + value
 		}
@@ -156,14 +156,26 @@ func (b *pluginBuilder) contextWindowField(field, expr string) string {
 			return "dimensions:=window.LogicalSize();" + assign + ";window.SetLogicalSize(dimensions)"
 		}
 		return assign
-	case "center", "resizable", "fullscreen", "transparent", "maximized", "always_on_top", "always_on_bottom", "skip_taskbar", "hidden_title", "accept_first_mouse", "visible_on_all_workspaces", "content_protected", "incognito":
+	case "center", "resizable", "fullscreen", "transparent", "maximized", "always_on_top", "always_on_bottom",
+		"skip_taskbar", "hidden_title", "accept_first_mouse", "visible_on_all_workspaces", "content_protected",
+		"incognito", "no_redirection_bitmap", "zoom_hotkeys_enabled", "browser_extensions_enabled",
+		"disable_input_accessory_view", "limit_navigations_to_app_bound_domains", "javascript_disabled", "use_https_scheme":
+		if field == "javascript_disabled" {
+			target = "window.JavaScriptDisabled"
+		}
+		if field == "use_https_scheme" {
+			target = "window.UseHTTPSScheme"
+		}
 		if value := b.setupLiteral(expr, "bool"); value != "" {
 			return target + "=" + value
 		}
-	case "visible", "create", "decorations", "shadow", "maximizable", "minimizable", "closable", "focus", "focusable", "drag_drop_enabled":
+	case "visible", "create", "decorations", "shadow", "maximizable", "minimizable", "closable", "focus", "focusable",
+		"drag_drop_enabled", "allow_link_preview", "browser_accelerator_keys", "general_autofill_enabled":
 		if value := b.setupLiteral(expr, "bool"); value != "" {
 			return "v:=" + value + ";" + target + "=&v"
 		}
+	default:
+		return b.contextWebviewField(field, expr)
 	}
 	return ""
 }

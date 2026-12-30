@@ -1111,6 +1111,11 @@ For optional windows, `if let Some(w)` can use `first_mut()`, `last_mut()`,
 `get_mut(1)` or `iter_mut().find(|w| w.label == "main")`. A missing
 window skips the block. A match updates the first selected window,
 including a window reserved for later creation with `create: false`.
+A fixed `WebviewUrl::App` can change which bundled page loads, including
+the query and fragment. The migrator also preserves a window's user
+agent, theme, background color, title bar style, data directory, profile
+and common webview flags. Clearing the user agent restores the browser
+default. An explicitly empty user agent stays empty in the configuration.
 Port a computed index, fallback branch or custom predicate as a group.
 The migration report points to the configuration step.
 

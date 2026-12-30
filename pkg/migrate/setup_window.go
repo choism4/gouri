@@ -607,17 +607,9 @@ func (b *pluginBuilder) setupWebviewBuilder(label, raw string, child bool) strin
 	}
 	var value string
 	switch variant {
-	case "default":
-		if arg != "" {
-			return ""
-		}
-		value = `"index.html"`
-	case "App":
-		value = b.setupPath(arg)
-		// Leave ambiguous app paths to the author instead of implicitly
-		// interpreting them as an external URL in configuration mode.
-		path, err := strconv.Unquote(value)
-		if err != nil || strings.ContainsAny(path, ":\\\r\n\t") || strings.HasPrefix(path, "//") {
+	case "default", "App":
+		value = b.setupAppPage(variant, arg)
+		if value == "" {
 			return ""
 		}
 	case "External", "CustomProtocol":
@@ -631,6 +623,26 @@ func (b *pluginBuilder) setupWebviewBuilder(label, raw string, child bool) strin
 		return ""
 	}
 	return builder + "(" + args + "," + value + ")"
+}
+
+func (b *pluginBuilder) setupAppPage(variant, arg string) string {
+	var value string
+	switch variant {
+	case "default":
+		if arg != "" {
+			return ""
+		}
+		value = `"index.html"`
+	case "App":
+		value = b.setupPath(arg)
+		// Leave ambiguous app paths to the author instead of implicitly
+		// interpreting them as an external URL in configuration mode.
+		path, err := strconv.Unquote(value)
+		if err != nil || strings.ContainsAny(path, ":\\\r\n\t") || strings.HasPrefix(path, "//") {
+			return ""
+		}
+	}
+	return value
 }
 
 func (b *pluginBuilder) setupPath(arg string) string {
