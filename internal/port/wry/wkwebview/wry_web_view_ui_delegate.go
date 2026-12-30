@@ -17,9 +17,13 @@ import (
 
 // newWindow is a window that WebKit asked for and the application allowed. It has these references.
 // webview is 0 until there is one.
-type newWindow struct{ nsWindow, webview, delegate ID }
+type newWindow struct {
+	nsWindow, webview, delegate ID
+	closing, closed             bool
+}
 
 func (w *newWindow) drop() {
+	w.closed = true
 	if w.webview != 0 {
 		sys.ViewRemoveFromSuperview(w.webview)
 	}
@@ -33,19 +37,57 @@ func (w *newWindow) drop() {
 // them.
 type newWindows struct{ all []*newWindow }
 
-type wryNSWindowDelegateIvars struct{ onClose func() }
+type wryNSWindowDelegateIvars struct {
+	windows *newWindows
+	entry   *newWindow
+}
+
+// Unlike upstream, let an allowed popup close its native window. AppKit
+// sends windowWillClose: synchronously. Only that notification removes the
+// entry, and either delegate can be called again during removal.
+func (w *newWindow) close() {
+	if w.nsWindow == 0 || w.closing || w.closed {
+		return
+	}
+	w.closing = true
+	mac.WindowClose(w.nsWindow)
+}
+
+// popupDidClose is webViewDidClose:. Keep the sender through WebKit's call.
+func popupDidClose(self, webview ID) {
+	sys.Autorelease(sys.Retain(webview))
+	enterObject(windowDelegates, self, "webViewDidClose", func(d *wryNSWindowDelegateIvars) {
+		if d.entry.webview == webview && webview != 0 {
+			d.entry.close()
+		}
+	})
+}
+
+// ClosePopups runs on the main thread when the runtime ends. The openers
+// may already be gone. Only the popup delegates still know all the windows.
+func ClosePopups() {
+	sys.AutoreleasePool(func() {
+		for _, d := range windowDelegates {
+			d.entry.close()
+		}
+	})
+}
 
 // popupWillClose is windowWillClose:. It gives up what may be the last references to the window that is
 // being closed, so window is kept until the caller's autorelease pool ends. Upstream relies on AppKit for
 // that.
 func popupWillClose(self, window ID) {
 	sys.Autorelease(sys.Retain(window))
-	enterObject(windowDelegates, self, "windowWillClose", func(d *wryNSWindowDelegateIvars) { d.onClose() })
+	enterObject(windowDelegates, self, "windowWillClose", func(d *wryNSWindowDelegateIvars) {
+		if d.entry.nsWindow == window && !d.entry.closed {
+			d.windows.remove(window)
+		}
+	})
 }
 
 // newWryNSWindowDelegate returns an owned object, or 0.
-func newWryNSWindowDelegate(onClose func()) ID {
-	return newObject(windowDelegates, &wryNSWindowDelegateIvars{onClose: onClose}, mac.AllocWryNSWindowDelegate, sys.InitObject, func() {})
+func newWryNSWindowDelegate(windows *newWindows, entry *newWindow) ID {
+	return newObject(windowDelegates, &wryNSWindowDelegateIvars{windows: windows, entry: entry}, mac.AllocWryNSWindowDelegate, sys.InitObject, func() {})
 }
 
 type wryWebViewUIDelegateIvars struct {
@@ -140,9 +182,11 @@ func (d *wryWebViewUIDelegateIvars) createWebView(webview, configuration, action
 		return 0
 	}
 	// Upstream panics if one of these is missing, for example the screen of a window that is not on one.
-	url, ok := requestURLString(sys.ActionRequest(action))
+	// Wry unwraps request.URL(). If it is nil, pass the same empty string
+	// as window.open("") to tauri-runtime-wry, which asks policy about about:blank.
+	url, ok := requestAddress(sys.ActionRequest(action), true)
 	if !ok {
-		slog.Warn("wry: refused a new window without a URL")
+		slog.Warn("wry: refused a new window with an unreadable request")
 		return 0
 	}
 	currentWindow := sys.ViewWindow(webview)
@@ -179,6 +223,8 @@ func (d *wryWebViewUIDelegateIvars) createWebView(webview, configuration, action
 		features.AllowsResizing = mac.WindowFeaturesAllowsResizing(wkFeatures)
 		return d.openWindow(currentWindow, screenFrame, configuration, features)
 	case wry.NewWindowResponseCreate:
+		// Leave the application's UI delegate intact. As in wry, window.close()
+		// does not close the managed native window or bypass its close policy.
 		// The type says so in Rust. Every object of this package travels in an Owned, so its class is asked.
 		// The reference is used up in every case, as upstream moves it in.
 		created, ok := response.WebView.(Owned)
@@ -219,23 +265,20 @@ func (d *wryWebViewUIDelegateIvars) openWindow(currentWindow ID, screenFrame NSR
 	// and WebKit gets no web view for it. Upstream attaches the delegate and adds the entry later, so such a
 	// window would be shown again and stay for ever.
 	windows := d.newWindows
-	var window ID
-	closed := false
-	delegate := newWryNSWindowDelegate(func() {
-		closed = true
-		windows.remove(window)
-	})
+	entry := &newWindow{}
+	delegate := newWryNSWindowDelegate(windows, entry)
 	if delegate == 0 {
 		slog.Error("wry: the delegate of the new window cannot be created")
 		return 0
 	}
 	// Disable auto-release when closing windows: NewWindow does that.
-	if window = mac.NewWindow(NSRect{Origin: position, Size: size}, flags); window == 0 {
+	window := mac.NewWindow(NSRect{Origin: position, Size: size}, flags)
+	if window == 0 {
 		slog.Error("wry: the new window cannot be created")
 		sys.Release(delegate)
 		return 0
 	}
-	entry := &newWindow{nsWindow: window, delegate: delegate}
+	entry.nsWindow, entry.delegate = window, delegate
 	windows.all = append(windows.all, entry)
 	// The entry can go away in each call.
 	sys.Retain(window)
@@ -243,7 +286,7 @@ func (d *wryWebViewUIDelegateIvars) openWindow(currentWindow ID, screenFrame NSR
 	sys.Retain(delegate) // the window does not keep it
 	defer sys.Release(delegate)
 
-	if mac.WindowSetDelegate(window, delegate); closed {
+	if mac.WindowSetDelegate(window, delegate); entry.closed {
 		return 0
 	}
 	frame := mac.WindowFrame(window)
@@ -253,15 +296,21 @@ func (d *wryWebViewUIDelegateIvars) openWindow(currentWindow ID, screenFrame NSR
 		windows.remove(window)
 		return 0
 	}
-	if closed {
+	if entry.closed {
 		sys.Release(webview)
 		return 0
 	}
 	entry.webview = sys.Retain(webview) // the other reference is for the caller
-	if mac.WindowSetContentView(window, webview); !closed {
+	// Both delegate properties are weak. Use the popup's own delegate for
+	// close only. It must not inherit the opener's UI or permission handlers.
+	if sys.WebViewSetUIDelegate(webview, delegate); entry.closed {
+		sys.Release(webview)
+		return 0
+	}
+	if mac.WindowSetContentView(window, webview); !entry.closed {
 		mac.WindowMakeKeyAndOrderFront(window)
 	}
-	if closed {
+	if entry.closed {
 		sys.Release(webview)
 		return 0
 	}

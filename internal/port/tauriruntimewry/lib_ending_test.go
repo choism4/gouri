@@ -97,3 +97,33 @@ func TestOtherEndsCloseTheWindows(t *testing.T) {
 		s.allClosed(t, 1, 1, true)
 	})
 }
+
+type popupSystem struct {
+	*fakeSystem
+	closes int
+}
+
+func (s *popupSystem) closePopups() { s.closes++ }
+
+func TestExitClosesPopupsOnce(t *testing.T) {
+	guitest.Headless(t, "counts popup cleanup on a fake event loop")
+	s := &popupSystem{fakeSystem: newFakeSystem(OSMacOS)}
+	r, err := (Type{System: s}).New(tauriruntime.RuntimeInitArgs{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	if err := r.RunIteration(func(tauriruntime.RunEvent) {}); err != nil || s.closes != 0 {
+		t.Fatalf("iteration: %v, closed %d times", err, s.closes)
+	}
+	if err := r.Handle().RequestExit(0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.RunReturn(func(tauriruntime.RunEvent) {}); err != nil {
+		t.Fatal(err)
+	}
+	r.Close()
+	if s.closes != 1 {
+		t.Errorf("closed popups %d times", s.closes)
+	}
+}

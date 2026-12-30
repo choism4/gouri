@@ -42,7 +42,7 @@ func TestNativeClasses(t *testing.T) {
 		c.ui: {"webView:runOpenPanelWithParameters:initiatedByFrame:completionHandler:",
 			"webView:requestMediaCapturePermissionForOrigin:initiatedByFrame:type:decisionHandler:",
 			"webView:createWebViewWithConfiguration:forNavigationAction:windowFeatures:"},
-		windowDelegateClass(): {"windowWillClose:", "webViewDidClose:"},
+		windowDelegateClass(): {"windowWillClose:", "webViewDidClose:", "applicationWillTerminate:"},
 	} {
 		for _, method := range methods {
 			if !get[bool](ID(class), "instancesRespondToSelector:", objc.Sel(method)) {

@@ -1028,7 +1028,7 @@ func TestPopupClosesWhileItOpens(t *testing.T) {
 			t.Errorf("round %d, closed inside %q: %s", n, inside, e)
 		}
 	}
-	for _, name := range []string{"WindowSetDelegate", "NewWKWebView", "WindowSetContentView", "WindowMakeKeyAndOrderFront"} {
+	for _, name := range []string{"WindowSetDelegate", "NewWKWebView", "WebViewSetUIDelegate", "WindowSetContentView", "WindowMakeKeyAndOrderFront"} {
 		if !slices.Contains(inside, name) {
 			t.Errorf("never closed inside %s, only %q", name, inside)
 		}
@@ -1086,4 +1086,72 @@ func TestPageLoadPanics(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkOrder(t, f.log, "WebViewEvaluateJavaScript webview early", "WebViewEvaluateJavaScript webview late")
+}
+
+// The fake checks every retain and release, including those inside delegate
+// callbacks. Hold the sender and receiver as WebKit may for a late message.
+func TestPopupCloseOrders(t *testing.T) {
+	for _, first := range []string{"script", "title bar", "quit", "during callback"} {
+		t.Run(first, func(t *testing.T) {
+			f := newFake(t)
+			v, w := f.webview(allowWindows)
+			view := f.keep(f.open(v, ""))
+			other := f.open(v, "about:blank")
+			popups := f.popups()
+			if view == 0 || len(popups) != 2 {
+				t.Fatal("missing popup")
+			}
+			delegate := f.keep(f.o(view).ui)
+			v.Close()
+			w.close()
+			f.AutoreleasePool(func() {
+				popupDidClose(delegate, other)
+				if len(f.popups()) != 2 {
+					t.Fatal("a callback for another view closed a window")
+				}
+				switch first {
+				case "script":
+					popupDidClose(delegate, view)
+				case "title bar":
+					f.closePopup(popups[0])
+				case "quit":
+					ClosePopups()
+				case "during callback":
+					f.onCall = func(_ int, name string) {
+						if name == "ViewRemoveFromSuperview" {
+							f.onCall = nil
+							popupDidClose(delegate, view)
+							ClosePopups()
+						}
+					}
+					popupDidClose(delegate, view)
+					if f.onCall != nil {
+						t.Error("did not reenter")
+					}
+				}
+				popupDidClose(delegate, view)
+				if !f.o(popups[0]).closed || f.o(popups[1]).closed != (first == "quit" || first == "during callback") {
+					t.Errorf("unexpected open windows %v", f.popups())
+				}
+				ClosePopups()
+				ClosePopups()
+				f.live(view, "return to WebKit")
+			})
+			f.drop(delegate)
+			f.drop(view)
+			want := 2
+			if first == "title bar" {
+				want--
+			}
+			got := 0
+			for _, line := range f.log {
+				if line == "WindowClose" {
+					got++
+				}
+			}
+			if got != want {
+				t.Errorf("got %d native close calls, want %d", got, want)
+			}
+		})
+	}
 }

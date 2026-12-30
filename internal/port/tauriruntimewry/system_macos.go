@@ -48,6 +48,8 @@ func (systemMacOS) RunReturn(loop tao.EventLoop, handler tao.EventHandler) (int3
 	return loop.Platform().(*macos.EventLoop).RunReturn(handler), nil
 }
 
+func (systemMacOS) closePopups() { wkwebview.ClosePopups() }
+
 func (systemMacOS) Windows() tao.PlatformWindowBackend { return macos.Backend{} }
 func (systemMacOS) BuilderAttributes(a PlatformAttributes) tao.PlatformSpecificWindowBuilderAttributes {
 	out := macos.DefaultPlatformSpecificWindowBuilderAttributes()

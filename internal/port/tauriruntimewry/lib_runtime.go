@@ -328,6 +328,11 @@ func (w *Wry) Close() {
 // close them.
 func (w *Wry) end(exited bool) {
 	w.context.close()
+	// On macOS an allowed popup has no managed window in the context.
+	// RunReturn can end without AppKit posting a termination notification.
+	if s, ok := w.context.system.(interface{ closePopups() }); ok {
+		s.closePopups()
+	}
 	if exited && w.context.system.OS() == OSMacOS {
 		w.context.forget()
 	} else {

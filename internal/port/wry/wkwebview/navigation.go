@@ -65,13 +65,19 @@ func navigationPolicy(this *wryNavigationDelegateIvars, action ID) int {
 
 // requestURLString returns the address of a request, which it releases. It is false without one.
 func requestURLString(request ID) (string, bool) {
+	return requestAddress(request, false)
+}
+
+// Only a popup can start without a URL. A missing request or an unreadable
+// absoluteString is still an error, even for a popup.
+func requestAddress(request ID, allowBlank bool) (string, bool) {
 	if request == 0 {
 		return "", false
 	}
 	defer sys.Release(request)
 	url := sys.RequestURL(request)
 	if url == 0 {
-		return "", false
+		return "", allowBlank
 	}
 	defer sys.Release(url)
 	return sys.URLAbsoluteString(url)

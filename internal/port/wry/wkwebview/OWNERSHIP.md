@@ -115,7 +115,14 @@ An earlier response finishing at a reused address cannot remove the new entry.
 ## Windows that a page opens
 
 The list of windows is shared with the delegates of the windows in it, as upstream's `Rc`. So a popup stays open after
-the web view that opened it was closed, and goes away when the user closes it. Nothing else can close it.
+the web view that opened it was closed. Each entry owns one window, web view and delegate. Both the NSWindow
+delegate and the WKWebView UI delegate are weak references to that same object.
+
+Unlike wry 0.57.4, the popup delegate handles `webViewDidClose:`. It asks AppKit to close only its own window
+and keeps the sending web view alive through WebKit’s call. AppKit termination and runtime shutdown also
+request a close. Repeated requests during a close do nothing. The title bar and all these paths converge on
+`windowWillClose:`, which removes the entry before releasing its objects. The application’s `NewWindowCreate`
+web view keeps its own delegate. Closing its page does not close the managed native window.
 
 `windowWillClose:` gives up what can be the last references to the window that is just closing. The window is kept until
 the autorelease pool of the caller ends.
