@@ -71,10 +71,16 @@ func Save(ctx context.Context, opts SaveDialogOptions) (string, bool, error) {
 
 // Ask is true if the user takes the first button.
 func Ask(ctx context.Context, opts AskDialogOptions) (bool, error) {
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
 	dialog, labels := rfdAskDialog(opts)
 	answer, err := showDialog(ctx, func(parent *rfd.RawWindowHandle, blocking bool) rfd.DialogFutureType[rfd.MessageDialogResult] {
-		return withParent(dialog, parent).Blocking(blocking).Show()
+		return withParent(dialog, parent).Blocking(blocking).ShowContext(ctx)
 	})
+	if err == nil {
+		err = ctx.Err()
+	}
 	return err == nil && dialogLabel(answer, dialogButtons(labels)) == labels[0], err
 }
 

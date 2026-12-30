@@ -4,12 +4,14 @@
 
 package rfd
 
+import "context"
+
 // rfd has no backend for phones: the plugin shows the dialogs of the system from Swift and Kotlin there. This
 // answers like dialogs that were cancelled, so that shared code builds.
 
 func cancelled[T any]() (none T) { return none }
 
-func showAsync(AsyncMessageDialog) DialogFutureType[MessageDialogResult] {
+func showAsync(context.Context, AsyncMessageDialog) DialogFutureType[MessageDialogResult] {
 	return cancelled[MessageDialogResult]
 }
 func pickFileAsync(AsyncFileDialog) DialogFutureType[*string]     { return cancelled[*string] }

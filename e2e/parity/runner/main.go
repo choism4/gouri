@@ -159,12 +159,16 @@ func scenarioShard(goos, name string, index, count int) int {
 	// The Windows plugins scenario takes ~980 s. With both of the slow
 	// IME recordings (~360 s each on a busy host), part 2 hit the 45 min
 	// timeout before its final native view. Keep all three repetitions.
+	// dpi-two-displays needs a virtual second monitor and runs in its own job
+	// so shards 1-3 keep the default single-monitor runner desktop.
 	if goos == "windows" && count == 3 {
 		switch name {
 		case "ime-compose":
 			return 1
 		case "ime-candidate":
 			return 3
+		case "dpi-two-displays":
+			return 4
 		}
 	}
 	return index%max(count, 1) + 1

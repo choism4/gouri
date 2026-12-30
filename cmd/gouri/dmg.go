@@ -203,6 +203,250 @@ func dmgBusy(err error) bool {
 	return errors.As(err, &exit) && exit.ExitCode() == 16
 }
 
+type dmgDeviceState int
+
+const (
+	dmgDeviceUnknown dmgDeviceState = iota
+	dmgDeviceGone
+	dmgDeviceRecycled
+	dmgDeviceMounted
+	dmgDeviceUnmounted
+)
+
+// Beyond Tauri's 6s detach retry loop, wait at most 24s more (30s total).
+var dmgBusyRecoveryWaits = []time.Duration{
+	4 * time.Second,
+	4 * time.Second,
+	4 * time.Second,
+	4 * time.Second,
+	8 * time.Second,
+}
+
+func dmgDeviceParent(dev string) string {
+	m := dmgDevice.FindStringSubmatch(dev)
+	if m == nil {
+		return ""
+	}
+	return m[1]
+}
+
+func canonicalDMGPath(path string) string {
+	if abs, err := filepath.Abs(path); err == nil {
+		path = abs
+	}
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		path = resolved
+	}
+	return filepath.Clean(path)
+}
+
+func sameDMGImagePath(want, got string) bool {
+	if want == "" || got == "" {
+		return false
+	}
+	if canonicalDMGPath(want) == canonicalDMGPath(got) {
+		return true
+	}
+	wantInfo, err1 := os.Stat(want)
+	gotInfo, err2 := os.Stat(got)
+	return err1 == nil && err2 == nil && os.SameFile(wantInfo, gotInfo)
+}
+
+// Inspect hdiutil info -plist to confirm whether target is still backed by our
+// raw image and whether any slice remains mounted. Unlike mount-path checks
+// alone, this still works after detach has already unmounted the volume and
+// guards against reused device numbers.
+func inspectDMGDevice(run releaseCommandRunner, target, rawImage string) (dmgDeviceState, string, error) {
+	parent := dmgDeviceParent(target)
+	if parent == "" || rawImage == "" {
+		return dmgDeviceUnknown, "", fmt.Errorf("cannot verify disk image target %q", target)
+	}
+	raw, err := run("hdiutil", "info", "-plist")
+	if err != nil {
+		return dmgDeviceUnknown, "", formatReleaseCmdErr("hdiutil info -plist", err, raw)
+	}
+	info, err := parsePlistXML(raw)
+	if err != nil {
+		return dmgDeviceUnknown, "", fmt.Errorf("parse hdiutil info plist: %w", err)
+	}
+	rawImages, present := info["images"]
+	if !present {
+		return dmgDeviceUnknown, "", errors.New("hdiutil info plist missing images")
+	}
+	images, ok := rawImages.([]any)
+	if !ok {
+		return dmgDeviceUnknown, "", errors.New("hdiutil info plist images is not an array")
+	}
+	var matched bool
+	var mountedAt string
+	var otherDevice string
+	for _, item := range images {
+		img, _ := item.(map[string]any)
+		imgPath, _ := img["image-path"].(string)
+		entities, _ := img["system-entities"].([]any)
+		var claimsTarget bool
+		var imgMount string
+		var firstDev string
+		for _, entry := range entities {
+			node, _ := entry.(map[string]any)
+			dev, _ := node["dev-entry"].(string)
+			if firstDev == "" && dev != "" {
+				firstDev = dev
+			}
+			if dmgDeviceParent(dev) == parent {
+				claimsTarget = true
+			}
+			if mp, _ := node["mount-point"].(string); mp != "" && imgMount == "" {
+				imgMount = mp
+			}
+		}
+		if claimsTarget {
+			if !sameDMGImagePath(rawImage, imgPath) {
+				return dmgDeviceRecycled, "", fmt.Errorf("device %s now belongs to %q, not %q", target, imgPath, rawImage)
+			}
+			matched = true
+			if imgMount != "" && mountedAt == "" {
+				mountedAt = imgMount
+			}
+		} else if otherDevice == "" && sameDMGImagePath(rawImage, imgPath) {
+			otherDevice = firstDev
+			if otherDevice == "" {
+				otherDevice = "<unknown>"
+			}
+		}
+	}
+	if !matched {
+		if otherDevice != "" {
+			return dmgDeviceUnknown, "", fmt.Errorf("image %q is still attached at %s", rawImage, otherDevice)
+		}
+		return dmgDeviceGone, "", nil
+	}
+	if mountedAt != "" {
+		return dmgDeviceMounted, mountedAt, nil
+	}
+	return dmgDeviceUnmounted, "", nil
+}
+
+// Beyond Tauri's three hdiutil detach attempts, keep retrying on a busy device
+// within a bounded window while verifying image ownership via hdiutil info.
+// Never force a detach while any slice is mounted (which can lose writes), and
+// never act on a device that is no longer proven to be our raw image.
+func recoverBusyDMG(run releaseCommandRunner, rawImage, mount, target string, original os.FileInfo, busy error, wait func(time.Duration)) error {
+	tried := []string{"hdiutil detach x3 (waited 6s)"}
+	fail := func() error {
+		return errors.Join(busy, fmt.Errorf("tried: %s", strings.Join(tried, "; ")))
+	}
+	recovered := func(how string) error {
+		fmt.Fprintf(os.Stderr, "gouri: disk image %s was busy after detach retries; recovered via %s\n", target, how)
+		return nil
+	}
+	checkGone := func() bool {
+		if state, _, _ := inspectDMGDevice(run, target, rawImage); state == dmgDeviceGone {
+			return true
+		}
+		return false
+	}
+
+	ejectTried := false
+	state := dmgDeviceUnknown
+	for attempt := 0; ; attempt++ {
+		var mountedAt string
+		var infoErr error
+		state, mountedAt, infoErr = inspectDMGDevice(run, target, rawImage)
+		switch state {
+		case dmgDeviceGone:
+			tried = append(tried, "hdiutil info (gone)")
+			return recovered("device already detached")
+		case dmgDeviceRecycled:
+			tried = append(tried, fmt.Sprintf("hdiutil info (recycled: %v)", infoErr))
+			return fail()
+		case dmgDeviceUnknown:
+			tried = append(tried, fmt.Sprintf("hdiutil info (unverified: %v)", infoErr))
+			return fail()
+		case dmgDeviceMounted:
+			if attempt == 0 {
+				tried = append(tried, fmt.Sprintf("hdiutil info (mounted at %s)", mountedAt))
+			}
+			if !ejectTried {
+				ejectTried = true
+				if mountedAt == mount {
+					if err := ejectBusyDMG(run, mount, target, original, busy); err == nil {
+						return recovered("diskutil eject " + mount)
+					} else {
+						tried = append(tried, fmt.Sprintf("diskutil eject %s (%v)", mount, err))
+					}
+				} else {
+					tried = append(tried, fmt.Sprintf("skipped diskutil eject %s (mounted at %s)", mount, mountedAt))
+				}
+			}
+		case dmgDeviceUnmounted:
+			if attempt == 0 {
+				tried = append(tried, "hdiutil info (unmounted)")
+			}
+			if !ejectTried {
+				ejectTried = true
+				if err := dmgCommand(run, "diskutil", "eject", target); err == nil {
+					return recovered("diskutil eject " + target)
+				} else {
+					tried = append(tried, fmt.Sprintf("diskutil eject %s (%v)", target, err))
+				}
+			}
+		}
+
+		if attempt >= len(dmgBusyRecoveryWaits) {
+			break
+		}
+		d := dmgBusyRecoveryWaits[attempt]
+		wait(d)
+
+		// Re-verify ownership right after waiting so we never touch a device
+		// that disappeared or was recycled during the sleep.
+		state, mountedAt, infoErr = inspectDMGDevice(run, target, rawImage)
+		switch state {
+		case dmgDeviceGone:
+			tried = append(tried, fmt.Sprintf("hdiutil info after %s (gone)", d))
+			return recovered("device detached during wait")
+		case dmgDeviceRecycled:
+			tried = append(tried, fmt.Sprintf("hdiutil info after %s (recycled: %v)", d, infoErr))
+			return fail()
+		case dmgDeviceUnknown:
+			tried = append(tried, fmt.Sprintf("hdiutil info after %s (unverified: %v)", d, infoErr))
+			return fail()
+		}
+		err := dmgCommand(run, "hdiutil", "detach", target)
+		if err == nil {
+			return recovered(fmt.Sprintf("hdiutil detach %s after %s wait", target, d))
+		}
+		tried = append(tried, fmt.Sprintf("hdiutil detach %s (after %s, %v)", target, d, err))
+		if !dmgBusy(err) {
+			if checkGone() {
+				return recovered("device gone after detach error")
+			}
+			return fail()
+		}
+	}
+
+	// Only force-detach as a last resort once a fresh check proves the device
+	// is still our raw image with no mounted slice, so no writes can be lost.
+	switch state {
+	case dmgDeviceMounted:
+		tried = append(tried, "skipped hdiutil detach -force (volume still mounted)")
+		return fail()
+	case dmgDeviceUnmounted:
+		if err := dmgCommand(run, "hdiutil", "detach", "-force", target); err == nil {
+			return recovered("hdiutil detach -force " + target)
+		} else {
+			tried = append(tried, fmt.Sprintf("hdiutil detach -force %s (%v)", target, err))
+			if checkGone() {
+				return recovered("device gone after force detach error")
+			}
+			return fail()
+		}
+	default:
+		return fail()
+	}
+}
+
 // If the ordinary retries still report EBUSY, ask Disk Arbitration to
 // coordinate a normal eject. The device name may have been recycled while
 // waiting. Check both the original mount and its device before proceeding.
@@ -256,8 +500,13 @@ func (v dmgVolume) finish(volumes string, run releaseCommandRunner, wait func(ti
 	info, statErr := os.Lstat(mount)
 	defer func() {
 		detach := detachDMG(run, target, wait)
-		if dmgBusy(detach) {
-			detach = ejectBusyDMG(run, mount, target, info, detach)
+		if detach != nil && dmgDevice.MatchString(target) {
+			if dmgBusy(detach) {
+				detach = recoverBusyDMG(run, v.raw, mount, target, info, detach, wait)
+			} else if state, _, _ := inspectDMGDevice(run, target, v.raw); state == dmgDeviceGone {
+				fmt.Fprintf(os.Stderr, "gouri: disk image %s was already detached after detach error\n", target)
+				detach = nil
+			}
 		}
 		if detach != nil {
 			err = errors.Join(err, fmt.Errorf("detach disk image %s: %w", target, detach))

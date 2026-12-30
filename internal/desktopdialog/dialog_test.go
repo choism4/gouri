@@ -3,6 +3,7 @@
 package desktopdialog
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"os"
@@ -64,6 +65,16 @@ func (f *fakeOwner) Call(fn func()) error {
 
 func (f *fakeOwner) Parent(label string) uintptr { f.parent = label; return 0 }
 func (f *fakeOwner) OnOwnerThread() bool         { return f.here }
+
+func TestAskCancelledBeforeDisplay(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	desktopowner.SetDialog(&fakeOwner{err: errors.New("contacted owner")})
+	defer desktopowner.SetDialog(nil)
+	if yes, err := Ask(ctx, AskDialogOptions{}); yes || !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled ask returned %v, %v", yes, err)
+	}
+}
 
 // A dialog belongs to the window that asked, and an application that ended shows none.
 func TestDialogOfTheOwner(t *testing.T) {
