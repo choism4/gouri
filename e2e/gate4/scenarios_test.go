@@ -471,13 +471,8 @@ func TestFileInputDialogCancel(t *testing.T) {
 	// Give the focused panel time to finish its presentation animation.
 	// Send exactly one Escape, then require both focus and the cancel event.
 	start := time.Now()
-	trace("ready")
-	if os.Getenv("PANEL_MODE") != "early" {
-		for _, ms := range []int{120, 280, 450, 700, 1100} {
-			time.Sleep(time.Duration(ms)*time.Millisecond - time.Since(start))
-			trace("at" + time.Duration(ms).String())
-		}
-		trace("pre")
+	for !trace("hit") && time.Since(start) < 1500*time.Millisecond {
+		time.Sleep(100 * time.Millisecond)
 	}
 	t.Logf("probe %s calling Press", time.Now().Format("15:04:05.000"))
 	if err := a.In.Press(osinput.KeyEscape, 0); err != nil {
