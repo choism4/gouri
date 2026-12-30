@@ -11,10 +11,12 @@ package webview2
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"slices"
 	"strings"
+	"time"
 
 	porthttp "github.com/choism4/gouri/internal/port/http"
 	"github.com/choism4/gouri/internal/port/tao"
@@ -360,6 +362,10 @@ func (h handlers) AttachIPCHandler(webview WebView2, handler func(wry.Request[st
 		if err != nil {
 			return err
 		}
+		if strings.HasPrefix(js, "PROBE371:") {
+			_, _ = fmt.Fprintf(os.Stderr, "[%s] WMR %s\n", time.Now().Format("15:04:05.000"), js)
+			return nil
+		}
 		if request, err := porthttp.BuildRequest(porthttp.NewRequestBuilder().URI(url), js); err == nil {
 			request.Extensions.Insert(wry.RequestSender{URL: url, ThisWebView: true, MainFrame: true})
 			handler(request)
@@ -452,6 +458,9 @@ func (h handlers) webResourceRequested(args WebResourceRequestedEventArgs, env E
 	if err != nil {
 		return err
 	}
+	if strings.Contains(uri, "gate4_obs") {
+		_, _ = fmt.Fprintf(os.Stderr, "[%s] WRR-enter %s\n", time.Now().Format("15:04:05.000"), uri)
+	}
 	for protocol, handler := range protocols {
 		own := slices.Contains(schemes, protocol) && strings.HasPrefix(uri, wry.OriginalURIPrefix(protocol))
 		if !own && !wry.IsWorkAroundURI(uri, httpOrHTTPS, protocol) {
@@ -506,6 +515,7 @@ func (d *dispatcher) answer(request *protocolRequest, response wry.Response[[]by
 	if !request.deferral.IsEmpty() {
 		_ = request.deferral.Get().Complete()
 	}
+	_, _ = fmt.Fprintf(os.Stderr, "[%s] WRR-done\n", time.Now().Format("15:04:05.000"))
 }
 
 // prepareRequest is prepare_request (1172).

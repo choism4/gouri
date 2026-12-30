@@ -62,16 +62,32 @@
   // ---- Mouse: click, double-click, context menu ---------------------------
   // Any press that reaches the page, whatever its target. The harness uses it
   // to tell input that never arrived from a click handler that never ran.
+  window.__fiLog = [];
+  function fiRec(ev, extra) {
+    var rec = { ev: ev, pt: performance.now(), t: Date.now(), hasFocus: document.hasFocus() };
+    if (extra) { for (var k in extra) { rec[k] = extra[k]; } }
+    window.__fiLog.push(rec);
+    return rec;
+  }
+  function fiWMR(tag) {
+    try {
+      if (window.chrome && window.chrome.webview) {
+        window.chrome.webview.postMessage("PROBE371:" + tag + ":" + performance.now().toFixed(2));
+      }
+    } catch (e) {}
+  }
   var fiActive = false;
   document.addEventListener("pointerdown", function (e) {
     var tid = e.target && e.target.id || "";
-    if (tid === "file-input") { fiActive = true; }
+    if (tid === "file-input") { fiActive = true; fiRec("doc.pointerdown", { target: tid }); }
     obs("page.pointerdown", { button: e.button, trusted: e.isTrusted, target: tid, x: e.clientX, y: e.clientY, hasFocus: document.hasFocus(), pt: performance.now() });
   }, true);
   ["pointerup", "mousedown", "mouseup", "click"].forEach(function (type) {
     document.addEventListener(type, function (e) {
       var tid = e.target && e.target.id || "";
       if (fiActive || tid === "file-input") {
+        fiRec("doc." + type, { target: tid });
+        
         obs("file.probe." + type, { button: e.button, buttons: e.buttons, detail: e.detail, trusted: e.isTrusted, target: tid, x: e.clientX, y: e.clientY, hasFocus: document.hasFocus(), pt: performance.now() });
         if (type === "click") { fiActive = false; }
       }
@@ -197,9 +213,10 @@
 
   // ---- File input -------------------------------------------------------------
   var fi = $("#file-input");
-  fi.addEventListener("click", function (e) { obs("file.click", { trusted: e.isTrusted, hasFocus: document.hasFocus(), pt: performance.now() }); });
-  fi.addEventListener("cancel", function () { obs("file.cancel", { files: fi.files.length, hasFocus: document.hasFocus(), pt: performance.now() }); });
+  fi.addEventListener("click", function (e) { fiRec("fi.click", { trusted: e.isTrusted }); for (var i=0; i<24; i++) obs("file.burst", {i:i}); obs("file.click", { trusted: e.isTrusted, hasFocus: document.hasFocus(), pt: performance.now() }); });
+  fi.addEventListener("cancel", function () { fiRec("fi.cancel", { files: fi.files.length }); fiWMR("fi.cancel"); obs("file.cancel", { files: fi.files.length, hasFocus: document.hasFocus(), pt: performance.now() }); });
   fi.addEventListener("change", function () {
+    fiRec("fi.change", { files: fi.files.length });
     obs("file.change", { files: Array.prototype.map.call(fi.files, function (f) { return f.name; }), pt: performance.now() });
   });
 
@@ -408,6 +425,7 @@
     cursorPosition: function () {
       return T.invoke("plugin:window|cursor_position").then(function (p) { return p; });
     },
+    fiLog: function () { return window.__fiLog || []; },
     clearText: function () { $("#text").value = ""; $("#paste").value = ""; return { ok: true }; }
   };
   G.listen("gate4:cmd", function (ev) {

@@ -454,6 +454,22 @@ func TestFileInputDialogCancel(t *testing.T) {
 	t.Logf("PROBE[%s] clicked #file-input at (%.1f,%.1f) css=(%.1f,%.1f %.1fx%.1f)", time.Now().Format("15:04:05.000"), p.X, p.Y, p.CSS.X, p.CSS.Y, p.CSS.W, p.CSS.H)
 	if _, ok := a.ObsSeen(since, "main", "file.click", 5*time.Second); !ok {
 		logProbe("file.click-timeout")
+		if runtime.GOOS == "windows" {
+			t.Logf("PROBE[%s] pressing Escape to check if file.click was held back by modal dialog", time.Now().Format("15:04:05.000"))
+			if err := a.In.Press(osinput.KeyEscape, 0); err != nil {
+				t.Logf("PROBE escape err: %v", err)
+			}
+			mClick, gotClick := a.ObsSeen(since, "main", "file.click", 2*time.Second)
+			mCancel, gotCancel := a.ObsSeen(since, "main", "file.cancel", 1*time.Second)
+			t.Logf("PROBE[%s] after-escape file.click=%v (%s) file.cancel=%v (%s)", time.Now().Format("15:04:05.000"), gotClick, mClick, gotCancel, mCancel)
+			var fiLog any
+			if data, err := a.Call("main", "page", map[string]any{"op": "fiLog"}); err == nil {
+				_ = jsonInto(data, &fiLog)
+				t.Logf("PROBE[%s] fiLog=%s", time.Now().Format("15:04:05.000"), string(data))
+			} else {
+				t.Logf("PROBE[%s] fiLog err=%v", time.Now().Format("15:04:05.000"), err)
+			}
+		}
 		t.Fatalf("timed out after 5s waiting for page event \"file.click\" in window \"main\"")
 	}
 	// The modal chooser takes key focus away from the page.

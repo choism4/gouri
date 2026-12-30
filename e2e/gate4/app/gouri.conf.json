@@ -17,7 +17,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self' gouri: blob: data: 'unsafe-inline'; media-src 'self' gouri: blob:"
+      "csp": "default-src 'self' gouri: blob: data: 'unsafe-inline'; connect-src 'self' gouri: http://ipc.localhost; media-src 'self' gouri: blob:"
     }
   }
 }
