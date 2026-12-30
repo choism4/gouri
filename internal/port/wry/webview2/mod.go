@@ -122,7 +122,8 @@ type innerWebView struct {
 	// destroying its parent window), and the drop targets must be revoked before that.
 	dragDropController *DragDropCell
 
-	closed bool
+	closed           bool
+	changingSubclass bool
 	// Count the changes, so that one that was overtaken by a nested one notices.
 	parentChanges, boundsChanges, visibleChanges uint
 }
@@ -1132,23 +1133,38 @@ func (w InnerWebView) Reparent(parent HWND) error {
 	// Like wry, replace the parent only after SetParent succeeds. Count
 	// committed moves so a failed nested call cannot cancel this one.
 	w.parentChanges++
-	change = w.parentChanges
 	previous := w.parent
 	w.parent = next
 	defer previous.unwatch()
 
-	if !w.isChild {
-		detachParentSubclass(previous)
-		if w.windowGone() {
-			return ErrWebViewClosed
-		}
-		if w.parentChanges != change {
-			return nil
-		}
-		attachParentSubclass(next, w.container, controller.Get())
-		return w.resizeToParent(w.windowGone)
+	if w.isChild || w.changingSubclass {
+		return nil
 	}
-	return nil
+
+	// Wry attaches to the requested parent even if its detach message
+	// moved the view again. Let nested moves update w.parent, but leave
+	// the transfer to this call so a pending detach cannot undo it.
+	w.changingSubclass = true
+	defer func() { w.changingSubclass = false }()
+	detachParentSubclass(previous)
+	for !w.windowGone() {
+		target := w.parent
+		slot := attachParentSubclass(target, w.container, controller.Get())
+		if !w.windowGone() && target == w.parent {
+			err := w.resizeToParent(w.windowGone)
+			if target == w.parent {
+				return err
+			}
+		}
+		if slot != 0 && target.slot == slot {
+			// The slot may be the last watch. Keep it through the
+			// detach message, which can also destroy this parent.
+			target.retain()
+			detachParentSubclass(target)
+			target.unwatch()
+		}
+	}
+	return ErrWebViewClosed
 }
 
 // ProfileName reads the profile actually opened by WebView2. An older

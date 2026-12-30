@@ -491,9 +491,17 @@ func (s *fakeSys) SetParent(child, parent HWND) (HWND, error) {
 	if _, err := parentWindow(); err != nil {
 		return 0, err
 	}
-	if s.fail["SetParent"] == nil {
-		w.parent, parent = parent, w.parent
+	// Decide whether the move takes effect before the callback. A
+	// nested failure may remove its own error while this call runs.
+	err = s.fail["SetParent"]
+	if err == nil {
+		err = s.fail[fmt.Sprintf("SetParent#%d", s.count["SetParent"]+1)]
 	}
+	if err != nil {
+		_ = s.call("SetParent")
+		return 0, err
+	}
+	w.parent, parent = parent, w.parent
 	return parent, s.call("SetParent")
 }
 

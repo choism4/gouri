@@ -1714,3 +1714,21 @@ func TestReparentBackDuringDetach(t *testing.T) {
 		})
 	}
 }
+
+// During the transfer a resize can move the view again. The previous
+// parent can then be destroyed by the detach message itself.
+func TestReparentDestroyDuringSecondDetach(t *testing.T) {
+	s := newScene(false)
+	w := s.mustOpen(t)
+	second, third := s.sys.addParent(2, 2), s.sys.addParent(3, 3)
+	s.sys.on["Controller.SetBounds"] = func() {
+		s.sys.on["SendAfter"] = func() { s.sys.destroy(second) }
+		equal(t, "nested move", w.Reparent(third), nil)
+	}
+	equal(t, "outer move", w.Reparent(second), nil)
+	equal(t, "second destroyed", s.sys.windows[second] == nil, true)
+	equal(t, "recorded parent", w.parent.hwnd, third)
+	equal(t, "subclass", s.sys.slots(third), 1)
+	_ = w.Close()
+	s.sys.checkReleased(t)
+}
