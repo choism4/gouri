@@ -93,7 +93,7 @@ func (m *rustModule) recordDefault(text string, attrs []rustAttr, constant bool,
 		}
 	}
 	switch {
-	case !constant && lastRustName(typ) == "StateFlags":
+	case !constant && (lastRustName(typ) == "StateFlags" || m.pluginPath(typ) == stateFlagType):
 		d.flags = expr
 	case typ == "bool" && (expr == "true" || expr == "false"):
 		d.literal = expr

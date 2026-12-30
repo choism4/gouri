@@ -516,7 +516,13 @@ Version 2.6.3 tolerates a missing `update-desktop-database`.
 For `tauri-plugin-window-state`, migration recognizes a single builder with
 static state flags, file name, excluded windows and labels whose initial
 restore is skipped. It resolves simple constants and target-specific flags
-at build time. A `map_label` closure can group related windows in a single
+at build time. Static flags can use bitwise operators, `union`, `difference`,
+`intersection`, `symmetric_difference` and `complement`. Numeric
+`from_bits_truncate` and `from_bits_retain` values are supported. In a
+zero-argument flag function one local mask can be updated with `insert`,
+`remove` and `toggle`, including per-target updates.
+
+A `map_label` closure can group related windows in a single
 profile. For example, `|s| s.split('-').next().unwrap_or(s)` maps both
 `editor-1` and `editor-2` to `editor` before testing the filter. Check the
 migration warnings for custom callbacks and port any omitted options in

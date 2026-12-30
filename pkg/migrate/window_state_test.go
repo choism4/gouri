@@ -217,3 +217,50 @@ fn main(){tauri::Builder::default().plugin(Layout::new().with_filename("layout.j
 		})
 	}
 }
+
+func TestWindowStateFlagMethods(t *testing.T) {
+	const prefix = `use tauri_plugin_window_state::{Builder as Layout,StateFlags as F};
+`
+	const call = `fn main(){tauri::Builder::default().plugin(Layout::new().with_filename("panes.json").with_state_flags(`
+	const end = `).build()).run(tauri::generate_context!()).unwrap();}`
+	for _, tc := range []struct{ name, decl, expr, want string }{
+		{"difference", "", `F::all().difference(F::VISIBLE|F::MAXIMIZED)`, `StateAll&^(StateVisible|StateMaximized)`},
+		{"union", "", `F::SIZE.union(F::POSITION)`, `StateSize|StatePosition`},
+		{"intersection", "", `F::default().intersection(F::POSITION)`, `StateAll&StatePosition`},
+		{"xor", "", `F::POSITION.symmetric_difference(F::SIZE)`, `StatePosition^StateSize`},
+		{"complement", "", `(F::VISIBLE|F::SIZE).complement().intersection(F::POSITION|F::SIZE)`, `(StateAll&^(StateVisible|StateSize))&(StatePosition|StateSize)`},
+		{"truncate", "", `F::from_bits_truncate(0x101_u32)`, `StateFlags(257)&StateAll`},
+		{"retain", "", `F::from_bits_retain(0b1000_0010)`, `StateFlags(130)`},
+		{"unknown bits", "", `!F::from_bits_retain(0100)`, `StateAll&^StateFlags(100)`},
+		{"constant", `const KEEP:F=F::POSITION.union(F::SIZE);`, `KEEP`, `StatePosition|StateSize`},
+		{"two constants", `const A:F=F::POSITION; const B:F=A.union(F::SIZE);`, `B.difference(F::VISIBLE)`, `(StatePosition|StateSize)&^StateVisible`},
+		{"mutable", `fn layout()->F {let mut keep=F::all();keep.remove(F::VISIBLE|F::FULLSCREEN);keep}`, `layout()`, `mask&^=(StateVisible|StateFullscreen)`},
+		{"conditional", `fn layout()->F {let mut keep=F::empty();keep.insert(F::SIZE);#[cfg(target_os="linux")]keep.toggle(F::POSITION);keep}`, `layout()`, `ifruntime.GOOS=="linux"{mask^=StatePosition}`},
+		{"unresolved", "", `F::SIZE.union(get_flags())`, ""},
+		{"legacy", "", `other::StateFlags::all().complement()`, ""},
+		{"independent", `fn layout()->F {let mut keep=F::all();other.remove(F::VISIBLE);keep}`, `layout()`, ""},
+		{"unresolved bits", "", `F::from_bits_truncate(bits)`, ""},
+		{"overflow", "", `F::from_bits_retain(0x100000000)`, ""},
+		{"dynamic", `fn layout()->F {let mut keep=F::empty();if active(){keep.insert(F::SIZE);}keep}`, `layout()`, ""},
+		{"recursive", `fn layout()->F {layout()}`, `layout()`, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r, main := pluginApp(t, conf2(""), windowCargo, prefix+tc.decl+call+tc.expr+end)
+			checkWindowWarnings(t, r, tc.want == "")
+			if tc.want == "" {
+				if strings.Contains(main, "tauriplugin.SaveOnly(") || strings.Contains(main, "tauriplugin.StateFilename(") {
+					t.Error("incomplete layout installed")
+				}
+				return
+			}
+			code := strings.ReplaceAll(strings.Join(strings.Fields(main), ""), "tauriplugin.", "")
+			if !strings.Contains(code, tc.want) || !strings.Contains(code, `StateFilename("panes.json")`) {
+				t.Errorf("want %q in migrated options", tc.want)
+			}
+			switch tc.name {
+			case "conditional", "mutable", "unknown bits", "two constants":
+				vetGenerated(t, r.OutputDir)
+			}
+		})
+	}
+}

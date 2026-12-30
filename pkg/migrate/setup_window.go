@@ -875,14 +875,18 @@ func (b *pluginBuilder) setupProfile(arg string) string {
 // setupByte reads Rust u8 literals. Unlike Go, a leading zero alone
 // does not switch a decimal integer to octal.
 func setupByte(s string) (string, bool) {
+	return setupUnsigned(s, "u8", 8)
+}
+
+func setupUnsigned(s, suffix string, bits int) (string, bool) {
 	if len(s) == 0 || s[0] < '0' || s[0] > '9' {
 		return "", false
 	}
-	s = strings.ReplaceAll(strings.TrimSuffix(s, "u8"), "_", "")
+	s = strings.ReplaceAll(strings.TrimSuffix(s, suffix), "_", "")
 	base := 10
 	if strings.HasPrefix(s, "0x") || strings.HasPrefix(s, "0b") || strings.HasPrefix(s, "0o") {
 		base = 0
 	}
-	n, err := strconv.ParseUint(s, base, 8)
+	n, err := strconv.ParseUint(s, base, bits)
 	return strconv.FormatUint(n, 10), err == nil
 }
