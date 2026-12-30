@@ -82,7 +82,9 @@ func windowCanBecomeKey(self ID) bool {
 
 // windowSendEvent handles sendEvent:.
 func windowSendEvent(self, event ID) {
-	enterWindow(self, "sendEvent:", func(w *WindowState) {
+	// Like TaoWindow::send_event, let the application finish dispatch
+	// before draining objects autoreleased by the responder chain.
+	enterInCurrentPool(windows, self, "sendEvent:", func(w *WindowState) {
 		if sys.EventType(event) == NSEventTypeLeftMouseDown {
 			// When WKWebView is set on NSWindow, movable_by_window_background
 			// requires explicitly starting the window drag on a left mouse down.
