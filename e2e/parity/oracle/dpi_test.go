@@ -15,7 +15,11 @@ func TestRecordedResizeRates(t *testing.T) {
 	}
 	rules := committedRules(t)
 	const scenario = "native-view-dpi"
-	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+	lines := strings.Split(strings.TrimSpace(string(data)), "\n")
+	if len(lines) != 85 {
+		t.Fatalf("got %d historical jobs", len(lines))
+	}
+	for _, line := range lines {
 		row := strings.Fields(line)
 		res := Result{Name: scenario}
 		res.compare(rules, nil, sending("tauri", scenario, strings.Join(row[1:4], " ")), sending("gouri", scenario, strings.Join(row[4:], " ")), map[string]bool{})
@@ -27,7 +31,8 @@ func TestRecordedResizeRates(t *testing.T) {
 	// Original order from run 52815903903. Also plant losses into the Gouri runs.
 	const a = "10 00 11 10 00 10 01 11 10 00 10 11 10 10 10 01 01 11 10 01 00 10 10 01 11 10 10 01 11 00"
 	const b = "10 00 01 01 00 11 10 11 10 11 10 01 01 10 01 10 10 00 10 10 01 10 10 01 10 01 10 10 10 10"
-	for words, want := range map[string]string{a: Same, b: Same, times(30, "00"): Different, b[:24] + times(22, "00"): Different} {
+	partial := strings.Join(strings.Fields(b)[:8], " ") + " " + times(22, "00")
+	for words, want := range map[string]string{a: Same, b: Same, times(30, "00"): Different, partial: Different} {
 		res := Result{Name: scenario}
 		res.compareRates(rules, nil, sending("tauri", scenario, a), sending("gouri", scenario, words), nil, map[string]bool{})
 		if res.Status != want || res.Again {
@@ -51,6 +56,8 @@ func dragRows(runtime, words string) []*Trace {
 		events = append(events, resized(640, 480))
 		tr := scaled(runtime, "dpi-two-displays/drag-to-scale-1-released", events...)
 		tr.OS, tr.Run = "windows", i+1
+		tr.Steps[0].Facts["page.main.dom.innerW"] = 640.0
+		tr.Steps[0].Facts["page.main.dom.innerH"] = 480.0
 		runs = append(runs, tr)
 	}
 	return runs
@@ -98,6 +105,35 @@ func TestRecordedCrossDisplayResize(t *testing.T) {
 			if r.Status != Different || r.Again {
 				t.Errorf("%s, repeat %v: %s", key, repeat, r.Status)
 			}
+		}
+	}
+}
+
+func TestScaleRequiresFinalViewport(t *testing.T) {
+	s := dragRows("tauri", "AB")[0].Steps[0]
+	if !finalResize(&s) {
+		t.Fatal("valid final viewport rejected")
+	}
+	s.Facts["page.main.dom.innerW"] = 641.
+	if finalResize(&s) {
+		t.Fatal("stale final size accepted")
+	}
+	delete(s.Streams, "dom:main")
+	if finalResize(&s) {
+		t.Fatal("missing resize accepted")
+	}
+}
+
+func TestSampledSequenceRequiresCommonEnd(t *testing.T) {
+	r := Rule{ID: "sample", Kind: KindSampled, OS: "windows", Keys: []string{"dom:main.resize"}, At: []string{"dpi-two-displays/drag-to-scale-1-released"}, Reason: "Test the final payload of each sequence."}
+	for _, seq := range [][][]Event{
+		{nil, {resized(640, 480)}},
+		{{resized(640, 480)}, {resized(641, 480)}},
+		{{resized(640, 480)}, {{Name: "other", Data: resized(640, 480).Data}}},
+	} {
+		r.Sequences = seq
+		if r.check() == nil {
+			t.Errorf("accepted %v", seq)
 		}
 	}
 }
