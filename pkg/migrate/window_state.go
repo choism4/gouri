@@ -150,8 +150,8 @@ func stateMask(scope *rustModule, expr, binding string) string {
 // Both closures receive a label. The plugin applies the mapping before
 // the filter and before consulting the denylist or saved-state cache.
 func (b *pluginBuilder) windowLabelHandler(method, expr string) string {
-	m := eventClosure.FindStringSubmatch(expr)
-	if m == nil || m[2] != "" {
+	m := stateLabelClosure.FindStringSubmatch(expr)
+	if m == nil {
 		return ""
 	}
 	name := m[1]
@@ -167,13 +167,7 @@ func (b *pluginBuilder) windowLabelHandler(method, expr string) string {
 		return ""
 	}
 	code := callbackDecision(name, body, test, func(value string) string {
-		if name != "_" && value == name {
-			return "return label"
-		}
-		if s := b.label(value); s != "" {
-			return "return " + s
-		}
-		return ""
+		return b.stateLabelResult(name, value)
 	})
 	if code == "" {
 		return ""
@@ -182,6 +176,9 @@ func (b *pluginBuilder) windowLabelHandler(method, expr string) string {
 }
 
 func (b *pluginBuilder) labelTerm(name, expr string) string {
+	if test := b.labelMembership(name, expr); test != "" {
+		return test
+	}
 	receiver, end := readIdent(expr, 0)
 	if receiver != name {
 		return ""

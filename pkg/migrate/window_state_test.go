@@ -160,3 +160,60 @@ func TestWindowStateLabelCallbackRejection(t *testing.T) {
 		}
 	}
 }
+
+func TestWindowStateGroupedProfiles(t *testing.T) {
+	const prefix = `use tauri_plugin_window_state::Builder as Layout;
+const COMMON:&str="document";
+fn main(){tauri::Builder::default().plugin(Layout::new().with_filename("layout.json").`
+	const end = `.build()).run(tauri::generate_context!()).unwrap();}`
+	for _, tc := range []struct {
+		name, option string
+		want         []string
+	}{
+		{"first part", `map_label(|key|key.split('-').next().unwrap_or(key))`, []string{`strings.Cut(label, "-")`}},
+		{"literal separator", `map_label(|label| label.split("::").next().unwrap())`, []string{`strings.Cut(label, "::")`}},
+		{"no suffix", `map_label(|label|label.strip_suffix("-115").unwrap_or(label))`, []string{`strings.CutSuffix(label, "-115")`}},
+		{"no prefix", `map_label(|key|key.strip_prefix("editor-").unwrap_or(COMMON))`, []string{`strings.CutPrefix(label, "editor-")`, `return "document"`}},
+		{"once", `map_label(|key|key.split_once('-').map(|(group,_)|group).unwrap_or(key))`, []string{`strings.Cut(label, "-")`}},
+		{"suffix", `map_label(|key|key.split_once("::").map(|(_,id)| id).unwrap_or("main"))`, []string{`strings.Cut(label, "::")`, `return "main"`}},
+		{"trim", `map_label(|k|k.trim_end_matches("-42"))`, []string{`strings.TrimSuffix(label, "-42")`}},
+		{"typed", `map_label(move |k: &str|k.trim_start_matches('장'))`, []string{`strings.TrimPrefix(label, "장")`}},
+		{"groups", `map_label(|label|match label{"a"|"b"=>COMMON,"c"=>"tools",_=>label,})`, []string{`label == "a"`, `label == "b"`, `return "document"`, `return "tools"`, `return label`}},
+		{"allow", `with_filter(|k|matches!(k,"doc"|"edit"))`, []string{`label == "doc"`, `label == "edit"`}},
+		{"list", `with_filter(|key| !["preview","splash"].contains(&key))`, []string{`label == "preview"`, `label == "splash"`}},
+		{"mixed", `map_label(|l| if l.starts_with("doc-"){l.split('-').next().unwrap()}else{l}).with_filter(|k| !matches!(k, "splash" | "loading") && k!="small")`, []string{`strings.Cut(label, "-")`, `label == "splash"`, `label != "small"`}},
+		{"missing fallback", `map_label(|x|x.strip_prefix("doc").unwrap())`, nil},
+		{"unknown separator", `map_label(|x|x.split(separator()).next().unwrap())`, nil},
+		{"unknown prefix", `map_label(|x|x.strip_prefix("a").unwrap_or(fallback()))`, nil},
+		{"empty trim", `map_label(|x|x.trim_end_matches(""))`, nil},
+		{"other tuple", `map_label(|x|x.split_once('-').map(|(first,_)|other).unwrap_or(x))`, nil},
+		{"side effect", `map_label(|k|match k{"a"=>{log(); "doc"},_=>k})`, nil},
+		{"different subject", `with_filter(|key|matches!(other,"main"))`, nil},
+		{"guard", `with_filter(|key| matches!(key,"a" if allow()))`, nil},
+		{"other entry", `with_filter(|k| ["main",unresolved()].contains(&k))`, nil},
+		{"other label", `with_filter(|k| ["main","test"].contains(&other))`, nil},
+		{"partial", `map_label(|k|k.split('-').next().unwrap()).with_filter(|k|check(k))`, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r, main := pluginApp(t, conf2(""), windowCargo, prefix+tc.option+end)
+			checkWindowWarnings(t, r, tc.want == nil)
+			if tc.want == nil {
+				for _, s := range []string{"tauriplugin.MapLabel(", "tauriplugin.FilterWindows(", "tauriplugin.StateFilename("} {
+					if strings.Contains(main, s) {
+						t.Errorf("partial state callback: %s", s)
+					}
+				}
+				return
+			}
+			for _, s := range append(tc.want, `tauriplugin.StateFilename("layout.json")`) {
+				if !strings.Contains(main, s) {
+					t.Errorf("missing %q", s)
+				}
+			}
+			switch tc.name {
+			case "mixed", "suffix", "trim", "groups":
+				vetGenerated(t, r.OutputDir)
+			}
+		})
+	}
+}

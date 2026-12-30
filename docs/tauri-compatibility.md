@@ -516,8 +516,11 @@ Version 2.6.3 tolerates a missing `update-desktop-database`.
 For `tauri-plugin-window-state`, migration recognizes a single builder with
 static state flags, file name, excluded windows and labels whose initial
 restore is skipped. It resolves simple constants and target-specific flags
-at build time. If the builder depends on application data or callbacks, set
-its options in `main.go` before running with an existing profile. A different
+at build time. A `map_label` closure can group related windows in a single
+profile. For example, `|s| s.split('-').next().unwrap_or(s)` maps both
+`editor-1` and `editor-2` to `editor` before testing the filter. Check the
+migration warnings for custom callbacks and port any omitted options in
+`main.go` before running with an existing profile. A different
 filename can cause the app to start without a saved layout.
 
 When porting code that saves a layout before hiding a window, call
@@ -1457,7 +1460,7 @@ Keep the original host, request callback and window URL.
 | `plugin-notification` | Partial | macOS native, Windows toast, Linux freedesktop; audit scheduling/channels/actions depth |
 | `plugin-global-shortcut` | Partial | Built-in. On Linux the keys come from the X server; a Wayland desktop needs a hook of `global_shortcut.SetLinuxHook` |
 | `plugin-autostart` | Partial | `tauriplugin.Autostart()` makes the same entry as Tauri, with the name of the application, so it finds the one of an earlier version made with Tauri. `pkg/plugin/autostart` names its entry after the identifier |
-| `plugin-window-state` | Partial | Migration keeps literal state flags, filenames, denylists and initial restore exclusions. For `map_label` it accepts a literal, the same label or a simple `if`/`else`. For `with_filter` and mapping conditions, use comparisons with fixed strings and `starts_with`, `ends_with` or `contains`. The filter tests the mapped label. Port other rules with `MapLabel` and `FilterWindows` before reopening an existing profile. |
+| `plugin-window-state` | Partial | Migration keeps literal state flags, filenames, denylists and initial restore exclusions. For `map_label` it accepts a literal, the same label, simple `if`/`else` or string `match` arms, a split prefix, either side of `split_once`, or stripping and trimming a fixed prefix or suffix. Filters and mapping conditions can use fixed comparisons, `matches!`, a fixed array with `contains`, and string `starts_with`, `ends_with` or `contains`. The filter tests the mapped label. Port other rules with `MapLabel` and `FilterWindows` before reopening an existing profile. |
 | `plugin-deep-link` | Partial | `tauriplugin.DeepLink()` makes the same entries in the registry and in `~/.local/share/applications` as Tauri. On Windows and Linux a URL starts a second process; add `tauriplugin.ForwardDeepLinks()` to `SingleInstance` to pass it to the first, as the feature `deep-link` of the crate does. macOS takes the schemes from the bundle |
 | `plugin-single-instance` | Partial | Simple launch callbacks keep the running app, window actions and payload. Check unsupported callback logic and version-specific forwarding behavior above. |
 | `plugin-updater` | Implemented | Minisign (Ed25519) signed updates via Tauri-format endpoints/`latest.json`; signatures are **mandatory** unless explicitly opted out via an unsafe API; keys interchangeable with `tauri signer`; updater artifacts verified in CI against tauri-plugin-updater's own code |
