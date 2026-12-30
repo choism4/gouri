@@ -408,6 +408,7 @@ func (p *normalizedCodegenPlan) useSequenceTypes() bool {
 	convert := func(rust string, typ *string) {
 		*typ = p.appWireType(rust, *typ)
 		used = used || strings.Contains(*typ, "tauricmd.")
+		p.pluginTypes = p.pluginTypes || strings.Contains(*typ, "tauriplugin.")
 		// Keep the JSON bytes of a Value when object order or exact
 		// number tokens matter, including inside collections.
 		// Generic maps close after their last value type.

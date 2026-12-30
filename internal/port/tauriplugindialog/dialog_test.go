@@ -191,7 +191,7 @@ func TestMessageArguments(t *testing.T) {
 			"`OkCustom`, `OkCancelCustom`, `YesNoCancelCustom`",
 		`{"message":"m","buttons":"OkCustom"}`:               "expected newtype variant",
 		`{"message":"m","buttons":{"OkCancelCustom":["a"]}}`: "invalid length 1, expected tuple variant MessageDialogButtons::OkCancelCustom with 2 elements",
-		`{"message":"m","buttons":{"OkCancelCustom":[]}}`:    "invalid type: unit value, expected tuple variant MessageDialogButtons::OkCancelCustom",
+		`{"message":"m","buttons":{"OkCancelCustom":[]}}`:    "invalid type: null, expected tuple variant MessageDialogButtons::OkCancelCustom",
 	} {
 		if got, _ := f.invoke(t, "message", args); !strings.HasPrefix(got, "error ") || !strings.Contains(got, want) {
 			t.Errorf("%s = %s, want %s", args, got, want)

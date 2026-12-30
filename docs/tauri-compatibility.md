@@ -1382,6 +1382,28 @@ In an async command the `Blocking` variants wait for the same results.
 `BlockingPickFiles` returns `*[]string` to preserve `null` on cancellation.
 Only frontend file commands add paths to the filesystem and asset scopes.
 
+Migration recognizes direct `DialogExt::dialog` chains in desktop setup.
+Message builders keep the title, kind, button labels and explicit parent.
+A `show` callback receives a boolean. A `show_with_result` callback can
+match built-in results or use the label from `MessageDialogResult::Custom`.
+In Go, branch on `answer.Kind` before reading `answer.Label`. A custom
+button named "No" can produce the same JSON string as the built-in No
+button.
+
+File builders keep literal filters, the initial name, directory and
+parent, and the preference for creating directories. The generated
+callback receives `*string` for a single path and `*[]string` for a
+multiple selection. Both use `nil` on cancellation. The generated app
+resolves paths at startup, including supported path lookups through
+`app.path()`. A callback can change a captured window or emit the answer
+to the frontend. Port callbacks with other work as a whole. Avoid a
+blocking picker during setup.
+
+Generated command parameters, return values and fields can use
+`tauriplugin.MessageDialogKind`, `MessageDialogButtons`, `MessageDialogResult`,
+`PickerMode` and `FileAccessMode`. The desktop plugin checks the last two
+options and ignores them when it opens the picker.
+
 Use `fs, err := tauriplugin.FSFor(window)` for `window.fs()`. Call
 `fs.Read`, `fs.ReadToString` or `fs.Open` with a `tauricmd.FilePath`.
 `tauricmd.LocalFilePath(name)` wraps a native filename and

@@ -238,7 +238,10 @@ func (p RustParam) backendType() string {
 	return ""
 }
 
-func (c RustCommand) usesPluginState() bool {
+func (c RustCommand) usesPluginSignature() bool {
+	if strings.Contains(c.GoReturn, "tauriplugin.") {
+		return true
+	}
 	for _, p := range c.InjectedParams {
 		if strings.Contains(p.backendType(), "tauriplugin.") {
 			return true

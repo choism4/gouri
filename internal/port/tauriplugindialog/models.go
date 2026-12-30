@@ -7,6 +7,7 @@
 package tauriplugindialog
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -70,7 +71,7 @@ func (b *MessageDialogButtons) UnmarshalJSON(data []byte) error {
 		if variant.name != name {
 			continue
 		}
-		b.Kind = variant.kind
+		*b = MessageDialogButtons{Kind: variant.kind}
 		switch {
 		case variant.labels == 0 && content != nil:
 			return ipc.InvalidType(content, "unit")
@@ -88,7 +89,7 @@ func (b *MessageDialogButtons) UnmarshalJSON(data []byte) error {
 			return ipc.InvalidType(content, "tuple variant")
 		}
 		if len(labels) == 0 {
-			return errors.New("invalid type: unit value, expected tuple variant MessageDialogButtons::" + name)
+			return errors.New("invalid type: null, expected tuple variant MessageDialogButtons::" + name)
 		}
 		for n := range variant.labels {
 			if n >= len(labels) {
@@ -113,3 +114,65 @@ func messageDialogResult(result rfd.MessageDialogResult) string {
 	}
 	return result.String()
 }
+
+// MarshalJSON writes the same lower-case levels accepted by the guest API.
+func (k MessageDialogKind) MarshalJSON() ([]byte, error) {
+	switch rfd.MessageLevel(k) {
+	case rfd.Info:
+		return []byte(`"info"`), nil
+	case rfd.Warning:
+		return []byte(`"warning"`), nil
+	case rfd.Error:
+		return []byte(`"error"`), nil
+	default:
+		return nil, fmt.Errorf("invalid dialog kind %d", k)
+	}
+}
+
+// MessageDialogButtons is externally tagged. A newtype variant carries a
+// single string while tuple variants carry precisely two or three labels.
+func (b MessageDialogButtons) MarshalJSON() ([]byte, error) {
+	for _, v := range buttonVariants {
+		if b.Kind != v.kind {
+			continue
+		}
+		switch v.labels {
+		case 0:
+			return json.Marshal(v.name)
+		case 1:
+			return json.Marshal(map[string]string{v.name: b.Labels[0]})
+		default:
+			return json.Marshal(map[string][]string{v.name: b.Labels[:v.labels]})
+		}
+	}
+	return nil, fmt.Errorf("invalid dialog buttons %d", b.Kind)
+}
+
+// Serde tries the unit variants before the untagged custom label. An
+// object tagged Custom is not a string and must fail the last attempt.
+func (r *MessageDialogResult) UnmarshalJSON(data []byte) error {
+	name, content, unit, err := plugincommand.Variant(data)
+	var result MessageDialogResult
+	if err == nil && content == nil {
+		switch name {
+		case "Yes":
+			result.Kind = rfd.ResultYes
+		case "No":
+			result.Kind = rfd.ResultNo
+		case "Ok":
+			result.Kind = rfd.ResultOk
+		case "Cancel":
+			result.Kind = rfd.ResultCancel
+		default:
+			if !unit {
+				return errDialogResult
+			}
+			result.Kind, result.Label = rfd.ResultCustom, name
+		}
+		*r = result
+		return nil
+	}
+	return errDialogResult
+}
+
+var errDialogResult = errors.New("data did not match any variant of untagged enum MessageDialogResult")

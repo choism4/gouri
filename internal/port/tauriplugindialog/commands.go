@@ -38,8 +38,8 @@ type OpenDialogOptions struct {
 	DefaultPath          *plugincommand.PathBuf
 	Recursive            bool
 	CanCreateDirectories *bool
-	PickerMode           *pickerMode
-	FileAccessMode       *fileAccessMode
+	PickerMode           *PickerMode
+	FileAccessMode       *FileAccessMode
 }
 
 func (o *OpenDialogOptions) UnmarshalJSON(data []byte) error {
@@ -73,17 +73,17 @@ func (o *SaveDialogOptions) UnmarshalJSON(data []byte) error {
 	)
 }
 
-// pickerMode is PickerMode and fileAccessMode is FileAccessMode, both of src/lib.rs.
+// PickerMode and FileAccessMode are checked even on a desktop that ignores them.
 type (
-	pickerMode     string
-	fileAccessMode string
+	PickerMode     string
+	FileAccessMode string
 )
 
-func (m *pickerMode) UnmarshalJSON(data []byte) error {
+func (m *PickerMode) UnmarshalJSON(data []byte) error {
 	return plugincommand.DecodeUnit(data, (*string)(m), "document", "media", "image", "video")
 }
 
-func (m *fileAccessMode) UnmarshalJSON(data []byte) error {
+func (m *FileAccessMode) UnmarshalJSON(data []byte) error {
 	return plugincommand.DecodeUnit(data, (*string)(m), "copy", "scoped")
 }
 

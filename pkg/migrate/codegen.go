@@ -481,6 +481,7 @@ type normalizedCodegenPlan struct {
 	declaredTypes map[string]bool
 	unresolved    []string
 	channelID     bool
+	pluginTypes   bool
 	warnings      []string
 }
 
@@ -929,7 +930,7 @@ func generateBackendGoWithFallback(
 	if appCommands {
 		buf.WriteString("\t\"github.com/choism4/gouri/pkg/core\"\n")
 	}
-	if appCommands && slices.ContainsFunc(plan.commands, RustCommand.usesPluginState) {
+	if appCommands && (plan.pluginTypes || slices.ContainsFunc(plan.commands, RustCommand.usesPluginSignature)) {
 		buf.WriteString("\t\"github.com/choism4/gouri/pkg/tauriplugin\"\n")
 	}
 	if needsArgs {
@@ -1323,7 +1324,7 @@ func generateBackendTests(pkgName string, structs []RustStruct, enums []RustEnum
 	if inputs.target {
 		buf.WriteString("\"runtime\"\n")
 	}
-	if appCommands && slices.ContainsFunc(plan.commands, RustCommand.usesPluginState) {
+	if appCommands && slices.ContainsFunc(plan.commands, RustCommand.usesPluginSignature) {
 		buf.WriteString("\t\"github.com/choism4/gouri/pkg/tauriplugin\"\n")
 	}
 	if appCommands && !needsJSON && slices.ContainsFunc(plan.commands, RustCommand.hasBackendArgs) {

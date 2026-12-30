@@ -19,6 +19,8 @@ func DialogFor(app Manager) (*DialogService, error) {
 
 type (
 	DialogService        = dialog.Dialog
+	PickerMode           = dialog.PickerMode
+	FileAccessMode       = dialog.FileAccessMode
 	DialogParent         = dialog.DialogParent
 	MessageDialogBuilder = dialog.MessageDialogBuilder
 	FileDialogBuilder    = dialog.FileDialogBuilder

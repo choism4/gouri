@@ -45,6 +45,8 @@ func tauriWindowName(path string) string {
 		return "ProgressBarState"
 	case "tauri::WebviewUrl", "tauri::utils::config::WebviewUrl", "tauri_utils::config::WebviewUrl":
 		return "WebviewUrl"
+	case "tauri_plugin_dialog::MessageDialogKind", "tauri_plugin_dialog::MessageDialogButtons", "tauri_plugin_dialog::MessageDialogResult", "tauri_plugin_dialog::PickerMode", "tauri_plugin_dialog::FileAccessMode":
+		return strings.TrimPrefix(path, "tauri_plugin_dialog::")
 	case "tauri_plugin_fs::FilePath", "tauri_plugin_dialog::FilePath":
 		return "FilePath"
 	case "tauri_plugin_fs::SafeFilePath":
@@ -101,6 +103,8 @@ func windowBinding(rust string, resolve func(string) string) string {
 		return "uint"
 	case "ProgressBarStatus", "WebviewUrl", "WindowEffect", "WindowEffectState", "SafePathBuf", "CursorIcon", "UserAttentionType", "Theme", "TitleBarStyle":
 		return "string"
+	case "MessageDialogKind", "MessageDialogButtons", "MessageDialogResult", "PickerMode", "FileAccessMode":
+		return "tauriplugin." + name
 	case "FilePath", "SafeFilePath", "Monitor", "Rect", "WindowEffectsConfig", "JSImage", "ProgressBarState", "BaseDirectory", "Size", "Position", "PixelUnit", "WindowSizeConstraints", "EventTarget", "Color":
 		return "tauricmd." + name
 	}
