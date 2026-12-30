@@ -62,9 +62,21 @@
   // ---- Mouse: click, double-click, context menu ---------------------------
   // Any press that reaches the page, whatever its target. The harness uses it
   // to tell input that never arrived from a click handler that never ran.
+  var fiActive = false;
   document.addEventListener("pointerdown", function (e) {
-    obs("page.pointerdown", { button: e.button, trusted: e.isTrusted, target: e.target && e.target.id || "" });
+    var tid = e.target && e.target.id || "";
+    if (tid === "file-input") { fiActive = true; }
+    obs("page.pointerdown", { button: e.button, trusted: e.isTrusted, target: tid, x: e.clientX, y: e.clientY, hasFocus: document.hasFocus(), pt: performance.now() });
   }, true);
+  ["pointerup", "mousedown", "mouseup", "click"].forEach(function (type) {
+    document.addEventListener(type, function (e) {
+      var tid = e.target && e.target.id || "";
+      if (fiActive || tid === "file-input") {
+        obs("file.probe." + type, { button: e.button, buttons: e.buttons, detail: e.detail, trusted: e.isTrusted, target: tid, x: e.clientX, y: e.clientY, hasFocus: document.hasFocus(), pt: performance.now() });
+        if (type === "click") { fiActive = false; }
+      }
+    }, true);
+  });
   var ct = $("#click-target");
   ["mousedown", "mouseup", "click", "dblclick", "contextmenu", "auxclick"].forEach(function (type) {
     ct.addEventListener(type, function (e) {
@@ -185,10 +197,10 @@
 
   // ---- File input -------------------------------------------------------------
   var fi = $("#file-input");
-  fi.addEventListener("click", function (e) { obs("file.click", { trusted: e.isTrusted }); });
-  fi.addEventListener("cancel", function () { obs("file.cancel", { files: fi.files.length }); });
+  fi.addEventListener("click", function (e) { obs("file.click", { trusted: e.isTrusted, hasFocus: document.hasFocus(), pt: performance.now() }); });
+  fi.addEventListener("cancel", function () { obs("file.cancel", { files: fi.files.length, hasFocus: document.hasFocus(), pt: performance.now() }); });
   fi.addEventListener("change", function () {
-    obs("file.change", { files: Array.prototype.map.call(fi.files, function (f) { return f.name; }) });
+    obs("file.change", { files: Array.prototype.map.call(fi.files, function (f) { return f.name; }), pt: performance.now() });
   });
 
   // ---- target=_blank link -------------------------------------------------------

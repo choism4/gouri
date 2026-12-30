@@ -440,9 +440,22 @@ func TestMenuAccelerator(t *testing.T) {
 func TestFileInputDialogCancel(t *testing.T) {
 	guitest.Require(t)
 	a := Launch(t)
+	logProbe := func(phase string) {
+		data, err := a.Call("main", "probe-state", nil)
+		if err != nil {
+			t.Logf("PROBE[%s] %s err=%v", time.Now().Format("15:04:05.000"), phase, err)
+			return
+		}
+		t.Logf("PROBE[%s] %s %s", time.Now().Format("15:04:05.000"), phase, string(data))
+	}
 	since := a.Mark()
-	a.Click("main", "#file-input", osinput.Left, 1)
-	a.WaitObsSince(since, "main", "file.click", nil, 5*time.Second)
+	t.Logf("PROBE[%s] clicking #file-input", time.Now().Format("15:04:05.000"))
+	p := a.Click("main", "#file-input", osinput.Left, 1)
+	t.Logf("PROBE[%s] clicked #file-input at (%.1f,%.1f) css=(%.1f,%.1f %.1fx%.1f)", time.Now().Format("15:04:05.000"), p.X, p.Y, p.CSS.X, p.CSS.Y, p.CSS.W, p.CSS.H)
+	if _, ok := a.ObsSeen(since, "main", "file.click", 5*time.Second); !ok {
+		logProbe("file.click-timeout")
+		t.Fatalf("timed out after 5s waiting for page event \"file.click\" in window \"main\"")
+	}
 	// The modal chooser takes key focus away from the page.
 	Eventually(t, 10*time.Second, "native file chooser to take focus", func() bool {
 		if a.Geometry("main").Focused {
@@ -457,16 +470,35 @@ func TestFileInputDialogCancel(t *testing.T) {
 		}
 		return ready
 	})
+	t.Logf("PROBE[%s] chooser-ready; sleeping 700ms", time.Now().Format("15:04:05.000"))
 	// Give the focused panel time to finish its presentation animation.
 	// Send exactly one Escape, then require both focus and the cancel event.
 	time.Sleep(700 * time.Millisecond)
+	logProbe("before-escape")
 	if err := a.In.Press(osinput.KeyEscape, 0); err != nil {
 		t.Fatal(err)
 	}
-	Eventually(t, 10*time.Second, "focus back after cancelling chooser", func() bool {
-		return a.Geometry("main").Focused
-	})
-	a.WaitObsSince(since, "main", "file.cancel", nil, 5*time.Second)
+	t.Logf("PROBE[%s] sent Escape", time.Now().Format("15:04:05.000"))
+	deadline := time.Now().Add(10 * time.Second)
+	loggedAfterEsc := false
+	for !a.Geometry("main").Focused {
+		if !loggedAfterEsc && time.Since(deadline.Add(-10*time.Second)) > 500*time.Millisecond {
+			loggedAfterEsc = true
+			logProbe("500ms-after-escape")
+		}
+		if time.Now().After(deadline) {
+			logProbe("focus-timeout-before-wait")
+			time.Sleep(2 * time.Second)
+			logProbe("focus-timeout-plus-2s")
+			t.Fatalf("timed out after 10s waiting for focus back after cancelling chooser")
+		}
+		time.Sleep(150 * time.Millisecond)
+	}
+	t.Logf("PROBE[%s] focus-returned", time.Now().Format("15:04:05.000"))
+	if _, ok := a.ObsSeen(since, "main", "file.cancel", 5*time.Second); !ok {
+		logProbe("file.cancel-timeout")
+		t.Fatalf("timed out after 5s waiting for page event \"file.cancel\" in window \"main\"")
+	}
 	if _, changed := a.ObsSeen(since, "main", "file.change", 300*time.Millisecond); changed {
 		t.Fatal("file input reported a selection after cancel")
 	}

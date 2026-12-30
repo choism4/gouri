@@ -65,6 +65,11 @@ type harness struct {
 }
 
 func (h *harness) write(v any) {
+	if m, ok := v.(map[string]any); ok {
+		if _, has := m["ts"]; !has {
+			m["ts"] = time.Now().Format("15:04:05.000")
+		}
+	}
 	line, err := json.Marshal(v)
 	if err != nil {
 		h.logger.Error("marshal_output_failed", "error", err.Error())
@@ -175,6 +180,8 @@ func (h *harness) handleCommand(cmd command) (any, error) {
 		return h.geometry(label)
 	case "file-chooser-ready":
 		return fileChooserReady()
+	case "probe-state":
+		return probeState()
 	case "content-rect":
 		return rectReply(h.contentRect(label))
 	case "view-rect":
@@ -254,8 +261,10 @@ func (h *harness) handleCommand(cmd command) (any, error) {
 		_, err := h.app.CreateWindow(opts)
 		return nil, err
 	case "quit":
+		h.native("quit-requested", map[string]any{"ts": time.Now().Format("15:04:05.000")})
 		go func() {
 			time.Sleep(50 * time.Millisecond)
+			h.native("calling-quit", map[string]any{"ts": time.Now().Format("15:04:05.000")})
 			h.app.Quit()
 		}()
 		return nil, nil
