@@ -249,8 +249,8 @@ func (a *App) shutdown() {
 			if head := crashHead(a.stderr.String()); head != "" {
 				a.t.Logf("---- harness app crash ----\n%s", head)
 			}
-			a.t.Logf("---- harness app stderr (tail) ----\n%s", tail(a.stderr.String(), 6000))
 		}
+		a.t.Logf("---- harness app stderr (tail) ----\n%s", tail(a.stderr.String(), 6000))
 		a.mu.Lock()
 		var b strings.Builder
 		start := 0

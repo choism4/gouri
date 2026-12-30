@@ -9,7 +9,10 @@ package macos
 
 import (
 	"errors"
+	"fmt"
+	"os"
 	"sync"
+	"time"
 	"unsafe"
 
 	"github.com/choism4/gouri/internal/port/sys/objc"
@@ -261,6 +264,24 @@ func sendApplicationEvent(self o.ID, cmd o.SEL, event o.ID) {
 			e.deltaX, e.deltaY = get[float64](native, "deltaX"), get[float64](native, "deltaY")
 		case 1, 2, 3, 4, 25, 26:
 			e.button = uint32(get[int](native, "buttonNumber"))
+		case 10, 11, 12:
+			keyCode := get[uint16](native, "keyCode")
+			clsOf := func(id ID) string {
+				if id == 0 {
+					return ""
+				}
+				return objc.GoString(send(id, "className"))
+			}
+			win := ID(send(native, "window"))
+			keyWin := ID(send(ID(self), "keyWindow"))
+			modalWin := ID(send(ID(self), "modalWindow"))
+			var fr ID
+			if keyWin != 0 {
+				fr = ID(send(keyWin, "firstResponder"))
+			}
+			_, _ = fmt.Fprintf(os.Stderr, "[%s] KEY type=%d code=%d flags=0x%x active=%v win=%s keyWin=%s fr=%s modal=%s\n",
+				time.Now().Format("15:04:05.000"), e.kind, keyCode, uint64(e.flags),
+				get[bool](ID(self), "isActive"), clsOf(win), clsOf(keyWin), clsOf(fr), clsOf(modalWin))
 		}
 		s.sendEvent(e, func() {
 			if window := send(ID(self), "keyWindow"); window != 0 {
