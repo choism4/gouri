@@ -15,6 +15,10 @@ func TestImportedScalarBindings(t *testing.T) {
  use std::path::PathBuf as Target;
  use tauri::Url as Link;
  use uuid::Uuid as Id;
+ use chrono::{NaiveDate as Day, naive::NaiveTime as Clock};
+ #[tauri::command] fn calendar(input: Vec<Option<Day>>)->Vec<Option<Day>> {input}
+ #[tauri::command] fn calendar_time(input: Lookup<Day,Clock>)->Lookup<Day,Clock> {input}
+ #[tauri::command] fn meeting(input: chrono::NaiveDateTime)->chrono::NaiveDateTime {input}
  type Identifier=Id;
  type LocalName=Filename;
  type Code=Port;
@@ -33,18 +37,21 @@ func TestImportedScalarBindings(t *testing.T) {
  #[tauri::command] fn ports(input: Lookup<Port,Address>)->Lookup<Port,Address>{input}
  `, false)
 	want := map[string][2]string{
-		"total":     {"json.Number", ""},
-		"addresses": {"tauricmd.IPSet", "IpAddr"},
-		"hosts":     {"[]tauricmd.SocketSet", "SocketAddrV6"},
-		"rows":      {"map[string][]Identifier", "IpAddr:UuidBefore120"},
-		"locations": {"map[string]*string", "Url:PathBuf"},
-		"ids":       {"[]tauricmd.Uint128", ""},
-		"files":     {"tauricmd.ByteStringSet[tauricmd.OSString]", ""},
-		"label":     {"*tauricmd.CString", ""},
-		"bytes":     {"tauricmd.ByteStringMap[tauricmd.CString,tauricmd.Bytes]", ""},
-		"paths":     {"tauricmd.ByteStringMap[tauricmd.OSString,Code]", "u16"},
-		"counts":    {"map[json.Number]uint", "u16"},
-		"ports":     {"tauricmd.BTreeMap[uint,string]", "u16:IpAddr"},
+		"total":         {"json.Number", ""},
+		"calendar":      {"[]*string", "NaiveDate"},
+		"calendar_time": {"map[string]string", "NaiveDate:NaiveTime"},
+		"meeting":       {"string", "NaiveDateTime"},
+		"addresses":     {"tauricmd.IPSet", "IpAddr"},
+		"hosts":         {"[]tauricmd.SocketSet", "SocketAddrV6"},
+		"rows":          {"map[string][]Identifier", "IpAddr:UuidBefore120"},
+		"locations":     {"map[string]*string", "Url:PathBuf"},
+		"ids":           {"[]tauricmd.Uint128", ""},
+		"files":         {"tauricmd.ByteStringSet[tauricmd.OSString]", ""},
+		"label":         {"*tauricmd.CString", ""},
+		"bytes":         {"tauricmd.ByteStringMap[tauricmd.CString,tauricmd.Bytes]", ""},
+		"paths":         {"tauricmd.ByteStringMap[tauricmd.OSString,Code]", "u16"},
+		"counts":        {"map[json.Number]uint", "u16"},
+		"ports":         {"tauricmd.BTreeMap[uint,string]", "u16:IpAddr"},
 	}
 	for i := range scan.Commands {
 		scan.Commands[i].uuidHint = "UuidBefore120"

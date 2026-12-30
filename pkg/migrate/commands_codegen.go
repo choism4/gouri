@@ -496,6 +496,12 @@ func stringScalarHint(rust string) string {
 		return "Url"
 	case "Uuid", "uuid::Uuid":
 		return "Uuid"
+	case "NaiveDate", "chrono::NaiveDate", "chrono::naive::NaiveDate":
+		return "NaiveDate"
+	case "NaiveTime", "chrono::NaiveTime", "chrono::naive::NaiveTime":
+		return "NaiveTime"
+	case "NaiveDateTime", "chrono::NaiveDateTime", "chrono::naive::NaiveDateTime":
+		return "NaiveDateTime"
 	}
 	name = strings.TrimPrefix(strings.TrimPrefix(name, "std::net::"), "core::net::")
 	switch name {

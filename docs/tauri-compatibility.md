@@ -615,6 +615,11 @@ version runs on the main thread, and showing a popup menu is asynchronous.
 If you keep a previous `main.go`, pass the synchronous command names to
 `gourirt.WithMainThreadCommands`.
 
+A command that takes a chrono `NaiveDate`, `NaiveTime` or `NaiveDateTime`
+receives a validated, normalized string in Go. For example, `"8:03"`
+becomes `"08:03:00"`. A combined date and time needs a capital `T` and
+a seconds field. These rules apply to chrono's default serde representation.
+
 The generated handlers decode named arguments in declaration order. Missing
 required values, null, a key in the wrong case and an out-of-range integer
 can produce different errors. Test invalid calls as well as successful ones.

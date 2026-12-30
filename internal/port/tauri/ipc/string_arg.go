@@ -44,6 +44,8 @@ func stringArgument(value any, hint string) (string, error) {
 		return "", InvalidType(value, stringExpectation(hint))
 	}
 	switch hint {
+	case "NaiveDate", "NaiveTime", "NaiveDateTime":
+		return chronoArgument(text, hint)
 	case "char":
 		_, err := rustChar(text)
 		return text, err
@@ -129,6 +131,12 @@ func compareSocket(a, b netip.AddrPort) int {
 
 func stringExpectation(hint string) string {
 	switch hint {
+	case "NaiveDate":
+		return "a formatted date string"
+	case "NaiveTime":
+		return "a formatted time string"
+	case "NaiveDateTime":
+		return "a formatted date and time string"
 	case "char":
 		return "a character"
 	case "PathBuf", "SafePathBuf":
