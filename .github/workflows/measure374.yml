@@ -1,0 +1,38 @@
+name: Measure return to the first display (temporary)
+on:
+  push:
+    branches: [loop/374-rate-measurement]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  record:
+    runs-on: windows-latest
+    timeout-minutes: 29
+    strategy:
+      fail-fast: false
+      matrix:
+        sample: [1, 2, 3]
+    env:
+      CGO_ENABLED: '0'
+      GOURI_GUI_TESTS: '1'
+      PARITY_RUNS: '24'
+      PARITY_ONLY: ^dpi-two-displays$
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: parity-apps-windows-latest
+          run-id: 52820538063
+          github-token: ${{ github.token }}
+      - shell: bash
+        run: mkdir -p parity-out && tar -xf parity-apps.tar -C parity-out
+      - shell: pwsh
+        run: ./scripts/windows_virtual_display.ps1
+      - shell: bash
+        run: bash scripts/parity.sh record parity-out
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rows-${{ matrix.sample }}
+          path: parity-out/traces/*.json
