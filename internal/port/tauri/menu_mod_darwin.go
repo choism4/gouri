@@ -19,10 +19,13 @@ var showContextMenuForNSView = macos.ShowContextMenuForNSView
 
 type macosMenus struct{ *macos.Backend }
 
-func newMenuSystem(*AppHandle) (menuSystem, error) {
+func newMenuSystem(h *AppHandle) (menuSystem, error) {
 	b, err := macos.New()
 	if err != nil {
 		return nil, err
+	}
+	if ctx := h.manager().context; ctx != nil && coreAtLeast13(ctx.TauriCrateVersion) {
+		b = b.WithMuda022Icons()
 	}
 	return macosMenus{b}, nil
 }

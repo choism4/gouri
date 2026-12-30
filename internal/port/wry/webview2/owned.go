@@ -7,6 +7,8 @@
 
 package webview2
 
+import "unsafe"
+
 // Owned is one reference to a COM object. Copies of the value are the same
 // reference: whichever is released first gives it back, the others do nothing. The
 // zero value is empty.
@@ -39,6 +41,19 @@ func (o Owned[T]) Get() T {
 		panic("webview2: use of a released COM reference")
 	}
 	return o.ref.object
+}
+
+// BorrowedPointer returns the COM interface pointer while this reference
+// is live. It does not retain the object. Empty references and objects
+// without a native COM representation return zero.
+func (o Owned[T]) BorrowedPointer() uintptr {
+	if o.IsEmpty() {
+		return 0
+	}
+	if p, ok := any(o.Get()).(interface{ Pointer() unsafe.Pointer }); ok {
+		return uintptr(p.Pointer())
+	}
+	return 0
 }
 
 // Clone returns a new reference, or an empty one if o is empty.

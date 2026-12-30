@@ -456,6 +456,13 @@ func TestDelegateClass(t *testing.T) {
 	})
 }
 
+func TestIconMuda022OnAppKit(t *testing.T) {
+	guitest.Require(t)
+	onMainThread(t, func(t testing.TB, b *Backend) {
+		b.kit.pool(func() { checkModernMenuImages(t, b) })
+	})
+}
+
 func TestStructsAndDispatch(t *testing.T) {
 	onMainThread(t, func(t testing.TB, b *Backend) {
 		b.kit.pool(func() {

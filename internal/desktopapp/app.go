@@ -237,6 +237,14 @@ func (a *App) options(serve Serve) (desktopadapter.Options, error) {
 		Connect: []func(*tauri.Builder, *tauri.Context, desktopadapter.Application) (*tauri.Builder, error){
 			func(b *tauri.Builder, c *tauri.Context, app desktopadapter.Application) (*tauri.Builder, error) {
 				converted = app
+				// AppHandle::restart on the event thread cannot wait for the
+				// event loop. It can even run before adapter build completes.
+				c.RestartAndExit = func(env tauriutils.Env) {
+					if err := desktopadapter.Restart(env, app.TauriCrateVersion); err != nil {
+						slog.Error("failed to restart app", "error", err)
+					}
+					endProcess(0)
+				}
 				configured, err := a.set.startup.apply(b)
 				if err != nil {
 					return nil, err

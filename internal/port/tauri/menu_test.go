@@ -1127,3 +1127,123 @@ func TestPredefinedMenuByName(t *testing.T) {
 		t.Fatal("unknown menu name accepted")
 	}
 }
+
+func TestMenuItemHandlers(t *testing.T) {
+	guitest.Headless(t, "the fake runtime and menu system only record calls")
+	s := newMenuApp(t, muda.TargetOSMacOS)
+	defer s.end()
+	app := s.app.AppHandle()
+	m := &app.manager().Menu
+	var got []string
+	var borrowed *MenuItem
+	var kept *MenuItem
+	item, err := NewMenuItemBuilderWithID("pick", "Choose").
+		Handler(func(*MenuItem, MenuEvent) { t.Fatal("an earlier setter survived") }).
+		Handler(func(i *MenuItem, e MenuEvent) {
+			borrowed = i
+			if i.ID() != e.ID || i.AppHandle() != app {
+				t.Error("wrong menu item")
+			}
+			if err := i.SetText("Selected"); err != nil {
+				t.Fatal(err)
+			}
+			kept = i.Clone()
+			got = append(got, "item")
+			// These listeners participate in the very same event. Neither
+			// registration can run under the menu manager lock.
+			app.OnMenuEvent(func(_ *AppHandle, e MenuEvent) { got = append(got, "app:"+e.ID) })
+			app.GetWindow("main").OnMenuEvent(func(_ *Window, e MenuEvent) { got = append(got, "win:"+e.ID) })
+		}).Build(app)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner := item.Clone()
+	item.Close()
+	m.dispatch(app, MenuEvent{ID: "pick"})
+	if !slices.Equal(got, []string{"item", "app:pick", "win:pick"}) || borrowed == nil || kept == nil {
+		t.Fatal(got)
+	}
+	if borrowed.Clone() != nil {
+		t.Fatal("callback retained the borrowed handle")
+	}
+	if label, err := owner.Text(); err != nil || label != "Selected" {
+		t.Fatal(label, err)
+	}
+	owner.Close()
+	kept.Close()
+	if len(m.itemListeners) != 0 {
+		t.Fatal("retained the last reference")
+	}
+	got = nil
+	m.dispatch(app, MenuEvent{ID: "pick"})
+	if !slices.Equal(got, []string{"app:pick", "win:pick"}) {
+		t.Fatal(got)
+	}
+}
+
+func TestMenuItemHandlerReplacement(t *testing.T) {
+	guitest.Headless(t, "fake menus and event delivery, no application is shown")
+	s := newMenuApp(t, muda.TargetOSMacOS)
+	defer s.end()
+	app := s.app.AppHandle()
+	m := &app.manager().Menu
+	old, err := NewCheckMenuItemBuilderWithID("pick", "Old").Handler(func(*CheckMenuItem, MenuEvent) { t.Fatal("called the old item") }).Build(app)
+	if err != nil {
+		t.Fatal(err)
+	}
+	clicked := 0
+	next, err := NewIconMenuItemBuilderWithID("pick", "New").NativeIcon(NativeIconAdd).
+		Handler(func(i *IconMenuItem, e MenuEvent) {
+			if text, err := i.Text(); text != "New" || err != nil || i.ID() != e.ID {
+				t.Fatalf("wrong item: %s %v", text, err)
+			}
+			clicked++
+		}).Build(app)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stale := m.itemListeners["pick"]
+	old.Close()
+	m.dispatch(app, MenuEvent{ID: "pick"})
+	next.Close()
+	// Simulate a handler copied for dispatch just before the final Close.
+	stale.call(MenuEvent{ID: "pick"})
+	if clicked != 1 || len(m.itemListeners) != 0 {
+		t.Fatal(clicked, len(m.itemListeners))
+	}
+}
+
+func TestMenuItemHandlerDuringClose(t *testing.T) {
+	guitest.Headless(t, "the event loop and items use in-memory fakes")
+	s := newMenuApp(t, muda.TargetOSMacOS)
+	defer s.end()
+	app := s.app.AppHandle()
+	m := &app.manager().Menu
+	entered, ok, done := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	item, err := NewCheckMenuItemBuilder("Visible").Checked(false).Handler(func(i *CheckMenuItem, e MenuEvent) {
+		close(entered)
+		<-ok
+		if err := i.SetChecked(true); err != nil {
+			t.Error(err)
+		}
+		if v, err := i.IsChecked(); !v || err != nil {
+			t.Error(v, err)
+		}
+	}).Build(app)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := item.ID()
+	go func() { defer close(done); m.dispatch(app, MenuEvent{ID: id}) }()
+	select {
+	case <-entered:
+	case <-done:
+		t.Fatal("automatic ID missed the callback")
+	}
+	item.Close()
+	close(ok)
+	<-done
+	if len(m.itemListeners) != 0 {
+		t.Fatal("retained the callback after dispatch")
+	}
+}

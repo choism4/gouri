@@ -8,7 +8,7 @@ import (
 // A setup argument is an App. Its handle has the same theme and device
 // controls, but the macOS activation and dock setters return a Result on
 // the handle only. Preserve that distinction at the call site.
-var appControlCall = regexp.MustCompile(`\b([a-zA-Z_]\w*)\s*\.\s*(?:(handle)\s*\(\s*\)\s*\.\s*)?(set_theme|set_device_event_filter|set_activation_policy|set_dock_visibility|show|hide)\s*\(`)
+var appControlCall = regexp.MustCompile(`\b([a-zA-Z_]\w*)\s*\.\s*(?:(handle)\s*\(\s*\)\s*\.\s*)?(set_theme|set_device_event_filter|set_activation_policy|set_dock_visibility|request_restart|restart|show|hide)\s*\(`)
 
 func (p *setupParser) appControl(stmt string) string {
 	if decl := setupLet.FindStringSubmatch(stmt); decl != nil && decl[1] == "_" {
@@ -61,7 +61,7 @@ func (p *setupParser) appControl(stmt string) string {
 		default:
 			return ""
 		}
-		mac, fallible = true, m[2] != ""
+		mac, fallible = true, p.pluginConfig != nil || m[2] != ""
 	case "set_dock_visibility":
 		if len(args) != 1 {
 			return ""
@@ -71,7 +71,12 @@ func (p *setupParser) appControl(stmt string) string {
 			return ""
 		}
 		call = "handle.SetDockVisibility(" + visible + ")"
-		mac, fallible = true, m[2] != ""
+		mac, fallible = true, p.pluginConfig != nil || m[2] != ""
+	case "request_restart", "restart":
+		if len(args) != 0 || p.pluginConfig == nil && m[2] == "" {
+			return ""
+		}
+		call = "if err:=handle." + rustIdentToGoPascal(m[3]) + "();err!=nil{return err}"
 	case "show", "hide":
 		if len(args) != 0 {
 			return ""

@@ -127,7 +127,15 @@ func (m *Submenu) SetAsHelpMenuForNSApp() error {
 }
 
 // SetIcon changes this submenu icon or removes it.
-func (m *Submenu) SetIcon(icon *image.Image) error { return setItemIcon(&m.menuHandle, icon) }
+func (m *Submenu) SetIcon(icon *image.Image) error { return setItemIcon(&m.menuHandle, icon, false) }
+
+// SetIconTemplated replaces the icon and enables template drawing on macOS.
+func (m *Submenu) SetIconTemplated(icon *image.Image) error {
+	return setItemIcon(&m.menuHandle, icon, true)
+}
+
+// IconIsTemplate reports whether macOS template drawing was requested.
+func (m *Submenu) IconIsTemplate() (bool, error) { return itemIconIsTemplate(&m.menuHandle) }
 
 // SetNativeIcon changes this submenu icon to a native image or removes it. It does nothing on Windows and
 // Linux.

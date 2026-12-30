@@ -104,3 +104,30 @@ func setParent(child, parent uintptr) error {
 	_, _, _ = win32.ProcSetParent.Call(child, parent)
 	return nil
 }
+
+func platformWebview(view tauri.PlatformWebview) PlatformWebview {
+	if native, ok := view.Inner.(tauriruntimewry.WebviewWindows); ok {
+		return PlatformWebview{Controller: borrowCOM(native.Controller), Environment: borrowCOM(native.Environment)}
+	}
+	return PlatformWebview{Controller: address(view.Controller), Environment: address(view.Environment)}
+}
+
+// The dispatcher holds both COM references until the callback returns.
+func borrowCOM(value any) uintptr {
+	if obj, ok := value.(interface{ BorrowedPointer() uintptr }); ok {
+		return obj.BorrowedPointer()
+	}
+	return 0
+}
+
+// OwnerRaw sets the native HWND that owns this top-level window.
+// Keep the handle valid until Build returns. Use only trusted native handles.
+func (b *WebviewWindowBuilder) OwnerRaw(owner uintptr) *WebviewWindowBuilder {
+	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder { return w.OwnerRaw(owner) })
+}
+
+// ParentRaw creates a child window in the given HWND.
+// Keep the handle valid until Build returns. Use only trusted native handles.
+func (b *WebviewWindowBuilder) ParentRaw(parent uintptr) *WebviewWindowBuilder {
+	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder { return w.ParentRaw(parent) })
+}

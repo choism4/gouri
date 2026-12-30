@@ -25,9 +25,11 @@ func TestBuilderMenuHandlers(t *testing.T) {
 		{`.on_menu_event(|handle, e| match e.id().as_ref() {
   "show" => { if let Some(w)=handle.get_webview_window("main") { let _ = w.show(); w.set_focus().unwrap(); } }
   "update" => { let _ = handle.emit("signal","바꾸기"); },
+  "relaunch"=>handle.request_restart(),
+  "now"=>handle.restart(),
   "quit"=>handle.exit(0),
   _=>{}
- })`, []string{"switch id", `case "show":`, `app.WebviewWindow("main")`, "window.Show()", "window.SetFocus()", `case "update":`, `app.Emit("signal", "바꾸기")`, `case "quit":`, "app.Exit(0)"}},
+ })`, []string{"switch id", `case "show":`, `app.WebviewWindow("main")`, "window.Show()", "window.SetFocus()", `case "update":`, `app.Emit("signal", "바꾸기")`, `case "relaunch":`, "gourirt.RequestRestart(app)", `case "now":`, "gourirt.Restart(app)", `case "quit":`, "app.Exit(0)"}},
 	}
 	for _, tt := range cases {
 		r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, menuHandlersSource(tt.code))
@@ -52,6 +54,8 @@ func TestUnknownMenuHandlerKeepsOrder(t *testing.T) {
 		`match e.id().as_ref(){"a" if ok()=>a.exit(0),_=>{}}`,
 		`if let Some(w)=a.get_webview_window("main"){let _=other.show();}`,
 		`a.exit(code());`,
+		`a.request_restart(false);`,
+		`other.request_restart();`,
 		`let _=a.emit("picked",()); arbitrary()`,
 	} {
 		s := `.on_menu_event(|a,e|{let _=a.emit("picked", e.id().as_ref());}).on_menu_event(|a,e|{` + bad + `})`

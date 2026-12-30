@@ -99,6 +99,11 @@ type AppHandle interface {
 	Hide() error
 	Exit(code int32) error
 	RequestRestart() error
+	// Restart ends a standalone desktop process. From the UI thread it
+	// cleans up and relaunches immediately, skipping exit events. From
+	// another goroutine it waits for the event loop to finish. Use
+	// RequestRestart if the calling goroutine needs to continue.
+	Restart() error
 	// CleanupBeforeExit releases native resources before an immediate
 	// process exit. Do not call more desktop APIs after it returns. Normal
 	// shutdown through Exit or RequestRestart already performs cleanup.
@@ -115,6 +120,27 @@ func AppHandleFor(source any) (AppHandle, error) {
 		return nil, errors.New("app handle: application is not running")
 	}
 	return appHandle{m.AppHandle()}, nil
+}
+
+// RequestRestart queues a restart from a running application or a native
+// callback such as MenuApp or TrayApp. As with AppHandle.RequestRestart,
+// the exit events and cleanup run on the event loop before the next launch.
+func RequestRestart(source any) error {
+	h, err := AppHandleFor(source)
+	if err != nil {
+		return err
+	}
+	return h.RequestRestart()
+}
+
+// Restart is the non-returning counterpart of RequestRestart for native
+// callbacks. It returns an error for a missing application.
+func Restart(source any) error {
+	h, err := AppHandleFor(source)
+	if err != nil {
+		return err
+	}
+	return h.Restart()
 }
 
 // AppHandleFromContext resolves a tauri::AppHandle argument using the

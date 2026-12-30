@@ -27,7 +27,7 @@ fn flush(request:tauri::ipc::Request<'_>){}
 fn run() {
  let local=Extension::new(NOTES)
    .js_init_script_on_all_frames(r#"window.notes = { mode: "native" };"#)
-   .setup(|_app,_api|Ok(()))
+   .setup(|app,api|install_notes(app,api))
    .invoke_handler(tauri::generate_handler![#![plugin(notes)] notes::read,flush])
    .build();
  tauri::Builder::default()
@@ -354,4 +354,374 @@ chooser={package="tauri-plugin-dialog",version="2"}`, `
 		}
 	}
 	vetGenerated(t, report.OutputDir)
+}
+
+func TestSetupPluginRemovalAndReplacement(t *testing.T) {
+	const conf = `{"identifier":"org.example.host","app":{"windows":[{"label":"before","create":false},{"label":"after","create":false}]}}`
+	const cargo = `[package]
+name="reader"
+version="1.0.0"
+[dependencies]
+tauri="2"`
+	const source = `fn reader()->tauri::plugin::TauriPlugin<tauri::Wry>{
+  tauri::plugin::Builder::new("reader").js_init_script("window.original=true").build()
+}
+const ID:&str="reader";
+fn main(){
+ tauri::Builder::default().plugin(reader()).setup(|app|{
+  tauri::WebviewWindowBuilder::from_config(app,&app.config().app.windows[0])?.build()?;
+  let _=app.handle().remove_plugin(ID);
+  app.handle().plugin_boxed(Box::new(reader()))?;
+  tauri::WebviewWindowBuilder::from_config(app,&app.config().app.windows[1])?.build()?;
+  app.handle().remove_plugin("reader");
+  Ok(())
+ }).run(tauri::generate_context!()).unwrap()
+}`
+	for _, tc := range []struct{ call, script string }{
+		{"reader()", "window.original=true"},
+		{`tauri::plugin::Builder::<tauri::Wry>::new("reader").js_init_script("window.replacement=true").build()`, "window.replacement=true"},
+	} {
+		report, rest := pluginApp(t, conf, cargo, strings.Replace(source, "Box::new(reader())", "Box::new("+tc.call+")", 1))
+		for _, part := range []string{"WithTauriPlugins(MigratedPlugins(backend)...", "WithSetup(", "cfg.App.Windows[0]", `gourirt.RemovePlugin(app, "reader")`, "gourirt.RegisterPlugin(app, migratedSetupPlugin", "cfg.App.Windows[1]", `gourirt.RemovePlugin(app, "reader")`} {
+			var ok bool
+			_, rest, ok = strings.Cut(rest, part)
+			if !ok {
+				t.Fatalf("missing %q for %q: %v", part, tc.call, report.Warnings)
+			}
+		}
+		data, err := os.ReadFile(filepath.Join(report.OutputDir, "backend_migrated.go"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		initial, reloaded, ok := strings.Cut(string(data), "func migratedSetupPlugin")
+		if !ok || !strings.Contains(initial, "window.original=true") || !strings.Contains(reloaded, tc.script) || strings.Contains(initial, "window.replacement=true") {
+			t.Errorf("registration lost or applied too early for %q", tc.call)
+		}
+		vetGenerated(t, report.OutputDir)
+	}
+	for _, tc := range [][2]string{
+		{"remove_plugin(ID)", "remove_plugin(dynamic())"},
+		{"remove_plugin(ID)", "remove_plugin(ID).then(launch)"},
+		{"app.handle().remove_plugin(ID)", "other.handle().remove_plugin(ID)"},
+		{"let _=app", "let did_remove=app"},
+		{"Box::new(reader())", `Box::new(tauri::plugin::Builder::new("reader").setup(|_,_|install()).build())`},
+		{"Box::new(reader())", `Box::new(tauri::plugin::Builder::new("reader").invoke_handler(tauri::generate_handler![open]).build())`},
+	} {
+		modified := strings.Replace(source, tc[0], tc[1], 1)
+		report, main := pluginApp(t, conf, cargo, modified)
+		if modified == source || strings.Contains(main, "gourirt.WithSetup(") || !strings.Contains(strings.Join(report.Warnings, "\n"), "WithSetup") {
+			t.Errorf("partly migrated %q: %v", tc, report.Warnings)
+		}
+	}
+}
+
+func TestSourcePluginLifecycle(t *testing.T) {
+	const cargo = `[package]
+name="reader"
+version="1.0.0"
+[dependencies]
+tauri="2"`
+	const config = `{"identifier":"org.example.host","app":{"windows":[{"label":"main"}]}}`
+	const src = `use tauri::{Manager,RunEvent as Event};
+fn main(){
+ tauri::Builder::default()
+ .plugin(tauri::plugin::Builder::<tauri::Wry>::new("reader")
+   .on_event(|_,_|unknown())
+   .on_event(move |app,event| match event{
+    #[cfg(target_os="linux")]
+    Event::Ready => { if let Some(win)=app.get_webview_window("main"){let _=win.set_title("reader");} },
+    _=>{}
+   })
+   .on_drop(|_|unknown())
+   .on_drop(|app|{
+    if let Some(win)=app.get_webview_window("main"){win.set_title("finished").unwrap();}
+   }).build())
+ .setup(|app|{app.handle().remove_plugin("reader");Ok(())})
+ .run(tauri::generate_context!()).unwrap()
+}`
+	check := func(source string) (Report, string, string) {
+		t.Helper()
+		r, main := pluginApp(t, config, cargo, source)
+		data, err := os.ReadFile(filepath.Join(r.OutputDir, "backend_migrated.go"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r, main, string(data)
+	}
+	report, main, plugins := check(src)
+	if !strings.Contains(main, `gourirt.RemovePlugin(app, "reader")`) || strings.Contains(main, "WithRunEvent") || strings.Contains(main, `"finished"`) {
+		t.Fatalf("missing removal-only setup or misplaced plugin: %v", report.Warnings)
+	}
+	for _, want := range []string{`"runtime"`, "target.OnEvent(func(app gourirt.AppHandle, event gourirt.RunEvent)", "gourirt.RunEventReady", `runtime.GOOS == "linux"`, `SetTitle("reader")`, "target.OnDrop(func(app gourirt.AppHandle)", `SetTitle("finished")`} {
+		if !strings.Contains(plugins, want) {
+			t.Errorf("missing %s, warnings %v", want, report.Warnings)
+		}
+	}
+	if strings.Contains(plugins, "unknown") || strings.Contains(strings.Join(report.Warnings, "\n"), "callbacks") {
+		t.Error(report.Warnings)
+	}
+	vetGenerated(t, report.OutputDir)
+
+	for _, tc := range []struct {
+		tail, method string
+		empty        bool
+	}{
+		{".on_event(|_,_|{})", "OnEvent", true},
+		{".on_drop(|_|{})", "OnDrop", true},
+		{`.on_event(|app,e| match e { Event::Ready=>{ extra(); }, _=>{} })`, "OnEvent", false},
+		{`.on_drop(|app| { extra(); if let Some(win)=app.get_webview_window("main"){let _=win.hide();} })`, "OnDrop", false},
+	} {
+		r, _, backend := check(strings.Replace(src, ".build())", tc.tail+".build())", 1))
+		warned := strings.Contains(strings.Join(r.Warnings, "\n"), "callbacks")
+		if strings.Contains(backend, "target."+tc.method+"(") || warned == tc.empty {
+			t.Errorf("invalid final hook %s: %v", tc.tail, r.Warnings)
+		}
+	}
+	for _, bad := range []string{"app.handle().remove_plugin(dynamic())", "other.handle().remove_plugin(\"reader\")", "let removed=app.handle().remove_plugin(\"reader\")"} {
+		r, main, _ := check(strings.Replace(src, `app.handle().remove_plugin("reader")`, bad, 1))
+		if strings.Contains(main, "WithSetup(") || !strings.Contains(strings.Join(r.Warnings, "\n"), "WithSetup") {
+			t.Errorf("unresolved removal-only setup %q: %v", bad, r.Warnings)
+		}
+	}
+}
+
+func TestSourcePluginProtocols(t *testing.T) {
+	const source = `use tauri::{UriSchemeContext, http::{Request,Response}};
+ fn serve(view:UriSchemeContext<'_,tauri::Wry>, req:Request<Vec<u8>>)->Response<Vec<u8>>{
+  if req.uri().path().starts_with("/missing") {
+    return Response::builder().status(404).body(vec![]).unwrap()
+  }
+  Response::builder().header("X-View",view.webview_label()).body(req.into_body()).unwrap()
+ }
+ fn reader()->tauri::plugin::TauriPlugin<tauri::Wry>{
+  tauri::plugin::Builder::new("reader")
+   .register_uri_scheme_protocol("library",serve)
+   .register_asynchronous_uri_scheme_protocol("clips",|view,req,reply|{
+     let response=serve(view,req);
+     std::thread::spawn(move || reply.respond(response));
+   }).js_init_script("window.reader=true").build()
+ }
+ fn main(){
+  tauri::Builder::default().setup(|app|{
+    app.handle().plugin(reader())?;
+    tauri::WebviewWindowBuilder::from_config(app,&app.config().app.windows[1])?.build()?;
+    Ok(())
+  }).run(tauri::generate_context!()).unwrap()
+ }`
+	generate := func(src string) (Report, string) {
+		t.Helper()
+		r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, src)
+		if strings.Contains(main, "URISchemeProtocol(") || !strings.Contains(main, "gourirt.RegisterPlugin(app, migratedSetupPlugin1(backend))") {
+			t.Fatalf("incorrect registration: %v", r.Warnings)
+		}
+		data, err := os.ReadFile(filepath.Join(r.OutputDir, "backend_migrated.go"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		source := string(data)
+		if !strings.Contains(source, `target.JSInitScript("window.reader=true")`) {
+			t.Fatal("unrelated initialization lost")
+		}
+		return r, source
+	}
+	report, sourceGo := generate(source)
+	for _, want := range []string{`target.RegisterURISchemeProtocol("library",`, `target.RegisterAsynchronousURISchemeProtocol("clips",`, `strings.HasPrefix(request.Path(), "/missing")`, `response.Headers.Add("x-view", owner.WebviewLabel())`, "go reply.Respond(response)"} {
+		if !strings.Contains(sourceGo, want) {
+			t.Errorf("missing %q, warnings %v", want, report.Warnings)
+		}
+	}
+	vetGenerated(t, report.OutputDir)
+	for _, change := range [][2]string{
+		{`"library",serve`, `dynamic(),serve`},
+		{"reply.respond(response)", "deliver(reply,response)"},
+		{"let response=serve", "before(); let response=serve"},
+		{`"library",serve`, `"library",foreign::serve`},
+	} {
+		r, goCode := generate(strings.Replace(source, change[0], change[1], 1))
+		if strings.Contains(goCode, "URISchemeProtocol(") || !strings.Contains(strings.Join(r.Warnings, " "), "register_uri_scheme_protocol") {
+			t.Errorf("partial protocol group for %s, warnings %v", change[1], r.Warnings)
+		}
+	}
+}
+
+func TestSourcePluginSetupCallback(t *testing.T) {
+	const src = `use tauri::{Emitter,Listener,Manager,plugin::Builder as Extension};
+ fn late()->tauri::plugin::TauriPlugin<tauri::Wry>{
+  Extension::new("late")
+   .setup(|app,_|unresolved(app))
+   .setup(move |host,_api| {
+    if let Some(w)=host.get_webview_window("main"){ w.set_title("Ready")?; }
+    #[cfg(target_os="macos")] host.set_dock_visibility(true)?;
+    Ok(())
+   }).build()
+ }
+ fn main(){
+  tauri::Builder::default()
+   .plugin(Extension::new("early").setup(|app,_|{
+    app.manage("a static string");
+    app.manage(48u32);
+    let handle=app.clone();
+    app.listen("route",move |e|{
+     handle.emit_str_to(tauri::EventTarget::webview_window("main"),"route-result",e.payload().to_owned()).unwrap();
+    });
+    Ok(())
+   }).build())
+   .setup(|app|{app.handle().plugin(late())?; Ok(())})
+   .run(tauri::generate_context!()).unwrap()
+ }`
+	r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, src)
+	b, err := os.ReadFile(filepath.Join(r.OutputDir, "backend_migrated.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	code := string(b)
+	if strings.Contains(strings.Join(r.Warnings, " "), "callbacks (setup)") || strings.Contains(main, `"route-result"`) || strings.Contains(main, `"Ready"`) || !strings.Contains(main, "gourirt.RegisterPlugin(") || strings.Count(code, "gourirt.PluginSetup(target,") != 2 {
+		t.Fatalf("plugin and application setup crossed: %v\n%s", r.Warnings, code)
+	}
+	for _, want := range []string{`NewPluginBuilder("early")`, "gourirt.PluginSetup(target, func(app gourirt.AppHandle, api *gourirt.PluginAPI[gourirt.PluginUnit])", `gourirt.Manage(app, tauricmd.StaticStr("a static string"))`, "gourirt.Manage(app, uint32(48))", `events.Listen("route"`, `"route-result"`, `NewPluginBuilder("late")`, "gourirt.PluginSetup(target,", `gourirt.GetWebviewWindow(app, "main")`, `SetTitle("Ready")`, "handle.SetDockVisibility(true)"} {
+		_, rest, ok := strings.Cut(code, want)
+		if !ok {
+			t.Fatalf("missing %s in %s", want, code)
+		}
+		code = rest
+	}
+	vetGenerated(t, r.OutputDir)
+}
+
+func TestSourcePluginSetupFallback(t *testing.T) {
+	const shell = `use tauri::Manager;
+ fn main(){
+  tauri::Builder::default()
+   .plugin(tauri::plugin::Builder::new("test").setup(|app,_|{app.manage(7u32);Ok(())}).setup(BODY).build())
+   .run(tauri::generate_context!()).unwrap()
+ }`
+	for _, tt := range []struct {
+		body   string
+		manual bool
+	}{
+		{`|_,_|Ok(())`, false},
+		{`move |app,api| { Ok(()) }`, false},
+		{`|app,_|{app.manage(8u32);unresolved(app);Ok(())}`, true},
+		{`|app,_|{other.manage(5u32);Ok(())}`, true},
+		{`|app,api|{app.manage(api.config().clone());Ok(())}`, true},
+		{`|app,_|{tauri::WebviewWindowBuilder::from_config(app,&app.config().app.windows[0])?.build()?;Ok(())}`, true},
+		{`|app,_|{app.manage(17u32);Err("stop".into())}`, true},
+	} {
+		r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, strings.Replace(shell, "BODY", tt.body, 1))
+		b, err := os.ReadFile(filepath.Join(r.OutputDir, "backend_migrated.go"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		warned := strings.Contains(strings.Join(r.Warnings, " "), `port plugin "test" callbacks (setup)`)
+		if warned != tt.manual || strings.Contains(string(b), "gourirt.PluginSetup(target,") == tt.manual || strings.Contains(main, "gourirt.WithSetup(") {
+			t.Errorf("callback %s: %v", tt.body, r.Warnings)
+		}
+	}
+}
+
+func TestSourcePluginConfigRecords(t *testing.T) {
+	const source = `mod primary{
+ #[derive(Clone,serde::Deserialize)]
+ pub struct Settings{pub name:String,pub active:bool}
+ pub fn install()->tauri::plugin::TauriPlugin<tauri::Wry,Settings>{
+  tauri::plugin::Builder::<tauri::Wry,Settings>::new("primary")
+   .setup(|app,api|{
+     use tauri::Manager;
+     let window=app.get_webview_window("main").unwrap();
+     window.set_title(&api.config().name)?;
+     window.set_decorations(api.config().active)?;
+     Ok(())
+   }).build()
+ }
+}
+mod other{
+ #[derive(Clone,serde::Deserialize)]
+ pub struct Settings{pub name:String}
+ pub fn install()->tauri::plugin::TauriPlugin<tauri::Wry,Settings>{
+   use tauri::{Manager,plugin::Builder as Extension};
+   Extension::new("other")
+    .setup(|app,api|{
+     let window=app.get_webview_window("preview").unwrap();
+     window.set_title(&api.config().name)?;
+     Ok(())
+    }).build()
+ }
+}
+fn main(){tauri::Builder::default()
+ .setup(|app|{
+  app.handle().plugin(primary::install())?;
+  app.handle().plugin(other::install())?;
+  Ok(())
+ })
+ .run(tauri::generate_context!()).unwrap()
+}`
+	r, _ := pluginApp(t, setupActionsConfig, setupActionsCargo, source)
+	b, err := os.ReadFile(filepath.Join(r.OutputDir, "backend_migrated.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	code := string(b)
+	for _, want := range []string{"type OtherSettings struct", "type Settings struct", `NewPluginBuilder("primary")`, "*gourirt.PluginAPI[Settings]", "SetTitle(api.Config().Name)", "SetDecorations(api.Config().Active)", `NewPluginBuilder("other")`, "*gourirt.PluginAPI[OtherSettings]", "SetTitle(api.Config().Name)"} {
+		_, rest, ok := strings.Cut(code, want)
+		if !ok {
+			t.Fatalf("missing %q: %v\n%s", want, r.Warnings, code)
+		}
+		code = rest
+	}
+	vetGenerated(t, r.OutputDir)
+}
+
+func TestSourcePluginConfigAccess(t *testing.T) {
+	const src = `use tauri::{Manager,Emitter,plugin::{PluginApi as Api,Builder as Plugin}};
+ #[derive(Clone,serde::Deserialize)]
+ #[serde(rename_all="camelCase")]
+ struct Settings{title:String,allow_resize:bool,count:u8}
+ fn main(){tauri::Builder::default()
+ .plugin(Plugin::<tauri::Wry,Settings>::new("notes")
+  .setup(move |app:&tauri::AppHandle,api:Api<tauri::Wry,Settings>|{
+   let cfg=api.config();
+   app.manage(cfg.clone());
+   if let Some(w)=api.app().get_webview_window("main"){
+    w.set_title(cfg.title.as_str())?;
+    w.set_resizable(cfg.allow_resize)?;
+   }
+   app.emit("api.app()",api.config().title.clone())?;
+   Ok(())
+  }).build())
+ .plugin(Plugin::<tauri::Wry,String>::new("caption")
+  .setup(|_,api|{
+   if let Some(w)=api.app().get_webview_window("dialog"){
+    w.set_title(api.config())?;
+   }
+   Ok(())
+  }).build())
+ .run(tauri::generate_context!()).unwrap()
+ }`
+	run := func(s string) (Report, string) {
+		t.Helper()
+		r, _ := pluginApp(t, setupActionsConfig, setupActionsCargo, s)
+		data, err := os.ReadFile(filepath.Join(r.OutputDir, "backend_migrated.go"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r, string(data)
+	}
+	r, code := run(src)
+	for _, want := range []string{"*gourirt.PluginAPI[Settings]", "gourirt.Manage(app, *api.Config())", `GetWebviewWindow(app, "main")`, "SetTitle(api.Config().Title)", "SetResizable(api.Config().AllowResize)", `app.Emit("api.app()", api.Config().Title)`, "*gourirt.PluginAPI[string]", `GetWebviewWindow(app, "dialog")`, "SetTitle(*api.Config())"} {
+		if !strings.Contains(code, want) {
+			t.Fatalf("missing %q: %v\n%s", want, r.Warnings, code)
+		}
+	}
+	vetGenerated(t, r.OutputDir)
+	for _, body := range []string{
+		`let cfg=other.config();`,
+		`let cfg=api.config();let cfg=app.get_webview_window("main").unwrap();`,
+		`let cfg=api.config();let api=app.get_webview_window("main").unwrap();`,
+		`let cfg=api.config();log(cfg);`,
+	} {
+		r, code := run(strings.Replace(src, "let cfg=api.config();", body, 1))
+		if strings.Contains(code, "*gourirt.PluginAPI[Settings]") || !strings.Contains(code, "*gourirt.PluginAPI[string]") || !strings.Contains(strings.Join(r.Warnings, " "), `port plugin "notes" callbacks (setup)`) {
+			t.Errorf("partial setup for %s: %v", body, r.Warnings)
+		}
+	}
 }

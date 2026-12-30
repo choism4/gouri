@@ -185,15 +185,37 @@ func (m *IconMenuItem) SetNativeIcon(icon *NativeIconValue) error {
 	return m.setIconInner(nativeIcon(icon))
 }
 
+// SetIconTemplated replaces the custom image and enables macOS template rendering.
+func (m *IconMenuItem) SetIconTemplated(icon *Icon) error {
+	return setIcon(m.handle(), customIcon(icon), func(s *IconMenuItemState) **IconType { return &s.Icon }, true)
+}
+
+// IconIsTemplate reads the flag shared by all instances of this item.
+func (m *IconMenuItem) IconIsTemplate() bool { return itemIconIsTemplate(m.handle()) }
+
 // setIconInner takes ownership of icon.
 func (m *IconMenuItem) setIconInner(icon *IconType) error {
-	return setIcon(m.handle(), icon, func(s *IconMenuItemState) **IconType { return &s.Icon })
+	return setIcon(m.handle(), icon, func(s *IconMenuItemState) **IconType { return &s.Icon }, false)
+}
+
+type templateIconItem interface {
+	SetIconTemplated(*IconType) error
+	IconIsTemplate() bool
+}
+
+func itemIconIsTemplate[S any](ref *owner[item[S]]) (out bool) {
+	ref.with(func(i *item[S]) {
+		if p, ok := i.platform.Item().(templateIconItem); ok {
+			out = p.IconIsTemplate()
+		}
+	})
+	return out
 }
 
 // setIcon is the common part of set_icon of an IconMenuItem and a Submenu. It takes ownership of icon.
 // slot is where the state has its icon. If the platform refuses the new one, the old one stays: the item
 // can still be added to other menus. Nothing else sets the icon meanwhile, because the item is borrowed.
-func setIcon[S any](ref *owner[item[S]], icon *IconType, slot func(*S) **IconType) error {
+func setIcon[S any](ref *owner[item[S]], icon *IconType, slot func(*S) **IconType, template bool) error {
 	unused := icon
 	err := change(ref, func(i *item[S], p PlatformMenuItem) error {
 		var old, current *IconType
@@ -202,7 +224,12 @@ func setIcon[S any](ref *owner[item[S]], icon *IconType, slot func(*S) **IconTyp
 			current = icon.Clone()
 		})
 		defer current.Close()
-		err := p.SetIcon(current)
+		var err error
+		if m, ok := p.(templateIconItem); template && ok {
+			err = m.SetIconTemplated(current)
+		} else {
+			err = p.SetIcon(current)
+		}
 		if err != nil {
 			i.state.Mut(func(s *S) { *slot(s) = old })
 		} else {

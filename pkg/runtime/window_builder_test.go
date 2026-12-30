@@ -15,6 +15,47 @@ import (
 	"github.com/choism4/gouri/internal/port/url"
 )
 
+func TestNativeWebviewDispatch(t *testing.T) {
+	app, err := tauri.AdapterBuilderForTest(&runtimetest.Fake{}).Build(&tauri.Context{HostCreatesWindows: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Close()
+	if _, err := tauri.NewWebviewWindowBuilder(app.Handle(), "editor", tauriutils.DefaultWebviewUrl()).Build(); err != nil {
+		t.Fatal(err)
+	}
+	h := appHandle{app.Handle()}
+	w, ok := h.GetWebviewWindow("editor")
+	if !ok {
+		t.Fatal("missing editor window")
+	}
+	v, ok := h.GetWebview("editor")
+	if !ok {
+		t.Fatal("missing editor webview")
+	}
+	views := []NativeWebview{w, v}
+	for _, view := range views {
+		called, dropped := 0, 0
+		drop := func() { dropped++ }
+		if err := view.WithWebview(func(PlatformWebview) { called++ }, drop); err != nil || called != 1 || dropped != 0 {
+			t.Fatalf("%T callback %d, dropped %d, err %v", view, called, dropped, err)
+		}
+		if err := view.WithWebview(nil, drop, nil, drop); err == nil || dropped != 2 {
+			t.Fatalf("%T nil callback dropped %d, err %v", view, dropped, err)
+		}
+	}
+	if err := v.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for _, view := range views {
+		called, dropped := 0, 0
+		err := view.WithWebview(func(PlatformWebview) { called++ }, func() { dropped++ })
+		if called != 0 || dropped != 1 {
+			t.Fatalf("%T closed callback %d, dropped %d, err %v", view, called, dropped, err)
+		}
+	}
+}
+
 func TestWebviewWindowDocument(t *testing.T) {
 	app, err := tauri.AdapterBuilderForTest(&runtimetest.Fake{}).Build(&tauri.Context{HostCreatesWindows: true})
 	if err != nil {

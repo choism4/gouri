@@ -16,6 +16,8 @@ type setupStep struct {
 	nativeGet         bool
 	nativeView        bool
 	openedURLs        bool
+	storeCall         string
+	storeRead         string
 	managed           string
 	id                int
 	optional, discard bool
@@ -51,7 +53,9 @@ var (
 // A Rust binding is local to its block. A reference from a nested block must
 // still cause the original lookup or creation to keep its handle in Go.
 type setupParser struct {
-	plugins map[string]setupRegistration
+	plugins     map[string]setupRegistration
+	stores      map[string]string
+	storeValues map[string]string
 	*pluginBuilder
 	app  string
 	next int
@@ -100,6 +104,17 @@ func (p *setupParser) lookup(expr string) (label string, end int) {
 // A lookup returns Option. A build returns Result, which can be converted
 // to Option by .ok(). Do not strip ? from a preceding from_config call.
 func (p *setupParser) condition(expr, kind string, step *setupStep, bindings map[string]*setupStep, pending *localBuilder) int {
+	if p.hasStore && pending == nil {
+		if kind == "Some" {
+			if end := p.readStoreValue(expr, step); end != 0 {
+				return end
+			}
+		}
+		if call, end := p.storeCall(expr, kind); end != 0 {
+			step.storeCall = call
+			return end
+		}
+	}
 	if kind == "Some" && pending == nil {
 		if p.deepLinks {
 			if m := deepLinkCurrent.FindStringSubmatch(expr); m != nil && m[1] == p.app {
@@ -116,7 +131,7 @@ func (p *setupParser) condition(expr, kind string, step *setupStep, bindings map
 			return end
 		}
 	}
-	w, end := p.creation(expr, bindings, pending, nil)
+	w, end := p.creation(expr, bindings, pending, nil, nil)
 	if w == nil || end < 0 {
 		return 0
 	}
@@ -143,7 +158,7 @@ func (p *setupParser) builderBlock(body, condition string, bindings map[string]*
 		if !ok || strings.TrimSpace(lhs) != pending.name {
 			return false
 		}
-		if w, end := p.creation(strings.TrimSpace(expr), bindings, pending, nil); w == nil || end >= 0 {
+		if w, end := p.creation(strings.TrimSpace(expr), bindings, pending, nil, nil); w == nil || end >= 0 {
 			return false
 		}
 	}
@@ -181,6 +196,15 @@ func setupTerminator(masked string) int {
 
 func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*setupStep, bool) {
 	body = strings.TrimSpace(body)
+	if p.hasStore {
+		parent := p.stores
+		if parent == nil {
+			p.stores = map[string]string{}
+		} else {
+			p.stores = maps.Clone(parent)
+		}
+		defer func() { p.stores = parent }()
+	}
 	masked := maskRustLiterals(body)
 	// A block import is visible before its declaration. Restore the parent
 	// imports when leaving an if-let or platform-specific block.
@@ -217,7 +241,7 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 			return nil, false
 		}
 		// Do not move menu construction across a conditional boundary.
-		if len(menus.locals) > 0 && (condition != "" || setupIfLet.MatchString(rest)) {
+		if len(menus.locals) > 0 && condition != "" {
 			return nil, false
 		}
 		// Both body and rest are trimmed at the end.
@@ -243,24 +267,52 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 			steps = append(steps, step)
 			continue
 		}
-		if guard := setupIfLet.FindStringSubmatch(body[pos:]); guard != nil {
-			if condition != "" && pending != nil {
+		if keyword, start := readIdent(body, pos); keyword == "if" {
+			if len(menus.locals) > 0 || condition != "" && pending != nil {
 				return nil, false
 			}
-			kind, name := guard[1], guard[2]
-			pos += len(guard[0])
-			n := p.condition(body[pos:], kind, step, bindings, pending)
-			pending = nil
-			if name == p.app || n == 0 {
-				return nil, false
-			}
-			step.optional = true
 			child := maps.Clone(bindings)
-			if name != "_" {
-				child[name] = step
+			var name string
+			if guard := setupIfLet.FindStringSubmatch(body[pos:]); guard != nil {
+				name = guard[2]
+				pos += len(guard[0])
+				n := p.condition(body[pos:], guard[1], step, bindings, pending)
+				pending = nil
+				if name == p.app || p.storeBinding(name) || n == 0 {
+					return nil, false
+				}
+				pos += n
+				step.optional = true
+				if name != "_" {
+					if (step.storeCall != "" || step.storeRead != "") && eventHandle(name) != nil {
+						return nil, false
+					}
+					switch {
+					case step.storeCall != "":
+						p.stores[name] = "store" + strconv.Itoa(step.id)
+					case step.storeRead != "":
+						if p.storeValues == nil {
+							p.storeValues = map[string]string{}
+						}
+						p.storeValues[name] = step.storeValueName()
+					default:
+						child[name] = step
+					}
+				}
+			} else {
+				open := strings.IndexByte(masked[start:], '{')
+				if pending != nil || open < 0 || !p.storeCondition(body[start:start+open], step) {
+					return nil, false
+				}
+				pos = start + open
 			}
-			var ok bool
-			step.present, pos, ok = p.braced(body, pos+n, child)
+			step.present, pos, ok = p.braced(body, pos, child)
+			if step.storeCall != "" {
+				delete(p.stores, name)
+			}
+			if step.storeRead != "" && name != "" {
+				delete(p.storeValues, name)
+			}
 			// A Vec<Url> cannot also be used as a window handle.
 			if !ok || step.openedURLs && step.handle != "" {
 				return nil, false
@@ -303,6 +355,18 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 			steps = append(steps, step)
 			continue
 		}
+		if p.hasStore {
+			if m := setupLet.FindStringSubmatch(stmt); m != nil && (p.storeBinding(m[1]) || m[1] != "_" && eventHandle(m[1]) != nil && storeSetupCall.MatchString(stmt)) {
+				return nil, false
+			}
+			if pending == nil && len(menus.locals) == 0 {
+				if code := p.storeStatement(stmt, step.id); code != "" {
+					step.statement = code
+					steps = append(steps, step)
+					continue
+				}
+			}
+		}
 		if pending == nil && len(menus.locals) == 0 {
 			if code := p.appControl(stmt); code != "" {
 				step.statement = code
@@ -319,7 +383,7 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 				steps = append(steps, step)
 				continue
 			}
-			if p.pluginStatement(stmt, step) {
+			if p.pluginConfig == nil && p.pluginStatement(stmt, step) {
 				steps = append(steps, step)
 				continue
 			}
@@ -378,6 +442,12 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 				continue
 			}
 		}
+		var popup *popupContext
+		if pending == nil && len(menus.locals) == 0 {
+			var consumed int
+			popup, stmt, consumed = p.popupCapture(stmt, body[pos:], masked[pos:], eventHandle)
+			pos += consumed
+		}
 		binding := ""
 		reassigned := false
 		if decl := setupLet.FindStringSubmatch(stmt); decl != nil {
@@ -404,8 +474,8 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 					continue
 				}
 			}
-			if handled, ok := native.statement(step, binding, stmt, &menus); handled {
-				if !ok || len(menus.locals) != 0 {
+			if handled, ok := native.statement(step, binding, stmt, &menus, popup); handled {
+				if !ok || len(menus.locals) != 0 || popup != nil && !popup.used {
 					return nil, false
 				}
 				delete(bindings, binding)
@@ -448,7 +518,10 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 				}
 				first = len(pending.window.edits)
 			}
-			w, end := p.creation(stmt, bindings, pending, &menus)
+			w, end := p.creation(stmt, bindings, pending, &menus, popup)
+			if popup != nil && !popup.used {
+				return nil, false
+			}
 			if w == nil || len(menus.locals) != 0 || condition != "" && end >= 0 {
 				return nil, false
 			}
@@ -568,13 +641,17 @@ func (b *pluginBuilder) windowAction(expr string, bindings map[string]*setupStep
 	case "set_resizable", "set_enabled", "set_decorations", "set_maximizable", "set_minimizable",
 		"set_closable", "set_shadow", "set_always_on_top", "set_always_on_bottom", "set_visible_on_all_workspaces",
 		"set_fullscreen", "set_simple_fullscreen", "set_cursor_grab", "set_skip_taskbar", "set_content_protected", "set_focusable", "set_ignore_cursor_events", "set_cursor_visible":
-		if arg = b.setupLiteral(arg, "bool"); arg == "" {
+		if val := b.configValue(arg, "bool"); val != "" {
+			arg = val
+		} else if arg = b.setupLiteral(arg, "bool"); arg == "" {
 			return "", false
 		}
 	case "eval":
 		arg = b.script(arg, ".js", ".mjs", ".cjs")
 	case "set_title":
-		if value := setupURLValue(arg, bindings, true); value != "" {
+		if value := b.configValue(arg, "string"); value != "" {
+			arg = value
+		} else if value := setupURLValue(arg, bindings, true); value != "" {
 			arg = value
 		} else {
 			arg = b.label(arg)
@@ -704,6 +781,9 @@ func writeDiscardedCall(code *strings.Builder, call string) {
 
 func writeSetupSteps(code *strings.Builder, steps []*setupStep) {
 	for _, step := range steps {
+		if step.storeRead != "" {
+			fmt.Fprintf(code, "var %s json.RawMessage\nif found,err:=%s;err!=nil{return err}else ", step.storeValueName(), step.storeRead)
+		}
 		if step.guard != "" {
 			fmt.Fprintf(code, "if %s {\n", step.guard)
 			writeSetupBranches(code, step)
@@ -726,6 +806,11 @@ func writeSetupSteps(code *strings.Builder, steps []*setupStep) {
 			if step.plugin.crate != "" {
 				code.WriteString("}\n")
 			}
+			continue
+		}
+		if step.storeCall != "" {
+			fmt.Fprintf(code, "if store%d,err:=%s;err==nil&&store%d!=nil{\n", step.id, step.storeCall, step.id)
+			writeSetupBranches(code, step)
 			continue
 		}
 		if step.openedURLs {

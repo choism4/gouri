@@ -152,7 +152,7 @@ func (s *fakeSystem) Webview(w *tao.Window, v *wry.WebView) (any, func()) {
 }
 func (s *fakeSystem) NewWindowWebview(v *wry.WebView) (any, error) { return s.webview(v), nil }
 func (s *fakeSystem) LendOpener(opener wry.NewWindowOpener, lending *Lending) tauriruntime.NewWindowOpener {
-	for _, object := range []*any{&opener.Environment, &opener.TargetConfiguration} {
+	for _, object := range []*any{&opener.Environment, &opener.TargetConfiguration, &opener.WebView} {
 		if native, ok := (*object).(*countedObject); ok {
 			*object = lentObject{native, lending}
 		}

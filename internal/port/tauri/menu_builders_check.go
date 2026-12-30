@@ -13,6 +13,7 @@ type CheckMenuItemBuilder struct {
 	enabled     bool
 	checked     bool
 	accelerator *string
+	handler     func(*CheckMenuItem, MenuEvent)
 }
 
 // NewCheckMenuItemBuilder creates a new menu item builder. As upstream the item is checked by default.
@@ -46,7 +47,18 @@ func (b CheckMenuItemBuilder) Accelerator(accelerator string) CheckMenuItemBuild
 	return b
 }
 
+// Handler sets this item's activation callback. The last registration
+// for an ID wins. Clone the borrowed item to keep it after the call.
+func (b CheckMenuItemBuilder) Handler(fn func(*CheckMenuItem, MenuEvent)) CheckMenuItemBuilder {
+	b.handler = fn
+	return b
+}
+
 // Build builds the menu item.
 func (b CheckMenuItemBuilder) Build(manager Manager) (*CheckMenuItem, error) {
-	return newCheckMenuItem(manager, b.id, b.text, b.enabled, b.checked, b.accelerator)
+	item, err := newCheckMenuItem(manager, b.id, b.text, b.enabled, b.checked, b.accelerator)
+	if err == nil {
+		registerMenuItemHandler(item, b.handler)
+	}
+	return item, err
 }

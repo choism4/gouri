@@ -150,3 +150,56 @@ func TestAppPermissionRequestFallback(t *testing.T) {
 		}
 	}
 }
+
+type recordedOpener struct {
+	clones, releases int
+	expired          bool
+}
+
+func (o *recordedOpener) CloneNativeRef() rt.NativeRef {
+	if o.expired {
+		return rt.NativeRef{}
+	}
+	o.clones++
+	return rt.NewNativeRef(o, nil, func() { o.releases++ })
+}
+
+func TestWindowOpenerLifetime(t *testing.T) {
+	guitest.Headless(t, "in-memory builders and reference counters")
+	app, err := tauri.AdapterBuilderForTest(&runtimetest.Fake{}).Build(&tauri.Context{HostCreatesWindows: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Close()
+	cfg := &tauriutils.WindowConfig{Label: "child", URL: tauriutils.DefaultWebviewUrl()}
+	o := new(recordedOpener)
+	f := rt.NewWindowOpener{WebView: o, Environment: o, TargetConfiguration: o}
+	builder := NewWebviewWindowBuilder(nil, "child", "index.html").WithOpener(f).WithOpener(f)
+	if o.clones != 0 {
+		t.Fatal("cloned before build")
+	}
+	child, err := builder.start(app.Handle(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o.clones != 2 || o.releases != 1 {
+		t.Fatalf("replaced reference: %+v", o)
+	}
+	child.Close()
+	child.Close()
+	if o.releases != 2 {
+		t.Fatal(o.releases)
+	}
+	view, err := ApplyOpener(tauri.NewWebviewBuilder("page", cfg.URL), f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	view.Close()
+	if o.clones != 3 || o.releases != 3 {
+		t.Fatalf("child view: %+v", o)
+	}
+	o.expired = true
+	if window, err := builder.start(app.Handle(), cfg); err == nil || window != nil {
+		t.Fatal("created window from expired opener", err)
+	}
+}

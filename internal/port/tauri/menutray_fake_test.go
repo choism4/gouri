@@ -367,6 +367,7 @@ func trayIconText(icon *trayicon.Icon) string {
 type headlessTray struct {
 	s         *headless
 	name, key string
+	template  bool
 	menu      muda.ContextMenu
 }
 
@@ -377,7 +378,7 @@ func (s headlessTrays) NewTrayIcon(id trayicon.TrayIconId, a trayicon.TrayIconAt
 	if a.TempDirPath != nil {
 		s.tempDirs = append(s.tempDirs, *a.TempDirPath)
 	}
-	t := &headlessTray{s: s.headless, name: fmt.Sprintf("tray %q", id)}
+	t := &headlessTray{s: s.headless, template: a.IconIsTemplate, name: fmt.Sprintf("tray %q", id)}
 	if a.Menu != nil {
 		t.menu = a.Menu.CloneContextMenu()
 	}
@@ -395,6 +396,7 @@ func (s headlessTrays) NewTrayIcon(id trayicon.TrayIconId, a trayicon.TrayIconAt
 func (t *headlessTray) log(format string, args ...any) { t.s.native(t.name, format, args...) }
 
 func (t *headlessTray) SetNativeIcon(icon *muda.NativeIconValue) error {
+	t.template = false
 	if icon == nil {
 		t.log("set_native_icon None")
 	} else {
@@ -403,6 +405,7 @@ func (t *headlessTray) SetNativeIcon(icon *muda.NativeIconValue) error {
 	return nil
 }
 func (t *headlessTray) SetIcon(icon *trayicon.Icon) error {
+	t.template = false
 	t.log("set_icon %s", trayIconText(icon))
 	return nil
 }
@@ -429,10 +432,13 @@ func (t *headlessTray) SetVisible(visible bool) error {
 func (t *headlessTray) SetTempDirPath(path *string) {
 	t.s.tempDirs = append(t.s.tempDirs, optionText(path))
 }
+func (t *headlessTray) IconIsTemplate() bool { return t.template }
 func (t *headlessTray) SetIconAsTemplate(isTemplate bool) {
+	t.template = isTemplate
 	t.log("set_icon_as_template %v", isTemplate)
 }
 func (t *headlessTray) SetIconWithAsTemplate(icon *trayicon.Icon, isTemplate bool) error {
+	t.template = isTemplate
 	t.log("set_icon_with_as_template %s %v", trayIconText(icon), isTemplate)
 	return nil
 }

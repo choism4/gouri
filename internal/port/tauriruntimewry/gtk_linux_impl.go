@@ -411,3 +411,27 @@ func (s *systemLinux) addWebviewContainer(window *tao.Window, resize func(dpi.Lo
 	l.show(overlay)
 	return r
 }
+
+// LendOpener lets a popup builder clone the initiating WebKitWebView on
+// this callback's thread. The original remains owned by WebKitGTK.
+func (*systemLinux) LendOpener(opener wry.NewWindowOpener, lending *Lending) tauriruntime.NewWindowOpener {
+	if view, ok := opener.WebView.(webkitgtk.Owned); ok {
+		opener.WebView = lentRelatedView{view, lending}
+	}
+	return opener
+}
+
+type lentRelatedView struct {
+	view    webkitgtk.Owned
+	lending *Lending
+}
+
+func (v lentRelatedView) CloneNativeRef() tauriruntime.NativeRef {
+	return v.lending.Clone(func() (any, func()) {
+		if v.view.Get() == 0 {
+			return nil, nil
+		}
+		clone := v.view.Clone()
+		return clone, clone.Release
+	})
+}

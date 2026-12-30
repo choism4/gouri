@@ -471,12 +471,26 @@ func TestTrayCommands213(t *testing.T) {
 	for _, target := range []muda.TargetOS{muda.TargetOSMacOS, muda.TargetOSWindows, muda.TargetOSLinux} {
 		s := newMenuApp(t, target)
 		b := NewTrayIconBuilderWithID("status").IconTemplated(seed(1)).NativeIcon(NativeIconFolder).AutosaveName("org.example.status").ShowMenuOnRightClick(false)
-		if b.icon != nil || b.attrs.NativeIcon == nil || *b.attrs.NativeIcon != NativeIconFolder || b.attrs.IconIsTemplate || b.attrs.MenuOnRightClick || *b.attrs.AutosaveName != "org.example.status" {
+		if b.icon != nil || b.attrs.NativeIcon == nil || *b.attrs.NativeIcon != NativeIconFolder || !b.attrs.IconIsTemplate || b.attrs.MenuOnRightClick || *b.attrs.AutosaveName != "org.example.status" {
 			t.Fatal("tray options")
 		}
 		tray := need[*TrayIcon](t)(b.Build(s.app))
 		s.menus.take()
-		err := errors.Join(tray.SetNativeIcon(ref(NativeIconAdd)), tray.SetIconTemplated(ref(seed(1))), tray.SetShowMenuOnRightClick(false), tray.ShowMenu())
+		checkTemplate := func(enabled bool) {
+			t.Helper()
+			if v, err := tray.IconIsTemplate(); err != nil || v != (enabled && target == muda.TargetOSMacOS) {
+				t.Fatalf("template flag on %v: %t, %v", target, v, err)
+			}
+		}
+		// tray-icon 0.27's with_native_icon only replaces the image.
+		// set_native_icon also changes the stored template flag.
+		checkTemplate(true)
+		if err := tray.SetNativeIcon(ref(NativeIconAdd)); err != nil {
+			t.Fatal(err)
+		}
+		checkTemplate(false)
+		err := errors.Join(tray.SetIconTemplated(ref(seed(1))), tray.SetShowMenuOnRightClick(false), tray.ShowMenu())
+		checkTemplate(true)
 		if err != nil {
 			t.Error(err)
 		}

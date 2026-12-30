@@ -85,6 +85,7 @@ func (p *menuParser) tray(stmt string, bindings map[string]*setupStep) *setupTra
 		return nil
 	}
 	var t setupTray
+	var nativeIcon string
 	var menu *menuNode
 	seen := map[string]bool{}
 	for {
@@ -136,6 +137,9 @@ func (p *menuParser) tray(stmt string, bindings map[string]*setupStep) *setupTra
 				return nil
 			}
 			t.discard = discard
+			if nativeIcon != "" {
+				fmt.Fprintf(&opts, "NativeIcon:trayString(%q),", nativeIcon)
+			}
 			t.options = opts.String()
 			if binding != "" && binding != "_" {
 				delete(bindings, binding)
@@ -147,12 +151,22 @@ func (p *menuParser) tray(stmt string, bindings map[string]*setupStep) *setupTra
 				return nil
 			}
 			fmt.Fprintf(&opts, "Menu:&%s,", menu.expression())
-		case "tooltip", "title", "autosave_name":
+		case "native_icon":
+			// Dropping an earlier default_window_icon().unwrap() would
+			// also drop the failure when there is no default icon.
+			if seen["icon"] || seen["icon_templated"] {
+				return nil
+			}
+			nativeIcon = p.nativeIconName(arg)
+			if nativeIcon == "" {
+				return nil
+			}
+		case "tooltip", "title", "autosave_name", "temp_dir_path":
 			v := p.label(arg)
 			if v == "" {
 				return nil
 			}
-			field := map[string]string{"tooltip": "Tooltip", "title": "Title", "autosave_name": "AutosaveName"}[key]
+			field := map[string]string{"tooltip": "Tooltip", "title": "Title", "autosave_name": "AutosaveName", "temp_dir_path": "TempDirPath"}[key]
 			fmt.Fprintf(&opts, "%s:trayString(%s),", field, v)
 		case "icon_as_template", "show_menu_on_left_click", "show_menu_on_right_click":
 			if !menuBool(arg) {
@@ -171,9 +185,10 @@ func (p *menuParser) tray(stmt string, bindings map[string]*setupStep) *setupTra
 				fmt.Fprintf(&opts, "%s:menuBool(%s),", field, arg)
 			}
 		case "icon", "icon_templated":
-			if seen["icon_as_template"] || seen["icon"] && seen["icon_templated"] || !defaultWindowIcon(arg, p.app) {
+			if seen["icon_templated"] && (seen["icon_as_template"] || seen["icon"]) || !defaultWindowIcon(arg, p.app) {
 				return nil
 			}
+			nativeIcon = ""
 			opts.WriteString("DefaultWindowIcon:true,")
 			if key == "icon_templated" {
 				opts.WriteString("IconAsTemplate:true,")

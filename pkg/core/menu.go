@@ -10,6 +10,29 @@ type AppMenu struct {
 	Default bool
 }
 
+// ActivatedMenuItem is the borrowed native item passed to an item handler.
+// Its lifetime ends when the callback returns. The concrete type is a
+// *runtime.MenuItem, *runtime.CheckMenuItem or *runtime.IconMenuItem.
+type ActivatedMenuItem interface {
+	ID() string
+	Text() (string, error)
+	SetText(string) error
+	IsEnabled() (bool, error)
+	SetEnabled(bool) error
+	SetAccelerator(*string) error
+}
+
+// MenuItemIcon selects an icon item or supplies an image for a submenu.
+// An empty value creates an icon item with no image yet.
+type MenuItemIcon struct {
+	// Native names a Tauri NativeIcon such as "Folder".
+	Native string
+	// DefaultWindowIcon uses the app image instead of a native icon.
+	DefaultWindowIcon bool
+	// AllowMissing permits a nil default_window_icon().cloned() result.
+	AllowMissing bool
+}
+
 // MenuItem defines a declarative, JSON-serializable application menu item or submenu.
 type MenuItem struct {
 	ID          string     `json:"id,omitempty"`
@@ -19,6 +42,9 @@ type MenuItem struct {
 	Enabled     *bool      `json:"enabled,omitempty"`
 	Checked     *bool      `json:"checked,omitempty"`
 	Submenu     []MenuItem `json:"submenu,omitempty"`
+	// Native callbacks and icon handles are separate from the JSON menu format.
+	Icon    *MenuItemIcon                   `json:"-"`
+	Handler func(ActivatedMenuItem, string) `json:"-"`
 }
 
 // IsEnabled reports whether the menu item is enabled. A nil Enabled pointer defaults to true.

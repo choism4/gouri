@@ -3,6 +3,9 @@
 package desktopadapter
 
 import (
+	"errors"
+	"runtime"
+
 	"github.com/choism4/gouri/internal/port/tauri"
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/internal/port/url"
@@ -86,4 +89,40 @@ func (b *WebviewWindowBuilder) BuildManaged() (*ManagedWebviewWindow, error) {
 		return nil, &tauri.Error{Kind: tauri.ErrKindWindowNotFound}
 	}
 	return pair, nil
+}
+
+// WithOpener shares the initiating native webview, environment or
+// configuration. It leaves position and size unchanged. Use it inside
+// OnNewWindow and build the new window before the callback returns.
+func (b *WebviewWindowBuilder) WithOpener(opener rt.NewWindowOpener) *WebviewWindowBuilder {
+	b.edits = append(b.edits, func(_ *tauri.AppHandle, w *tauri.WebviewWindowBuilder) (*tauri.WebviewWindowBuilder, error) {
+		return ApplyOpener(w, opener)
+	})
+	return b
+}
+
+type openerBuilder[B any] interface {
+	WithRelatedView(rt.NativeRef) B
+	WithWebviewConfiguration(rt.NativeRef) B
+	WithEnvironment(rt.NativeRef) B
+}
+
+// ApplyOpener transfers only a live native reference. A retained builder
+// used after the callback must not create an unrelated browser session.
+func ApplyOpener[B openerBuilder[B]](b B, opener rt.NewWindowOpener) (B, error) {
+	object, attach := opener.WebView, b.WithRelatedView
+	switch runtime.GOOS {
+	case "windows":
+		object, attach = opener.Environment, b.WithEnvironment
+	case "darwin":
+		object, attach = opener.TargetConfiguration, b.WithWebviewConfiguration
+	}
+	if source, ok := object.(interface{ CloneNativeRef() rt.NativeRef }); ok {
+		ref := source.CloneNativeRef()
+		if ref.Get() != nil {
+			return attach(ref), nil
+		}
+		ref.Release()
+	}
+	return b, errors.New("webview: no live native opener on this thread")
 }

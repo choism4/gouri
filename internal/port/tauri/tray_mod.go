@@ -249,7 +249,10 @@ func (b *TrayIconBuilder) customIcon(icon image.Image, template bool) *TrayIconB
 		icon = icon.ToOwned()
 		b.icon = &icon
 		b.attrs.NativeIcon = nil
-		b.attrs.IconIsTemplate = template
+		// Selecting the image does not reset a preceding template option.
+		if template {
+			b.attrs.IconIsTemplate = true
+		}
 	}
 	return b
 }
@@ -257,7 +260,6 @@ func (b *TrayIconBuilder) customIcon(icon image.Image, template bool) *TrayIconB
 func (b *TrayIconBuilder) NativeIcon(icon NativeIcon) *TrayIconBuilder {
 	b.icon = nil
 	b.attrs.NativeIcon = &icon
-	b.attrs.IconIsTemplate = false
 	return b
 }
 
@@ -573,6 +575,20 @@ func (t *TrayIcon) SetTempDirPath(path *string) error {
 		return nil
 	}
 	return doTray(t, func(n *trayicon.TrayIcon) error { return n.SetTempDirPath(path) })
+}
+
+// IconIsTemplate reads the current macOS template setting. Other targets
+// have no template images, even if the builder requested one.
+func (t *TrayIcon) IconIsTemplate() (bool, error) {
+	if !t.onlyOn(muda.TargetOSMacOS) {
+		return false, nil
+	}
+	var template bool
+	err := doTray(t, func(n *trayicon.TrayIcon) (err error) {
+		template, err = n.IconIsTemplate()
+		return err
+	})
+	return template, err
 }
 
 // SetIconAsTemplate sets the current icon as a template. It does nothing except on macOS.

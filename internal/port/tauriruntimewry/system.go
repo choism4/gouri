@@ -85,7 +85,7 @@ type System interface {
 	// NewWindowWebview is an owned reference to the native webview for wry::NewWindowResponse::Create.
 	NewWindowWebview(webview *wry.WebView) (any, error)
 	// LendOpener is the opener as the handler of a new window gets it. What WebviewAttributes takes from it,
-	// the environment on Windows and the configuration on macOS, also has CloneNativeRef() NativeRef, which
+	// the view on Linux, environment on Windows or configuration on macOS, has CloneNativeRef() NativeRef, which
 	// calls Lending.Clone. Its reference has the type that the builder of wry takes.
 	LendOpener(opener wry.NewWindowOpener, lending *Lending) tauriruntime.NewWindowOpener
 	// Reparent moves a webview to another window (desktop).

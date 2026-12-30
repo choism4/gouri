@@ -11,6 +11,32 @@ import (
 	"github.com/choism4/gouri/internal/port/tauriruntime/runtimetest"
 )
 
+func TestAppHandleRestartFromMenu(t *testing.T) {
+	goruntime.LockOSThread()
+	defer goruntime.UnlockOSThread()
+	if RequestRestart(nil) == nil || Restart(nil) == nil {
+		t.Fatal("accepted a missing application")
+	}
+	var restarts int
+	app, err := tauri.AdapterBuilderForTest(&runtimetest.Fake{}).Build(&tauri.Context{
+		HostCreatesWindows: true, ExitReturns: true, RestartProcess: func() error { restarts++; return nil },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Close()
+	if err := RequestRestart(menuApp{app.Handle()}); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.Handle().RuntimeHandle().RequestExit(1); err != nil {
+		t.Fatal(err)
+	}
+	code, err := app.RunReturn(func(_ *tauri.AppHandle, e tauri.RunEvent) {})
+	if err != nil || code != RestartExitCode || restarts != 1 {
+		t.Fatal(code, restarts, err)
+	}
+}
+
 func TestAppHandleMenuAndTray(t *testing.T) {
 	goruntime.LockOSThread()
 	defer goruntime.UnlockOSThread()
@@ -34,6 +60,17 @@ func TestAppHandleMenuAndTray(t *testing.T) {
 	}
 	if prev, err := h.RemoveMenu(); prev != nil || err != nil {
 		t.Fatal(prev, err)
+	}
+	name, invalid := "Folder", "NotANativeIcon"
+	for _, opts := range []TrayIconOptions{
+		{NativeIcon: &name, Icon: NewImage([]byte{0, 0, 0, 255}, 1, 1)},
+		{NativeIcon: &name, DefaultWindowIcon: true},
+		{NativeIcon: &name, IconData: []byte{}},
+		{NativeIcon: &invalid},
+	} {
+		if icon, err := NewTrayIcon(h, opts); err == nil || icon != nil {
+			t.Fatal("accepted invalid native icon", opts)
+		}
 	}
 	if icon, ok := h.TrayByID("absent"); ok || icon != nil {
 		t.Fatal("unexpected tray")

@@ -41,7 +41,11 @@ func (p *menuParser) nativeListener(stmt, rest, masked string, lookup func(strin
 		return s
 	}
 	capture := ""
-	if decl := setupLet.FindStringSubmatch(stmt); decl != nil && strings.Join(strings.Fields(stmt[len(decl[0]):]), "") == p.app+".handle().clone()" {
+	clone := p.app + ".handle().clone()"
+	if p.pluginConfig != nil {
+		clone = p.app + ".clone()"
+	}
+	if decl := setupLet.FindStringSubmatch(stmt); decl != nil && strings.Join(strings.Fields(stmt[len(decl[0]):]), "") == clone {
 		capture = decl[1]
 		if capture == "_" || capture == p.app || lookup(capture) != nil {
 			return "", 0
@@ -213,6 +217,11 @@ func (h desktopListener) nativeAction(receiver, expr string) (string, bool) {
 	if h.event != "_" && strings.Join(strings.Fields(expr), "") == ".unlisten("+h.event+".id())" {
 		return "events.Unlisten(event.ID())", true
 	}
+	if win == nil && receiver == h.app {
+		if method, arg, end := setupNextMethod(expr, 0); (method == "request_restart" || method == "restart") && arg == "" && end == len(expr) {
+			return "gourirt." + rustIdentToGoPascal(method) + "(app)", true
+		}
+	}
 	if win != nil && !win.nativeView {
 		if method, arg, end := setupNextMethod(expr, 0); method == "set_title" && h.nativePayload(arg, true) == "event.Payload()" {
 			if tail, drop, ok := setupResult(expr, end); ok && tail == "" {
@@ -266,6 +275,9 @@ func (p *setupParser) setupEmission(stmt string, bindings map[string]*setupStep)
 	receiver, tail := stmt[m[2]:m[3]], stmt[m[4]:]
 	target := "app"
 	h := desktopListener{pluginBuilder: p.pluginBuilder, app: receiver, event: "_", boundValue: func(expr string) string {
+		if value := p.configValue(expr, "emit"); value != "" {
+			return value
+		}
 		return setupURLValue(expr, bindings, false)
 	}}
 	if receiver != p.app {

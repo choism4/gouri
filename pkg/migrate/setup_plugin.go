@@ -16,17 +16,29 @@ type setupRegistration struct {
 // page's startup state.
 func (p *sourcePlugin) setupFactory() string { return "migratedSetupPlugin" + strconv.Itoa(p.order+1) }
 
-var setupPluginReceiver = regexp.MustCompile(`^(?:let\s+_\s*=\s*)?([a-zA-Z_]\w*)\s*(?:\.\s*handle\s*\(\s*\)\s*)?`)
+var removePluginCall = regexp.MustCompile(`\.\s*remove_plugin\s*\(`)
+var setupPluginReceiver = regexp.MustCompile(`^(?:let\s+_\s*=\s*)?([a-zA-Z_]\w*)\s*(\.\s*handle\s*\(\s*\)\s*)?`)
 
 func (p *setupParser) pluginStatement(stmt string, step *setupStep) bool {
-	if len(p.plugins) == 0 {
-		return false
-	}
 	receiver := setupPluginReceiver.FindStringSubmatch(stmt)
 	if receiver == nil || receiver[1] != p.app {
 		return false
 	}
 	method := strings.TrimSpace(stmt[len(receiver[0]):])
+	if match := removePluginCall.FindStringIndex(method); match != nil && match[0] == 0 {
+		// remove_plugin returns bool. Only an ignored result is a
+		// statement here. Keep the call between the original builds.
+		arg, end := setupArguments(method, match[1]-1)
+		label := p.label(arg)
+		if receiver[2] == "" || end != len(method) || label == "" {
+			return false
+		}
+		step.statement = "gourirt.RemovePlugin(app," + label + ")\n"
+		return true
+	}
+	if len(p.plugins) == 0 {
+		return false
+	}
 	match := pluginCall.FindStringIndex(method)
 	if match == nil || match[0] != 0 {
 		return false

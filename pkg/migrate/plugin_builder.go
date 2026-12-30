@@ -96,8 +96,11 @@ type pluginSetups map[string]pluginSetup
 type pluginBuilder struct {
 	protocols       *rustSymbols[protocolFunction]
 	deepLinks       bool
+	hasStore        bool
 	inSetup         bool
 	stateRecords    *stateRecords
+	configRecords   *stateRecords
+	pluginConfig    *setupConfig
 	project, file   string
 	plugin          translatedPlugin
 	scope           *rustModule
@@ -305,7 +308,10 @@ func (b *pluginBuilder) chain(body, masked string, start, pos int) bool {
 		switch method {
 		case "with_shortcut", "with_shortcuts", "skip_initial_state", "args", "arg", "target", "targets", "clear_targets", "level_for", "add_migrations":
 		default:
-			if seen[method] && b.plugin.name != "updater" {
+			// Each of these logging calls updates the same dispatch in
+			// declaration order, including repeated formatter choices.
+			logUpdate := b.plugin.name == "log" && (method == "clear_format" || method == "format" || method == "timezone_strategy" || method == "level" || method == "filter")
+			if seen[method] && b.plugin.name != "updater" && !logUpdate {
 				return false
 			}
 		}
@@ -434,6 +440,9 @@ func (b *pluginBuilder) label(expr string) string {
 			return strconv.Quote(value)
 		}
 		return ""
+	}
+	if b.plugin.name == "log" && b.scope.pluginPath(expr) == logCrate+"WEBVIEW_TARGET" {
+		return `"webview"`
 	}
 	item := b.symbols.lookup(b.scope, expr)
 	var value string

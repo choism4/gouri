@@ -38,11 +38,43 @@ func LevelName(l slog.Level) string {
 	return "ERROR"
 }
 
+// Source preserves the optional fields of a log::Record, including explicit
+// zero line numbers and empty filenames.
+type Source struct {
+	File, ModulePath                string
+	Line                            uint32
+	HasFile, HasModulePath, HasLine bool
+	values                          *map[string]string
+}
+
+// WithKeyValues supplies the original record's borrowed string attributes.
+// A formatter can read them but must not modify them.
+func (s Source) WithKeyValues(values *map[string]string) Source {
+	s.values = values
+	return s
+}
+
+func (s Source) KeyValue(key string) (string, bool) {
+	if s.values == nil {
+		return "", false
+	}
+	value, ok := (*s.values)[key]
+	return value, ok
+}
+
+func (s Source) KeyCount() int {
+	if s.values == nil {
+		return 0
+	}
+	return len(*s.values)
+}
+
 // Record is log::Record. The Message changes on the way when there is a format.
 type Record struct {
 	Level   slog.Level
 	Target  string // the package that has written it, or webview
 	Message string
+	Source  Source
 }
 
 type (
@@ -85,6 +117,9 @@ func (d *Dispatch) Log(r Record) {
 	}
 	if d.format != nil {
 		r.Message = d.format(r)
+		// fern builds a new record after finish. It copies the source
+		// location and metadata, but not the original key-value source.
+		r.Source.values = nil
 	}
 	for _, o := range d.outputs {
 		o(r)
@@ -113,11 +148,18 @@ func (d *Dispatch) Enabled(level slog.Level, target string) bool {
 // levelOf finds the level of the target or of what it belongs to: a::b::c, a::b and then a. The names of packages in Go
 // have a slash between their parts.
 func (d *Dispatch) levelOf(target string) (slog.Level, bool) {
+	// A webview target contains a location, which can be a file path or
+	// URL. In a Rust target only :: separates modules. Slashes separate
+	// Go import paths, which cannot contain colons.
+	goPackage := !strings.Contains(target, ":")
 	for len(d.levels) > 0 {
 		if l, ok := d.levels[target]; ok {
 			return l, true
 		}
-		i := max(strings.LastIndex(target, "::"), strings.LastIndexByte(target, '/'))
+		i := strings.LastIndex(target, "::")
+		if goPackage {
+			i = strings.LastIndexByte(target, '/')
+		}
 		if i < 0 {
 			break
 		}

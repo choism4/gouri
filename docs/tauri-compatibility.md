@@ -245,12 +245,55 @@ retain their original initialization scripts. Subsequent windows receive
 the new script as well. For a single direct installation of an official
 plugin, the compiled guest API remains available on all windows. Setup
 registers the native plugin in order with window creation, using the
-options and drivers selected for the target. Port replacements during
-setup and conditional registrations manually.
+options and drivers selected for the target.
+
+For a statically named `app.handle().remove_plugin("reader")` with an
+ignored result, the Go setup removes the plugin before creating the next
+window. It can recreate the plugin from the same factory or replace a simple
+inline plugin with a different initialization script. Previously loaded
+documents keep their scripts. Port conditional registrations, distinct
+command implementations under the same name and unknown hooks manually.
+
+A plugin's `setup(|app, api| …)` runs when that plugin initializes.
+Migration keeps supported state registration, event subscriptions,
+emissions and updates to existing windows in that callback. A later
+`setup` replaces the previous one. The generated code reads configuration
+at registration time. For example, a typed `PluginApi` can provide a
+window title and a resizable flag through `api.config()` or a leading
+`let cfg = api.config();` binding. Migration also recognizes
+`app.manage(api.config().clone())` with a known settings record.
+Check the migration report for callbacks that require a manual port.
+
+Use `PluginBuilder.Setup` to receive raw JSON.
+For typed configuration, `gourirt.PluginSetup` decodes `plugins.<name>`
+before calling the hook. Use `gourirt.PluginUnit` for Rust's default `()`.
+An absent section decodes as `null`. Invalid settings fail registration.
+
+```go
+type Settings struct {
+    Title string `json:"title"`
+    Limit uint8  `json:"limit"`
+}
+reader := gourirt.NewPluginBuilder("reader")
+gourirt.PluginSetup(reader, func(app gourirt.AppHandle, api *gourirt.PluginAPI[Settings]) error {
+    settings := *api.Config()
+    gourirt.Manage(app, settings)
+    return nil
+})
+```
+
+`api.App()` returns the same application handle. For plugin-wide access
+rules use `gourirt.PluginScope[Rule](api)` with a named type per plugin.
+Apply the returned rules to resources in the handler. For command-specific
+rules use `tauricmd.CommandScopeFromContext` during invocation.
+
 Initialization scripts, including local `include_str!` files, keep their
 order even on plugins without commands. For `on_window_ready`,
 `on_webview_ready`, `on_page_load` and `on_navigation`, the generator
-can translate simple native calls and URL conditions. A callback it
+can translate simple native calls and URL conditions. A plugin's `on_event`
+can also handle the same supported `RunEvent` branches as the app. It runs
+before the app callback. A translated `on_drop` can look up a window and
+update it when the plugin is removed or replaced. A callback it
 cannot translate in full is marked for manual migration. Check navigation
 restrictions before loading any external page.
 
@@ -297,6 +340,14 @@ For a Go implementation of a separate `tauri-plugin-reader` crate, use
 `tauricmd.GlobalScopeFromContext[Rule](ctx, "reader")`. Implement any
 custom Rust scope conversion in Go.
 
+To query a desktop webview outside an invocation, call
+`gourirt.ResolveCommandScope[Rule](view, "reader", "open")`. It uses the
+current URL, parent window and webview label, including after reparenting.
+Check the error first. A nil result means the command has no access. An
+allowed command returns a snapshot with separate `CommandScope` and
+`GlobalScope` values, even when their lists are empty. Use the invocation's
+own scopes when handling a command.
+
 Conditional or computed plugin
 registrations and external Rust implementations can require manual wiring.
 
@@ -341,8 +392,30 @@ on a single Linux `Exec` line even for these older releases.
 
 For `tauri-plugin-log`, migration preserves simple
 target lists and appends in order, literal file paths and names, levels,
-time zones, rotation, size limits and startup behavior. Application-specific
-filters, formatters and paths computed at runtime require Go code. A warning
+time zones, rotation, size limits and startup behavior. `clear_format()`
+maps to `tauriplugin.LogClearFormat()` and sends the original message.
+A subsequent `timezone_strategy` restores the time, level and target.
+In a webview location, `::` separates module names. A slash in a URL
+or file path does not select a parent module's log level. Builder and target
+filters can combine level comparisons and literal target checks with `&&`,
+`||` and `!`. This includes `starts_with`, `ends_with` and `contains`.
+Simple `format` callbacks can pass `format_args!` to `out.finish`. Use the
+message, `record.args()`, `record.level()` or `record.target()` in display
+fields. Numbered arguments, named arguments, message captures and escaped
+braces work. A target formatter receives the builder's formatted message.
+For `file()`, `line()` and `module_path()`, migration supports
+`unwrap_or_default()` and `unwrap_or` with a literal. These callbacks use
+`LogFormatWithSource` or `LogTarget.FormatWithSource`. The webview location
+forms part of the target and leaves the module path unset. An empty file name
+or a line number of zero still counts as supplied.
+Filters and `level_for` accept the plugin's `WEBVIEW_TARGET` constant.
+The first formatter can read webview `keyValues` using `LogSource.KeyCount`,
+`KeyValue` and `KeyValueOr`. A target sees no keys after the builder has
+finished formatting, including after `clear_format()`. Migration recognises
+`key_values().count()` and literal key lookups followed by
+`and_then(|v| v.to_borrowed_str())` or `map(|v| v.to_string())` with an
+empty or literal fallback.
+Port other callbacks and paths computed at runtime in Go. A warning
 means the builder was left at its defaults, including its log destinations.
 Check these before running with production data.
 
@@ -775,6 +848,28 @@ a Windows taskbar overlay. Badge counts, badge labels, attention requests,
 effects and progress bars follow the native platform restrictions. A
 successful call can have no visible effect on an unsupported desktop.
 
+A Go command can use Tauri's native window and webview objects. On the
+UI thread, call `GTKWindow` and `DefaultVBox` on Linux, `NSWindow` and
+`NSView` on macOS, or `HWND` on Windows. These handles belong to the
+window and are valid only while it exists.
+
+Use `Parent` with a managed parent in the same application. When
+integrating with a native window outside Tauri, both window builders
+also accept a borrowed platform handle. Linux `TransientForRaw` takes a
+GtkWindow. macOS `ParentRaw` takes an NSWindow. On Windows `OwnerRaw`
+creates an owned top-level window, whereas `ParentRaw` creates a child
+within the parent HWND. Keep the native parent alive through `Build`,
+and never accept a native handle from the page.
+
+Use `WithWebview` on either a `Webview` or a `WebviewWindow`. The
+callback runs on the UI thread and may run before the call returns.
+Linux supplies `Inner` (WebKitWebView). macOS supplies `Inner` (WKWebView),
+`Controller` (WKUserContentController) and `NSWindow`. Windows supplies
+the WebView2 `Controller` and `Environment`. Use those objects only
+inside the callback. Never release them or pass their addresses to
+JavaScript. To handle a view closing before dispatch, provide an optional
+drop callback. A dispatch error may also trigger that callback.
+
 `WindowBuilder` and `WebviewWindowBuilder` both accept `Icon` and
 `Effects`. These methods copy the pixels, effect list and optional fields
 when called. Use `SetIcon` and `SetEffects` on an existing window, or
@@ -1016,6 +1111,20 @@ supported `cfg!` predicate, prevent the request and request a literal
 exit code. An unsupported arm leaves the entire callback for manual
 porting and produces a warning.
 
+Migration preserves `request_restart()` on an app handle in supported
+setup, listener, menu, tray and run callbacks. In Go use
+`app.RequestRestart()` on an `AppHandle`, or `gourirt.RequestRestart(app)`
+on the app passed to a menu or tray callback. The request returns to
+the caller and the next process starts after cleanup with the same
+arguments.
+
+For `restart()` use `app.Restart()` or `gourirt.Restart(app)`. On the UI
+thread a standalone app cleans up and relaunches immediately, without
+delivering `ExitRequested` or `Exit`. On a worker goroutine the event loop
+delivers both before relaunch. A successful `Restart` terminates the
+process, including when running with `RunReturn`. Deferred code in the
+caller will not run.
+
 Call `PreventExit` during the callback. A restart request always
 continues. `RunEventExit` runs before final cleanup. Use
 `code, err := gourirt.RunReturn(app)` in place of `app.Run()` when
@@ -1175,8 +1284,31 @@ err = tauriplugin.RegisterShortcut(app, "CommandOrControl+Shift+K", func(pressed
 err = tauriplugin.MoveWindow(app, "main", tauriplugin.BottomRight)
 ```
 
+When Rust setup uses `app.store(path)?` or a `StoreBuilder`, migration
+can keep that store open for the frontend. A later `load` of the same
+path sees the original handle and startup values. `get_store` only looks
+up an existing store. Supported setup code includes `if let Some` and
+`if let Ok`, literal defaults, auto-save delays, `create_new`,
+`override_defaults`, writes of literal JSON, delete, clear, reset, save
+and reload. Startup branches can check `has`, `is_empty`, `length`
+against a literal count and `get(key).is_some()` or `is_none()`. A
+successful `if let Some(value) = store.get(key)` keeps a snapshot that
+can be written under another key, even after deleting the original.
+For a boolean preference, `get(key).and_then(|v| v.as_bool()).unwrap_or(false)`
+uses the fallback for missing, null and non-boolean values. Check the
+migration report for dynamic expressions and custom serialization
+callbacks before opening existing files.
+
 Go writes, defaults and deserializers use the source app's `serde_json`
-settings. To retain nested key order or a decimal token, pass a
+settings. A native `float64` retains its value until a file reload.
+For example, without `float_roundtrip` or `arbitrary_precision`, setting
+`0.9999999999999999` stores that value in memory, while reloading it
+from disk yields `1.0`. A `float32` widens to `float64` unless
+`arbitrary_precision` retains its decimal representation. Nonfinite
+floats become null. Byte slices, custom JSON codecs and structures
+that need Go-specific field resolution use `encoding/json`.
+
+To retain nested key order or a decimal token, pass a
 `json.RawMessage` to `Set` and read into a `json.RawMessage` with `Get`.
 Go maps have no insertion order. Numbers converted to a JavaScript
 `Number` or a Go `float64` may already have lost precision. Resetting
@@ -1460,7 +1592,10 @@ functions with a `UriSchemeContext`, a `Request<Vec<u8>>` and a
 `Response<Vec<u8>>`. It can transfer method and path tests, selected
 request headers, repeated response headers, status codes, byte literals
 and request bodies. A responder can send a completed response directly
-or from `std::thread::spawn`. If any registration needs a manual port,
+or from `std::thread::spawn`. A handler declared on a plugin stays on that
+plugin's `PluginBuilder`. Its schemes are installed when the plugin
+initializes, including when setup registers a plugin before opening a
+window. If any registration on a builder needs a manual port,
 the generator leaves the entire group to the developer to preserve
 registration order and access checks. For example, an application that
 reads local files must port its own path and permission checks.
@@ -1489,14 +1624,25 @@ For a popup, return `gourirt.NewWindowDeny{}`, `gourirt.NewWindowAllow{}`
 or `gourirt.NewWindowCreate{Window: child}`. To retain the opener and
 requested geometry, create the child inside the callback with
 `NewWebviewWindowBuilder(app, label, "about:blank").WindowFeatures(features).BuildManaged()`.
-Handle the build error before returning the window. A browser can block
-a popup before the callback runs if the page has no user gesture.
+Handle the build error before returning the window.
+
+To share the opener while choosing your own size and position, pass
+`features.Opener()` to `WithOpener` on either webview builder. This
+uses WebKitGTK's related view, the WebView2 environment or the target
+WKWebView configuration. Call `Build` or `BuildManaged` before returning
+from `OnNewWindow`. Creating the view later or from another thread can
+lose access to the native object.
+
+A browser can block a popup before the callback runs if the page has
+no user gesture.
 
 A download callback receives a `*gourirt.ManagedWebview` and a
 `gourirt.WebviewDownloadEvent`. In the `gourirt.DownloadEventRequested`
-case you can set `*event.Destination` to an absolute path before returning
-true, or return false to cancel. For `gourirt.DownloadEventFinished`,
-check `Success` and the optional `Path`. On Linux the engine can send
+case you can call `event.SetFileName(name)` to update the suggested
+filename using Rust path rules, or set `*event.Destination` to an absolute
+path. Return true to accept the download or false to cancel it. For
+`gourirt.DownloadEventFinished`, check `Success` and the optional
+`Path`. On Linux the engine can send
 a completion with `Success` false after cancellation.
 
 Use `gourirt.WithOnPermissionRequest` to set the application's browser
@@ -1508,9 +1654,22 @@ Default at the app level leaves the decision to the browser. A stored
 decision or a missing user gesture may keep a request from reaching either
 handler. The original capability files still govern IPC commands.
 
-Migration translates simple popup decisions based on the requested URL,
-constant download decisions and complete permission matches with a
-fallback. Permission conditions can compare the requesting view's label
+Migration translates popup decisions based on the requested URL,
+including a managed `NewWindowResponse::Create` with a fixed label.
+Capture `app.handle().clone()` immediately before constructing the
+requesting window. The handler can forward `window_features`, set its
+title from the requested URL and track document title changes. The
+new window is created only when the request arrives. A direct clone
+of the opener's `webview`, `environment` or `target_configuration`
+in the corresponding builder call becomes `WithOpener` in Go. If Go fails to
+build that window, it denies the request. Dynamic label generators and
+custom side effects still require a manual port.
+
+For downloads, migration handles a constant decision or a match on
+`Requested` and `Finished` with a fallback arm. It can rename the file,
+apply a URL condition, and emit the URL, success flag or path to the
+page. Unknown operations keep the setup manual. Migration also handles
+complete permission matches with a fallback. Permission conditions can compare the requesting view's label
 and the permission kind. If the report flags a policy, port the entire
 decision in Go, including its original conditions and fallback.
 
@@ -1624,6 +1783,31 @@ and `app.OnTrayIconEvent(handler)`. Inside either callback, use
 `gourirt.AppHandleFor(owner)` to recover the same app as the command
 or setup that registered it.
 
+For Tauri 2.13 item handlers, use `NewMenuItemBuilder`,
+`NewCheckMenuItemBuilder` or `NewIconMenuItemBuilder`. An item's handler
+runs before the app and window listeners. Registering another handler for
+the same ID replaces it. Use distinct IDs for independent actions.
+
+```go
+item, err := gourirt.NewCheckMenuItemBuilderWithID("grid", "Show Grid").
+    Checked(false).
+    Accelerator("CmdOrCtrl+Shift+G").
+    Handler(func(it *gourirt.CheckMenuItem, event gourirt.MenuEvent) {
+        if checked, err := it.IsChecked(); err == nil {
+            _ = app.Emit(event.ID, checked)
+        }
+    }).Build(app)
+if err != nil {
+    return err
+}
+defer item.Close()
+return submenu.Append(item)
+```
+
+The submenu retains the item. The handler receives a borrowed handle,
+which can be cloned for later use. The last owner's `Close` releases the
+registration.
+
 An item created in JavaScript is also available by resource ID in a Go
 command. Use the table of the invoking webview, as for an image.
 
@@ -1642,7 +1826,25 @@ borrow their item from the returned `MenuItemKind`.
 
 For a direct Rust `Builder::menu` closure, migration follows the returned
 tree. It carries over literal IDs, text, enablement, check state, accelerators,
-predefined roles and nested submenus. A page can retrieve the previous menu
+predefined roles and nested submenus. Submenus and icon items accept a
+named `NativeIcon` or the app's default window icon. Migration preserves
+the difference between an optional `default_window_icon().cloned()` and
+an image required by `unwrap()`. For a custom image in Go, pass it to
+`NewSubmenu` or `NewIconMenuItem`. Update the image with `SetSubmenuIcon`,
+`SetMenuItemIcon` or `SetMenuItemNativeIcon`. Pass nil to clear it.
+Native menu images are specific to macOS. Tauri 2.13 menus keep small
+images at their original size and scale down larger ones to a maximum
+height of 18 points. Use `SetMenuItemIconTemplated(item, image)` to
+request template rendering and `item.IconIsTemplate()` to read the flag.
+Setting an ordinary or native image clears the flag.
+
+Tauri 2.13 `.handler(|item, event| …)` closures can
+change the item, emit its ID, text, enabled or checked state through
+`item.app_handle()`, and act on a window found through that handle.
+The generated `core.MenuItem.Handler` runs on every activation. A handler
+with unsupported actions leaves the menu for a manual port.
+
+A page can retrieve the previous menu
 with `Menu.setAsAppMenu()` and update it through the guest API. The same
 option can be used from a Go backend.
 
@@ -1748,6 +1950,14 @@ return gourirt.AddTrayIcon(app, gourirt.TrayIconOptions{
 
 For a command that needs to retain an icon, use `NewTrayIcon(owner, options)`.
 Its `Icon` field accepts an image from the same table as the JS image API.
+For Tauri 2.13, pass a variant name such as `"Folder"` in `NativeIcon`
+instead of an image. Call `SetNativeIcon(&name)` to replace it or
+`SetNativeIcon(nil)` to clear it. `SetIconTemplated(image)` enables
+template rendering on macOS. `IconIsTemplate()` reports the current flag
+there and returns false on Windows and Linux. `TempDirPath` selects the
+directory for the Linux AppIndicator backend.
+`WithInnerTrayIcon` borrows the native handle on the UI thread. Use its
+`AppIndicator` pointer only during that callback.
 Use `TrayByID(owner, id)` to look up an icon or `RemoveTrayByID(owner, id)`
 to take it out of the application registry. Both return a handle and a
 boolean. The owner can be an app, window or webview. Close each returned

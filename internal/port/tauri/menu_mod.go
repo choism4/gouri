@@ -189,7 +189,7 @@ type menuInner struct {
 	system menuTarget
 	refs   atomic.Int64
 
-	// desktopadapter releases the click handler with the last owner.
+	// Click registrations are released with the last owner.
 	dropped []func(string)
 
 	mu    sync.Mutex
@@ -212,13 +212,19 @@ func (h *menuHandle) retain(to *menuHandle) bool {
 	if h.inner == nil || h.closed.Load() {
 		return false
 	}
+	return h.inner.retain(to)
+}
+
+// retain also upgrades the non-owning reference used by an item handler.
+// A final Close that wins the race must never be undone.
+func (inner *menuInner) retain(to *menuHandle) bool {
 	for {
-		n := h.inner.refs.Load()
+		n := inner.refs.Load()
 		if n == 0 {
 			return false
 		}
-		if h.inner.refs.CompareAndSwap(n, n+1) {
-			to.inner = h.inner
+		if inner.refs.CompareAndSwap(n, n+1) {
+			to.inner = inner
 			return true
 		}
 	}

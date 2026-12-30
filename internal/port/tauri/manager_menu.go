@@ -16,11 +16,12 @@ import (
 )
 
 type MenuManager struct {
-	mu        sync.Mutex
-	menu      *Menu
-	stash     map[string]*Menu
-	listeners []func(*AppHandle, MenuEvent)
-	windows   map[string]func(*Window, MenuEvent)
+	mu            sync.Mutex
+	menu          *Menu
+	stash         map[string]*Menu
+	itemListeners map[string]menuItemListener
+	listeners     []func(*AppHandle, MenuEvent)
+	windows       map[string]func(*Window, MenuEvent)
 }
 
 func (m *MenuManager) PrepareWindowMenuCreationHandler(menu *WindowMenu, theme *tauriutils.Theme) (func(rt.RawWindow), error) {
@@ -80,7 +81,58 @@ func (m *MenuManager) OnMenuEvent(f func(*AppHandle, MenuEvent)) {
 	m.listeners = append(m.listeners, f)
 }
 
+// Since Tauri 2.13, an item callback runs before the global and window
+// listeners. The registry owns no menu reference. An ID may be reused while
+// a menu is being replaced, so only its current owner can remove the entry.
+type menuItemListener struct {
+	item *menuInner
+	call func(MenuEvent)
+}
+
+func (h *menuHandle) itemHandle() *menuHandle { return h }
+
+func registerMenuItemHandler[T any, I interface {
+	*T
+	itemHandle() *menuHandle
+}](item I, fn func(*T, MenuEvent)) {
+	if item == nil || fn == nil {
+		return
+	}
+	inner := item.itemHandle().inner
+	m := &inner.app.manager().Menu
+	inner.dropped = append(inner.dropped, func(id string) {
+		m.mu.Lock()
+		if m.itemListeners[id].item == inner {
+			delete(m.itemListeners, id)
+		}
+		m.mu.Unlock()
+	})
+	listener := menuItemListener{item: inner, call: func(event MenuEvent) {
+		// The original handle may already be closed. Borrow a fresh one
+		// for this call while any clone (including the menu) still exists.
+		value := new(T)
+		handle := I(value).itemHandle()
+		if inner.retain(handle) {
+			defer handle.Close()
+			fn(value, event)
+		}
+	}}
+	m.mu.Lock()
+	if m.itemListeners == nil {
+		m.itemListeners = make(map[string]menuItemListener)
+	}
+	m.itemListeners[inner.id] = listener
+	m.mu.Unlock()
+}
+
 func (m *MenuManager) dispatch(h *AppHandle, e MenuEvent) {
+	m.mu.Lock()
+	item := m.itemListeners[e.ID]
+	m.mu.Unlock()
+	if item.call != nil {
+		item.call(e)
+	}
+
 	m.mu.Lock()
 	all := slices.Clone(m.listeners)
 	m.mu.Unlock()
@@ -102,6 +154,7 @@ func (m *MenuManager) clear() {
 	v, stash := m.menu, m.stash
 	m.menu = nil
 	m.stash = nil
+	m.itemListeners = nil
 	m.mu.Unlock()
 	closeMenu(v)
 	for _, item := range stash {

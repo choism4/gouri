@@ -318,6 +318,7 @@ func (b *WindowBuilder) PreventOverflowWithMargin(value WindowSize) *WindowBuild
 type WebviewBuilder struct {
 	label  string
 	target WebviewURL
+	opener *NewWindowOpener
 	config *int
 	edits  []func(*tauri.WebviewBuilder) *tauri.WebviewBuilder
 	err    error
@@ -375,6 +376,14 @@ func (b *WebviewBuilder) Build(parent Window, position WindowPosition, size Wind
 	}
 	for _, edit := range b.edits {
 		native = edit(native)
+	}
+	if b.opener != nil {
+		next, err := desktopadapter.ApplyOpener(native, *b.opener)
+		if err != nil {
+			native.Close()
+			return nil, err
+		}
+		native = next
 	}
 	view, err := w.AddChild(native, position, size)
 	if err != nil {

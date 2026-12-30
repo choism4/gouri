@@ -87,10 +87,16 @@ func (f Features) number(token string) Number {
 // Parse reads the input once without sorting object keys. Command
 // arguments and the full Request apply ordering when consuming the tree.
 func (f Features) Parse(data []byte) (any, error) {
+	return f.ParseSelected(data, nil)
+}
+
+// ParseSelected applies a typed visitor with the source application's
+// number parsing features. As in Parse, nested Values are still unordered.
+func (f Features) ParseSelected(data []byte, selection *Selection) (any, error) {
 	p := newParser(data)
 	p.defaultFloats = !f.FloatRoundtrip
 	p.features = f
-	return p.parse(nil)
+	return p.parse(selection)
 }
 
 // ParseValue also applies the original Value's ordering and duplicate rules.

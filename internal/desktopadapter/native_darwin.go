@@ -128,3 +128,19 @@ func watchLiveResize(tell func(window uintptr, resizing bool)) error {
 func sharedApplication() pureobjc.ID {
 	return pureobjc.ID(objc.Class("NSApplication")).Send(objc.Sel("sharedApplication"))
 }
+
+func platformWebview(view tauri.PlatformWebview) PlatformWebview {
+	if p, ok := view.Inner.(interface {
+		MacOSWebviewHandles() (uintptr, uintptr, uintptr)
+	}); ok {
+		inner, controller, window := p.MacOSWebviewHandles()
+		return PlatformWebview{Inner: inner, Controller: controller, NSWindow: window}
+	}
+	return PlatformWebview{Inner: address(view.Inner), Controller: address(view.Controller), NSWindow: address(view.NSWindow)}
+}
+
+// ParentRaw adds the new window as a child of the given NSWindow.
+// Keep the handle valid until Build returns. Use only trusted native handles.
+func (b *WebviewWindowBuilder) ParentRaw(parent uintptr) *WebviewWindowBuilder {
+	return b.edit(func(w *tauri.WebviewWindowBuilder) *tauri.WebviewWindowBuilder { return w.ParentRaw(parent) })
+}

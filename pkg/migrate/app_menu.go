@@ -24,6 +24,8 @@ type menuParser struct {
 }
 type menuNode struct {
 	kind, id, label, key, role string
+	handler, nativeIcon        string
+	defaultIcon, optionalIcon  bool
 	disabled, checked, used    bool
 	items                      []*menuNode
 }
@@ -303,7 +305,19 @@ func (p *menuParser) parse(s string, unwrap bool) *menuNode {
 		if end <= open+1 || s[end-1] != ')' {
 			return nil
 		}
-		a := menuArgs(s[open+1 : end-1])
+		raw := s[open+1 : end-1]
+		if call[1] == "handler" {
+			// The comma between the two closure parameters is not an argument separator.
+			if n.kind == "Menu" || n.kind == "Submenu" {
+				return nil
+			}
+			n.handler = p.menuItemHandler(n.kind, raw)
+			if n.handler == "" {
+				return nil
+			}
+			continue
+		}
+		a := menuArgs(raw)
 		if call[1] == "build" {
 			if n.kind == "Menu" || n.kind == "Submenu" {
 				if len(a) != 0 {
@@ -365,6 +379,33 @@ func (p *menuParser) init(n *menuNode, builder bool, method string, a []string) 
 		n.kind = "Default"
 		return len(a) == 0
 	}
+	// Constructors place their optional image between enabled and
+	// accelerator. Unlike an icon item, a plain submenu takes no image.
+	iconKind := ""
+	if !builder {
+		switch n.kind {
+		case "IconMenuItem":
+			switch method {
+			case "new", "with_id":
+				iconKind = "icon"
+			case "with_native_icon":
+				method, iconKind = "new", "native_icon"
+			case "with_id_and_native_icon":
+				method, iconKind = "with_id", "native_icon"
+			default:
+				return false
+			}
+		case "Submenu":
+			switch method {
+			case "new_with_icon", "new_with_native_icon":
+				iconKind = strings.TrimPrefix(method, "new_with_")
+				method = "new"
+			case "with_id_and_icon", "with_id_and_native_icon":
+				iconKind = strings.TrimPrefix(method, "with_id_and_")
+				method = "with_id"
+			}
+		}
+	}
 	withItems := method == "with_items" || method == "with_id_and_items"
 	if withItems && (!container || builder) {
 		return false
@@ -400,13 +441,19 @@ func (p *menuParser) init(n *menuNode, builder bool, method string, a []string) 
 			a = a[1:]
 		}
 	}
+	if iconKind != "" {
+		if len(a) == 0 || !p.optionalMenuIcon(n, iconKind, a[0]) {
+			return false
+		}
+		a = a[1:]
+	}
 	if container {
 		if withItems {
 			return len(a) == 1 && p.items(n, a[0], true)
 		}
 		return len(a) == 0
 	}
-	if n.kind != "MenuItem" && n.kind != "CheckMenuItem" {
+	if n.kind != "MenuItem" && n.kind != "CheckMenuItem" && n.kind != "IconMenuItem" {
 		return false
 	}
 	if builder {
@@ -439,9 +486,13 @@ func (p *menuParser) edit(n *menuNode, method string, a []string) bool {
 		case "checked":
 			n.checked = a[0] == "true"
 			return n.kind == "CheckMenuItem" && menuBool(a[0])
+		case "native_icon", "icon":
+			return n.kind == "IconMenuItem" && p.menuIcon(n, method, a[0])
+		case "submenu_native_icon", "submenu_icon":
+			return n.kind == "Submenu" && p.menuIcon(n, strings.TrimPrefix(method, "submenu_"), a[0])
 		case "accelerator":
 			n.key = p.label(a[0])
-			return (n.kind == "MenuItem" || n.kind == "CheckMenuItem") && n.key != "" && n.key != `""`
+			return (n.kind == "MenuItem" || n.kind == "CheckMenuItem" || n.kind == "IconMenuItem") && n.key != "" && n.key != `""`
 		}
 	}
 	if n.kind != "Menu" && n.kind != "Submenu" {
@@ -451,6 +502,15 @@ func (p *menuParser) edit(n *menuNode, method string, a []string) bool {
 	switch method {
 	case "item", "items":
 		return len(a) == 1 && p.items(n, a[0], method == "items")
+	case "native_icon", "icon":
+		if len(a) != 3 || !p.menuIcon(&item, method, a[2]) {
+			return false
+		}
+		item.kind = "IconMenuItem"
+		item.id, item.label = p.label(a[0]), p.label(a[1])
+		if item.id == "" || item.id == `""` || item.label == "" {
+			return false
+		}
 	case "text", "check":
 		if len(a) != 2 {
 			return false
@@ -471,6 +531,51 @@ func (p *menuParser) edit(n *menuNode, method string, a []string) bool {
 	}
 	n.items = append(n.items, &item)
 	return true
+}
+
+func (p *menuParser) optionalMenuIcon(n *menuNode, kind, expr string) bool {
+	if expr == "None" {
+		return true
+	}
+	if kind == "icon" {
+		s := strings.Join(strings.Fields(expr), "")
+		if s == p.app+".default_window_icon().cloned()" || s == p.app+".handle().default_window_icon().cloned()" {
+			n.defaultIcon, n.optionalIcon = true, true
+			return true
+		}
+	}
+	name, arg, ok := p.call(expr)
+	return ok && name == "Some" && p.menuIcon(n, kind, arg)
+}
+
+func (p *menuParser) menuIcon(n *menuNode, kind, expr string) bool {
+	switch kind {
+	case "native_icon":
+		if n.defaultIcon {
+			return false
+		} // retain the preceding unwrap
+		n.nativeIcon = p.nativeIconName(expr)
+		return n.nativeIcon != ""
+	case "icon":
+		if !defaultWindowIcon(expr, p.app) {
+			return false
+		}
+		n.defaultIcon, n.nativeIcon = true, ""
+		return true
+	}
+	return false
+}
+
+func (p *menuParser) nativeIconName(expr string) string {
+	path := p.scope.pluginPath(expr)
+	name, ok := strings.CutPrefix(path, "tauri::menu::NativeIcon::")
+	if !ok && len(p.scope.globs) == 1 && p.scope.globs[0] == p.scope.path+"::tauri::menu" {
+		name, ok = strings.CutPrefix(path, "NativeIcon::")
+	}
+	if id, end := readIdent(name, 0); ok && id != "" && end == len(name) {
+		return id
+	}
+	return ""
 }
 
 func (p *menuParser) predefined(n *menuNode, method string, a []string, builder bool) bool {
@@ -540,6 +645,14 @@ func (n *menuNode) expression() string {
 		}
 		if n.kind == "CheckMenuItem" {
 			fmt.Fprintf(&code, "Checked:menuBool(%t),", n.checked)
+		}
+		if n.defaultIcon {
+			fmt.Fprintf(&code, "Icon:&core.MenuItemIcon{DefaultWindowIcon:true,AllowMissing:%t},", n.optionalIcon)
+		} else if n.kind == "IconMenuItem" || n.nativeIcon != "" {
+			fmt.Fprintf(&code, "Icon:&core.MenuItemIcon{Native:%q},", n.nativeIcon)
+		}
+		if n.handler != "" {
+			fmt.Fprintf(&code, "Handler:%s,", n.handler)
 		}
 		if n.kind == "Menu" || n.kind == "Submenu" {
 			if n.kind == "Menu" {

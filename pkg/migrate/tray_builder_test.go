@@ -63,6 +63,24 @@ func TestSetupTrayCalls(t *testing.T) {
 	}
 }
 
+func TestSetupTrayNativeOptions(t *testing.T) {
+	source := `use tauri::{tray::TrayIconBuilder as Tray, menu::NativeIcon as Symbol};
+const PATH: &str = "tray-cache";
+` + desktopSetupSource(`
+	Tray::with_id("status").temp_dir_path(PATH).native_icon(Symbol::Folder).tooltip("Status").build(state)?;
+	Tray::new().native_icon(tauri::menu::NativeIcon::Add).icon_as_template(true)
+		.icon(state.default_window_icon().unwrap().clone()).build(state)?;`)
+	r, main := pluginApp(t, setupActionsConfig, trayCargo, source)
+	for _, want := range []string{`TempDirPath: trayString("tray-cache")`, `NativeIcon: trayString("Folder")`, `Tooltip: trayString("Status")`, `IconAsTemplate: true`, `DefaultWindowIcon: true`} {
+		if !strings.Contains(main, want) {
+			t.Errorf("missing %s, warnings %v", want, r.Warnings)
+		}
+	}
+	if strings.Count(main, "gourirt.AddTrayIcon(") != 2 || strings.Count(main, "NativeIcon:") != 1 {
+		t.Errorf("unexpected tray icons in %s", main)
+	}
+}
+
 func TestSetupTrayNeedsCompleteSource(t *testing.T) {
 	const build = `tauri::tray::TrayIconBuilder::with_id("status")`
 	for _, stmt := range []string{
@@ -72,6 +90,10 @@ func TestSetupTrayNeedsCompleteSource(t *testing.T) {
 		build + ".menu(&other).build(state)?;",
 		build + ".icon(other.default_window_icon().unwrap().clone()).build(state)?;",
 		build + ".icon(custom()).build(state)?;",
+		build + ".native_icon(other::NativeIcon::Folder).build(state)?;",
+		build + ".native_icon(resolve_icon()).build(state)?;",
+		build + ".temp_dir_path(cache_dir()).build(state)?;",
+		build + ".icon(state.default_window_icon().unwrap().clone()).native_icon(tauri::menu::NativeIcon::Folder).build(state)?;",
 		build + ".on_menu_event(|a,e|dispatch(a,e)).build(state)?;",
 		build + ".on_tray_icon_event(|t,e|show(t,e)).build(state)?;",
 		build + ".build(state)?; use_other();",

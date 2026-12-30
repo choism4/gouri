@@ -281,14 +281,59 @@ func TestWindowIconSnapshot(t *testing.T) {
 	}
 }
 
+func TestMenuItemImages(t *testing.T) {
+	guitest.Headless(t, "read application image metadata through a recording runtime")
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	ctx := &tauri.Context{HostCreatesWindows: true}
+	app, err := tauri.AdapterBuilderForTest(&runtimetest.Fake{}).Build(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Close()
+	h := app.Handle()
+	opt := &core.MenuItemIcon{DefaultWindowIcon: true}
+	if _, _, err := menuImages(h, opt, nil); err == nil {
+		t.Error("missing mandatory image")
+	}
+	opt.AllowMissing = true
+	if custom, native, err := menuImages(h, opt, nil); err != nil || custom != nil || native != nil {
+		t.Fatal(custom, native, err)
+	}
+	withImage, err := tauri.AdapterBuilderForTest(&runtimetest.Fake{}).Build(&tauri.Context{
+		HostCreatesWindows: true, DefaultIcon: &tauriruntime.Icon{RGBA: []byte{15, 17, 3, 255}, Width: 1, Height: 1},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer withImage.Close()
+	if custom, native, err := menuImages(withImage.Handle(), opt, nil); err != nil || native != nil || custom == nil || custom.Width() != 1 || custom.RGBA()[0] != 15 {
+		t.Fatal(custom, native, err)
+	}
+	if _, native, err := menuImages(h, &core.MenuItemIcon{Native: "Folder"}, nil); err != nil || native == nil || *native != tauri.NativeIconFolder {
+		t.Fatal(native, err)
+	}
+	for _, spec := range []core.MenuItemIcon{{Native: "Unknown"}, {Native: "Add", DefaultWindowIcon: true}} {
+		if _, _, err := menuImages(h, &spec, nil); err == nil {
+			t.Error("invalid image accepted", spec)
+		}
+	}
+}
+
 func TestMenuItemsSnapshot(t *testing.T) {
 	on := true
 	src := []core.MenuItem{
 		{ID: "file", Submenu: []core.MenuItem{{ID: "active", Checked: &on, Enabled: &on}}},
 		{ID: "empty", Submenu: []core.MenuItem{}},
+		{ID: "add", Icon: &core.MenuItemIcon{Native: "Add"}, Handler: func(core.ActivatedMenuItem, string) {}},
 	}
 	copy := CloneMenuItems(src)
 	src[0].Submenu[0].ID = "changed"
+	src[2].Icon.Native = "Remove"
+	src[2].Handler = nil
+	if copy[2].Icon.Native != "Add" || copy[2].Handler == nil {
+		t.Fatal("menu snapshot lost icon or handler")
+	}
 	on = false
 	leaf := copy[0].Submenu[0]
 	if leaf.ID != "active" || !leaf.IsChecked() || !leaf.IsEnabled() || leaf.Submenu != nil || copy[1].Submenu == nil {

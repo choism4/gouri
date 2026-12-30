@@ -8,15 +8,23 @@ import (
 	"strings"
 )
 
+type pluginProtocol struct {
+	method, args string
+}
+
 // A plugin's invoke_handler gets its own namespace. Record even builders
 // whose registration is not known, so their commands never become public
 // application commands on the strength of a #[tauri::command] alone.
 type sourcePlugin struct {
 	pageExpr, navigationExpr, windowExpr, viewExpr string
+	setupExpr, eventExpr, dropExpr                 string
+	configExpr                                     string
+	setup                                          *pluginSetupHook
+	protocols                                      []pluginProtocol
 	callbacks                                      []string
 	start, end, line, handler                      int
 	file                                           string
-	built, replaced, inSetup                       bool
+	built, replaced, inSetup, alsoAtStartup        bool
 	nameExpr, scriptExpr                           string
 	name, script                                   string
 	allFrames, registered                          bool
@@ -39,10 +47,17 @@ func (fn *pluginFunction) sourcePluginHandlers(masked string, m *rustModule, imp
 			continue
 		}
 		open := start[1] - 1
+		config := "()"
 		if masked[open] == '<' {
 			end, _ := matchBalanced(masked, open, '<', '>')
 			if end <= open+1 || end > len(masked) || masked[end-1] != '>' {
 				continue
+			}
+			args := menuArgs(body[open+1 : end-1])
+			if len(args) == 2 {
+				config = args[1]
+			} else if len(args) != 1 {
+				config = ""
 			}
 			next := pluginAfterGenerics.FindStringIndex(masked[end:])
 			if next == nil {
@@ -54,7 +69,7 @@ func (fn *pluginFunction) sourcePluginHandlers(masked string, m *rustModule, imp
 		if pos <= open+1 || pos > len(masked) || masked[pos-1] != ')' {
 			continue
 		}
-		p := &sourcePlugin{scope: scope, start: start[0], file: fn.file, line: line + strings.Count(body[:start[0]], "\n"), nameExpr: strings.TrimSuffix(strings.TrimSpace(body[open+1:pos-1]), ",")}
+		p := &sourcePlugin{scope: scope, configExpr: config, start: start[0], file: fn.file, line: line + strings.Count(body[:start[0]], "\n"), nameExpr: strings.TrimSuffix(strings.TrimSpace(body[open+1:pos-1]), ",")}
 		for {
 			method := setupMethod.FindStringSubmatch(masked[pos:])
 			if method == nil {
@@ -72,6 +87,14 @@ func (fn *pluginFunction) sourcePluginHandlers(masked string, m *rustModule, imp
 				break
 			}
 			switch method[1] {
+			case "register_uri_scheme_protocol", "register_asynchronous_uri_scheme_protocol":
+				p.protocols = append(p.protocols, pluginProtocol{method[1], arg})
+			case "setup":
+				p.setupExpr = arg
+			case "on_event":
+				p.eventExpr = arg
+			case "on_drop":
+				p.dropExpr = arg
 			case "on_page_load":
 				p.pageExpr = arg
 			case "on_navigation":
@@ -98,18 +121,18 @@ func (fn *pluginFunction) sourcePluginHandlers(masked string, m *rustModule, imp
 // A no-argument plugin factory can live in a different module from the
 // builder that installs it. Require the builder to be the returned value,
 // not one of several expressions under a condition or in a callback.
-var factoryBody = regexp.MustCompile(`^\s*(\w+)\s*(?:<[^{}();]*>)?\s*\(\s*\)\s*->\s*[^;{}]+\{`)
+var factoryBody = regexp.MustCompile(`^\s*(\w+)\s*(?:<[^{}();]*>)?\s*\(\s*\)\s*->\s*([^;{}]+)\{`)
 var factoryUse = regexp.MustCompile(`^\s*use\b[^;]+;`)
 var factoryCall = regexp.MustCompile(`^((?:[a-zA-Z_]\w*\s*::\s*)*[a-zA-Z_]\w*)\s*(?:::\s*<[^;{}()]*>)?\s*\(\s*\)$`)
 
-func (p *sourcePlugin) factory(body string) string {
+func (p *sourcePlugin) factory(body string) (name, config string) {
 	if !p.built {
-		return ""
+		return "", ""
 	}
 	prefix := body[:p.start]
 	m := factoryBody.FindStringSubmatch(prefix)
 	if m == nil {
-		return ""
+		return "", ""
 	}
 	prefix = prefix[len(m[0]):]
 	for {
@@ -123,12 +146,20 @@ func (p *sourcePlugin) factory(body string) string {
 	if strings.TrimSpace(prefix) == "return" {
 		tail = strings.TrimSpace(strings.TrimPrefix(tail, ";"))
 	} else if strings.TrimSpace(prefix) != "" {
-		return ""
+		return "", ""
 	}
 	if tail != "}" {
-		return ""
+		return "", ""
 	}
-	return m[1]
+	// Rust can infer the plugin config from a factory's return type
+	// even when neither the builder nor the callback names the type.
+	typ, args, found := strings.Cut(strings.TrimSpace(m[2]), "<")
+	if found && strings.HasSuffix(args, ">") && p.scope.pluginPath(strings.TrimSpace(typ)) == "tauri::plugin::TauriPlugin" {
+		if params := menuArgs(args[:len(args)-1]); len(params) == 2 {
+			config = params[1]
+		}
+	}
+	return m[1], config
 }
 
 // PluginStore::register removes a previous plugin of the same name and
@@ -138,7 +169,9 @@ func (raw *rawRustScan) registerSourcePlugin(p *sourcePlugin) {
 		return
 	}
 	for i, prev := range raw.sourcePlugins {
-		if prev.name == p.name {
+		// Registrations in setup execute later. Existing webviews have
+		// already received the builder's original initialization scripts.
+		if !p.inSetup && prev.name == p.name {
 			prev.registered = false
 			prev.replaced = true
 			raw.sourcePlugins = slices.Delete(raw.sourcePlugins, i, i+1)
@@ -149,7 +182,7 @@ func (raw *rawRustScan) registerSourcePlugin(p *sourcePlugin) {
 	raw.sourcePlugins = append(raw.sourcePlugins, p)
 }
 
-// All four setters replace a previous closure. Translate only complete
+// Each setter replaces a previous closure. Translate only complete
 // callbacks. An incomplete navigation condition can change which URLs load.
 func (p *sourcePlugin) resolveCallbacks(b pluginBuilder) {
 	add := func(method, goName, call string) {
@@ -158,6 +191,39 @@ func (p *sourcePlugin) resolveCallbacks(b pluginBuilder) {
 			return
 		}
 		p.callbacks = append(p.callbacks, goName+"("+call+")")
+	}
+	// Keep the entire set of URI schemes on the plugin. Promoting an
+	// individual handler to the app would change its installation time.
+	var protocols []string
+	for _, entry := range p.protocols {
+		call := b.protocolCall(entry.args, entry.method == "register_asynchronous_uri_scheme_protocol")
+		if call == "" {
+			for _, item := range p.protocols {
+				p.hooks = append(p.hooks, item.method)
+			}
+			protocols = nil
+			break
+		}
+		protocols = append(protocols, "Register"+call)
+	}
+	p.callbacks = append(p.callbacks, protocols...)
+	if p.setupExpr != "" {
+		p.setup = b.pluginSetupHandler(p.setupExpr, p.configExpr)
+		if p.setup == nil {
+			p.hooks = append(p.hooks, "setup")
+		}
+	}
+	if p.eventExpr != "" {
+		// Every plugin runs its callback before the app's run handler.
+		// A final empty closure clears any previous callback.
+		if code, ok := b.runHandler(p.eventExpr); !ok || code != "" {
+			add("on_event", "OnEvent", code)
+		}
+	}
+	if p.dropExpr != "" {
+		if code, ok := b.pluginDropHandler(p.dropExpr); !ok || code != "" {
+			add("on_drop", "OnDrop", code)
+		}
 	}
 	if p.windowExpr != "" {
 		add("on_window_ready", "OnWindowReady", b.readyHandler(p.windowExpr, true))
@@ -173,10 +239,31 @@ func (p *sourcePlugin) resolveCallbacks(b pluginBuilder) {
 	}
 }
 
+func (b *pluginBuilder) pluginDropHandler(expr string) (string, bool) {
+	closure := eventClosure.FindStringSubmatch(expr)
+	if closure == nil || closure[2] != "" {
+		return "", false
+	}
+	body := strings.TrimSpace(expr[len(closure[0]):])
+	if inside, tail, ok := eventBlock(body); ok && tail == "" {
+		if inside == "" {
+			return "", true
+		}
+		body = inside
+	}
+	actions := b.runActions(body, runPattern{app: closure[1]})
+	if actions == "" {
+		return "", false
+	}
+	return "func(app gourirt.AppHandle){" + actions + "}", true
+}
+
 func resolveSourcePlugins(raw *rawRustScan, project string) {
 	symbols := defaultSymbols(raw.modules)
+	var records *stateRecords
 	factories := newRustSymbols[sourcePlugin](raw.modules)
 	var builders []*sourcePlugin
+	var functions *rustSymbols[protocolFunction]
 	for _, m := range raw.modules {
 		for _, fn := range m.pluginFunctions {
 			for _, p := range fn.plugins {
@@ -184,8 +271,23 @@ func resolveSourcePlugins(raw *rawRustScan, project string) {
 				b := pluginBuilder{scope: p.scope, symbols: symbols, project: project, file: p.file}
 				if m.dependency != nil {
 					b.project = m.dependency.dir
+				} else if len(p.protocols) > 0 {
+					if functions == nil {
+						functions = protocolFunctions(raw.modules)
+					}
+					b.protocols = functions
 				}
 				p.name, _ = strconv.Unquote(b.label(p.nameExpr))
+				name, config := p.factory(fn.body)
+				if config != "" && (p.configExpr == "()" || p.configExpr == "_") {
+					p.configExpr = config
+				}
+				if p.setupExpr != "" {
+					if records == nil {
+						records = indexStateRecords(raw)
+					}
+					b.configRecords = records
+				}
 				p.resolveCallbacks(b)
 				if p.scriptExpr != "" {
 					p.script = b.script(p.scriptExpr, ".js", ".mjs")
@@ -196,7 +298,7 @@ func resolveSourcePlugins(raw *rawRustScan, project string) {
 				if _, all := fn.target.onDesktop(); !all {
 					continue
 				}
-				if name := p.factory(fn.body); name != "" {
+				if name != "" {
 					key := m.path + "::" + name
 					if _, seen := factories.paths[key]; seen {
 						factories.paths[key] = nil
@@ -262,9 +364,18 @@ func resolveSourcePlugins(raw *rawRustScan, project string) {
 		}
 	}
 	for _, p := range deferred {
-		// A replacement in setup can use a different handler, state and
-		// drop callback. Keep the original builder active in this case.
-		if slices.ContainsFunc(raw.sourcePlugins, func(old *sourcePlugin) bool { return old.name == p.name }) {
+		if p.registered {
+			// The same Rust factory may be called on the builder and again
+			// in setup. Each call creates a fresh plugin with the same hooks.
+			p.alsoAtStartup = p.alsoAtStartup || !p.inSetup
+			p.inSetup = true
+			continue
+		}
+		// Distinct command implementations for one plugin can collide
+		// in the generated backend. Also leave unresolved hooks manual.
+		if slices.ContainsFunc(raw.sourcePlugins, func(old *sourcePlugin) bool {
+			return old.name == p.name && (old.handler != 0 || p.handler != 0 || len(old.hooks) != 0 || len(p.hooks) != 0)
+		}) {
 			raw.warnings = append(raw.warnings, fmt.Sprintf("%s:%d: port the replacement of plugin %q during setup with gourirt.RegisterPlugin", p.file, p.line, p.name))
 			continue
 		}

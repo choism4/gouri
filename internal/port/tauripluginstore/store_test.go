@@ -534,6 +534,44 @@ type storeView struct {
 
 func (v storeView) JSONFeatures() serdejson.Features { return v.features }
 
+func TestStoreReloadMapErrors(t *testing.T) {
+	c, app, _ := newClient(t, NewBuilder())
+	rid := c.call("load", `{"path":"broken.json","options":{"autoSave":false,"defaults":{"k":1}}}`)
+	id := `{"rid":` + rid + `}`
+	p, err := resolveStorePath(app, "broken.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		input   string
+		precise bool
+		want    string
+	}{
+		{"\n\t  \n [1,", false, "sequence, expected a map at line 3 column 1"},
+		{"null", false, "null, expected a map at line 1 column 4"},
+		{"true,null", false, "boolean `true`, expected a map at line 1 column 4"},
+		{`"한글" tail`, false, `string "한글", expected a map at line 1 column 8`},
+		{`"\u0000😀\n"`, true, `string "\0😀\n", expected a map at line 1 column 14`},
+		{"1.25", false, "floating point `1.25`, expected a map at line 1 column 4"},
+		{"1.25", true, "number, expected a map at line 1 column 4"},
+		{" -0", true, "number, expected a map at line 1 column 3"},
+		{"-42", true, "integer `-42`, expected a map at line 1 column 3"},
+		{"9223372036854775808", true, "integer `9223372036854775808`, expected a map at line 1 column 19"},
+		{"18446744073709551616", true, "number, expected a map at line 1 column 20"},
+		{"1e999", true, "number, expected a map at line 1 column 5"},
+	} {
+		c.s.jsonFeatures.ArbitraryPrecision = tt.precise
+		if err := os.WriteFile(p, []byte(tt.input), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		c.expect("error Failed to deserialize store. invalid type: "+tt.want, "reload", id)
+		c.expect("[1,true]", "get", `{"rid":`+rid+`,"key":"k"}`)
+	}
+}
+
 func TestStoreJSONFeatures(t *testing.T) {
 	for _, tt := range []struct {
 		name                   string
@@ -602,7 +640,7 @@ func TestStoreGoValuesUseSourceFeatures(t *testing.T) {
 		}
 	}
 	want(initial)
-	if err := s.SetJSON("object", []byte(reordered)); err != nil {
+	if err := s.SetGo("object", json.RawMessage(reordered)); err != nil {
 		t.Fatal(err)
 	}
 	if events := app.got(); len(events) != 1 {
@@ -624,7 +662,7 @@ func TestStoreGoValuesUseSourceFeatures(t *testing.T) {
 	if events := app.got(); len(events) != 0 {
 		t.Fatalf("order alone changed the value: %v", events)
 	}
-	if err := s.SetJSON("object", []byte(`{"z":1844674407370955161500001,"a":[{"d":3,"a":1.0e-6}]}`)); err != nil {
+	if err := s.SetGo("object", json.RawMessage(`{"z":1844674407370955161500001,"a":[{"d":3,"a":1.0e-6}]}`)); err != nil {
 		t.Fatal(err)
 	}
 	app.got()
@@ -632,7 +670,7 @@ func TestStoreGoValuesUseSourceFeatures(t *testing.T) {
 	if events := app.got(); len(events) != 1 {
 		t.Fatalf("large integer change lost: %v", events)
 	}
-	if err := s.SetJSON("object", []byte("{")); err == nil {
+	if err := s.SetGo("object", json.RawMessage("{")); err == nil {
 		t.Fatal("accepted an incomplete value")
 	}
 	want(initial)

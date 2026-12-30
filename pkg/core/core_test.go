@@ -352,6 +352,14 @@ func TestIPCMessagesJSON(t *testing.T) {
 	})
 }
 
+func TestNativeMenuCallbackJSON(t *testing.T) {
+	item := core.MenuItem{ID: "add", Icon: &core.MenuItemIcon{Native: "Add"}, Handler: func(core.ActivatedMenuItem, string) {}}
+	data, err := json.Marshal(item)
+	if err != nil || string(data) != `{"id":"add"}` {
+		t.Fatal(string(data), err)
+	}
+}
+
 func TestMenuBuilderAndJSON(t *testing.T) {
 	disabled := false
 	menu := core.NewMenuBuilder().

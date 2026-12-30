@@ -52,6 +52,8 @@ func TestSetupApplicationControls(t *testing.T) {
 
 func TestStandaloneAppControls(t *testing.T) {
 	for code, expected := range map[string]string{
+		`state.handle().restart();`:                                                 "handle.Restart()",
+		`state.handle().request_restart();`:                                         "handle.RequestRestart()",
 		`state.set_theme(Some(tauri::Theme::Dark));`:                                "handle.SetTheme(gourirt.Some(gourirt.ThemeDark))",
 		`state.handle().set_theme(Option::None);`:                                   "handle.SetTheme(nil)",
 		`state.handle().set_device_event_filter(tauri::DeviceEventFilter::Always);`: "handle.SetDeviceEventFilter(gourirt.DeviceEventFilterAlways)",
@@ -68,6 +70,8 @@ func TestStandaloneAppControls(t *testing.T) {
 func TestUnknownAppControlsDeferSetup(t *testing.T) {
 	for _, code := range []string{
 		`state.set_theme(Some(other::Theme::Dark));`,
+		`state.handle().request_restart(reason);`,
+		`state.request_restart();`,
 		`state.handle().set_theme(read_theme());`,
 		`other.set_theme(Some(tauri::Theme::Light));`,
 		`state.set_device_event_filter(custom::DeviceEventFilter::Always);`,

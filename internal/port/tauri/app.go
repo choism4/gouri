@@ -434,8 +434,16 @@ func (h *AppHandle) Exit(code int32) error {
 	return nil
 }
 
-func (h *AppHandle) restartNow() error {
+// The first queued restart chooses how the process will be relaunched,
+// as with the restart_on_exit OnceLock in Tauri 2.13.
+type restartRequest struct{ terminate bool }
+
+func (h *AppHandle) restartNow(terminate bool) error {
 	h.CleanupBeforeExit()
+	if terminate && h.core.context.RestartAndExit != nil {
+		h.core.context.RestartAndExit(*h.Env())
+		return nil
+	}
 	if h.core.context.RestartProcess == nil {
 		return MissingSliceError{"process.rs restart"}
 	}
@@ -443,27 +451,31 @@ func (h *AppHandle) restartNow() error {
 }
 
 func (h *AppHandle) RequestRestart() error {
-	h.core.restart.Store(true)
+	return h.requestRestart(false)
+}
+
+func (h *AppHandle) requestRestart(terminate bool) error {
+	h.core.restart.CompareAndSwap(nil, &restartRequest{terminate: terminate})
 	if e := h.handle.RequestExit(RestartExitCode); e != nil {
-		if h.core.context.ExitReturns {
+		if h.core.context.ExitReturns && !terminate {
 			return e
 		}
-		return h.restartNow()
+		return h.restartNow(terminate)
 	}
 	return nil
 }
 
 func (h *AppHandle) Restart() error {
-	if h.core.context.ExitReturns {
+	if h.core.context.ExitReturns && h.core.context.RestartAndExit == nil {
 		return h.RequestRestart()
 	}
 	if h.core.context.MainThread == nil {
 		return MissingSliceError{"runtime main thread probe"}
 	}
 	if h.core.context.MainThread() {
-		return h.restartNow()
+		return h.restartNow(true)
 	}
-	if e := h.RequestRestart(); e != nil {
+	if e := h.requestRestart(true); e != nil {
 		return e
 	}
 	select {}
@@ -648,8 +660,8 @@ func (a *App) runCallback(cb RunCallback) func(rt.RunEvent) {
 		case rt.RunEventExit:
 			a.dispatch(x, cb)
 			a.releaseWindowMenus()
-			if a.manager().restart.Load() {
-				if e := a.app.restartNow(); e != nil {
+			if pending := a.manager().restart.Load(); pending != nil {
+				if e := a.app.restartNow(pending.terminate); e != nil {
 					panic(e)
 				}
 			} else {

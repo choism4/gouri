@@ -85,7 +85,7 @@ func MigratedPlugins(backend *MigratedBackend) []gourirt.TauriPlugin {
     var plugins []gourirt.TauriPlugin
 `)
 	for _, p := range plugins {
-		if !p.inSetup {
+		if !p.inSetup || p.alsoAtStartup {
 			buf.WriteString("{\n")
 			emitSourcePlugin(buf, plan, p)
 			buf.WriteString("plugins=append(plugins,target.Build())\n}\n")
@@ -109,6 +109,9 @@ func emitSourcePlugin(buf *bytes.Buffer, plan normalizedCodegenPlan, p *sourcePl
 			method = "JSInitScriptOnAllFrames"
 		}
 		fmt.Fprintf(buf, "target.%s(%s)\n", method, p.script)
+	}
+	if setup := p.setup; setup != nil {
+		fmt.Fprintf(buf, "gourirt.PluginSetup(target, func(app gourirt.AppHandle,api *gourirt.PluginAPI[%s])error{\n%sreturn nil\n})\n", setup.typ, setup.body)
 	}
 	for _, call := range p.callbacks {
 		fmt.Fprintf(buf, "target.%s\n", call)

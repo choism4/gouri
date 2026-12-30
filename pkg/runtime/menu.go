@@ -35,7 +35,7 @@ func NewMenu(owner any, spec AppMenu) (*Menu, error) {
 	return desktopadapter.BuildAppMenu(m.AppHandle(), spec)
 }
 
-// NewMenuItem creates a normal, check, predefined or submenu item according
+// NewMenuItem creates a normal, check, icon, predefined or submenu item according
 // to the same fields used in AppMenu. An empty non-nil Submenu is a submenu.
 func NewMenuItem(owner any, spec core.MenuItem) (IsMenuItem, error) {
 	m := desktopManager(owner)
@@ -45,23 +45,63 @@ func NewMenuItem(owner any, spec core.MenuItem) (IsMenuItem, error) {
 	return desktopadapter.BuildMenuItem(m.AppHandle(), spec)
 }
 
+// NewSubmenu creates an owned submenu with optional children. An explicit
+// image takes precedence over the declarative icon.
+func NewSubmenu(owner any, spec core.MenuItem, icon *Image) (*Submenu, error) {
+	m := desktopManager(owner)
+	if m == nil {
+		return nil, errMenuOwner
+	}
+	return desktopadapter.BuildSubmenu(m.AppHandle(), spec, nativeImage(icon))
+}
+
+// SetSubmenuIcon installs a custom image or clears it with nil.
+func SetSubmenuIcon(item *Submenu, icon *Image) error {
+	return item.SetIcon(nativeImage(icon))
+}
+
+// SetMenuItemIconTemplated sets a custom image on an icon item or submenu.
+// On macOS the image is drawn as a template. Use item.IconIsTemplate() to
+// read the setting. Other platforms always report false.
+func SetMenuItemIconTemplated(item IsMenuItem, icon *Image) error {
+	switch m := item.(type) {
+	case *IconMenuItem:
+		return m.SetIconTemplated(nativeImage(icon))
+	case *Submenu:
+		return m.SetIconTemplated(nativeImage(icon))
+	default:
+		return errors.New("menu: expected an icon item or submenu")
+	}
+}
+
+// SetMenuItemNativeIcon changes the native image on an icon item or
+// submenu. Pass nil to remove the image.
+func SetMenuItemNativeIcon(item IsMenuItem, name *string) error {
+	var icon *tauri.NativeIcon
+	if name != nil {
+		value, err := desktopadapter.ParseNativeIcon(*name)
+		if err != nil {
+			return err
+		}
+		icon = &value
+	}
+	switch m := item.(type) {
+	case *IconMenuItem:
+		return m.SetNativeIcon(icon)
+	case *Submenu:
+		return m.SetNativeIcon(icon)
+	default:
+		return errors.New("menu: expected an icon item or submenu")
+	}
+}
+
 // NewIconMenuItem accepts an image obtained from the invoking webview.
 func NewIconMenuItem(owner any, spec core.MenuItem, icon *Image) (*IconMenuItem, error) {
 	m := desktopManager(owner)
 	if m == nil {
 		return nil, errMenuOwner
 	}
-	if spec.Checked != nil || spec.Role != "" || spec.Submenu != nil {
-		return nil, errors.New("menu: icon item cannot be a check item, predefined item or submenu")
-	}
-	var key *string
-	if spec.Accelerator != "" {
-		key = &spec.Accelerator
-	}
-	if spec.ID == "" {
-		return tauri.NewIconMenuItem(m, spec.Label, spec.IsEnabled(), nativeImage(icon), key)
-	}
-	return tauri.NewIconMenuItemWithID(m, spec.ID, spec.Label, spec.IsEnabled(), nativeImage(icon), key)
+	return desktopadapter.BuildIconMenuItem(m.AppHandle(), spec, nativeImage(icon))
 }
 
 func SetMenuItemIcon(item *IconMenuItem, icon *Image) error {

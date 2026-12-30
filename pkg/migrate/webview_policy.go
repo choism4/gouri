@@ -18,6 +18,7 @@ func (b *pluginBuilder) webviewPolicy(method, expr string) string {
 		if body == "true" || body == "false" {
 			return "func(*gourirt.ManagedWebview,gourirt.WebviewDownloadEvent)bool{return " + body + "}"
 		}
+		return b.downloadHandler(m[1], m[2], body)
 	case "on_new_window":
 		if result := b.newWindowDecision(m[1], body); result != "" {
 			return "func(u gourirt.NavigationURL,_ gourirt.NewWindowFeatures)gourirt.NewWindowResponse{" + result + "}"
