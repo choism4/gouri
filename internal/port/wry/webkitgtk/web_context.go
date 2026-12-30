@@ -178,20 +178,21 @@ type schemeRequest struct {
 // waits for.
 var schemeRequests = map[*schemeRequest]struct{}{}
 
-func (r *schemeRequest) open() bool { _, ok := schemeRequests[r]; return ok }
-
-// forget makes a later answer do nothing, and gives the request back.
-func (r *schemeRequest) forget() {
-	if r.open() {
-		delete(schemeRequests, r)
-		sys.Unref(r.request)
+// claim transfers the registry's reference to the caller, like the move of
+// MainThreadRequest into the FnOnce upstream. Finish can reenter Close or
+// another answer. Neither may take the request while WebKit is using it.
+func (r *schemeRequest) claim() bool {
+	if _, ok := schemeRequests[r]; !ok {
+		return false
 	}
+	delete(schemeRequests, r)
+	return true
 }
 
 func forgetSchemeRequests(view ID) {
 	for r := range schemeRequests {
-		if r.view == view {
-			r.forget()
+		if r.view == view && r.claim() {
+			sys.Unref(r.request)
 		}
 	}
 }
@@ -236,8 +237,8 @@ func serve(request ID, handler wry.CustomProtocolHandler) {
 		if p := recover(); p != nil {
 			// Upstream aborts. The page gets an error instead of waiting for ever.
 			slog.Error("wry: panic in a custom protocol handler", "panic", p)
-			if r.open() {
-				defer r.forget()
+			if r.claim() {
+				defer sys.Unref(r.request)
 				sys.SchemeRequestFinishURIError(request, "Internal server error: the handler panicked.")
 			}
 		}
@@ -294,10 +295,10 @@ func (r *schemeRequest) respond(response wry.Response[[]byte]) {
 }
 
 func (r *schemeRequest) finish(response wry.Response[[]byte]) {
-	if !r.open() {
+	if !r.claim() {
 		return
 	}
-	defer r.forget()
+	defer sys.Unref(r.request)
 	var contentType *string
 	var headers [][2]string
 	if response.Headers != nil {
