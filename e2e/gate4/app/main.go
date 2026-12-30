@@ -174,7 +174,7 @@ func (h *harness) handleCommand(cmd command) (any, error) {
 	case "geometry":
 		return h.geometry(label)
 	case "file-chooser-ready":
-		return fileChooserReady()
+		return h.fileChooserReady(label)
 	case "content-rect":
 		return rectReply(h.contentRect(label))
 	case "view-rect":
