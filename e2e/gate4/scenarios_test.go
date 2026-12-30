@@ -473,7 +473,10 @@ func TestFileInputDialogCancel(t *testing.T) {
 	start := time.Now()
 	trace("ready")
 	if os.Getenv("PANEL_MODE") != "early" {
-		time.Sleep(700*time.Millisecond - time.Since(start))
+		for _, ms := range []int{120, 280, 450, 700, 1100} {
+			time.Sleep(time.Duration(ms)*time.Millisecond - time.Since(start))
+			trace("at" + time.Duration(ms).String())
+		}
 		trace("pre")
 	}
 	t.Logf("probe %s calling Press", time.Now().Format("15:04:05.000"))

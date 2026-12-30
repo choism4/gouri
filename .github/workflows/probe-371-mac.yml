@@ -55,8 +55,8 @@ jobs:
           cd e2e/gate4
           for mode in control early; do
             fail=0
-            n=32
-            if [ "$mode" = early ]; then n=12; fi
+            n=4
+            if [ "$mode" = early ]; then n=3; fi
             for i in $(seq 1 "$n"); do
               echo "=== $mode $i ==="
               if ! PANEL_MODE="$mode" "$RUNNER_TEMP/gate4/gate4.test" -test.v -test.run '^TestFileInputDialogCancel$' -test.timeout=60s > "$RUNNER_TEMP/out" 2>&1; then

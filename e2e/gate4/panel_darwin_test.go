@@ -20,6 +20,12 @@ func tracePanel(pid int) func(string) {
 		return h
 	}
 	cg, cf, ax := lib("CoreGraphics"), lib("CoreFoundation"), lib("ApplicationServices")
+	var count func(uintptr) int
+	var at func(uintptr, int) uintptr
+	var name func(int32, *byte, uint32) int32
+	purego.RegisterLibFunc(&count, cf, "CFArrayGetCount")
+	purego.RegisterLibFunc(&at, cf, "CFArrayGetValueAtIndex")
+	purego.RegisterLibFunc(&name, purego.RTLD_DEFAULT, "proc_name")
 	var tap func(uint32, uint32, uint32, uint64, uintptr, uintptr) uintptr
 	var get func(uintptr, uint32) int64
 	var counter func(int32, uint32) uint32
@@ -56,6 +62,9 @@ func tracePanel(pid int) func(string) {
 		runtime.LockOSThread()
 		callback := purego.NewCallback(func(proxy uintptr, kind uint32, event, ref uintptr) uintptr {
 			if (kind == 10 || kind == 11) && get(event, 9) == 53 {
+				var buf [256]byte
+				name(int32(get(event, 40)), &buf[0], 256)
+				fmt.Printf("probe destination=%s\n", bytes.TrimRight(buf[:], "\x00"))
 				fmt.Printf("probe %s tap type=%d source=%d target=%d app=%d\n", now(), kind, get(event, 41), get(event, 40), pid)
 			}
 			return event
@@ -94,8 +103,8 @@ func tracePanel(pid int) func(string) {
 			if v == 0 {
 				return "-"
 			}
-			d := desc(v)
-			defer release(d)
+			d := v
+
 			var b [512]byte
 			if !printString(d, &b[0], len(b), utf8) {
 				return "?"
@@ -116,6 +125,39 @@ func tracePanel(pid int) func(string) {
 		w := attr(app, "AXFocusedWindow")
 		button := attr(w, "AXCancelButton")
 		focus := attr(sys, "AXFocusedUIElement")
-		fmt.Printf("probe %s %s window=%s cancel=%d enabled=%s focus=%d role=%s counters=%d/%d end=%s\n", start, phase, text(attr(w, "AXSubrole")), id(button), text(attr(button, "AXEnabled")), id(focus), text(attr(focus, "AXRole")), counter(0, 10), counter(0, 11), now())
+		if phase != "sent" && w != 0 {
+			var tree string
+			var walk func(uintptr, int)
+			walk = func(node uintptr, depth int) {
+				if depth > 6 || len(tree) > 1900 {
+					return
+				}
+				children := attr(node, "AXChildren")
+				if children == 0 {
+					return
+				}
+				for i := 0; i < count(children) && i < 24; i++ {
+					c := at(children, i)
+					role := text(attr(c, "AXRole"))
+					tree += fmt.Sprintf(" %d:%s(%d)", depth, role, id(c))
+					if role == "AXButton" {
+						enabled := attr(c, "AXEnabled")
+						status := "-"
+						if enabled != 0 {
+							v := desc(enabled)
+							status = text(v)
+							release(v)
+						}
+						tree += "[" + text(attr(c, "AXTitle")) + "|" + text(attr(c, "AXIdentifier")) + "|" + status + "]"
+					}
+					if role == "AXGroup" || role == "AXSplitGroup" || role == "AXUnknown" || role == "AXLayoutArea" || role == "AXSheet" || role == "AXWindow" {
+						walk(c, depth+1)
+					}
+				}
+			}
+			walk(w, 0)
+			fmt.Printf("probe %s %s tree:%s appFocus=%s\n", now(), phase, tree, text(attr(attr(app, "AXFocusedUIElement"), "AXRole")))
+		}
+		fmt.Printf("probe %s %s window=%s cancel=%d enabled=%s focus=%d role=%s counters=%d/%d end=%s\n", start, phase, text(attr(w, "AXSubrole")), id(button), text(attr(button, "AXRole")), id(focus), text(attr(focus, "AXRole")), counter(0, 10), counter(0, 11), now())
 	}
 }
