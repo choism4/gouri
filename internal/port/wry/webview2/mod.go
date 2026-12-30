@@ -1118,11 +1118,15 @@ func (w InnerWebView) Reparent(parent HWND) error {
 		next.unwatch()
 		return intoError(err)
 	}
-	if w.windowGone() || w.parentChanges != change {
+	if w.windowGone() {
 		next.unwatch()
-		if w.windowGone() {
-			return ErrWebViewClosed
-		}
+		return ErrWebViewClosed
+	}
+	// A nested move can run on either side of the native change. Wry
+	// always records the outer argument. Follow the actual child HWND
+	// instead, so the subclass and focus follow the last native move.
+	if w.parentChanges != change && w.sys.GetParent(w.container.hwnd) != parent {
+		next.unwatch()
 		return nil
 	}
 	// Like wry, replace the parent only after SetParent succeeds. Count

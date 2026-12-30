@@ -472,6 +472,11 @@ func (s *fakeSys) IsChild(parent, hwnd HWND) bool {
 	return false
 }
 
+func (s *fakeSys) GetParent(child HWND) HWND {
+	s.checkThread()
+	return s.windows[child].parent
+}
+
 func (s *fakeSys) SetParent(child, parent HWND) (HWND, error) {
 	childWindow := s.at("SetParent", child)
 	parentWindow := s.at("SetParent", parent)
