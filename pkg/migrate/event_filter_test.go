@@ -111,3 +111,31 @@ func TestFilteredDesktopCallbacks(t *testing.T) {
 		})
 	}
 }
+
+func TestTargetedPageAndTitleEvents(t *testing.T) {
+	source := `use tauri::{Manager,Emitter,EventTarget as Target};
+ fn main(){tauri::Builder::default()
+ .on_page_load(|v,p|{
+    if let tauri::webview::PageLoadEvent::Finished=p.event(){
+        let _=v.emit_filter("loaded",p.url().as_str(),|t|matches!(t,Target::App));
+        let _=v.emit_to(v.label(),"ready",p.url().to_string());
+    }
+ })
+ .setup(|state|{
+   tauri::WebviewWindowBuilder::from_config(state,&state.config().app.windows[1])?
+    .on_document_title_changed(|win,title|{
+     win.emit_filter("picked",title,|t|*t==Target::window("preview")).unwrap();
+     let _=win.emit_to(Target::App,"title",&title);
+    }).build()?;
+   Ok(())
+ }).run(tauri::generate_context!()).unwrap();}`
+	r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, source)
+	for _, want := range []string{
+		`events.EmitFilter("loaded", page.URL`, `gourirt.EmitTo(view, view.Label(), "ready", page.URL)`,
+		`events.EmitFilter("picked", title`, `gourirt.EmitTo(view, gourirt.EventTarget{Kind: gourirt.TargetApp}, "title", title)`,
+	} {
+		if !strings.Contains(main, want) {
+			t.Fatalf("missing %q: %v\n%s", want, r.Warnings, main)
+		}
+	}
+}

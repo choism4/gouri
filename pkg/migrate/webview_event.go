@@ -179,21 +179,28 @@ func (b *pluginBuilder) viewObserver(receiver, arg, body, typ, payload string, w
 				action, discard = "view.Window()."+method, drop
 			}
 		case desktopEmission(m[1]):
-			if m[1] == "emit" && len(params) == 2 {
-				name := b.label(params[0])
-				data := compact(params[1])
-				if name != "" && arg != "_" {
-					if !title && (data == arg+".url().as_str()" || data == arg+".url().to_string()") {
-						action = "view.Emit(" + name + ",page.URL)"
-					} else if title && (data == arg || data == "&"+arg || data == arg+".clone()") {
-						action = "view.Emit(" + name + ",title)"
+			// Keep page and title values available to targeted sends as well
+			// as broadcasts. The payload comes from the observed document.
+			listener := desktopListener{pluginBuilder: b, app: receiver, event: "_", window: window, boundLabel: "view.Label()"}
+			listener.boundValue = func(expr string) string {
+				if arg == "_" || arg == "" || arg == receiver {
+					return ""
+				}
+				data := compact(expr)
+				if title {
+					switch data {
+					case arg, "&" + arg, arg + ".clone()", arg + ".as_str()":
+						return "title"
+					}
+				} else if payload != "" {
+					switch data {
+					case arg + ".url().as_str()", arg + ".url().to_string()", arg + ".url().as_str().to_owned()":
+						return "page.URL"
 					}
 				}
+				return ""
 			}
-			if action == "" {
-				listener := desktopListener{pluginBuilder: b, event: "_", window: window}
-				action, discard = listener.receiverCall("view", call)
-			}
+			action, discard = listener.receiverCall("view", call)
 		case payload == "":
 			if method, drop := b.nativeAction(!window, m[1], call); method != "" {
 				action, discard = "view."+method, drop

@@ -130,7 +130,9 @@ the setup for a manual port.
 Menu, tray, window, download and lifecycle callbacks use the same
 listener registry as the JS API. They can use the same filters and send
 literal JSON. Migration recognizes `emit_to` with a static label or a
-Tauri `EventTarget` constructor. An unresolved target leaves the callback
+Tauri `EventTarget` constructor. Page and title observers can send the
+observed URL or document title to specific targets. An unresolved
+target leaves the callback
 for a manual port.
 
 The [window commands](../internal/port/tauri/window_plugin.go) include
