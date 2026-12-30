@@ -76,3 +76,34 @@ func TestSetReplies(t *testing.T) {
 		t.Fatal("reply changed the caller's slice")
 	}
 }
+
+func TestPathSets(t *testing.T) {
+	args := NewArgs("inspect", json.RawMessage(`{"values":["z/file","z//file","a-","a/z","a/","a","a/.hidden","a/../b","a/./z","./a"]}`))
+	var index IndexSet[PathBuf]
+	var hash HashSet[PathBuf]
+	var tree BTreeSet[PathBuf]
+	if err := args.Decode("values", "PathBuf", &index); err != nil {
+		t.Fatal(err)
+	}
+	if err := args.Decode("values", "PathBuf", &hash); err != nil {
+		t.Fatal(err)
+	}
+	if err := args.Decode("values", "PathBuf", &tree); err != nil {
+		t.Fatal(err)
+	}
+	first := []PathBuf{"z/file", "a-", "a/z", "a/", "a/.hidden", "a/../b", "./a"}
+	if !slices.Equal(index, first) || !slices.Equal(hash, first) {
+		t.Fatal(index, hash)
+	}
+	if !slices.Equal(tree, []PathBuf{"./a", "a/", "a/../b", "a/.hidden", "a/z", "a-", "z/file"}) {
+		t.Fatal(tree)
+	}
+	names := IndexSet[PathBuf]{"b/", "b", "a", "a/./", "a"}
+	got, err := json.Marshal(names)
+	if err != nil || string(got) != `["b/","a"]` || names[1] != "b" {
+		t.Fatal(string(got), names, err)
+	}
+	if got, err = json.Marshal(BTreeSet[PathBuf](names)); err != nil || string(got) != `["a","b/"]` {
+		t.Fatal(string(got), err)
+	}
+}

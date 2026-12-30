@@ -272,37 +272,34 @@ func (p *normalizedCodegenPlan) appWireType(rust, goType string) string {
 	if option, ok := unwrapGenericType(rust, "Option"); ok && strings.HasPrefix(goType, "*") {
 		return "*" + p.appWireType(option, goType[1:])
 	}
-	if elem, ok := unwrapGenericType(rust, "HashSet", "IndexSet"); ok && strings.HasPrefix(goType, "[]") {
+	if elem, ok := unwrapGenericType(rust, "HashSet", "IndexSet", "BTreeSet"); ok && strings.HasPrefix(goType, "[]") {
 		kind, _, _ := strings.Cut(rust, "<")
 		kind = lastRustName(strings.TrimSpace(kind))
 		item := p.appWireType(elem, goType[2:])
+		if kind == "BTreeSet" {
+			if t := byteStringType(p.collectionScalar(elem)); t != "" {
+				return "tauricmd.ByteStringSet[" + t + "]"
+			}
+		}
 		switch p.keyScalarHint(elem) {
 		case "IpAddr", "Ipv4Addr", "Ipv6Addr":
+			if kind == "BTreeSet" {
+				return "tauricmd.IPSet"
+			}
 			item = "tauricmd.IPAddress"
 		case "SocketAddr", "SocketAddrV4", "SocketAddrV6":
+			if kind == "BTreeSet" {
+				return "tauricmd.SocketSet"
+			}
 			item = "tauricmd.SocketAddress"
+		case "PathBuf":
+			item = "tauricmd.PathBuf"
 		default:
 			if !p.setScalar(item) {
 				return "[]" + item
 			}
 		}
 		return "tauricmd." + kind + "[" + item + "]"
-	}
-	if elem, ok := unwrapGenericType(rust, "BTreeSet"); ok && strings.HasPrefix(goType, "[]") {
-		item := p.appWireType(elem, goType[2:])
-		if t := byteStringType(p.collectionScalar(elem)); t != "" {
-			return "tauricmd.ByteStringSet[" + t + "]"
-		}
-		switch p.keyScalarHint(elem) {
-		case "IpAddr", "Ipv4Addr", "Ipv6Addr":
-			return "tauricmd.IPSet"
-		case "SocketAddr", "SocketAddrV4", "SocketAddrV6":
-			return "tauricmd.SocketSet"
-		}
-		if p.setScalar(item) {
-			return "tauricmd.BTreeSet[" + item + "]"
-		}
-		return "[]" + item
 	}
 	if elem, ok := unwrapGenericType(rust, "Vec", "VecDeque", "ThinVec", "SmallVec"); ok && strings.HasPrefix(goType, "[]") {
 		if _, small := unwrapGenericType(rust, "SmallVec", "ThinVec"); small && len(elem) > 2 && strings.HasPrefix(elem, "[") && strings.HasSuffix(elem, "]") {
@@ -554,8 +551,13 @@ func (p *normalizedCodegenPlan) scalarHint(rust, goType string) string {
 				rust = splitTopLevel(rust[1:len(rust)-1], ';')[0]
 				continue
 			}
-			if elem, ok := unwrapGenericType(rust, "BTreeSet"); ok && (strings.HasSuffix(goType, "tauricmd.IPSet") || strings.HasSuffix(goType, "tauricmd.SocketSet")) {
-				return withKeys(p.keyScalarHint(elem))
+			// Named path and address set elements replace the original Go
+			// alias. Recover its visitor from the Rust type before unwrapping.
+			if elem, ok := unwrapGenericType(rust, "BTreeSet", "HashSet", "IndexSet"); ok {
+				switch hint := p.keyScalarHint(elem); hint {
+				case "PathBuf", "IpAddr", "Ipv4Addr", "Ipv6Addr", "SocketAddr", "SocketAddrV4", "SocketAddrV6":
+					return withKeys(hint)
+				}
 			}
 			if elem, ok := unwrapGenericType(rust, "Option", "Vec", "VecDeque", "BTreeSet", "HashSet", "IndexSet", "Box", "Arc", "Rc", "Mutex", "RwLock", "Pin", "Cell", "RefCell", "SmallVec", "ThinVec"); ok {
 				rust = elem

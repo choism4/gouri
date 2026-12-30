@@ -617,7 +617,10 @@ keeps insertion order and `tauricmd.HashSet[T]` keeps the first occurrence
 in Go. Rust does not guarantee a particular `HashSet` iteration order.
 For custom equality or ordering, port the Rust `Eq` and `Ord` logic
 with the command. Review signatures that previously used plain slices.
-A byte set is a JSON array, including when empty.
+A byte set is a JSON array, including when empty. Sets of `PathBuf`
+compare path components and retain the first spelling, so `a//b` and
+`a/b` share one entry. A leading `./` remains significant. Use
+`tauricmd.PathBuf` for individual elements of these sets.
 
 An application binding for `[u8; 4]` uses `[4]byte`. The generator preserves
 literal lengths from 0 to 32, including nested arrays and arrays in aliases.

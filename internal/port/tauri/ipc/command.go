@@ -628,7 +628,7 @@ func decodeNumber(token string, out reflect.Value, integer string) (bool, error)
 // SetScalar lists the Go scalars used by generated set bindings.
 // Named Rust aliases are Go aliases of these types.
 type SetScalar interface {
-	bool | byte | int | uint | int64 | uint64 | string | serdejson.Int128 | serdejson.Uint128 | netip.Addr | netip.AddrPort
+	bool | byte | int | uint | int64 | uint64 | string | PathBuf | serdejson.Int128 | serdejson.Uint128 | netip.Addr | netip.AddrPort
 }
 
 type BTreeSet[T SetScalar] []T
@@ -666,6 +666,8 @@ func (s *BTreeSet[T]) finishSet() {
 		n = compactOrdered(values)
 	case []string:
 		n = compactOrdered(values)
+	case []PathBuf:
+		n = orderedPaths(values)
 	case []netip.Addr:
 		slices.SortFunc(values, netip.Addr.Compare)
 		n = len(slices.Compact(values))

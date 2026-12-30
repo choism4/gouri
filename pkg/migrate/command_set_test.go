@@ -37,3 +37,26 @@ func TestUniqueSetBindings(t *testing.T) {
 		t.Error(got)
 	}
 }
+
+func TestPathSetBindings(t *testing.T) {
+	scan := ParseRustSourceWithOptions("src/lib.rs", `
+ use std::collections::BTreeSet as Paths;
+ type Location=std::path::PathBuf;
+ #[tauri::command] fn files(value: Paths<Location>)->Paths<Location>{value}
+ #[tauri::command] fn hash(value: std::collections::HashSet<Location>){}
+ #[tauri::command] fn index(value: Vec<indexmap::IndexSet<std::path::PathBuf>>){}
+ #[tauri::command] fn plain(value: Vec<std::path::PathBuf>){}
+ `, false)
+	if len(scan.Commands) != 4 {
+		t.Fatal(scan.Commands, scan.Warnings)
+	}
+	plan := normalizeCodegenInputs(scan.Structs, scan.Enums, scan.TypeAliases, scan.Commands, true)
+	plan.useSequenceTypes()
+	for _, c := range plan.commands {
+		want := map[string]string{"files": "tauricmd.BTreeSet[tauricmd.PathBuf]", "hash": "tauricmd.HashSet[tauricmd.PathBuf]", "index": "[]tauricmd.IndexSet[tauricmd.PathBuf]", "plain": "[]string"}[c.Name]
+		p := c.Params[0]
+		if hint := plan.scalarHint(p.RustType, p.GoType); p.GoType != want || hint != "PathBuf" {
+			t.Errorf("%s: %s (%s), want %s (PathBuf)", c.Name, p.GoType, hint, want)
+		}
+	}
+}

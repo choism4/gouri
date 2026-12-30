@@ -1,6 +1,24 @@
 package ipc
 
-import "slices"
+import (
+	"slices"
+
+	"github.com/choism4/gouri/internal/port/rustpath"
+)
+
+// PathBuf is a path in a set. Keep the original spelling of the first
+// insertion even when another path has the same components.
+type PathBuf string
+
+func orderedPaths(values []PathBuf) int {
+	paths := make(map[PathBuf]rustpath.Components, len(values))
+	for _, name := range values {
+		paths[name] = rustpath.Host.Components(string(name))
+	}
+	compare := func(a, b PathBuf) int { return paths[a].Compare(paths[b]) }
+	slices.SortStableFunc(values, compare)
+	return len(slices.CompactFunc(values, func(a, b PathBuf) bool { return compare(a, b) == 0 }))
+}
 
 // HashSet uses a stable iteration order in Go. Rust's HashSet does not
 // promise an iteration order. IndexSet preserves the first insertion.
@@ -17,10 +35,14 @@ func uniqueValues[T SetScalar](values []T) []T {
 	seen := make(map[T]struct{})
 	out := values[:0]
 	for _, v := range values {
-		if _, ok := seen[v]; ok {
+		key := v
+		if path, ok := any(v).(PathBuf); ok {
+			key = any(PathBuf(rustpath.Host.ComponentKey(string(path)))).(T)
+		}
+		if _, ok := seen[key]; ok {
 			continue
 		}
-		seen[v] = struct{}{}
+		seen[key] = struct{}{}
 		out = append(out, v)
 	}
 	clear(values[len(out):])
