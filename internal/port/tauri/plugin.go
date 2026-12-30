@@ -308,8 +308,16 @@ func (p PermissionState) String() string {
 
 func (p PermissionState) MarshalJSON() ([]byte, error) { return json.Marshal(p.String()) }
 func (p *PermissionState) UnmarshalJSON(data []byte) error {
+	v, err := serdejson.Parse(data)
+	if err != nil {
+		return err
+	}
+	return p.UnmarshalTauriValue(ipc.JSONValue{Value: v})
+}
+
+func (p *PermissionState) UnmarshalTauriValue(value ipc.JSONValue) error {
 	var s string
-	if e := json.Unmarshal(data, &s); e != nil {
+	if e := ipc.DecodeValue(value.Value, &s); e != nil {
 		return e
 	}
 	for v := PermissionPrompt; v <= PermissionPromptWithRationale; v++ {

@@ -9,6 +9,7 @@ package tauriplugingeolocation
 
 import (
 	_ "embed"
+	"encoding/json"
 
 	"github.com/choism4/gouri/internal/port/plugincommand"
 	"github.com/choism4/gouri/internal/port/tauri"
@@ -20,6 +21,10 @@ var globalAPI string
 // Init exposes the commands registered by tauri_plugin_geolocation::init.
 func Init() *tauri.Plugin {
 	return &tauri.Plugin{
+		Initialize: func(app *tauri.AppHandle, _ json.RawMessage) error {
+			tauri.Manage(app, &Geolocation{app: app})
+			return nil
+		},
 		Name:      "geolocation",
 		GlobalAPI: globalAPI,
 		ExtendAPI: plugincommand.Handler(map[string]plugincommand.Command{

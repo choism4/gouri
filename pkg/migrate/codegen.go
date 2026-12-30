@@ -930,7 +930,7 @@ func generateBackendGoWithFallback(
 	if appCommands {
 		buf.WriteString("\t\"github.com/choism4/gouri/pkg/core\"\n")
 	}
-	if appCommands && (plan.pluginTypes || slices.ContainsFunc(plan.commands, RustCommand.usesPluginSignature)) {
+	if appCommands && (plan.pluginTypes || commandSignaturesUse(plan.commands, "tauriplugin.")) {
 		buf.WriteString("\t\"github.com/choism4/gouri/pkg/tauriplugin\"\n")
 	}
 	if needsArgs {
@@ -1324,10 +1324,13 @@ func generateBackendTests(pkgName string, structs []RustStruct, enums []RustEnum
 	if inputs.target {
 		buf.WriteString("\"runtime\"\n")
 	}
-	if appCommands && slices.ContainsFunc(plan.commands, RustCommand.usesPluginSignature) {
+	if appCommands && commandSignaturesUse(plan.commands, "tauriplugin.") {
 		buf.WriteString("\t\"github.com/choism4/gouri/pkg/tauriplugin\"\n")
 	}
-	if appCommands && !needsJSON && slices.ContainsFunc(plan.commands, RustCommand.hasBackendArgs) {
+	if appCommands && commandSignaturesUse(plan.commands, "json.") {
+		buf.WriteString("\"encoding/json\"\n")
+	}
+	if appCommands && !needsJSON && commandSignaturesUse(plan.commands, "tauricmd.") {
 		buf.WriteString("\"github.com/choism4/gouri/pkg/ipc/tauricmd\"\n")
 	}
 	if needsJSON {

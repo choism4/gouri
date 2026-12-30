@@ -238,13 +238,17 @@ func (p RustParam) backendType() string {
 	return ""
 }
 
-func (c RustCommand) usesPluginSignature() bool {
-	if strings.Contains(c.GoReturn, "tauriplugin.") {
-		return true
-	}
-	for _, p := range c.InjectedParams {
-		if strings.Contains(p.backendType(), "tauriplugin.") {
+// Generated signature checks refer to return types and injected backend
+// types directly. Ordinary arguments are fields on the generated Args type.
+func commandSignaturesUse(commands []RustCommand, qualifier string) bool {
+	for _, c := range commands {
+		if strings.Contains(c.GoReturn, qualifier) {
 			return true
+		}
+		for _, p := range c.InjectedParams {
+			if strings.Contains(p.backendType(), qualifier) {
+				return true
+			}
 		}
 	}
 	return false

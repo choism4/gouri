@@ -1404,6 +1404,21 @@ Generated command parameters, return values and fields can use
 `PickerMode` and `FileAccessMode`. The desktop plugin checks the last two
 options and ignores them when it opens the picker.
 
+After registering `tauriplugin.Geolocation()`, use
+`geo, err := tauriplugin.GeolocationFor(window)` for `window.geolocation()`.
+All windows in the application share that service. On desktop,
+`geo.GetCurrentPosition(nil)` returns zero coordinates. Both
+`geo.CheckPermissions()` and `geo.RequestPermissions(nil)` report `prompt`
+without asking for access. `geo.WatchPosition(options, callback)` returns
+a channel ID, then the watch ends without delivering a position or error.
+`geo.ClearWatch(id)` also succeeds for an unknown ID.
+
+Generated commands use `tauriplugin.LocationPosition` for the plugin's
+`Position`, `LocationPermission` for `PermissionType` and
+`LocationPermissionStatus` for `PermissionStatus`. The other types are
+`Coordinates`, `PositionOptions` and `WatchEvent`. A watch event holds a
+position or, if `Error` is non-nil, the error string.
+
 Use `fs, err := tauriplugin.FSFor(window)` for `window.fs()`. Call
 `fs.Read`, `fs.ReadToString` or `fs.Open` with a `tauricmd.FilePath`.
 `tauricmd.LocalFilePath(name)` wraps a native filename and

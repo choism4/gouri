@@ -45,6 +45,16 @@ func tauriWindowName(path string) string {
 		return "ProgressBarState"
 	case "tauri::WebviewUrl", "tauri::utils::config::WebviewUrl", "tauri_utils::config::WebviewUrl":
 		return "WebviewUrl"
+	case "tauri_plugin_geolocation::PositionOptions", "tauri_plugin_geolocation::WatchEvent", "tauri_plugin_geolocation::Coordinates":
+		return strings.TrimPrefix(path, "tauri_plugin_geolocation::")
+	case "tauri_plugin_geolocation::Position":
+		return "LocationPosition"
+	case "tauri_plugin_geolocation::PermissionType":
+		return "LocationPermission"
+	case "tauri_plugin_geolocation::PermissionStatus":
+		return "LocationPermissionStatus"
+	case "tauri::plugin::PermissionState":
+		return "PermissionState"
 	case "tauri_plugin_dialog::MessageDialogKind", "tauri_plugin_dialog::MessageDialogButtons", "tauri_plugin_dialog::MessageDialogResult", "tauri_plugin_dialog::PickerMode", "tauri_plugin_dialog::FileAccessMode":
 		return strings.TrimPrefix(path, "tauri_plugin_dialog::")
 	case "tauri_plugin_fs::FilePath", "tauri_plugin_dialog::FilePath":
@@ -103,7 +113,8 @@ func windowBinding(rust string, resolve func(string) string) string {
 		return "uint"
 	case "ProgressBarStatus", "WebviewUrl", "WindowEffect", "WindowEffectState", "SafePathBuf", "CursorIcon", "UserAttentionType", "Theme", "TitleBarStyle":
 		return "string"
-	case "MessageDialogKind", "MessageDialogButtons", "MessageDialogResult", "PickerMode", "FileAccessMode":
+	case "LocationPosition", "Coordinates", "PositionOptions", "WatchEvent", "LocationPermission", "LocationPermissionStatus", "PermissionState",
+		"MessageDialogKind", "MessageDialogButtons", "MessageDialogResult", "PickerMode", "FileAccessMode":
 		return "tauriplugin." + name
 	case "FilePath", "SafeFilePath", "Monitor", "Rect", "WindowEffectsConfig", "JSImage", "ProgressBarState", "BaseDirectory", "Size", "Position", "PixelUnit", "WindowSizeConstraints", "EventTarget", "Color":
 		return "tauricmd." + name

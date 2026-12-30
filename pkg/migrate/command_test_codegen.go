@@ -17,6 +17,8 @@ func commandTestSample(b *bytes.Buffer, dst, typ, hint string) {
 			section = strings.TrimPrefix(typ, "tauricmd") + "()"
 		}
 		fmt.Fprintf(b, "%s=tauricmd.DefaultConfig(%q)%s\n", dst, version, section)
+	case "tauriplugin.LocationPermission":
+		fmt.Fprintf(b, "%s=%q\n", dst, "location")
 	case "tauriplugin.PickerMode":
 		fmt.Fprintf(b, "%s=%q\n", dst, "document")
 	case "tauriplugin.FileAccessMode":

@@ -8,13 +8,23 @@ package tauriplugingeolocation
 
 import (
 	"github.com/choism4/gouri/internal/port/plugincommand"
+	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauri/ipc"
 )
 
+func forCommand(c *plugincommand.Call) *Geolocation {
+	if c.App == nil { // plugincommand's test page has no application.
+		return &Geolocation{}
+	}
+	return *tauri.ManagedState[*Geolocation](c.App).Inner()
+}
+
 func getCurrentPosition(c *plugincommand.Call) (any, error) {
-	// The desktop plugin returns Position::default() without sampling a device.
 	var options *PositionOptions
-	return Position{}, c.Args("options", &options)
+	if err := c.Args("options", &options); err != nil {
+		return nil, err
+	}
+	return forCommand(c).GetCurrentPosition(options)
 }
 
 func watchPosition(c *plugincommand.Call) (any, error) {
@@ -23,22 +33,28 @@ func watchPosition(c *plugincommand.Call) (any, error) {
 	if err := c.Args("options", &options, "channel", &channel); err != nil {
 		return nil, err
 	}
-	// watch_position_inner drops the channel immediately on desktop.
-	// Its end message lets the guest unregister its callback.
-	channel.Close()
-	return nil, nil
+	return nil, forCommand(c).watchPositionInner(options, channel)
 }
 
 func clearWatch(c *plugincommand.Call) (any, error) {
 	var id uint32
-	return nil, c.Args("channelId", &id)
+	if err := c.Args("channelId", &id); err != nil {
+		return nil, err
+	}
+	return nil, forCommand(c).ClearWatch(id)
 }
 
 func checkPermissions(c *plugincommand.Call) (any, error) {
-	return PermissionStatus{}, nil
+	return forCommand(c).CheckPermissions()
 }
 
 func requestPermissions(c *plugincommand.Call) (any, error) {
 	var permissions *[]PermissionType
-	return PermissionStatus{}, c.Args("permissions", &permissions)
+	if err := c.Args("permissions", &permissions); err != nil {
+		return nil, err
+	}
+	if permissions == nil {
+		return forCommand(c).RequestPermissions(nil)
+	}
+	return forCommand(c).RequestPermissions(*permissions)
 }
