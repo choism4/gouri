@@ -130,7 +130,10 @@ func TestCommandOfARestart(t *testing.T) {
 		t.Error(env)
 	}
 	if env := processEnv(tauriutils.Env{}, ""); env.AppImage != nil {
-		t.Error("an empty APPIMAGE counts")
+		t.Error("an unset APPIMAGE counts")
+	}
+	if env := processEnv(tauriutils.Env{AppImageSet: true}, ""); env.AppImage == nil || *env.AppImage != "" {
+		t.Error("lost explicitly empty APPIMAGE")
 	}
 	c := command(tauri.SpawnSpec{Path: "demo"})
 	if c.Stdin != os.Stdin || c.Stdout != os.Stdout || c.Stderr != os.Stderr || c.SysProcAttr != nil {

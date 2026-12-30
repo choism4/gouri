@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"unicode/utf8"
 )
 
 func version() string {
@@ -86,7 +87,9 @@ func releaseVersion(root string) string {
 
 func locale() *string {
 	for _, name := range []string{"LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"} {
-		if v := os.Getenv(name); v != "" {
+		// sys-locale uses std::env::var on the entire value before
+		// splitting LANGUAGE, falling through on non-Unicode bytes.
+		if v := os.Getenv(name); v != "" && utf8.ValidString(v) {
 			if name == "LANGUAGE" {
 				v, _, _ = strings.Cut(v, ":")
 			}

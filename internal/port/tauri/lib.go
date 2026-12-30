@@ -336,15 +336,27 @@ func (r managerRef) GetFocusedWindow() *Window {
 	return nil
 }
 
-func (r managerRef) Env() *tauriutils.Env { return ManagedState[tauriutils.Env](r.app).Get() }
+func (r managerRef) Env() *tauriutils.Env {
+	snapshot := ManagedState[tauriutils.Env](r.app).Get().Clone()
+	return &snapshot
+}
 func (r managerRef) AddCapability(b interface {
 	Build() (acl.CapabilityFile, error)
 }) error {
-	a := r.manager().context.Authority
-	if a == nil {
+	ctx := r.manager().context
+	if ctx.Authority == nil {
 		return MissingSliceError{"runtime authority"}
 	}
-	return a.AddCapability(b)
+	if gate, ok := ctx.DocumentPolicy.(interface {
+		AddCapability(acl.CapabilityFile) error
+	}); ok {
+		file, err := b.Build()
+		if err != nil {
+			return err
+		}
+		return gate.AddCapability(file)
+	}
+	return ctx.Authority.AddCapability(b)
 }
 
 func generateInvokeKey() string { var data [16]byte; rand.Read(data[:]); return z85(data[:]) }

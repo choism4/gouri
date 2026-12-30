@@ -10,7 +10,7 @@ import (
 
 var (
 	protocolName    = regexp.MustCompile(`^[a-z][a-z0-9+.\-]*$`)
-	protocolClosure = regexp.MustCompile(`^(?:move\s+)?\|\s*([a-zA-Z_]\w*)\s*,\s*([a-zA-Z_]\w*)\s*(?:,\s*([a-zA-Z_]\w*)\s*)?\|\s*`)
+	protocolClosure = regexp.MustCompile(`^(?:move\s*)?\|\s*([a-zA-Z_]\w*)\s*,\s*([a-zA-Z_]\w*)\s*(?:,\s*([a-zA-Z_]\w*)\s*)?\|\s*`)
 )
 
 type protocolCallback struct {

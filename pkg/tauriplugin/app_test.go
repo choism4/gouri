@@ -5,6 +5,7 @@ package tauriplugin
 import (
 	"encoding/json"
 	"errors"
+	"github.com/choism4/gouri/internal/port/globalhotkey"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -629,7 +630,8 @@ func TestAppWithoutThePlugin(t *testing.T) {
 			return errors.Join(err, SaveWindowState(a, StateAll), RestoreWindowState(a, "main", StateAll))
 		},
 		"global-shortcut": func(a core.App) error {
-			return errors.Join(RegisterShortcut(a, "F5", nil), UnregisterShortcut(a, "F5"))
+			_, registered := IsShortcutRegistered(a, "F5")
+			return errors.Join(RegisterShortcut(a, "F5", nil), UnregisterShortcut(a, "F5"), registered, RegisterShortcutEvents(a, []string{"F5"}, nil), RegisterShortcuts(a, []string{"F5"}, nil), UnregisterShortcuts(a, []string{"F5"}), UnregisterAllShortcuts(a))
 		},
 		"updater": func(a core.App) error {
 			_, checked := CheckUpdate(t.Context(), a)
@@ -726,4 +728,35 @@ func TestStoreCodecs(t *testing.T) {
 		t.Fatal(err)
 	}
 	check("custom")
+}
+
+func TestShortcutEventOptions(t *testing.T) {
+	var seen []ShortcutEvent
+	seenSimple := false
+	simple := OnShortcut(func(key string, pressed bool) { seenSimple = key == "shift+control+KeyK" && pressed })
+	app := new(tauri.AppHandle)
+	full := OnShortcutEvent(func(manager Manager, e ShortcutEvent) {
+		if manager != app {
+			t.Fatal("wrong manager")
+		}
+		seen = append(seen, e)
+	})
+	key, err := globalhotkey.Parse("Ctrl+Shift+K")
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := nativeShortcutHandler(collect([]GlobalShortcutOption{simple, full}).handler)
+	for _, pressed := range []bool{true, false} {
+		handler(app, key, globalhotkey.Event{ID: key.ID, Pressed: pressed})
+	}
+	if seenSimple || len(seen) != 2 || seen[0].Shortcut != "shift+control+KeyK" || seen[0].ID != key.ID || !seen[0].Pressed || seen[1].Pressed || seen[1].ID != key.ID {
+		t.Fatalf("callback events: %+v", seen)
+	}
+	nativeShortcutHandler(collect([]GlobalShortcutOption{full, simple}).handler)(app, key, globalhotkey.Event{ID: key.ID, Pressed: true})
+	if !seenSimple || len(seen) != 2 {
+		t.Fatal("last callback did not replace its predecessor")
+	}
+	if nativeShortcutHandler(collect([]GlobalShortcutOption{full, OnShortcut(nil)}).handler) != nil {
+		t.Fatal("nil callback kept the earlier handler")
+	}
 }

@@ -7,7 +7,7 @@ import (
 )
 
 var (
-	logFormatter   = regexp.MustCompile(`^(?:move\s+)?\|\s*([a-zA-Z_]\w*)\s*,\s*([a-zA-Z_]\w*)\s*,\s*([a-zA-Z_]\w*)\s*,?\s*\|\s*`)
+	logFormatter   = regexp.MustCompile(`^(?:move\s*)?\|\s*([a-zA-Z_]\w*)\s*,\s*([a-zA-Z_]\w*)\s*,\s*([a-zA-Z_]\w*)\s*,?\s*\|\s*`)
 	logFinish      = regexp.MustCompile(`^([a-zA-Z_]\w*)\s*\.\s*finish\s*\(`)
 	logSourceField = regexp.MustCompile(`^([a-zA-Z_]\w*)\s*\.\s*(file|line|module_path|key_values)\s*\(\s*\)\s*\.\s*`)
 	logRecordField = regexp.MustCompile(`^([a-zA-Z_]\w*)\s*\.\s*(level|target|args)\s*\(\s*\)$`)

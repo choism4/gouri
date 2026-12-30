@@ -40,11 +40,64 @@ func (idx *moduleTypes) resolveManagedType(m *rustModule, expr string, outer boo
 		}
 		return idx.resolveManagedType(m, args[0], false, seen)
 	}
-	path := m.importedPath(base)
-	if len(args) == 1 && (path == "std::sync::Mutex" || path == "std::sync::RwLock") {
+	path := m.pluginPath(base)
+	if !generic && (path == "tauri::Env" || path == "tauri::utils::Env" || path == "tauri_utils::Env") && idx.lookup(m, base) == nil && idx.enums.lookup(m, base) == nil {
+		return "tauri::Env"
+	}
+	if len(args) == 1 && standardOption(m, path) && idx.lookup(m, base) == nil && idx.enums.lookup(m, base) == nil {
+		return rustOption + "<" + idx.resolveManagedType(m, args[0], false, seen) + ">"
+	}
+	if len(args) == 2 && standardHashMap(path) {
+		key := idx.resolveManagedType(m, args[0], false, seen)
+		value := idx.resolveManagedType(m, args[1], false, seen)
+		return rustHashMap + "<" + key + "," + value + ">"
+	}
+	if len(args) == 1 && standardVector(path) && idx.lookup(m, base) == nil {
+		return "std::vec::Vec<" + idx.resolveManagedType(m, args[0], false, seen) + ">"
+	}
+	if len(args) == 1 && stateWrapper(path) != "" {
 		return path + "<" + idx.resolveManagedType(m, args[0], false, seen) + ">"
 	}
 	return idx.expression(m, expr, nil)
+}
+
+// Tauri re-exports the Tokio locks. Match either spelling to the same
+// registration while keeping std locks with the same payload distinct.
+func stateWrapper(path string) string {
+	switch strings.TrimPrefix(path, "::") {
+	case "std::sync::Mutex":
+		return "Mutex"
+	case "std::sync::RwLock":
+		return "RwLock"
+	case "std::sync::Arc", "alloc::sync::Arc":
+		return "Arc"
+	case "tauri::async_runtime::Mutex", "tokio::sync::Mutex":
+		return "AsyncMutex"
+	case "tauri::async_runtime::RwLock", "tokio::sync::RwLock":
+		return "AsyncRwLock"
+	}
+	return ""
+}
+
+func stateConstructor(path string) string {
+	if base, ok := strings.CutSuffix(path, "::new"); ok {
+		return stateWrapper(base)
+	}
+	if base, ok := strings.CutSuffix(path, "::const_new"); ok {
+		switch wrapper := stateWrapper(base); wrapper {
+		case "AsyncMutex", "AsyncRwLock":
+			return wrapper
+		}
+	}
+	return ""
+}
+
+func wrapState(wrapper, inner, value string) (string, string) {
+	typ := "tauricmd." + wrapper + "[" + inner + "]"
+	if wrapper == "Arc" {
+		return typ, "tauricmd.NewArc(" + value + ")"
+	}
+	return typ, typ + "{Value:" + value + "}"
 }
 
 // A different concrete Rust type must always get a different registration,
@@ -90,15 +143,35 @@ func bindCommandStates(cmds []RustCommand, declared map[string]bool, structs []R
 		if name := assigned[rust]; name != "" {
 			return name
 		}
+		if rust == "tauri::Env" {
+			return "tauricmd.Env"
+		}
 		if t := managedScalar(rust); t != "" {
 			return t
 		}
 		if concrete[rust] {
 			return rust
 		}
-		if inner, ok := unwrapGenericType(rust, "std::sync::Mutex", "std::sync::RwLock"); ok {
-			base, _, _ := strings.Cut(rust, "<")
-			return "tauricmd." + lastRustName(base) + "[" + resolve(inner) + "]"
+		if inner, ok := unwrapGenericType(rust, rustOption); ok {
+			return "*" + resolve(inner)
+		}
+		if inner, ok := unwrapGenericType(rust, rustHashMap); ok {
+			parts := menuArgs(inner)
+			if len(parts) == 2 {
+				if key := managedScalar(parts[0]); stateLiteralType(key) {
+					return "map[" + key + "]" + resolve(parts[1])
+				}
+			}
+		}
+		if inner, ok := unwrapGenericType(rust, "std::vec::Vec"); ok {
+			return managedSliceType(resolve(inner))
+		}
+		if base, _, generic := strings.Cut(rust, "<"); generic {
+			if wrapper := stateWrapper(base); wrapper != "" {
+				if inner, ok := unwrapGenericType(rust, base); ok {
+					return "tauricmd." + wrapper + "[" + resolve(inner) + "]"
+				}
+			}
 		}
 		stem := sanitizeGoIdent("Managed"+rustIdentToGoPascal(rust), "ManagedState")
 		name := stem
@@ -121,6 +194,8 @@ func bindCommandStates(cmds []RustCommand, declared map[string]bool, structs []R
 				switch {
 				case concrete[name]:
 					p.GoType = name
+				case name == "std::vec::Vec<u8>":
+					p.GoType = "tauricmd.Bytes"
 				case managedScalar(name) != "":
 					p.GoType = managedScalar(name)
 				default:
@@ -234,15 +309,24 @@ func (b *pluginBuilder) managedValue(expr string) (typ, value string) {
 		}
 		return "", ""
 	}
+	if typ, v := b.managedOption(expr, b.scope, ""); typ != "" {
+		return typ, v
+	}
 	if name, arg, ok := b.call(expr); ok {
-		switch name {
-		case "std::sync::Mutex::new", "std::sync::RwLock::new":
-			inner, v := b.managedValue(arg)
+		path, annotation := stateTypeArgument(name)
+		if wrapper := stateConstructor(path); wrapper != "" {
+			var inner, v string
+			if annotation != "" {
+				inner, v = b.stateField(b.scope, annotation, arg)
+			} else {
+				inner, v = b.managedValue(arg)
+			}
 			if inner == "" {
 				return "", ""
 			}
-			typ = "tauricmd." + strings.TrimSuffix(strings.TrimPrefix(name, "std::sync::"), "::new") + "[" + inner + "]"
-			return typ, typ + "{Value:" + v + "}"
+			return wrapState(wrapper, inner, v)
+		}
+		switch name {
 		case "String::from", "std::string::String::from":
 			if literal := b.label(arg); literal != "" {
 				return "string", literal
@@ -258,7 +342,99 @@ func (b *pluginBuilder) managedValue(expr string) (typ, value string) {
 			return "string", literal
 		}
 	}
+	if typ, value := b.managedVector(expr, ""); typ != "" {
+		return typ, value
+	}
+	if typ, value := b.managedMap(expr, "", ""); typ != "" {
+		return typ, value
+	}
 	return b.managedRecord(expr)
+}
+
+// Only a known Arc binding can turn a Rust clone into a shared Go
+// handle. Keep the allocation at the declaration, including inside an
+// optional window branch, so every registration sees the same lock.
+func (p *setupParser) arcReference(expr string) string {
+	expr = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(expr), ","))
+	if value := p.arcVars[expr]; value != "" {
+		return value
+	}
+	var name string
+	if m := setupClone.FindStringSubmatch(expr); m != nil {
+		name = m[1]
+	} else if path, arg, ok := p.call(expr); ok && (path == "std::sync::Arc::clone" || path == "alloc::sync::Arc::clone") && strings.HasPrefix(arg, "&") {
+		name = strings.TrimSpace(arg[1:])
+	}
+	if value := p.arcVars[name]; value != "" {
+		return value + ".Clone()"
+	}
+	return ""
+}
+
+func (p *setupParser) arcBinding(expr string) string {
+	if v := p.arcReference(expr); v != "" {
+		return v
+	}
+	if path, _, ok := p.call(expr); ok && (path == "std::sync::Arc::new" || path == "alloc::sync::Arc::new") {
+		_, v := p.managedValue(expr)
+		return v
+	}
+	return ""
+}
+
+// The builder and its setup closure can share an Arc from main or run.
+// Only follow closed initializers and copies. An arbitrary use of a handle
+// before registration could change its contents or shadow the binding.
+var arcWord = regexp.MustCompile(`[a-zA-Z_]\w*`)
+
+func (b *pluginBuilder) entryArcs(prefix string) (map[string]string, string) {
+	masked := maskRustLiterals(prefix)
+	start := setupEntry.FindStringIndex(masked)
+	if start == nil {
+		return nil, ""
+	}
+	p := setupParser{pluginBuilder: b, arcVars: map[string]string{}}
+	var init strings.Builder
+	for pos := start[1]; pos < len(masked); {
+		kind, _ := readIdent(masked, pos)
+		if kind != "let" && kind != "use" {
+			break
+		}
+		stop := setupTerminator(masked[pos:])
+		if stop < 0 {
+			break
+		}
+		stmt, plain := prefix[pos:pos+stop], masked[pos:pos+stop]
+		pos = skipSpacesAndNewlines(masked, pos+stop+1)
+		if kind == "use" {
+			continue
+		}
+		decl := setupLet.FindStringSubmatch(stmt)
+		if decl != nil && decl[1] != "_" && strings.Fields(decl[0])[1] != "mut" {
+			name := decl[1]
+			if p.arcVars[name] != "" {
+				return nil, ""
+			}
+			if expr := p.arcBinding(stmt[len(decl[0]):]); expr != "" {
+				init.WriteString(p.defineArc(name, "entryState", len(p.arcVars)+1, expr))
+				continue
+			}
+		}
+		if len(p.arcVars) != 0 {
+			for _, word := range arcWord.FindAllString(plain, -1) {
+				if p.arcVars[word] != "" {
+					return nil, ""
+				}
+			}
+		}
+	}
+	return p.arcVars, init.String()
+}
+
+func (p *setupParser) defineArc(name, prefix string, id int, expr string) string {
+	local := prefix + strconv.Itoa(id)
+	p.arcVars[name] = local
+	return fmt.Sprintf("%s:=%s\n_ = %s\n", local, expr, local)
 }
 
 // Keep setup registration in the original branch and statement order.
@@ -276,6 +452,12 @@ func (p *setupParser) managedStatement(stmt string) string {
 		return ""
 	}
 	arg := stmt[len(m[0]) : end-1]
+	if value := p.arcReference(arg); value != "" {
+		return value
+	}
+	if value := p.fileState(arg); value != "" {
+		return value
+	}
 	if value := p.configValue(arg, "manage"); value != "" {
 		return value
 	}

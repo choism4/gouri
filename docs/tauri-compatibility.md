@@ -422,8 +422,22 @@ Check these before running with production data.
 For `tauri-plugin-global-shortcut`, a direct `with_shortcut` or
 `with_shortcuts` call with literal names becomes `tauriplugin.Shortcuts`.
 This includes the desktop setup block and a plugin bound to a local
-variable before registration. Port `with_handler` to `tauriplugin.OnShortcut`
-in `main.go`. Conditional registrations and computed lists need review.
+variable before registration. Setup calls through `app.global_shortcut()` and
+`app.handle().global_shortcut()` keep the order of `register`, `register_multiple`,
+`unregister`, `unregister_multiple` and `unregister_all` with literal names
+or string constants. A `Shortcut::new` constructor can combine an explicit
+`Code` with Control, Alt, Shift and Super. Handler branches can use
+`shortcut.matches` together with a press or release test. A branch can
+test `is_registered`, including a negated test and an `else` block.
+The setup callback may bind the shortcut service and individual shortcuts
+to local variables. A handler can compare those keys or match the two
+shortcut states, with a wildcard for an ignored arm. The generated callbacks for `with_handler`,
+`on_shortcut` and `on_shortcuts` can distinguish presses from releases,
+look up a window at delivery time, and emit the key name, event ID and
+press state. The local handler runs before the plugin-wide handler.
+For callbacks that need custom code, use `tauriplugin.OnShortcutEvent`
+or `tauriplugin.RegisterShortcutEvents` to receive the app manager and
+`ShortcutEvent`. Port computed lists manually.
 Check `isRegistered` on the page before and after unregistering a shortcut.
 The plugin version in `Cargo.lock` determines registration errors. The
 0.6 series of `global-hotkey` used different messages until the plugin
@@ -1284,6 +1298,16 @@ err = tauriplugin.RegisterShortcut(app, "CommandOrControl+Shift+K", func(pressed
 err = tauriplugin.MoveWindow(app, "main", tauriplugin.BottomRight)
 ```
 
+The global shortcut registry is shared by Go and the frontend. Use
+`RegisterShortcuts(app, names, handler)` for `on_shortcuts`. A nil handler
+selects `register_multiple`. The callback receives the normalized shortcut
+and the press or release flag. `UnregisterShortcuts` releases the named
+keys and `UnregisterAllShortcuts` also releases shortcuts registered by
+a page. `IsShortcutRegistered` treats an invalid name as absent, as the
+Rust method does. The JavaScript query rejects that name. Batch registration
+validates every name first. If the OS refuses a key, earlier successful
+registrations remain active.
+
 When Rust setup uses `app.store(path)?` or a `StoreBuilder`, migration
 can keep that store open for the frontend. A later `load` of the same
 path sees the original handle and startup values. `get_store` only looks
@@ -1349,8 +1373,31 @@ fields. Later versions add `readBufferSize` and use a different decoder for
 frame and message limits. Gouri retains finite defaults when an older caller
 leaves those limits out. Set explicit limits when they matter to the app.
 
+When the fs plugin is registered on all desktop targets, migration can
+carry over `fs_scope()` setup calls to allow or forbid files and directories.
+The app, its handle and a window can share a scope. Use literal paths or
+`path()` directory lookups followed by literal `join` steps. Migration
+preserves `parse("$APPDATA/draft")` and `resolve("draft", BaseDirectory::AppData)`
+as separate runtime calls, including on a bound resolver. A setup condition
+can combine `is_allowed` and `is_forbidden` on scope handles and direct
+lookups. For a manual port, `gourirt.JoinPath` preserves Rust
+path components, including `..`. Check unsupported setup callbacks as a
+whole before relying on their permissions.
+
+Setup can use `fs().read_to_string(path)` or `fs().read(path)` to load
+a title or initialize `State<String>` and `State<Vec<u8>>`. The generated
+code uses `tauriplugin.FSFor(app)` for native reads. These reads do not
+grant webviews access to the file. Bytes use `tauricmd.Bytes`, so a
+command returning the stored vector sends an array of numbers to JS.
+Supported branches include `if let Ok(value)`, `is_ok`, `is_err`, and
+length or emptiness checks on the loaded value. A missing file can
+fall back to `unwrap_or_default()` or a literal string via `unwrap_or`.
+
 Use `tauriplugin.FSScope(app)` for `app.fs_scope()` and
 `tauriplugin.AssetProtocolScope(app)` for `app.asset_protocol_scope()`.
+The same setup translations work for `asset_protocol_scope()` with the
+asset protocol enabled, including when the fs plugin is absent. The
+runtime reads the existing asset protocol configuration.
 They return separate live scopes. An `AllowFile` in the first does not
 grant `asset://` access. A denial takes priority over an earlier grant.
 Pages still need the relevant command permissions. A backend can observe
@@ -1509,6 +1556,30 @@ location. Handle errors for directories unavailable on the current platform.
 independent snapshot in the Tauri schema, as does `tauricmd.CurrentConfig(ctx)`
 during an invocation. Editing nested objects in a snapshot has no effect on
 the application's settings.
+
+### Launch arguments and desktop OS information
+
+Use `launch := app.Env()` on a desktop `runtime.AppHandle` to get
+`Manager::env()`. `launch.ArgsOS` starts with the program name. Each call
+returns its own copy, so removing arguments from that slice leaves the
+application's restart arguments unchanged. On Linux `AppImageSet` and
+`AppDirSet` indicate whether the corresponding `AppImage` and `AppDir`
+values were present, including a variable set to an empty string.
+
+`runtime.EnvFor(window)` and `runtime.EnvFor(webview)` return a copy and
+an error if the manager or its launch state is missing. Migrated commands
+with `State<'_, tauri::Env>` receive `tauricmd.State[tauricmd.Env]` from
+the application. Use `launch.Inner().Clone()` for a mutable snapshot of
+that state. Avoid exposing the argument list to frontend scripts.
+
+For Rust calls to `tauri_plugin_os`, use `tauriplugin.OSPlatform()`,
+`OSType()`, `OSFamily()`, `OSArch()`, `OSExeExtension()`, `OSVersion()`,
+`OSLocale()` and `OSHostname()` in Go. `OSVersion` returns the displayed
+version string. `OSLocale` returns nil if there is no preferred language.
+These functions work directly in the backend. Keep `tauriplugin.OS()`
+in the plugin list for the frontend API. The default OS permission
+includes locale. Reading the computer name from a page requires
+`os:allow-hostname`.
 
 ### Resources owned by Go commands
 
@@ -1750,6 +1821,67 @@ Migration recognizes direct builder and setup registrations with integer,
 boolean and string literals, including `std::sync::Mutex` and
 `std::sync::RwLock` around those values. `tauricmd.StaticStr` keeps a
 registered `&'static str` separate from an owned `String`.
+
+A managed `Vec<T>` becomes a Go slice, including inside a lock.
+`Vec<u8>` uses `tauricmd.Bytes` so JSON contains a number array.
+For `State<'_, Mutex<Vec<String>>>` the Go method receives
+`tauricmd.State[tauricmd.Mutex[[]string]]`. Migration recognizes
+`Vec::<String>::new()`, array literals in `Vec::from`, and `vec!`
+with known elements or a repeated scalar. The initializer determines
+the registration type. For example, `vec![0, 255]` registers `[]int32`
+and `vec![0, 255u8]` registers `tauricmd.Bytes`. In a non-Serde state
+record, a vector field also supplies its element type to `Vec::new()`,
+`Vec::with_capacity(n)`, `Default::default()` and vector literals.
+This also applies inside a `Mutex` or `RwLock`.
+
+`tauri::async_runtime::Mutex<T>` and `tokio::sync::Mutex<T>` use
+`tauricmd.AsyncMutex[T]`. The two re-exports of `RwLock<T>` likewise
+share `tauricmd.AsyncRwLock[T]`. Both remain separate from standard
+library locks of the same payload type. For a command with a parameter
+named `queue`, acquire the lock through the managed pointer.
+
+```go
+q := stateQueue.Inner()
+q.Lock()
+defer q.Unlock()
+q.Value = append(q.Value, args.Value)
+```
+
+Use `RLock` and `RUnlock` for read-only access to a reader/writer lock.
+These types use Go mutexes. Port code that depends on the order in
+which tasks acquire a lock or on a custom reader limit manually.
+
+For managed `Option<T>` values, the command binding uses a pointer.
+A registered `None::<String>` passes a `tauricmd.State[*string]` to the
+command. Its inner pointer holds `nil`. This is distinct from a missing
+registration, `Some(String::new())` and a separate `State<String>`.
+With `Mutex<Option<String>>`, use `stateRecent.Inner().Value` under
+the lock to read or replace the pointer. Set it to `nil` to clear it.
+Migration can infer `Some` with supported literals. For `None` it needs
+a declared field type or an explicit type, such as `None::<u16>`,
+`Option::<String>::None` or `Mutex::<Option<String>>::new(None)`.
+Unsupported initializers require registration in the Go backend.
+
+A standard `HashMap<String, String>` is a Go `map[string]string`.
+The same lock and state rules apply to maps. For supported scalar
+types, migration keeps `HashMap::from` entries, typed empty maps and
+capacity hints. When the array has a duplicate key, the last entry
+wins. An unknown entry or a custom hasher needs a manual port.
+
+An `Arc<T>` in command state becomes `tauricmd.Arc[T]`. With
+`State<'_, Arc<Mutex<Vec<String>>>>`, use
+`q := stateQueue.Inner().AsRef()` to get the shared lock. A
+`stateQueue.Inner().Clone()` handle keeps the same value alive even
+after the app removes its registration. `tauricmd.NewArc` takes a fresh
+value, and `tauricmd.ArcFrom` accepts an existing pointer to avoid copying
+a lock. Go manages the lifetime. Use the inner lock for mutations.
+A setup callback can bind an initialized `Arc` to a local variable and
+register it through `app.manage(rows.clone())` or `app.manage(Arc::clone(&rows))`.
+The generated callback allocates once and preserves the surrounding window
+condition and registration order. A local created before the builder can
+also be passed to `.manage` or captured in the setup closure. Port other
+uses of that local before registration manually, including mutations.
+
 A direct record or tuple constructor
 can supply those fields and static string slices without deriving Serde.
 For example, `struct Session(&'static str);` with `.manage(Session("desktop"))`
@@ -2175,6 +2307,34 @@ were outside that run.
   includes calls from the primary view. The [child view comparison](../pkg/migrate/testdata/childviews/README.md)
   checks this before and after reparenting and verifies argument errors
   in the order that Rust extracts the parameters.
+
+  An app can add a capability after launch. Use
+  `handle.AddCapability(gourirt.RawCapability(text))` with a trusted JSON
+  or TOML document. For example, this builder lets a local editor window
+  change its title on Linux.
+
+  ```go
+  err := handle.AddCapability(gourirt.NewCapabilityBuilder("editor").
+      Window("editor-*").
+      Platform(gourirt.PlatformLinux).
+      Permission("core:window:allow-set-title"))
+  ```
+
+  A successful addition applies to existing and future windows. It
+  does not enable an IPC-disabled window or compile missing commands.
+  The generated app passes the same policy to `router.SetPolicy` and
+  `gourirt.WithIPCPolicy`, then uses `gourirt.WithCapabilityRouter(router)`
+  to keep its dedicated command router in sync. Leave independent routers
+  separate if they have their own restrictions.
+
+  Migration recognizes `app.add_capability(...)` and
+  `app.handle().add_capability(...)` in supported setup callbacks. Use
+  fixed strings, `include_str!` for project JSON or TOML files, or an
+  inline `tauri::ipc::CapabilityBuilder` with fixed labels, platforms,
+  origin patterns, permissions and string scope lists. Port dynamic
+  expressions and structured scope values in Go. An unsupported step
+  defers the entire setup callback. Never use page input as a capability.
+
   Through Tauri 2.5, `create_webview` uses a separate `label` and requires
   `x`, `y`, `width` and `height` in `options`. It ignores unrelated fields.
   From 2.6 it reads `options.label` and uses `WindowConfig`, which checks

@@ -6,7 +6,6 @@ package tauribuild
 
 import (
 	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -19,7 +18,7 @@ import (
 	"github.com/choism4/gouri/internal/port/rustpath"
 	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/internal/port/tauriutils"
-	"github.com/choism4/gouri/internal/port/toml"
+	"github.com/choism4/gouri/internal/port/tauriutils/acl"
 )
 
 const globalAPIScriptPathKey = "GLOBAL_API_SCRIPT_PATH"
@@ -72,50 +71,7 @@ func (defaultJSONCodec) Marshal(v any) (string, error) {
 	return serdejson.Marshal(v)
 }
 
-// defaultTOMLParser adapts internal/port/toml to acl.TOMLParser by decoding
-// parsed TOML tables through JSON so acl json tags and custom unmarshalers apply.
-type defaultTOMLParser struct{}
-
-func (defaultTOMLParser) ParseTOML(data []byte, dst any) error {
-	tbl, err := toml.Parse(string(data))
-	if err != nil {
-		return err
-	}
-	s, err := serdejson.Marshal(tomlValueToAny(tbl))
-	if err != nil {
-		return err
-	}
-	return json.Unmarshal([]byte(s), dst)
-}
-
-func tomlValueToAny(v toml.Value) any {
-	switch x := v.(type) {
-	case toml.StringValue:
-		return string(x)
-	case toml.IntegerValue:
-		return int64(x)
-	case toml.FloatValue:
-		return float64(x)
-	case toml.BooleanValue:
-		return bool(x)
-	case toml.DatetimeValue:
-		return toml.Datetime(x).String()
-	case *toml.ArrayValue:
-		out := make([]any, len(x.Items))
-		for i, item := range x.Items {
-			out[i] = tomlValueToAny(item)
-		}
-		return out
-	case *toml.Table:
-		out := make(map[string]any, x.Len())
-		for _, e := range x.Entries() {
-			out[e.Key] = tomlValueToAny(e.Value)
-		}
-		return out
-	default:
-		return nil
-	}
-}
+type defaultTOMLParser = acl.DocumentTOMLParser
 
 // defaultGlobPathFinder matches filesystem paths using internal/port/glob with
 // glob::glob semantics (CaseSensitive: true, RequireLiteralSeparator: true),

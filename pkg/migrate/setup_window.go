@@ -28,6 +28,7 @@ type desktopSetup struct {
 	pageCallbacks    bool
 	manualPage       bool
 	managed          []string
+	entryState       string
 	manualState      bool
 	steps            []*setupStep
 	manual           bool
@@ -62,7 +63,7 @@ var (
 	resourceRequest  = regexp.MustCompile(`\.\s*on_web_resource_request\s*\(`)
 	setupEntry       = regexp.MustCompile(`^\s*(?:main|run)\s*\(\s*\)\s*\{\s*`)
 	setupMethod      = regexp.MustCompile(`^\s*\.\s*(\w+)\s*\(`)
-	setupClosure     = regexp.MustCompile(`^\s*(?:move\s+)?\|\s*([a-zA-Z_]\w*)\s*\|\s*\{`)
+	setupClosure     = regexp.MustCompile(`^\s*(?:move\s*)?\|\s*([a-zA-Z_]\w*)\s*\|\s*\{`)
 	setupReturn      = regexp.MustCompile(`\bOk\s*\(\s*\(\s*\)\s*\)\s*\}\s*,?\s*$`)
 	setupConstructor = regexp.MustCompile(`^\s*([a-zA-Z_]\w*(?:\s*::\s*\w+)*)\s*::\s*(from_config|new)\s*\(`)
 	setupNumber      = regexp.MustCompile(`^-?[0-9][0-9_]*(?:\.[0-9_]*)?(?:[eE][+-]?[0-9][0-9_]*)?(?:f64)?$`)
@@ -78,6 +79,16 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 	var hasStore bool
 	if len(store.registrations) == 1 && !store.guestOnly && !store.unresolved {
 		_, hasStore = store.registrations[0].onDesktop()
+	}
+	files := plugins["fs"]
+	var hasFS bool
+	if len(files.registrations) == 1 && !files.guestOnly && !files.unresolved {
+		_, hasFS = files.registrations[0].onDesktop()
+	}
+	shortcuts := plugins["global-shortcut"]
+	var hasShortcuts bool
+	if len(shortcuts.registrations) == 1 && !shortcuts.guestOnly && !shortcuts.unresolved {
+		_, hasShortcuts = shortcuts.registrations[0].onDesktop()
 	}
 	links := plugins["deep-link"]
 	var deepLinks bool
@@ -124,7 +135,7 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 			}
 			trayEvents := trayEventCall.MatchString(ops)
 			setMenu := hasSetupCall && menuChange.MatchString(ops)
-			startup := fn.namedSetup || hasSetupCall && (mentionsSetupWindow(m, ops) || deepLinkSetupCall.MatchString(ops) || removePluginCall.MatchString(ops) || len(store.registrations) > 0 && mentionsSetupStore(m, ops))
+			startup := fn.namedSetup || hasSetupCall && (mentionsSetupWindow(m, ops) || shortcutSetupCall.MatchString(ops) || fsSetupCall.MatchString(ops) || deepLinkSetupCall.MatchString(ops) || removePluginCall.MatchString(ops) || len(store.registrations) > 0 && mentionsSetupStore(m, ops))
 			native := hasSetupCall && mentionsSetupListener(ops)
 			listeners := windowListener.MatchString(ops)
 			menu, menuEvents := appMenuCall.MatchString(ops), appMenuListener.MatchString(ops)
@@ -145,7 +156,7 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 			hasSetup = hasSetup || startup
 			hasNativeListeners = hasNativeListeners || native
 			hasEvents = hasEvents || listeners
-			b := pluginBuilder{scope: m, symbols: defaultSymbols(modules), project: project, file: fn.file, stateRecords: records, deepLinks: deepLinks, hasStore: hasStore}
+			b := pluginBuilder{scope: m, symbols: defaultSymbols(modules), project: project, file: fn.file, stateRecords: records, deepLinks: deepLinks, hasStore: hasStore, hasFS: hasFS, hasShortcuts: hasShortcuts}
 			if registrations > 0 {
 				b.protocols = protocolFunctions(modules)
 			}
@@ -252,6 +263,10 @@ func (b *pluginBuilder) directDesktopSetup(fn pluginFunction, masked string, bui
 	ops := fn.setupOperations(masked)
 	entryPrefix := fn.body[:pos]
 	var plan desktopSetup
+	entry := setupParser{pluginBuilder: b}
+	if manageCall.MatchString(ops) {
+		entry.arcVars, plan.entryState = b.entryArcs(entryPrefix)
+	}
 	var setup, menu bool
 	threadGuards := fn.threadGuards
 	pendingPages := len(pageCallback.FindAllStringIndex(ops, -1))
@@ -282,7 +297,7 @@ func (b *pluginBuilder) directDesktopSetup(fn pluginFunction, masked string, bui
 			// A menu supplied to a tray or window inside setup must not
 			// trigger advice to install that menu on the whole application.
 			plan.setupMenu = appMenuCall.MatchString(body)
-			plan.steps = b.setupWindowCalls(fn.body[open+1:end-1], fn)
+			plan.steps = b.setupWindowCalls(fn.body[open+1:end-1], fn, entry.arcVars)
 			if len(plan.steps) > 0 {
 				plan.setupResources = len(resourceRequest.FindAllStringIndex(body, -1))
 				pendingPages -= len(pageCallback.FindAllStringIndex(body, -1))
@@ -369,7 +384,12 @@ func (b *pluginBuilder) directDesktopSetup(fn pluginFunction, masked string, bui
 			}
 			return plan
 		case "manage":
-			if _, v := b.managedValue(fn.body[open+1 : end-1]); v != "" {
+			arg := fn.body[open+1 : end-1]
+			v := entry.arcReference(arg)
+			if v == "" {
+				_, v = b.managedValue(arg)
+			}
+			if v != "" {
 				plan.managed = append(plan.managed, v)
 			}
 		case "any_thread":

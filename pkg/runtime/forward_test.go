@@ -136,6 +136,7 @@ func TestAllAppOptionsForwarded(t *testing.T) {
 		LocalOrigins:                 []string{"http://127.0.0.1:8080"},
 		TauriPlugins:                 []tauripluginref.Plugin{{Name: "x"}},
 		IPCPolicy:                    &ipc.IPCPolicy{DefaultDeny: true},
+		CapabilityRouter:             ipc.NewRouter(),
 	}
 
 	// Every field alone makes an option more. internal/desktopapp has the tests of what each does.

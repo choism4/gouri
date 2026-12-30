@@ -45,7 +45,7 @@ var translatedPlugins = []translatedPlugin{
 	{name: "geolocation", source: "tauriplugin.Geolocation()", module: "@tauri-apps/plugin-geolocation"},
 	{name: "haptics", source: "tauriplugin.Haptics()", module: "@tauri-apps/plugin-haptics"},
 	{name: "global-shortcut", builder: true, source: "tauriplugin.GlobalShortcut()", module: "@tauri-apps/plugin-global-shortcut", uses: `\bglobal_shortcut\(\)`,
-		hint: "shortcuts that Rust code registers have to be registered in Go: with tauriplugin.Shortcuts and tauriplugin.OnShortcut at the start, or with tauriplugin.RegisterShortcut later"},
+		hint: "check tauriplugin.Shortcuts and the migrated setup calls, then port remaining dynamic shortcuts to tauriplugin.RegisterShortcut or tauriplugin.RegisterShortcuts"},
 	{name: "positioner", source: "tauriplugin.Positioner()", module: "@tauri-apps/plugin-positioner", uses: `\bmove_window(_constrained)?\(|\bon_tray_event\b`,
 		hint: "move_window and on_tray_event of Rust code are tauriplugin.MoveWindow and tauriplugin.TrayIconAt in Go"},
 	{name: "process", source: "tauriplugin.Process()", module: "@tauri-apps/plugin-process"},

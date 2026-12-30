@@ -67,6 +67,7 @@ func TestSyncCapabilitiesAndMainEnforcesThem(t *testing.T) {
 		"//go:embed all:capabilities",
 		`ipc.LoadProjectCapabilities(embeddedCapabilities, "capabilities", cfg)`,
 		"router.SetPolicy(ipcPolicy)",
+		"gourirt.WithCapabilityRouter(router)",
 		"gourirt.WithIPCPolicy(ipcPolicy)",
 	} {
 		if !strings.Contains(string(mainSrc), want) {

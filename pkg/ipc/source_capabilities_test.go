@@ -253,3 +253,78 @@ func TestSourceUnusedPermissionSet(t *testing.T) {
 		}
 	}
 }
+
+func TestRuntimeCapabilitiesKeepProjectRules(t *testing.T) {
+	cfg := sourceConfig()
+	cfg.Build.RemoveUnusedCommands = true
+	cfg.App.Security.Capabilities = raws(`{"identifier":"main","windows":["main"],"permissions":["core:window:allow-title"]}`)
+	p, err := LoadProjectCapabilitiesForTarget(capFS(nil), "capabilities", cfg, "linux", "arm64")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const origin = "gouri://localhost"
+	const cmd = "plugin:window|inner_size"
+	q, err := p.WithRuntimeCapabilities([]byte(`{"identifier":"runtime","windows":["main"],"permissions":[{"identifier":"core:window:allow-inner-size","allow":[{"tab":1}],"deny":[{"tab":2}]}]}`), cfg, "linux", "arm64")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.RetainsCommand(cmd) || q.RetainsCommand(cmd) {
+		t.Fatal("runtime rule changed build-time selection")
+	}
+	if p.AuthorizeNative("main", origin, origin+"/", cmd) == nil {
+		t.Fatal("original policy changed")
+	}
+	if err = q.AuthorizeNative("main", origin, origin+"/", "plugin:window|title"); err != nil {
+		t.Fatal(err)
+	}
+	if q.AuthorizeNative("reader", origin, origin+"/", cmd) == nil {
+		t.Fatal("wrong window")
+	}
+	scope, err := q.AuthorizeScoped("main", origin, origin+"/", cmd)
+	if err != nil || scope == nil || len(scope.Allow) != 1 || len(scope.Deny) != 1 {
+		t.Fatalf("scope=%+v err=%v", scope, err)
+	}
+	if err := CheckSecurityConfig(q, cfg.App.Security); err != nil {
+		t.Fatal(err)
+	}
+	deny, err := q.WithRuntimeCapabilities([]byte(`{"identifier":"runtime","windows":["main"],"permissions":["core:window:deny-inner-size"]}`), cfg, "linux", "arm64")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if deny.AuthorizeNative("main", origin, origin+"/", cmd) == nil {
+		t.Fatal("explicit denial lost")
+	}
+	if err = q.AuthorizeNative("main", origin, origin+"/", cmd); err != nil {
+		t.Fatal("prior policy mutated", err)
+	}
+	for _, bad := range []string{`{`, `{"identifier":"bad","windows":["main"],"permissions":["core:window:misspelled"]}`} {
+		if next, err := q.WithRuntimeCapabilities([]byte(bad), cfg, "linux", "arm64"); err == nil || next != nil {
+			t.Error("bad definition accepted")
+		}
+	}
+	if _, err := AllowAll().WithRuntimeCapabilities([]byte("[]"), cfg, "linux", "arm64"); err == nil {
+		t.Error("replaced custom policy")
+	}
+}
+
+func TestRuntimeCapabilitiesFirstGrant(t *testing.T) {
+	cfg := sourceConfig()
+	var p *IPCPolicy
+	data := []byte(`{"capabilities":[{"identifier":"one","platforms":["macOS"],"webviews":["main"],"permissions":["core:window:allow-title"]},{"identifier":"two","windows":["main"],"permissions":["core:window:allow-inner-size"]}]}`)
+	for _, target := range []string{"darwin", "windows", "linux"} {
+		q, err := p.WithRuntimeCapabilities(data, cfg, target, "arm64")
+		if err != nil {
+			t.Fatal(err)
+		}
+		const origin = "gouri://localhost"
+		if err = q.AuthorizeNative("main", origin, origin+"/", "plugin:window|title"); (err == nil) != (target == "darwin") {
+			t.Fatalf("platform %s: %v", target, err)
+		}
+		if err = q.AuthorizeNative("main", origin, origin+"/", "plugin:window|inner_size"); err != nil {
+			t.Fatal(err)
+		}
+		if err = q.AuthorizeNative("main", origin, origin+"/", "open_document"); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

@@ -4,7 +4,9 @@ package runtime
 
 import (
 	"errors"
+	"runtime"
 
+	"github.com/choism4/gouri/internal/port/rustpath"
 	"github.com/choism4/gouri/internal/port/tauri/path"
 	"github.com/choism4/gouri/internal/port/tauriutils"
 	"github.com/choism4/gouri/pkg/ipc/tauricmd"
@@ -42,6 +44,19 @@ const (
 	BaseDirectoryRuntime      = path.BaseDirectoryRuntime
 	BaseDirectoryTemplate     = path.BaseDirectoryTemplate
 )
+
+// JoinPath joins paths like Rust PathBuf::push. An absolute component
+// can replace the base. This does not clean the result or check access.
+func JoinPath(base string, parts ...string) string {
+	system := rustpath.Unix
+	if runtime.GOOS == "windows" {
+		system = rustpath.Windows
+	}
+	for _, part := range parts {
+		system.Push(&base, part)
+	}
+	return base
+}
 
 // PathResolver provides the path methods of tauri::Manager::path.
 // Use the application's resolver for app-specific overrides and bundled

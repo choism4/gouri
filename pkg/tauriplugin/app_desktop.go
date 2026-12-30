@@ -522,28 +522,39 @@ func (s storeFile) Set(key string, value any) error {
 	return s.Store.SetGo(key, value)
 }
 
-// RegisterShortcut takes a shortcut from the system, for example "CommandOrControl+Shift+K", with the plugin
-// GlobalShortcut. fn is called when it is pressed and when it is released, before the function of OnShortcut. It may be
-// nil. It should return soon: on macOS and Windows it runs on the main thread.
+// RegisterShortcut takes a shortcut from the system. fn runs before OnShortcut,
+// on the main thread on macOS and Windows. Pass nil to register without a callback.
 func RegisterShortcut(app Manager, name string, fn func(pressed bool)) error {
+	var handler func(string, bool)
+	if fn != nil {
+		handler = func(_ string, pressed bool) { fn(pressed) }
+	}
+	return RegisterShortcuts(app, []string{name}, handler)
+}
+
+// RegisterShortcuts corresponds to on_shortcuts, or register_multiple with
+// a nil handler. All names are parsed before registration. A later OS error
+// leaves the keys already registered in place. The callback receives the
+// canonical shortcut name and true for press or false for release.
+func RegisterShortcuts(app Manager, names []string, fn func(shortcut string, pressed bool)) error {
+	return RegisterShortcutEvents(app, names, shortcutCallback(fn))
+}
+
+// RegisterShortcutEvents passes the owning app and event ID to the
+// per-registration callback, matching on_shortcut and on_shortcuts.
+func RegisterShortcutEvents(app Manager, names []string, fn ShortcutHandler) error {
 	plugin, _, err := find[*tauripluginglobalshortcut.GlobalShortcut](app, "global-shortcut")
 	if err != nil {
 		return err
 	}
-	shortcut, err := globalhotkey.Parse(name)
+	keys, err := tauripluginglobalshortcut.ParseShortcuts(names)
 	if err != nil {
 		return err
 	}
-	var handler tauripluginglobalshortcut.Handler
-	if fn != nil {
-		handler = func(_ *tauri.AppHandle, _ tauripluginglobalshortcut.Shortcut, e tauripluginglobalshortcut.Event) {
-			fn(e.Pressed)
-		}
-	}
-	return plugin.Register([]tauripluginglobalshortcut.Shortcut{shortcut}, handler)
+	return plugin.Register(keys, nativeShortcutHandler(fn))
 }
 
-// UnregisterShortcut gives a shortcut back to the system, also one that a page has registered.
+// UnregisterShortcut gives a shortcut back to the system, including one registered by a page.
 func UnregisterShortcut(app Manager, name string) error {
 	plugin, _, err := find[*tauripluginglobalshortcut.GlobalShortcut](app, "global-shortcut")
 	if err != nil {
@@ -553,7 +564,44 @@ func UnregisterShortcut(app Manager, name string) error {
 	if err != nil {
 		return err
 	}
-	return plugin.Unregister([]tauripluginglobalshortcut.Shortcut{shortcut})
+	return plugin.UnregisterOne(shortcut)
+}
+
+// UnregisterShortcuts corresponds to unregister_multiple. Invalid names
+// leave all shortcuts untouched.
+func UnregisterShortcuts(app Manager, names []string) error {
+	plugin, _, err := find[*tauripluginglobalshortcut.GlobalShortcut](app, "global-shortcut")
+	if err != nil {
+		return err
+	}
+	keys, err := tauripluginglobalshortcut.ParseShortcuts(names)
+	if err != nil {
+		return err
+	}
+	return plugin.Unregister(keys)
+}
+
+// UnregisterAllShortcuts releases every shortcut registered by the app.
+func UnregisterAllShortcuts(app Manager) error {
+	plugin, _, err := find[*tauripluginglobalshortcut.GlobalShortcut](app, "global-shortcut")
+	if err != nil {
+		return err
+	}
+	return plugin.UnregisterAll()
+}
+
+// IsShortcutRegistered checks this app's registry. As with the Rust method,
+// an invalid shortcut is absent. An unavailable plugin returns an error.
+func IsShortcutRegistered(app Manager, name string) (bool, error) {
+	plugin, _, err := find[*tauripluginglobalshortcut.GlobalShortcut](app, "global-shortcut")
+	if err != nil {
+		return false, err
+	}
+	key, err := globalhotkey.Parse(name)
+	if err != nil {
+		return false, nil
+	}
+	return plugin.IsRegistered(key), nil
 }
 
 // TrayIconAt tells the plugin Positioner where the icon in the tray is, in physical pixels. Call it with the Rect of

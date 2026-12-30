@@ -18,7 +18,7 @@ type setupCallback struct {
 var (
 	setupSignature  = regexp.MustCompile(`^\s*([a-zA-Z_]\w*)\s*\(\s*([a-zA-Z_]\w*)\s*:\s*&\s*mut\s+([a-zA-Z_]\w*(?:\s*::\s*[a-zA-Z_]\w*)*)\s*(?:<\s*(?:tauri\s*::\s*)?Wry\s*>)?\s*,?\s*\)\s*->[^;{}]+\{`)
 	setupPath       = regexp.MustCompile(`^[a-zA-Z_]\w*(?:::[a-zA-Z_]\w*)*$`)
-	setupForward    = regexp.MustCompile(`^(?:move\s+)?\|\s*([a-zA-Z_]\w*)\s*\|\s*(\{?)\s*([a-zA-Z_]\w*(?:::[a-zA-Z_]\w*)*)\s*\(\s*([a-zA-Z_]\w*)\s*,?\s*\)\s*(.*)$`)
+	setupForward    = regexp.MustCompile(`^(?:move\s*)?\|\s*([a-zA-Z_]\w*)\s*\|\s*(\{?)\s*([a-zA-Z_]\w*(?:::[a-zA-Z_]\w*)*)\s*\(\s*([a-zA-Z_]\w*)\s*,?\s*\)\s*(.*)$`)
 	setupForwardEnd = regexp.MustCompile(`^\?\s*;\s*Ok\s*\(\s*\(\s*\)\s*\)\s*\}$`)
 )
 

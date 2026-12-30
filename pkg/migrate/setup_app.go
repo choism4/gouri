@@ -8,7 +8,7 @@ import (
 // A setup argument is an App. Its handle has the same theme and device
 // controls, but the macOS activation and dock setters return a Result on
 // the handle only. Preserve that distinction at the call site.
-var appControlCall = regexp.MustCompile(`\b([a-zA-Z_]\w*)\s*\.\s*(?:(handle)\s*\(\s*\)\s*\.\s*)?(set_theme|set_device_event_filter|set_activation_policy|set_dock_visibility|request_restart|restart|show|hide)\s*\(`)
+var appControlCall = regexp.MustCompile(`\b([a-zA-Z_]\w*)\s*\.\s*(?:(handle)\s*\(\s*\)\s*\.\s*)?(add_capability|set_theme|set_device_event_filter|set_activation_policy|set_dock_visibility|request_restart|restart|show|hide)\s*\(`)
 
 func (p *setupParser) appControl(stmt string) string {
 	if decl := setupLet.FindStringSubmatch(stmt); decl != nil && decl[1] == "_" {
@@ -27,6 +27,15 @@ func (p *setupParser) appControl(stmt string) string {
 	var call string
 	mac, fallible := false, false
 	switch m[3] {
+	case "add_capability":
+		if len(args) != 1 {
+			return ""
+		}
+		capability := p.setupCapability(args[0])
+		if capability == "" {
+			return ""
+		}
+		call, fallible = "handle.AddCapability("+capability+")", true
 	case "set_theme":
 		if len(args) != 1 {
 			return ""

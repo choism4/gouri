@@ -73,7 +73,12 @@ func (g *GlobalShortcut) Register(shortcuts []Shortcut, handler Handler) error {
 }
 
 // Unregister is unregister_multiple.
-func (g *GlobalShortcut) Unregister(shortcuts []Shortcut) error { return g.unregister(shortcuts) }
+func (g *GlobalShortcut) Unregister(shortcuts []Shortcut) error {
+	return g.unregister(shortcuts, false)
+}
+
+// UnregisterOne calls the single-key backend, matching unregister.
+func (g *GlobalShortcut) UnregisterOne(s Shortcut) error { return g.unregister([]Shortcut{s}, true) }
 
 // register is register_multiple_internal. Each shortcut keeps the channel open. Upstream holds the lock while it waits
 // for the main thread; here only the main thread has it, which may be about to send an event.
@@ -92,10 +97,15 @@ func (g *GlobalShortcut) register(shortcuts []Shortcut, page ipc.Channel, handle
 	})
 }
 
-// unregister is unregister_multiple.
-func (g *GlobalShortcut) unregister(shortcuts []Shortcut) error {
+func (g *GlobalShortcut) unregister(shortcuts []Shortcut, single bool) error {
 	return g.run(func(m manager) error {
-		if err := m.UnregisterAll(shortcuts); err != nil {
+		var err error
+		if single {
+			err = m.Unregister(shortcuts[0])
+		} else {
+			err = m.UnregisterAll(shortcuts)
+		}
+		if err != nil {
 			return err
 		}
 		g.mu.Lock()
@@ -108,7 +118,8 @@ func (g *GlobalShortcut) unregister(shortcuts []Shortcut) error {
 	})
 }
 
-func (g *GlobalShortcut) unregisterAll() error {
+// UnregisterAll drops the registrations before returning them to the system.
+func (g *GlobalShortcut) UnregisterAll() error {
 	return g.run(func(m manager) error {
 		g.mu.Lock()
 		defer g.mu.Unlock()
@@ -122,7 +133,8 @@ func (g *GlobalShortcut) unregisterAll() error {
 	})
 }
 
-func (g *GlobalShortcut) isRegistered(s Shortcut) bool {
+// IsRegistered checks the app's registration, including page shortcuts.
+func (g *GlobalShortcut) IsRegistered(s Shortcut) bool {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	_, ok := g.shortcuts[s.ID]
@@ -160,18 +172,20 @@ func (g *GlobalShortcut) dispatch(e Event) {
 	}
 }
 
+// ParseShortcuts validates a complete batch before the first OS call.
+func ParseShortcuts(names []string) ([]Shortcut, error) {
+	shortcuts := make([]Shortcut, len(names))
+	for i, name := range names {
+		var err error
+		if shortcuts[i], err = globalhotkey.Parse(name); err != nil {
+			return nil, err
+		}
+	}
+	return shortcuts, nil
+}
+
 func (g *GlobalShortcut) commands() map[string]plugincommand.Command {
 	type call = plugincommand.Call
-	parse := func(names []string) ([]Shortcut, error) {
-		shortcuts := make([]Shortcut, len(names))
-		for i, name := range names {
-			var err error
-			if shortcuts[i], err = globalhotkey.Parse(name); err != nil {
-				return nil, err
-			}
-		}
-		return shortcuts, nil
-	}
 	return map[string]plugincommand.Command{
 		"register": func(c *call) (any, error) {
 			var names []string
@@ -180,7 +194,7 @@ func (g *GlobalShortcut) commands() map[string]plugincommand.Command {
 			if err := c.Args("shortcuts", &names, "handler", &page); err != nil {
 				return nil, err
 			}
-			shortcuts, err := parse(names)
+			shortcuts, err := ParseShortcuts(names)
 			if err != nil {
 				return nil, err
 			}
@@ -191,20 +205,20 @@ func (g *GlobalShortcut) commands() map[string]plugincommand.Command {
 			if err := c.Args("shortcuts", &names); err != nil {
 				return nil, err
 			}
-			shortcuts, err := parse(names)
+			shortcuts, err := ParseShortcuts(names)
 			if err != nil {
 				return nil, err
 			}
-			return nil, g.unregister(shortcuts)
+			return nil, g.Unregister(shortcuts)
 		},
-		"unregister_all": func(*call) (any, error) { return nil, g.unregisterAll() },
+		"unregister_all": func(*call) (any, error) { return nil, g.UnregisterAll() },
 		"is_registered": func(c *call) (any, error) {
 			var name string
 			if err := c.Args("shortcut", &name); err != nil {
 				return nil, err
 			}
 			s, err := globalhotkey.Parse(name)
-			return g.isRegistered(s), err
+			return g.IsRegistered(s), err
 		},
 	}
 }

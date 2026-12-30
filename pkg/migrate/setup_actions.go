@@ -33,6 +33,8 @@ type setupStep struct {
 	handle            string
 	call              string
 	guard             string
+	guardSetup        string
+	fileRead          fsBinding
 }
 
 // Referencing a binding requires its lookup or creation to keep the handle.
@@ -56,12 +58,15 @@ type setupParser struct {
 	plugins     map[string]setupRegistration
 	stores      map[string]string
 	storeValues map[string]string
+	arcVars     map[string]string
+	fsVars      map[string]fsBinding
+	fsWindows   map[string]*setupStep
 	*pluginBuilder
 	app  string
 	next int
 }
 
-func (b pluginBuilder) setupWindowCalls(body string, fn pluginFunction) []*setupStep {
+func (b pluginBuilder) setupWindowCalls(body string, fn pluginFunction, outer map[string]string) []*setupStep {
 	var app, rest string
 	plugins := fn.setupPlugins
 	if cb := fn.callback; cb != nil {
@@ -80,6 +85,17 @@ func (b pluginBuilder) setupWindowCalls(body string, fn pluginFunction) []*setup
 		return nil
 	}
 	p := setupParser{pluginBuilder: &b, app: app, plugins: plugins}
+	masked := maskRustLiterals(rest[:end[0]])
+	if manageCall.MatchString(masked) {
+		p.arcVars = map[string]string{}
+		if fn.callback == nil && len(outer) > 0 {
+			p.arcVars = maps.Clone(outer)
+			delete(p.arcVars, app)
+		}
+	}
+	if fsSetupCall.MatchString(masked) {
+		p.fsVars = map[string]fsBinding{}
+	}
 	steps, ok := p.block(rest[:end[0]], map[string]*setupStep{})
 	if !ok {
 		return nil
@@ -104,6 +120,14 @@ func (p *setupParser) lookup(expr string) (label string, end int) {
 // A lookup returns Option. A build returns Result, which can be converted
 // to Option by .ok(). Do not strip ? from a preceding from_config call.
 func (p *setupParser) condition(expr, kind string, step *setupStep, bindings map[string]*setupStep, pending *localBuilder) int {
+	if pending == nil && p.fsVars != nil && kind == "Ok" {
+		if read, end := p.fsRead(expr, step.id); end != 0 {
+			step.guardSetup = read.code()
+			step.guard = read.errName() + "==nil"
+			step.fileRead = read.binding
+			return end
+		}
+	}
 	if p.hasStore && pending == nil {
 		if kind == "Some" {
 			if end := p.readStoreValue(expr, step); end != 0 {
@@ -196,6 +220,24 @@ func setupTerminator(masked string) int {
 
 func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*setupStep, bool) {
 	body = strings.TrimSpace(body)
+	if p.hasShortcuts {
+		parent := p.shortcutLocals
+		p.shortcutLocals = maps.Clone(parent)
+		if p.shortcutLocals == nil {
+			p.shortcutLocals = map[string]shortcutBinding{}
+		}
+		defer func() { p.shortcutLocals = parent }()
+	}
+	if p.arcVars != nil {
+		parent := p.arcVars
+		p.arcVars = maps.Clone(parent)
+		defer func() { p.arcVars = parent }()
+	}
+	if p.fsVars != nil {
+		parent, windows := p.fsVars, p.fsWindows
+		p.fsVars, p.fsWindows = maps.Clone(parent), bindings
+		defer func() { p.fsVars, p.fsWindows = parent, windows }()
+	}
 	if p.hasStore {
 		parent := p.stores
 		if parent == nil {
@@ -278,16 +320,18 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 				pos += len(guard[0])
 				n := p.condition(body[pos:], guard[1], step, bindings, pending)
 				pending = nil
-				if name == p.app || p.storeBinding(name) || n == 0 {
+				if name == p.app || p.hasShortcutBinding(name) || p.arcVars[name] != "" || p.storeBinding(name) || p.fsVars[name].kind != "" || n == 0 {
 					return nil, false
 				}
 				pos += n
 				step.optional = true
 				if name != "_" {
-					if (step.storeCall != "" || step.storeRead != "") && eventHandle(name) != nil {
+					if (step.storeCall != "" || step.storeRead != "" || step.fileRead.kind != "") && eventHandle(name) != nil {
 						return nil, false
 					}
 					switch {
+					case step.fileRead.kind != "":
+						p.fsVars[name] = step.fileRead
 					case step.storeCall != "":
 						p.stores[name] = "store" + strconv.Itoa(step.id)
 					case step.storeRead != "":
@@ -301,12 +345,15 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 				}
 			} else {
 				open := strings.IndexByte(masked[start:], '{')
-				if pending != nil || open < 0 || !p.storeCondition(body[start:start+open], step) {
+				if pending != nil || open < 0 || !(p.storeCondition(body[start:start+open], step) || p.fsCondition(body[start:start+open], step) || p.shortcutCondition(body[start:start+open], step)) {
 					return nil, false
 				}
 				pos = start + open
 			}
 			step.present, pos, ok = p.braced(body, pos, child)
+			if step.fileRead.kind != "" {
+				delete(p.fsVars, name)
+			}
 			if step.storeCall != "" {
 				delete(p.stores, name)
 			}
@@ -355,6 +402,53 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 			steps = append(steps, step)
 			continue
 		}
+		if decl := setupLet.FindStringSubmatch(stmt); decl != nil && decl[1] != "_" && (p.arcVars != nil || p.hasShortcuts) {
+			name, value := decl[1], stmt[len(decl[0]):]
+			if p.arcVars[name] != "" || p.hasShortcutBinding(name) {
+				return nil, false
+			}
+			if pending == nil && len(menus.locals) == 0 {
+				conflicts := func() bool {
+					return name == p.app || p.storeBinding(name) || p.fsVars[name].kind != "" || eventHandle(name) != nil || native.builders[name] != ""
+				}
+				if p.hasShortcuts {
+					if binding, ok := p.shortcutBinding(value); ok {
+						if conflicts() {
+							return nil, false
+						}
+						p.shortcutLocals[name] = binding
+						continue
+					}
+				}
+				if p.arcVars != nil {
+					if expr := p.arcBinding(value); expr != "" {
+						if conflicts() {
+							return nil, false
+						}
+						step.statement = p.defineArc(name, "sharedState", step.id, expr)
+						steps = append(steps, step)
+						continue
+					}
+				}
+			}
+		}
+		if p.fsVars != nil {
+			if decl := setupLet.FindStringSubmatch(stmt); decl != nil && p.fsVars[decl[1]].kind != "" {
+				return nil, false
+			}
+			if pending == nil && len(menus.locals) == 0 {
+				if code, ok := p.fsStatement(stmt, step.id); ok {
+					if decl := setupLet.FindStringSubmatch(stmt); decl != nil && decl[1] != "_" && (eventHandle(decl[1]) != nil || p.storeBinding(decl[1])) {
+						return nil, false
+					}
+					step.statement = code
+					if code != "" {
+						steps = append(steps, step)
+					}
+					continue
+				}
+			}
+		}
 		if p.hasStore {
 			if m := setupLet.FindStringSubmatch(stmt); m != nil && (p.storeBinding(m[1]) || m[1] != "_" && eventHandle(m[1]) != nil && storeSetupCall.MatchString(stmt)) {
 				return nil, false
@@ -368,6 +462,11 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 			}
 		}
 		if pending == nil && len(menus.locals) == 0 {
+			if code := p.shortcutStatement(stmt); code != "" {
+				step.statement = code
+				steps = append(steps, step)
+				continue
+			}
 			if code := p.appControl(stmt); code != "" {
 				step.statement = code
 				steps = append(steps, step)
@@ -559,7 +658,10 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 			}
 		}
 		if tail != "" {
-			method, discard := p.windowAction(tail, bindings, p.app)
+			method, discard := p.fileTitle(tail)
+			if method == "" {
+				method, discard = p.windowAction(tail, bindings, p.app)
+			}
 			if (binding != "" && binding != "_") || method == "" {
 				return nil, false
 			}
@@ -785,6 +887,7 @@ func writeSetupSteps(code *strings.Builder, steps []*setupStep) {
 			fmt.Fprintf(code, "var %s json.RawMessage\nif found,err:=%s;err!=nil{return err}else ", step.storeValueName(), step.storeRead)
 		}
 		if step.guard != "" {
+			code.WriteString(step.guardSetup)
 			fmt.Fprintf(code, "if %s {\n", step.guard)
 			writeSetupBranches(code, step)
 			continue
@@ -917,6 +1020,9 @@ func (s desktopSetup) option() string {
 	}
 	for _, registration := range s.protocols {
 		code.WriteString(registration)
+	}
+	if s.entryState != "" {
+		code.WriteString("\n" + s.entryState)
 	}
 	for _, value := range s.managed {
 		fmt.Fprintf(&code, "\nopts=append(opts,gourirt.WithState(%s))\n", value)

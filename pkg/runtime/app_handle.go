@@ -77,6 +77,11 @@ type AppHandle interface {
 	TrayByID(id string) (*TrayIcon, bool)
 	RemoveTrayByID(id string) (*TrayIcon, bool)
 	PackageInfo() PackageInfo
+	// Env clones the managed launch environment. As in Manager::env it
+	// panics if Env was explicitly removed. Use EnvFor for a checked read.
+	Env() Env
+	// AddCapability applies a trusted definition from the application.
+	AddCapability(RuntimeCapability) error
 	// Config returns an independent snapshot in the source Tauri schema.
 	Config() (tauricmd.Config, error)
 	GetWindow(label string) (Window, bool)

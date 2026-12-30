@@ -132,10 +132,14 @@ func (b *MigratedBackend) openChannel(ctx context.Context, token string) (*ipc.C
 	if pluginBlock.desktop.runReturn {
 		run = "_,err := gourirt.RunReturn(app)"
 	}
+	slicesImport := ""
 	for _, v := range append(pluginBlock.desktop.managedValues(), desktopOptions) {
-		if strings.Contains(maskRustLiterals(v), "tauricmd.") {
+		code := maskRustLiterals(v)
+		if strings.Contains(code, "slices.Repeat(") {
+			slicesImport = "\n\t\"slices\""
+		}
+		if strings.Contains(code, "tauricmd.") {
 			channelImport = "\n\t\"github.com/choism4/gouri/pkg/ipc/tauricmd\""
-			break
 		}
 	}
 	menuHelper := ""
@@ -197,7 +201,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"os"
-	"runtime"
+	"runtime"` + slicesImport + `
 	"strings"
 	"sync/atomic"
 	"time"
@@ -346,7 +350,8 @@ const smokeProbeScript = ` + "`" + `(function () {
 
 	opts := []gourirt.AppOption{
 		gourirt.WithLogger(logger),
-		gourirt.WithIPCPolicy(ipcPolicy),` + commandOptions + `
+		gourirt.WithIPCPolicy(ipcPolicy),
+		gourirt.WithCapabilityRouter(router),` + commandOptions + `
 		// Tauri 2.12.7 core commands dispatched on the event loop.
 		gourirt.WithMainThreadCommands(
 			"plugin:app|app_hide", "plugin:app|app_show", "plugin:app|bundle_type",

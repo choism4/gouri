@@ -127,7 +127,7 @@ func (c *setupConfig) appReceivers(body, app string) (string, string, bool) {
 	return code.String(), app, true
 }
 
-var pluginSetupClosure = regexp.MustCompile(`^(?:move\s+)?\|([^|]+)\|\s*`)
+var pluginSetupClosure = regexp.MustCompile(`^(?:move\s*)?\|([^|]+)\|\s*`)
 
 func (b *pluginBuilder) pluginSetupArgs(expr, config string) (app, api, body, typ string) {
 	m := pluginSetupClosure.FindStringSubmatch(expr)

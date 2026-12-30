@@ -58,6 +58,15 @@ func Opener(...OpenerOption) Plugin { return Plugin{Name: "opener"} }
 // OS does nothing on this system.
 func OS() Plugin { return Plugin{Name: "os"} }
 
+func OSPlatform() string      { return "" }
+func OSType() OperatingSystem { return "" }
+func OSFamily() string        { return "" }
+func OSArch() string          { return "" }
+func OSVersion() string       { return "" }
+func OSExeExtension() string  { return "" }
+func OSLocale() *string       { return nil }
+func OSHostname() string      { return "" }
+
 // PersistedScope does nothing on this system.
 func PersistedScope(...PersistedScopeOption) Plugin { return Plugin{Name: "persisted-scope"} }
 
@@ -172,6 +181,21 @@ func OpenStore(Manager, string, ...StoreOption) (StoreFile, error) { return nil,
 
 // RegisterShortcut is an error on this system.
 func RegisterShortcut(Manager, string, func(pressed bool)) error { return errSystem }
+
+// RegisterShortcutEvents is an error on this system.
+func RegisterShortcutEvents(Manager, []string, ShortcutHandler) error { return errSystem }
+
+// RegisterShortcuts is an error on this system.
+func RegisterShortcuts(Manager, []string, func(string, bool)) error { return errSystem }
+
+// UnregisterShortcuts is an error on this system.
+func UnregisterShortcuts(Manager, []string) error { return errSystem }
+
+// UnregisterAllShortcuts is an error on this system.
+func UnregisterAllShortcuts(Manager) error { return errSystem }
+
+// IsShortcutRegistered is an error on this system.
+func IsShortcutRegistered(Manager, string) (bool, error) { return false, errSystem }
 
 // UnregisterShortcut is an error on this system.
 func UnregisterShortcut(Manager, string) error { return errSystem }

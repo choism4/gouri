@@ -51,6 +51,8 @@ var _ core.App = (*App)(nil)
 
 // settings are the options that nothing changes after New.
 type settings struct {
+	capabilityRouter *ipc.Router
+
 	startup     Startup
 	uriSchemes  map[string]tauri.AsyncProtocol
 	states      []func(*tauri.Builder) (*tauri.Builder, error)
@@ -297,14 +299,15 @@ func (a *App) options(serve Serve) (desktopadapter.Options, error) {
 			policy := a.policy
 			a.mu.Unlock()
 			b, err := desktopadapter.ConnectIPC(desktopadapter.IPCOptions{
-				Policy:       policy,
-				Direct:       a.set.direct,
-				Router:       a.set.router,
-				LocalOrigins: a.set.origins,
-				InitScripts:  scripts,
-				GlobalAPIs:   a.set.globalAPIs,
-				Disabled:     func(label string) bool { return a.platform.IPCDisabled(label) },
-				Logger:       a.set.logger,
+				Policy:           policy,
+				CapabilityRouter: a.set.capabilityRouter,
+				Direct:           a.set.direct,
+				Router:           a.set.router,
+				LocalOrigins:     a.set.origins,
+				InitScripts:      scripts,
+				GlobalAPIs:       a.set.globalAPIs,
+				Disabled:         func(label string) bool { return a.platform.IPCDisabled(label) },
+				Logger:           a.set.logger,
 				DocumentContext: func(_, view string) context.Context {
 					ctx, err := a.platform.RequestContext(view)
 					if err != nil {

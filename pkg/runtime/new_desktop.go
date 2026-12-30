@@ -179,6 +179,9 @@ func platformOptions(opts AppOptions) []desktopapp.Option {
 	if len(opts.LocalOrigins) > 0 {
 		out = append(out, desktopapp.WithLocalOrigins(opts.LocalOrigins...))
 	}
+	if opts.CapabilityRouter != nil {
+		out = append(out, desktopapp.WithCapabilityRouter(opts.CapabilityRouter))
+	}
 	if opts.IPCPolicy != nil {
 		out = append(out, desktopapp.WithIPCPolicy(opts.IPCPolicy))
 	}

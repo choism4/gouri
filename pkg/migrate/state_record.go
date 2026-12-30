@@ -133,7 +133,13 @@ func (b *pluginBuilder) managedRecord(expr string) (string, string) {
 		}
 		if rec.managed {
 			f.GoType = typ
-		} else if strings.Contains(typ, "tauricmd.") {
+		} else if strings.HasPrefix(typ, "*") {
+			if typ != f.GoType {
+				return "", ""
+			}
+		} else if strings.Contains(typ, "tauricmd.") || strings.HasPrefix(typ, "[]") || strings.HasPrefix(typ, "map[") {
+			// Serde fields can have a different representation for the
+			// same Rust element type. Keep state-only collections separate.
 			return "", ""
 		} else if typ != "string" && typ != "bool" {
 			// A Serde binding can use Go int for several Rust widths.
@@ -149,24 +155,52 @@ func (b *pluginBuilder) managedRecord(expr string) (string, string) {
 func (b *pluginBuilder) stateField(m *rustModule, rust, expr string) (string, string) {
 	rust = strings.TrimSpace(rust)
 	raw, _, generic := strings.Cut(rust, "<")
-	base := m.importedPath(strings.TrimSpace(raw))
-	if generic && (base == "std::sync::Mutex" || base == "std::sync::RwLock") {
+	base := m.pluginPath(strings.TrimSpace(raw))
+	if wrapper := stateWrapper(base); generic && wrapper != "" {
 		inner, ok := unwrapGenericType(rust, strings.TrimSpace(raw))
 		ctor, arg, valid := b.call(expr)
-		if !ok || !valid || ctor != base+"::new" {
+		if !ok || !valid || stateConstructor(ctor) != wrapper {
 			return "", ""
 		}
 		nested, v := b.stateField(m, inner, arg)
 		if v == "" {
 			return "", ""
 		}
-		typ := "tauricmd." + lastRustName(base) + "[" + nested + "]"
-		return typ, typ + "{Value:" + v + "}"
+		return wrapState(wrapper, nested, v)
+	}
+	if generic && standardOption(m, base) {
+		inner, ok := unwrapGenericType(rust, strings.TrimSpace(raw))
+		if !ok || inner == "" {
+			return "", ""
+		}
+		return b.managedOption(expr, m, inner)
+	}
+	if generic && standardHashMap(base) {
+		inner, ok := unwrapGenericType(rust, strings.TrimSpace(raw))
+		if !ok {
+			return "", ""
+		}
+		key, value, ok := stateMapTypes(m, inner)
+		if !ok {
+			return "", ""
+		}
+		return b.managedMap(expr, key, value)
+	}
+	if generic && standardVector(base) {
+		inner, ok := unwrapGenericType(rust, strings.TrimSpace(raw))
+		if !ok || inner == "" {
+			return "", ""
+		}
+		return b.managedVector(expr, m.importedPath(inner))
 	}
 	if generic {
 		return "", ""
 	}
-	if strings.ReplaceAll(rust, " ", "") == "&'staticstr" || base == "String" || base == "std::string::String" {
+	return b.stateScalar(base, expr)
+}
+
+func (b *pluginBuilder) stateScalar(base, expr string) (string, string) {
+	if strings.ReplaceAll(base, " ", "") == "&'staticstr" || base == "String" || base == "std::string::String" {
 		if literal := b.label(expr); literal != "" {
 			return "string", literal
 		}

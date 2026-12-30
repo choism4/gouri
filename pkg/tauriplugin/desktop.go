@@ -76,11 +76,18 @@ func GlobalShortcut(opts ...GlobalShortcutOption) Plugin {
 	o := collect(opts)
 	b := tauripluginglobalshortcut.NewBuilder().WithShortcuts(o.shortcuts...)
 	if o.handler != nil {
-		b.WithHandler(func(_ *tauri.AppHandle, s tauripluginglobalshortcut.Shortcut, e tauripluginglobalshortcut.Event) {
-			o.handler(s.String(), e.Pressed)
-		})
+		b.WithHandler(nativeShortcutHandler(o.handler))
 	}
 	return plugin(b.Build())
+}
+
+func nativeShortcutHandler(fn ShortcutHandler) tauripluginglobalshortcut.Handler {
+	if fn == nil {
+		return nil
+	}
+	return func(app *tauri.AppHandle, s tauripluginglobalshortcut.Shortcut, e tauripluginglobalshortcut.Event) {
+		fn(app, ShortcutEvent{Shortcut: s.String(), ID: e.ID, Pressed: e.Pressed})
+	}
 }
 
 // HTTP is tauri-plugin-http: the fetch of @tauri-apps/plugin-http, whose requests come from the application and not from the
@@ -173,6 +180,31 @@ func Haptics() Plugin { return plugin(tauripluginhaptics.Init()) }
 
 // OS is tauri-plugin-os: a page can ask for the system, its version, the language and the name of the computer.
 func OS() Plugin { return plugin(tauripluginos.Init()) }
+
+// OSPlatform returns the Rust target OS name, including "macos" on Darwin.
+func OSPlatform() string { return tauripluginos.Platform() }
+
+// OSType returns tauri_plugin_os::type_() for this desktop.
+func OSType() OperatingSystem { return OperatingSystem(tauripluginos.Type()) }
+
+// OSFamily returns "windows" or "unix".
+func OSFamily() string { return tauripluginos.Family() }
+
+// OSArch returns the Rust target architecture, such as "aarch64" or "x86_64".
+func OSArch() string { return tauripluginos.Arch() }
+
+// OSVersion returns the display form of the OS version used by the JS plugin.
+func OSVersion() string { return tauripluginos.Version() }
+
+// OSExeExtension returns "exe" on Windows and an empty string on Unix.
+func OSExeExtension() string { return tauripluginos.ExeExtension() }
+
+// OSLocale returns the first preferred language, or nil when unavailable.
+func OSLocale() *string { return tauripluginos.Locale() }
+
+// OSHostname returns the computer name to the backend. This does not grant
+// the frontend permission to call the OS plugin's hostname command.
+func OSHostname() string { return tauripluginos.Hostname() }
 
 // PersistedScope is tauri-plugin-persisted-scope: files and folders that a person has chosen in a dialog or dropped on a
 // window stay open to the pages after the next start of the application. Add FS before it.
