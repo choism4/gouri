@@ -1094,3 +1094,65 @@ func TestLockedMonitorLayout(t *testing.T) {
 		}
 	}
 }
+
+type invokeScriptHost struct {
+	DesktopIPC
+	scripts, schemes int
+}
+
+func (h *invokeScriptHost) KeyScript(string, bool) (string, error) {
+	h.scripts++
+	return "adapted();", nil
+}
+func (h *invokeScriptHost) Scheme(_ ipc.Protocol, next rt.UriSchemeProtocolHandler) rt.UriSchemeProtocolHandler {
+	h.schemes++
+	return next
+}
+
+func TestDesktopInvokeSystem(t *testing.T) {
+	guitest.Headless(t, "inspect the prepared scripts of an in-memory webview")
+	for _, tc := range []struct {
+		name         string
+		custom       bool
+		source, want string
+		calls        int
+	}{
+		{"default", false, "", "adapted();", 1},
+		{"custom", true, "window.transport=1;", "window.transport=1;", 0},
+		{"empty", true, "", "", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			host := &invokeScriptHost{}
+			b := fakeBuilder()
+			if tc.custom {
+				b, _ = b.AppendInvokeInitializationScript("discarded();")
+				b, _ = b.InvokeSystem("old();")
+				b, _ = b.AppendInvokeInitializationScript("alsoDiscarded();")
+				b, _ = b.InvokeSystem(tc.source)
+			}
+			b, _ = b.AppendInvokeInitializationScript(`window.fragment="const process`)
+			b, _ = b.AppendInvokeInitializationScript(`IpcMessage =";`)
+			a, err := b.Build(&Context{DesktopIPC: host, HostCreatesWindows: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer a.Close()
+			dir := t.TempDir()
+			p, err := rt.NewPendingWebview(rt.WebviewAttributes{URL: tauriutils.DefaultWebviewUrl(), DataDirectory: &dir}, "main")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer p.Close()
+			if err := a.manager().PrepareWebview(a, p, "main"); err != nil {
+				t.Fatal(err)
+			}
+			script := p.WebviewAttributes.InitializationScripts[1]
+			if !script.ForMainFrameOnly || !script.InvokeKeyScript || script.Script != tc.want+`window.fragment="const processIpcMessage =";` {
+				t.Error("invoke initialization changed")
+			}
+			if host.scripts != tc.calls || host.schemes != tc.calls {
+				t.Errorf("adapted %d scripts and %d schemes, want %d", host.scripts, host.schemes, tc.calls)
+			}
+		})
+	}
+}

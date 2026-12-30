@@ -1,0 +1,10 @@
+[package]
+name="wireexample"
+version="0.1.0"
+edition="2021"
+
+[build-dependencies]
+tauri-build="=2.8.1"
+
+[dependencies]
+tauri={version="=2.13.1",features=["custom-protocol","image-png"]}

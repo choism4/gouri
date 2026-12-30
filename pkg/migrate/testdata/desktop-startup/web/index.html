@@ -1,0 +1,50 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Desktop startup</title>
+<script>
+async function run() {
+  const {core, window: windows} = window.__TAURI__
+  const out = []
+  function record(name, ok) {
+    out.push({name, args: {}, ok: ok ?? null})
+  }
+  record("app script", window.boot)
+  record("page API", typeof core.invoke)
+  for (let i = 0; i < 100 && !localStorage.getItem("reader"); i++) {
+    await new Promise(resolve => setTimeout(resolve, 50))
+  }
+  record("reader script", JSON.parse(localStorage.getItem("reader")))
+  record("window labels", (await windows.getAllWindows()).map(w => w.label).sort())
+  for (const scheme of ["notes", "media"]) {
+    const url = core.convertFileSrc("folder/한 글", scheme)
+    for (const [name, init] of [
+      ["path", {}],
+      ["range", {headers: {Range: "bytes=1-3"}}],
+      ["post", {method: "POST", body: new Uint8Array([0, 255, 128, 1])}]
+    ]) {
+      const key = scheme + " " + name
+      try {
+        const result = await fetch(url, {...init, signal: AbortSignal.timeout(2500)})
+        const headers = ["X-Source", "X-Range", "Content-Range"].map(k => result.headers.get(k))
+        record(key, [result.status, headers, Array.from(new Uint8Array(await result.arrayBuffer()))])
+      } catch (error) {
+        out.push({name: key, args: {}, err: String(error)})
+      }
+    }
+  }
+  // Capture wire indices directly. The interceptor takes ownership of index 1.
+  const messages = []
+  let end = null
+  const id = window.__TAURI_INTERNALS__.transformCallback(({index, message, end: closed}) => {
+    if (closed) end = index
+    else messages.push([index, message.length, ...message.slice(0, 3)])
+  })
+  await core.invoke("stream", {output: "__CHANNEL__:" + id})
+  for (let i = 0; i < 100 && (end == null || messages.length < 2); i++) {
+    await new Promise(resolve => setTimeout(resolve, 30))
+  }
+  record("channel", [messages.sort((a, b) => a[0] - b[0]), end])
+  await core.invoke("finish", {text: JSON.stringify(out)})
+}
+run()
+</script>

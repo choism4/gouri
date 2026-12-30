@@ -803,14 +803,26 @@ func (w *Webview) EvalWithCallback(script string, callback func(string)) error {
 	return wrapRuntimeErr(w.Dispatcher().EvalScriptWithCallback(script, callback))
 }
 func (w *Webview) CookiesForURL(url *url.URL) ([]rt.Cookie, error) {
-	return webviewResult(w.Dispatcher().CookiesForURL(url))
+	return webviewCookies(w.Dispatcher().CookiesForURL(url))
 }
-func (w *Webview) Cookies() ([]rt.Cookie, error) { return webviewResult(w.Dispatcher().Cookies()) }
+func (w *Webview) Cookies() ([]rt.Cookie, error) { return webviewCookies(w.Dispatcher().Cookies()) }
+
+func webviewCookies(values []rt.Cookie, err error) ([]rt.Cookie, error) {
+	if err != nil {
+		return nil, wrapRuntimeErr(err)
+	}
+	out := make([]rt.Cookie, len(values))
+	for i, c := range values {
+		out[i] = rt.CloneCookie(c)
+	}
+	return out, nil
+}
+
 func (w *Webview) SetCookie(cookie rt.Cookie) error {
-	return wrapRuntimeErr(w.Dispatcher().SetCookie(cookie))
+	return wrapRuntimeErr(w.Dispatcher().SetCookie(rt.CloneCookie(cookie)))
 }
 func (w *Webview) DeleteCookie(cookie rt.Cookie) error {
-	return wrapRuntimeErr(w.Dispatcher().DeleteCookie(cookie))
+	return wrapRuntimeErr(w.Dispatcher().DeleteCookie(rt.CloneCookie(cookie)))
 }
 func (w *Webview) SetAutoResize(autoResize bool) error {
 	return wrapRuntimeErr(w.Dispatcher().SetAutoResize(autoResize))

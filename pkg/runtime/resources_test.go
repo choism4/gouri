@@ -8,12 +8,16 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauri/resources"
+	"github.com/choism4/gouri/internal/port/tauriruntime/runtimetest"
+	"github.com/choism4/gouri/internal/port/tauriutils"
 )
 
 type ticketResource struct {
 	closed, dropped atomic.Int32
 	onClose         func()
+	onDrop          func()
 }
 
 func (t *ticketResource) ResourceName() string { return "ticket" }
@@ -23,11 +27,68 @@ func (t *ticketResource) Close() {
 		t.onClose()
 	}
 }
-func (t *ticketResource) DropResource() { t.dropped.Add(1) }
+func (t *ticketResource) DropResource() {
+	t.dropped.Add(1)
+	if t.onDrop != nil {
+		t.onDrop()
+	}
+}
 
 type otherResource struct{}
 
 func (*otherResource) Close() {}
+
+func TestAppHandleCleanupBeforeExit(t *testing.T) {
+	for _, version := range []string{"2.12.7", "2.13.1"} {
+		t.Run(version, func(t *testing.T) {
+			app, err := tauri.AdapterBuilderForTest(&runtimetest.Fake{}).Build(&tauri.Context{
+				HostCreatesWindows: true, TauriCrateVersion: version,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer app.Close()
+			if _, err = tauri.NewWebviewWindowBuilder(app.Handle(), "main", tauriutils.DefaultWebviewUrl()).Build(); err != nil {
+				t.Fatal(err)
+			}
+			h, err := AppHandleFor(app.Handle())
+			if err != nil {
+				t.Fatal(err)
+			}
+			window, _ := h.GetWindow("main")
+			view, _ := h.GetWebview("main")
+			pair, _ := h.GetWebviewWindow("main")
+			table := func(owner any) *ResourceTable {
+				t.Helper()
+				got, err := ResourcesFor(owner)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return got
+			}
+			w, v := table(window), table(view)
+			tw, tv := &ticketResource{}, &ticketResource{}
+			wid, vid := w.Add(tw), table(pair).Add(tv)
+			if !v.Has(vid) {
+				t.Fatal("missing webview resource")
+			}
+			ta := &ticketResource{onDrop: func() {
+				// In 2.13 every table is detached before the first drop.
+				want := version == "2.12.7"
+				if w.Has(wid) != want || v.Has(vid) != want {
+					t.Errorf("window and webview presence at app drop should both be %t", want)
+				}
+			}}
+			table(h).Add(ta)
+			h.CleanupBeforeExit()
+			for _, r := range []*ticketResource{ta, tw, tv} {
+				if r.closed.Load() != 0 || r.dropped.Load() != 1 {
+					t.Errorf("close=%d drop=%d, want one drop only", r.closed.Load(), r.dropped.Load())
+				}
+			}
+		})
+	}
+}
 
 func TestResourceTableLifetime(t *testing.T) {
 	if _, err := ResourcesFor(nil); err == nil {

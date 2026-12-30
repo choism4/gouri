@@ -87,6 +87,9 @@ func TestAllAppOptionsForwarded(t *testing.T) {
 		return 200, nil, nil
 	}
 	full := AppOptions{
+		OnPermissionRequest:          collectOptions(WithOnPermissionRequest(func(*ManagedWebview, PermissionKind) PermissionResponse { return PermissionResponseDeny })).OnPermissionRequest,
+		ChannelInterceptor:           collectOptions(WithChannelInterceptor(func(Webview, uint32, int, InvokeResponseBody) bool { return true })).ChannelInterceptor,
+		Startup:                      collectOptions(WithInvokeInitializationScript("one")).Startup,
 		URISchemes:                   map[string]AsyncURIHandler{"custom-app": func(URISchemeContext, URIRequest, URISchemeResponder) {}},
 		RunEvent:                     func(AppHandle, RunEvent) {},
 		States:                       collectOptions(WithState("fixture")).States,
@@ -112,6 +115,7 @@ func TestAllAppOptionsForwarded(t *testing.T) {
 		WindowEvents:                 []WindowEventHandler{func(EventWindow, WindowEvent) {}},
 		WebviewEvents:                []WebviewEventHandler{func(Webview, WebviewEvent) {}},
 		OnWebviewPageLoad:            func(Webview, PageLoadEvent) {},
+		OnWebviewProcessTerminate:    collectOptions(WithOnWebviewProcessTerminate(func(Webview) {})).OnWebviewProcessTerminate,
 		OnWindowCloseRequested:       func(string) bool { return true },
 		OnExitRequested:              func() bool { return true },
 		OnOpenURLs:                   func([]string) {},

@@ -4,17 +4,25 @@ import (
 	"sync"
 
 	"github.com/choism4/gouri/internal/port/tauri"
+	"github.com/choism4/gouri/internal/port/tauri/ipc"
 	"github.com/choism4/gouri/pkg/core"
 )
+
+// ChannelInterceptor runs after assigning the message index but before
+// choosing the inline or queued delivery path.
+type ChannelInterceptor func(*tauri.Webview, uint32, int, ipc.InvokeResponseBody) bool
 
 // Callbacks are the functions of an application that hear about its windows and pages. A nil one is
 // not set. They run on the owner thread without any lock, so each of them may close windows, make
 // them, end the application or replace callbacks.
 type Callbacks struct {
 	core.WindowLifecycleHooks
+	OnPermissionRequest          PermissionRequestHandler
+	ChannelInterceptor           ChannelInterceptor
 	WindowEvents                 []func(*tauri.Window, tauri.WindowEvent)
 	WebviewEvents                []func(*tauri.Webview, tauri.WebviewEvent)
 	OnWebviewPageLoad            func(*tauri.Webview, core.PageLoadEvent)
+	OnWebviewProcessTerminate    func(*tauri.Webview)
 	OnOpenURLs                   func(urls []string)
 	OnNavigation                 core.NavigationHandler
 	OnPageLoad                   core.PageLoadHandler

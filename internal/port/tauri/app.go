@@ -94,19 +94,21 @@ type applicationOptions struct {
 
 type appHooks struct {
 	extensionHooks
-	async       map[string]AsyncProtocol
-	invokeKey   string
-	menu        []func(*AppHandle, MenuEvent)
-	tray        []func(*AppHandle, TrayIconEvent)
-	page        func(*Webview, PageLoadPayload)
-	permission  func(*Webview, rt.PermissionKind) rt.PermissionResponse
-	terminated  func(*Webview)
-	windows     []func(*Window, WindowEvent)
-	views       []func(*Webview, WebviewEvent)
-	protocols   map[string]rt.UriSchemeProtocolHandler
-	invoke      InvokeHandler
-	interceptor ipc.ChannelInterceptorFn
-	script      string
+	async        map[string]AsyncProtocol
+	invokeKey    string
+	menu         []func(*AppHandle, MenuEvent)
+	tray         []func(*AppHandle, TrayIconEvent)
+	page         func(*Webview, PageLoadPayload)
+	permission   func(*Webview, rt.PermissionKind) rt.PermissionResponse
+	terminated   func(*Webview)
+	windows      []func(*Window, WindowEvent)
+	views        []func(*Webview, WebviewEvent)
+	protocols    map[string]rt.UriSchemeProtocolHandler
+	invoke       InvokeHandler
+	interceptor  ipc.ChannelInterceptorFn
+	script       string
+	scriptSuffix string
+	customInvoke bool
 }
 
 type Builder struct {
@@ -701,12 +703,14 @@ func (a *App) Run(cb RunCallback) error {
 
 func (b *Builder) InvokeSystem(script string) (*Builder, error) {
 	return b.with(func(o *applicationOptions) {
+		o.hooks.customInvoke = true
+		o.hooks.scriptSuffix = ""
 		o.hooks.script = strings.ReplaceAll(script, "__INVOKE_KEY__", `"`+o.hooks.invokeKey+`"`)
 	})
 }
 
 func (b *Builder) AppendInvokeInitializationScript(script string) (*Builder, error) {
-	return b.with(func(o *applicationOptions) { o.hooks.script += script })
+	return b.with(func(o *applicationOptions) { o.hooks.scriptSuffix += script })
 }
 
 func (b *Builder) ChannelInterceptor(f ipc.ChannelInterceptorFn) (*Builder, error) {
@@ -957,8 +961,18 @@ func (h *AppHandle) FetchProfileIdentifiers(done func([][16]byte, error)) error 
 }
 
 func (h *AppHandle) fetchIdentifiers(fetch func(func([][16]byte)) error, done func([][16]byte, error)) error {
+	if done == nil {
+		return rt.InvalidArgumentError{What: "the callback is nil"}
+	}
 	var once sync.Once
-	send := func(ids [][16]byte, e error) { once.Do(func() { done(ids, e) }) }
+	send := func(ids [][16]byte, e error) {
+		once.Do(func() {
+			if ids == nil && e == nil {
+				ids = [][16]byte{}
+			}
+			done(ids, e)
+		})
+	}
 	return h.startProfileOperation(func() error {
 		return fetch(func(ids [][16]byte) { send(ids, nil) })
 	}, func(err error) { send(nil, err) })
@@ -974,6 +988,9 @@ func (h *AppHandle) RemoveProfile(id [16]byte, done func(error)) error {
 }
 
 func (h *AppHandle) removeIdentifier(remove func(func(error)) error, done func(error)) error {
+	if done == nil {
+		return rt.InvalidArgumentError{What: "the callback is nil"}
+	}
 	var once sync.Once
 	send := func(e error) { once.Do(func() { done(e) }) }
 	return h.startProfileOperation(func() error { return remove(send) }, send)

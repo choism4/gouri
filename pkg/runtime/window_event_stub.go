@@ -2,6 +2,15 @@
 
 package runtime
 
+// PermissionRequestHandler is available on the desktop.
+type PermissionRequestHandler struct{}
+
+// ChannelInterceptor is available on the desktop.
+type ChannelInterceptor struct{}
+
+// DesktopStartup applies only to desktop webviews.
+type DesktopStartup struct{}
+
 // Webview and WebviewEvent keep callback signatures portable. Desktop
 // applications receive native handles from the desktop runtime.
 type Webview interface{ desktopWebview() }

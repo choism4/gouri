@@ -27,7 +27,7 @@ var (
 	ErrStopped = errors.New("runtime: the application has ended")
 	// ErrRunning is the answer to a Run inside or beside another one.
 	ErrRunning = errors.New("runtime: Run is already active")
-	// ErrWrongThread is the answer to Run away from the main thread of the process.
+	// ErrWrongThread rejects a Run that cannot own the native event loop.
 	ErrWrongThread = errors.New("runtime: Run must be called on the main thread; call it from the main goroutine")
 	// ErrBusy is the answer to Run while a window or the application is being made on its thread.
 	ErrBusy = errors.New("runtime: Run cannot be called while a window is being made")
@@ -66,6 +66,9 @@ type Options struct {
 
 	// Runtime makes the event loop.
 	Runtime tauriruntime.RuntimeType
+	// AnyThread permits the caller of Run to choose the UI thread until
+	// the first native window or event loop has been created.
+	AnyThread bool
 	// Thread identifies the thread of the caller and says whether it is the main one of the process.
 	Thread func() (id uint64, main bool)
 	// Windows makes the window and its webview. It runs on the owner thread.
@@ -116,7 +119,7 @@ const (
 // App is the lifecycle of one application: tauri.App on its event loop, with the promises of
 // core.App about threads, order and errors. The core.App is internal/desktopapp.App, which stands on it.
 //
-// The first CreateWindow or Run on the main thread builds the application, and that thread stays
+// The first CreateWindow or Run on the UI thread builds the application, and that thread stays
 // its owner. No lock is held while a callback runs.
 type App struct {
 	opts Options
@@ -204,6 +207,10 @@ func New(collect func() (Options, error)) (*App, error) {
 			o.Builder = tauri.NewBuilder
 		}
 		a := &App{opts: o}
+		if o.AnyThread {
+			// Pre-Run calls from the creator can build windows immediately.
+			a.owner, _ = o.Thread()
+		}
 		desktopowner.SetProcess(a)
 		desktopowner.SetDialog(a)
 		if o.Trays != nil && o.Menus == nil {
@@ -289,7 +296,7 @@ func (a *App) stopped() error {
 	return ErrStopped
 }
 
-// build makes the event loop and tauri.App once, on the thread of the caller, which is the main one. A failure is final:
+// build makes the event loop and tauri.App once on the UI thread. A failure is final:
 // a process has one event loop, and starting another backend is never an answer.
 func (a *App) build() error {
 	id, _ := a.opts.Thread()
@@ -300,6 +307,9 @@ func (a *App) build() error {
 // buildLocked takes the configuration before releasing the lock. It always unlocks.
 func (a *App) buildLocked(id uint64) error {
 	switch {
+	case a.opts.AnyThread && a.owner != id:
+		a.mu.Unlock()
+		return ErrWrongThread
 	case a.phase == building:
 		a.mu.Unlock()
 		return errors.New("runtime: the application is still being built")
@@ -480,6 +490,13 @@ func (processCleanup) Close()               { desktopowner.Cleanup() }
 func (a *App) connect(context *tauri.Context, converted Application) (*tauri.App, error) {
 	context.ShouldTerminate = a.exitAllowed
 	b := a.opts.Builder(a.opts.Runtime)
+	if a.opts.AnyThread {
+		var err error
+		b, err = b.AnyThread()
+		if err != nil {
+			return nil, err
+		}
+	}
 	for _, part := range a.opts.Connect {
 		var err error
 		if b, err = part(b, context, converted); err != nil {
@@ -554,13 +571,13 @@ func (a *App) connect(context *tauri.Context, converted Application) (*tauri.App
 }
 
 // Run makes the configured windows if there is no window yet, turns the event loop until the
-// application quits, and returns. It works once, on the main thread. A failure of the setup hook is
+// application quits, and returns. It works once on the UI thread. A failure of the setup hook is
 // its error; a panic of a callback goes through it once everything is let go.
 func (a *App) Run() (err error) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 
-	_, main := a.opts.Thread()
+	id, main := a.opts.Thread()
 	a.mu.Lock()
 	switch {
 	case a.phase == ended:
@@ -569,12 +586,17 @@ func (a *App) Run() (err error) {
 	case a.entered:
 		a.mu.Unlock()
 		return ErrRunning
-	case !main:
+	case !a.opts.AnyThread && !main, a.opts.AnyThread && a.phase != collecting && id != a.owner:
 		a.mu.Unlock()
 		return ErrWrongThread
 	case a.making > 0:
 		a.mu.Unlock()
 		return ErrBusy
+	}
+	if a.opts.AnyThread && a.phase == collecting {
+		// Claim the thread while holding the same lock as Call. A window
+		// built before Run already fixed the owner and cannot move.
+		a.owner = id
 	}
 	a.entered = true
 	a.mu.Unlock()

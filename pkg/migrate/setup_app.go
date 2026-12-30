@@ -45,13 +45,11 @@ func (p *setupParser) appControl(stmt string) string {
 		if len(args) != 1 {
 			return ""
 		}
-		path := strings.TrimPrefix(p.scope.pluginPath(args[0]), "::")
-		switch path {
-		case "tauri::DeviceEventFilter::Always", "tauri::DeviceEventFilter::Unfocused", "tauri::DeviceEventFilter::Never":
-			call = "handle.SetDeviceEventFilter(gourirt.DeviceEventFilter" + strings.TrimPrefix(path, "tauri::DeviceEventFilter::") + ")"
-		default:
+		filter := p.deviceFilter(args[0])
+		if filter == "" {
 			return ""
 		}
+		call = "handle.SetDeviceEventFilter(" + filter + ")"
 	case "set_activation_policy":
 		if len(args) != 1 {
 			return ""
@@ -65,10 +63,14 @@ func (p *setupParser) appControl(stmt string) string {
 		}
 		mac, fallible = true, m[2] != ""
 	case "set_dock_visibility":
-		if len(args) != 1 || !menuBool(args[0]) {
+		if len(args) != 1 {
 			return ""
 		}
-		call = "handle.SetDockVisibility(" + args[0] + ")"
+		visible := p.setupLiteral(args[0], "bool")
+		if visible == "" {
+			return ""
+		}
+		call = "handle.SetDockVisibility(" + visible + ")"
 		mac, fallible = true, m[2] != ""
 	case "show", "hide":
 		if len(args) != 0 {

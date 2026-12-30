@@ -69,6 +69,7 @@ func (m *rustModule) pluginPath(s string) string {
 }
 
 type pluginFunction struct {
+	threadGuards        []string
 	callback            *setupCallback
 	namedSetup, inSetup bool
 	setupPlugins        map[string]setupRegistration

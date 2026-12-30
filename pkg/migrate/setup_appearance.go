@@ -41,7 +41,7 @@ func (b *pluginBuilder) setupIcon(expr, app string) string {
 		}
 		data[i] = byteValue
 	}
-	width, height := setupPixel(parts[1], false), setupPixel(parts[2], false)
+	width, height := b.setupPixel(parts[1], false), b.setupPixel(parts[2], false)
 	if width == "" || height == "" {
 		return ""
 	}
@@ -127,7 +127,7 @@ func (b *pluginBuilder) setupEffects(expr string) string {
 			}
 			state = "State:gourirt.Some(" + value + "),"
 		case "radius":
-			value := setupFloat(arg)
+			value := b.setupFloat(arg)
 			if value == "" {
 				return ""
 			}

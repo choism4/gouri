@@ -48,6 +48,19 @@ type AppHandle interface {
 	Path() PathResolver
 	AssetResolver() AssetResolver
 	SupportsMultipleWindows() bool
+	// FetchProfileIdentifiers lists the app's webview profiles on macOS
+	// and Windows. The callback may run before the method returns. Never
+	// wait for it on the main thread. A successful empty list is non-nil.
+	FetchProfileIdentifiers(done func([][16]byte, error)) error
+	// RemoveProfile removes the profile after every view using it closes.
+	// As with fetch, handle both dispatch errors and completion errors.
+	RemoveProfile(id [16]byte, done func(error)) error
+	// FetchDataStoreIdentifiers lists the app's WebKit data stores on macOS.
+	// Deprecated: Use FetchProfileIdentifiers for Tauri 2.13 and later.
+	FetchDataStoreIdentifiers(done func([][16]byte, error)) error
+	// RemoveDataStore removes one of the app's WebKit data stores on macOS.
+	// Deprecated: Use RemoveProfile for Tauri 2.13 and later.
+	RemoveDataStore(id [16]byte, done func(error)) error
 	DefaultWindowIcon() *Image
 	// Menu retains the installed menu, or returns nil. Close the handle
 	// when done. SetMenu and RemoveMenu transfer any previous menu to
@@ -86,6 +99,10 @@ type AppHandle interface {
 	Hide() error
 	Exit(code int32) error
 	RequestRestart() error
+	// CleanupBeforeExit releases native resources before an immediate
+	// process exit. Do not call more desktop APIs after it returns. Normal
+	// shutdown through Exit or RequestRestart already performs cleanup.
+	CleanupBeforeExit()
 }
 
 type appHandle struct{ *tauri.AppHandle }

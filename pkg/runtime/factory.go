@@ -68,6 +68,8 @@ type ProtocolHandlerFunc func(ctx context.Context, method, rawURL string, header
 
 // AppOptions holds platform-neutral configuration passed to NewApp.
 type AppOptions struct {
+	Startup            DesktopStartup
+	ChannelInterceptor ChannelInterceptor
 	// States contains the typed registrations added by WithState.
 	States           []StateRegistration
 	URISchemes       map[string]AsyncURIHandler
@@ -95,7 +97,9 @@ type AppOptions struct {
 	TrayIconEvents               []TrayIconEventHandler
 	WindowEvents                 []WindowEventHandler
 	WebviewEvents                []WebviewEventHandler
+	OnPermissionRequest          PermissionRequestHandler
 	OnWebviewPageLoad            WebviewPageLoadHandler
+	OnWebviewProcessTerminate    func(Webview)
 	OnWindowCloseRequested       func(label string) bool
 	OnExitRequested              func() bool
 	OnOpenURLs                   func(urls []string)

@@ -25,6 +25,20 @@ import (
 // Cookie is a cookie of the webview (upstream re-exports the cookie crate).
 type Cookie = wry.Cookie
 
+// CloneCookie gives each message its own optional attributes. Dispatch may
+// return to the caller before the webview processes a write.
+func CloneCookie(c Cookie) Cookie {
+	c.Expires = clonePtr(c.Expires)
+	c.MaxAge = clonePtr(c.MaxAge)
+	c.Domain = clonePtr(c.Domain)
+	c.Path = clonePtr(c.Path)
+	c.Secure = clonePtr(c.Secure)
+	c.HTTPOnly = clonePtr(c.HTTPOnly)
+	c.SameSite = clonePtr(c.SameSite)
+	c.Partitioned = clonePtr(c.Partitioned)
+	return c
+}
+
 // WindowEventID identifies a listener of WindowDispatch.OnWindowEvent.
 type WindowEventID = uint32
 

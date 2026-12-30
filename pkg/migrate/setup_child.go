@@ -41,6 +41,16 @@ func setupNextMethod(stmt string, pos int) (string, string, int) {
 	return m[1], arg, end
 }
 
+func (s childSetup) eventHandle(name string, windows map[string]*setupStep) *setupStep {
+	if handle := s.handles[name]; handle != nil {
+		return handle
+	}
+	if step := windows[name]; step != nil && !step.openedURLs {
+		return step
+	}
+	return nil
+}
+
 // An event listener belongs to the exact handle that registered it. The
 // callback may capture another window or child whose label is different.
 func (s childSetup) eventRegistration(stmt string, windows map[string]*setupStep) (string, bool) {
@@ -48,10 +58,7 @@ func (s childSetup) eventRegistration(stmt string, windows map[string]*setupStep
 	if name == "" || name == "_" {
 		return "", false
 	}
-	target := s.handles[name]
-	if target == nil {
-		target = windows[name]
-	}
+	target := s.eventHandle(name, windows)
 	if target == nil {
 		return "", false
 	}
@@ -393,13 +400,13 @@ func (s *pluginBuilder) nativeWindowAction(view bool, method, tail, app string) 
 				return "", false
 			}
 			return "SetBounds(" + rect + ")", discard
-		case "show", "hide", "set_focus", "close", "reload", "eval", "navigate", "print", "clear_all_browsing_data", "set_zoom", "set_size", "set_position", "set_background_color":
+		case "show", "hide", "set_focus", "close", "reload", "eval", "navigate", "print", "clear_all_browsing_data", "open_devtools", "close_devtools", "set_zoom", "set_size", "set_position", "set_background_color":
 		default:
 			return "", false
 		}
 	} else {
 		switch method {
-		case "reload", "eval", "navigate", "print", "clear_all_browsing_data", "set_zoom", "on_window_event":
+		case "reload", "eval", "navigate", "print", "clear_all_browsing_data", "open_devtools", "close_devtools", "set_zoom", "on_window_event":
 			return "", false
 		case "set_theme":
 			_, arg, end := setupNextMethod(tail, 0)

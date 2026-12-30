@@ -4,6 +4,7 @@ import (
 	"log/slog"
 
 	"github.com/choism4/gouri/internal/port/tauri"
+	"github.com/choism4/gouri/internal/port/tauri/ipc"
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/internal/port/url"
 	"github.com/choism4/gouri/pkg/core"
@@ -26,6 +27,32 @@ func NativePageEvent(label string, p tauri.PageLoadPayload) core.PageLoadEvent {
 func (a *App) connectWebviewEvents(b *tauri.Builder) (*tauri.Builder, error) {
 	var err error
 	hooks := a.opts.Hooks.get()
+	if fn := hooks.OnPermissionRequest; fn != nil {
+		b, err = b.OnPermissionRequest(PermissionPolicy(fn))
+		if err != nil {
+			return nil, err
+		}
+	}
+	if fn := hooks.ChannelInterceptor; fn != nil {
+		b, err = b.ChannelInterceptor(func(sender ipc.Webview, callback ipc.CallbackFn, index int, body ipc.InvokeResponseBody) bool {
+			// Migrated commands retain the originating document around the
+			// native handle. Never reselect a webview by its current label.
+			if doc, ok := sender.(channelDocument); ok {
+				if !doc.IsRegistered() {
+					return true
+				}
+				sender = doc.Webview
+			}
+			view, ok := sender.(*tauri.Webview)
+			if !ok || view == nil {
+				return false
+			}
+			return a.askBool("channel_interceptor_panic", func() bool { return fn(view, uint32(callback), index, body) })
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
 	if fn := hooks.OnWebviewPageLoad; fn != nil {
 		b, err = b.OnPageLoad(func(v *tauri.Webview, p tauri.PageLoadPayload) {
 			a.tell("on_webview_page_load_panic", func() { fn(v, NativePageEvent(v.WindowLabel(), p)) })

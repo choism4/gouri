@@ -56,6 +56,13 @@ const (
 	PermissionResponseDefault          = rt.PermissionResponseDefault
 )
 
+// WithOnPermissionRequest sets the application's fallback for browser permission
+// requests. An individual webview gets the first decision. Returning Default
+// here leaves the choice to the browser. The last handler replaces earlier ones.
+func WithOnPermissionRequest(fn PermissionRequestHandler) AppOption {
+	return func(o *AppOptions) { o.OnPermissionRequest = fn }
+}
+
 // OnPermissionRequest handles browser permission requests in a child view.
 func (b *WebviewBuilder) OnPermissionRequest(fn PermissionRequestHandler) *WebviewBuilder {
 	if fn == nil {

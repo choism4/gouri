@@ -3,13 +3,16 @@
 package desktopadapter
 
 import (
+	"strings"
+	"testing"
+
 	"github.com/choism4/gouri/internal/guitest"
+	"github.com/choism4/gouri/internal/port/dpi"
 	"github.com/choism4/gouri/internal/port/tauri"
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
 	"github.com/choism4/gouri/internal/port/tauriruntime/runtimetest"
 	"github.com/choism4/gouri/internal/port/tauriutils"
 	"github.com/choism4/gouri/internal/port/url"
-	"testing"
 )
 
 func TestWebviewNativePolicies(t *testing.T) {
@@ -70,5 +73,80 @@ func TestWebviewNativePolicies(t *testing.T) {
 	f := PermissionPolicy(func(*ManagedWebview, rt.PermissionKind) rt.PermissionResponse { panic("handler failed") })
 	if f(pair.Webview, rt.PermissionKindCamera) != rt.PermissionResponseDeny {
 		t.Error("failed policy granted permission")
+	}
+}
+
+func TestAppPermissionRequestFallback(t *testing.T) {
+	guitest.Headless(t, "dispatch simulated permission requests to registered webviews")
+	var trace []string
+	a := &App{opts: Options{Hooks: NewHooks(Callbacks{
+		OnPermissionRequest: func(v *ManagedWebview, kind rt.PermissionKind) rt.PermissionResponse {
+			trace = append(trace, "app "+v.Label())
+			switch kind {
+			case rt.PermissionKindNotifications:
+				return rt.PermissionResponseDeny
+			case rt.PermissionKindCamera:
+				return rt.PermissionResponseDefault
+			case rt.PermissionKindMicrophone:
+				panic("app error")
+			default:
+				return rt.PermissionResponse(255)
+			}
+		},
+	})}}
+	b, err := a.connectWebviewEvents(tauri.AdapterBuilderForTest(&runtimetest.Fake{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	views := map[string]*rt.PendingWebview{}
+	b, err = b.PrepareWebviews(func(p *rt.PendingWebview, _ func() *tauri.Webview) { views[p.Label] = p })
+	if err != nil {
+		t.Fatal(err)
+	}
+	app, err := b.Build(&tauri.Context{HostCreatesWindows: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Close()
+	win, err := tauri.NewWebviewWindowBuilder(app.Handle(), "main", tauriutils.DefaultWebviewUrl()).Build()
+	if err != nil {
+		t.Fatal(err)
+	}
+	child := tauri.NewWebviewBuilder("pane", tauriutils.DefaultWebviewUrl()).OnPermissionRequest(PermissionPolicy(func(v *ManagedWebview, k rt.PermissionKind) rt.PermissionResponse {
+		trace = append(trace, "local "+v.Label())
+		if k == rt.PermissionKindCamera {
+			return rt.PermissionResponseDeny
+		}
+		if k == rt.PermissionKindGeolocation {
+			return rt.PermissionResponseAllow
+		}
+		return rt.PermissionResponseDefault
+	}))
+	if _, err := win.Window.AddChild(child, dpi.LogicalPosition{}, dpi.LogicalSize{Width: 100, Height: 100}); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		view  string
+		kind  rt.PermissionKind
+		want  rt.PermissionResponse
+		order string
+	}{
+		{"main", rt.PermissionKindNotifications, rt.PermissionResponseDeny, "app main"},
+		{"main", rt.PermissionKindCamera, rt.PermissionResponseDefault, "app main"},
+		{"pane", rt.PermissionKindNotifications, rt.PermissionResponseDeny, "local pane,app pane"},
+		{"pane", rt.PermissionKindCamera, rt.PermissionResponseDeny, "local pane"},
+		{"pane", rt.PermissionKindGeolocation, rt.PermissionResponseAllow, "local pane"},
+		{"pane", rt.PermissionKindMicrophone, rt.PermissionResponseDeny, "local pane,app pane"},
+		{"pane", rt.PermissionKindOther, rt.PermissionResponseDeny, "local pane,app pane"},
+	} {
+		trace = nil
+		p := views[tc.view]
+		if p == nil || p.PermissionRequestHandler == nil {
+			t.Fatal("missing callback", tc.view)
+		}
+		got := p.PermissionRequestHandler(tc.kind)
+		if got != tc.want || strings.Join(trace, ",") != tc.order {
+			t.Errorf("%s kind %v: got %v via %v", tc.view, tc.kind, got, trace)
+		}
 	}
 }

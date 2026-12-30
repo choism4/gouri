@@ -9,14 +9,22 @@ import (
 // Keep the configuration indices in source order. Looking up the options
 // at runtime also picks up changes to the platform-specific configuration.
 type desktopSetup struct {
+	channelHandler       string
+	channelRegistrations int
+	manualChannel        bool
+
 	uriProtocols     bool
 	protocols        []string
+	startupOptions   []string
+	manualStartup    bool
 	resourceRequests bool
 	setupResources   int
 	runHandler       string
 	runReturn        bool
 	manualRun        bool
 	pageLoad         string
+	processTerminate string
+	appPermission    string
 	pageCallbacks    bool
 	manualPage       bool
 	managed          []string
@@ -75,7 +83,7 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 	managed := 0
 	var pages int
 	var needsRun bool
-	var uriProtocols int
+	var uriProtocols, startupMethods, interceptors int
 	var resourceRequests int
 	var hasSetup, hasNativeListeners, hasEvents, hasMenu, hasMenuEvents, hasSetMenu, hasTray, hasTrayEvents bool
 	for _, m := range modules {
@@ -97,6 +105,10 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 			ops := fn.setupOperations(masked)
 			registrations := len(uriRegistration.FindAllStringIndex(masked, -1))
 			uriProtocols += registrations
+			channels := len(channelCall.FindAllStringIndex(masked, -1))
+			interceptors += channels
+			options := len(startupOption.FindAllStringIndex(masked, -1))
+			startupMethods += options
 			resourceRequests += len(resourceRequest.FindAllStringIndex(ops, -1))
 			fn.conditional = !allDesktops
 			builders++
@@ -117,7 +129,7 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 			pages += hooks
 			run := runBuildContext.MatchString(masked) && runAfterBuild.MatchString(masked)
 			needsRun = needsRun || run
-			if registrations == 0 && len(fn.setupPlugins) == 0 && !run && hooks == 0 && count == 0 && !startup && !native && !tray && !trayEvents && !setMenu && !listeners && !menu && !menuEvents {
+			if channels == 0 && options == 0 && registrations == 0 && len(fn.setupPlugins) == 0 && !run && hooks == 0 && count == 0 && !startup && !native && !tray && !trayEvents && !setMenu && !listeners && !menu && !menuEvents {
 				continue
 			}
 			hasTray = hasTray || tray
@@ -148,13 +160,21 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 	if builders > 1 {
 		plan = desktopSetup{manualRun: needsRun}
 	}
+	if interceptors != plan.channelRegistrations {
+		plan.channelHandler = ""
+	}
+	plan.manualChannel = interceptors > 0 && plan.channelHandler == ""
+	plan.manualStartup = startupMethods != len(plan.startupOptions)
+	if plan.manualStartup {
+		plan.startupOptions = nil
+	}
 	plan.uriProtocols = uriProtocols != len(plan.protocols)
 	if plan.uriProtocols {
 		plan.protocols = nil
 	}
 	plan.resourceRequests = resourceRequests > plan.setupResources
 	plan.pageCallbacks = pages > 0
-	plan.manualPage = plan.manualPage || pages > 0 && plan.pageLoad == "" && len(plan.viewEvents) == 0 && len(plan.steps) == 0
+	plan.manualPage = plan.manualPage || pages > 0 && plan.pageLoad == "" && plan.processTerminate == "" && plan.appPermission == "" && len(plan.viewEvents) == 0 && len(plan.steps) == 0
 	plan.manualState = managed > len(plan.managedValues())
 	plan.tray = hasTray
 	plan.nativeListeners = hasNativeListeners
@@ -225,11 +245,13 @@ func (b *pluginBuilder) directDesktopSetup(fn pluginFunction, masked string, bui
 		return desktopSetup{}
 	}
 	ops := fn.setupOperations(masked)
+	entryPrefix := fn.body[:pos]
 	var plan desktopSetup
 	var setup, menu bool
+	threadGuards := fn.threadGuards
 	pendingPages := len(pageCallback.FindAllStringIndex(ops, -1))
 	remainingTrays := len(trayEventCall.FindAllStringIndex(ops, -1))
-	manualViews := false
+	manualViews, manualTerminate, manualPermission := false, false, false
 	remaining := len(windowListener.FindAllStringIndex(ops, -1))
 	remainingMenus := len(appMenuListener.FindAllStringIndex(ops, -1))
 	for {
@@ -289,6 +311,14 @@ func (b *pluginBuilder) directDesktopSetup(fn pluginFunction, masked string, bui
 			plan.pageLoad = b.pageHandler(fn.body[open+1:end-1], false, false)
 			pendingPages--
 			plan.manualPage = plan.pageLoad == ""
+		case "on_permission_request":
+			plan.appPermission = b.webviewPolicy(method[1], strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(fn.body[open+1:end-1]), ",")))
+			pendingPages--
+			manualPermission = plan.appPermission == ""
+		case "on_web_content_process_terminate":
+			plan.processTerminate = b.terminationHandler(fn.body[open+1 : end-1])
+			pendingPages--
+			manualTerminate = plan.processTerminate == ""
 		case "on_webview_event":
 			if handler := b.desktopEventHandler(fn.body[open+1:end-1], nil, true); handler != "" {
 				plan.viewEvents = append(plan.viewEvents, handler)
@@ -310,7 +340,7 @@ func (b *pluginBuilder) directDesktopSetup(fn pluginFunction, masked string, bui
 			}
 			// Builder handlers share one registration order. Leave the whole
 			// group to the caller if any registration cannot be resolved.
-			plan.manualPage = plan.manualPage || pendingPages != 0
+			plan.manualPage = plan.manualPage || manualTerminate || manualPermission || pendingPages != 0
 			if manualViews {
 				plan.viewEvents = nil
 			}
@@ -337,11 +367,29 @@ func (b *pluginBuilder) directDesktopSetup(fn pluginFunction, masked string, bui
 			if _, v := b.managedValue(fn.body[open+1 : end-1]); v != "" {
 				plan.managed = append(plan.managed, v)
 			}
+		case "any_thread":
+			if strings.TrimSpace(fn.body[open+1:end-1]) == "" {
+				opt := "\nopts=append(opts,gourirt.WithAnyThread())\n"
+				if len(threadGuards) != 0 {
+					if guard := threadGuards[0]; guard != "" {
+						opt = "\nif " + guard + "{" + opt + "}\n"
+					}
+					threadGuards = threadGuards[1:]
+				}
+				plan.startupOptions = append(plan.startupOptions, opt)
+			}
+		case "invoke_system", "append_invoke_initialization_script", "device_event_filter", "enable_macos_default_menu", "activate_ignoring_other_apps":
+			if opt := b.startupOption(method[1], fn.body[open+1:end-1], entryPrefix); opt != "" {
+				plan.startupOptions = append(plan.startupOptions, opt)
+			}
 		case "register_uri_scheme_protocol", "register_asynchronous_uri_scheme_protocol":
 			b.prefix = masked[:pos]
 			if opt := b.protocolOption(fn.body[open+1:end-1], method[1] == "register_asynchronous_uri_scheme_protocol"); opt != "" {
 				plan.protocols = append(plan.protocols, opt)
 			}
+		case "channel_interceptor":
+			plan.channelRegistrations++
+			plan.channelHandler = b.channelInterceptor(fn.body[open+1 : end-1])
 		case "invoke_handler", "plugin", "plugin_boxed":
 			// These builder methods preserve the setup callback.
 		default:
@@ -581,7 +629,7 @@ func (b *pluginBuilder) windowEdit(method, arg string) string {
 			return ""
 		}
 	case "profile_identifier", "data_store_identifier":
-		arg = setupProfile(arg)
+		arg = b.setupProfile(arg)
 		if arg == "" {
 			return ""
 		}
@@ -674,7 +722,7 @@ func (b *pluginBuilder) windowEdit(method, arg string) string {
 			return ""
 		}
 		for i, part := range parts {
-			parts[i] = setupFloat(part)
+			parts[i] = b.setupFloat(part)
 			if parts[i] == "" {
 				return ""
 			}
@@ -686,7 +734,7 @@ func (b *pluginBuilder) windowEdit(method, arg string) string {
 		"accept_first_mouse", "content_protected", "incognito", "zoom_hotkeys_enabled",
 		"browser_accelerator_keys", "browser_extensions_enabled", "general_autofill_enabled", "devtools", "allow_link_preview",
 		"drag_and_drop", "no_redirection_bitmap", "use_https_scheme", "limit_navigations_to_app_bound_domains":
-		if arg != "true" && arg != "false" {
+		if arg = b.setupLiteral(arg, "bool"); arg == "" {
 			return ""
 		}
 		if method == "use_https_scheme" {
@@ -725,7 +773,7 @@ func (b *pluginBuilder) setupColor(arg string) []string {
 		return nil
 	}
 	for i, c := range channels {
-		v, ok := setupByte(strings.TrimSpace(c))
+		v, ok := setupByte(b.setupLiteral(c, "u8"))
 		if !ok {
 			return nil
 		}
@@ -736,7 +784,8 @@ func (b *pluginBuilder) setupColor(arg string) []string {
 
 // setupProfile requires a complete literal [u8; 16]. Implicitly filling
 // missing bytes with zero could silently open a different store.
-func setupProfile(arg string) string {
+func (b *pluginBuilder) setupProfile(arg string) string {
+	arg = b.setupLiteral(arg, "[u8;16]")
 	if len(arg) < 2 || arg[0] != '[' || arg[len(arg)-1] != ']' {
 		return ""
 	}

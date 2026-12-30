@@ -323,6 +323,12 @@ func Run(opts Options) (Report, error) {
 				warnings = append(warnings, fmt.Sprintf("port the registration of plugin %q in main.go with gourirt.RegisterPlugin(app, %s(backend)) at its original point in setup", p.name, p.setupFactory()))
 			}
 		}
+		if pluginBlock.desktop.manualChannel || len(mainWritten) == 0 && pluginBlock.desktop.channelHandler != "" {
+			warnings = append(warnings, "port channel_interceptor in main.go with gourirt.WithChannelInterceptor. Preserve the original callback ID, message index and payload format. Return true only for messages the handler consumes")
+		}
+		if pluginBlock.desktop.manualStartup || len(mainWritten) == 0 && len(pluginBlock.desktop.startupOptions) > 0 {
+			warnings = append(warnings, "port the application builder options in main.go, including WithAnyThread, WithInvokeSystem and WithInvokeInitializationScript in source order, WithDeviceEventFilter, WithMacOSDefaultMenu and WithActivateIgnoringOtherApps as applicable")
+		}
 		if pluginBlock.desktop.uriProtocols || len(mainWritten) == 0 && len(pluginBlock.desktop.protocols) > 0 {
 			warnings = append(warnings, "port the custom URI callbacks in main.go with gourirt.WithURISchemeProtocol or gourirt.WithAsynchronousURISchemeProtocol, using the original scheme names, webview labels and response headers")
 		}
@@ -330,7 +336,7 @@ func Run(opts Options) (Report, error) {
 			warnings = append(warnings, "port on_web_resource_request with OnWebResourceRequest on the original webview builder before Build")
 		}
 		if pluginBlock.desktop.manualPage || pluginBlock.desktop.pageCallbacks && len(mainWritten) == 0 {
-			warnings = append(warnings, "port the Rust webview callbacks in main.go, including the original page load order and navigation policy, OnNewWindow, OnDownload and OnPermissionRequest, before enabling the affected views")
+			warnings = append(warnings, "port the Rust webview callbacks in main.go, including the original page load order and navigation policy, OnNewWindow, OnDownload, OnPermissionRequest, WithOnPermissionRequest and WithOnWebviewProcessTerminate, before enabling the affected views")
 		}
 		if pluginBlock.desktop.manualState || len(mainWritten) == 0 && len(pluginBlock.desktop.managedValues()) > 0 {
 			warnings = append(warnings, "port Rust manage calls to gourirt.WithState in main.go, or gourirt.Manage during setup, using the types of the generated State arguments")

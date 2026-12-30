@@ -197,14 +197,13 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 	menus := menuParser{pluginBuilder: p.pluginBuilder, app: p.app, locals: map[string]*menuNode{}}
 	// Both types of window own a menu. A standalone webview never
 	// provides one, even when it shares a label with a window.
+	eventHandle := func(name string) *setupStep { return native.eventHandle(name, bindings) }
 	menuWindow := func(name string) *setupStep {
-		if target, ok := native.handles[name]; ok {
-			if target.nativeView {
-				return nil
-			}
-			return target
+		target := eventHandle(name)
+		if target != nil && target.nativeView {
+			return nil
 		}
-		return bindings[name]
+		return target
 	}
 	for pos := 0; ; {
 		pos = skipSpacesAndNewlines(body, pos)
@@ -329,7 +328,7 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 				steps = append(steps, step)
 				continue
 			}
-			if code, n := menus.nativeListener(stmt, body[pos:], masked[pos:], bindings); code != "" {
+			if code, n := menus.nativeListener(stmt, body[pos:], masked[pos:], eventHandle); code != "" {
 				step.statement = code
 				steps = append(steps, step)
 				pos += n
@@ -546,6 +545,11 @@ func (b *pluginBuilder) windowAction(expr string, bindings map[string]*setupStep
 	}
 	arg := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(expr[open+1:end-1]), ","))
 	switch match[1] {
+	case "open_devtools", "close_devtools":
+		if strings.TrimSpace(expr[open+1:end-1]) != "" || strings.TrimSpace(expr[end:]) != "" {
+			return "", false
+		}
+		return rustIdentToGoPascal(match[1]) + "()", true
 	case "on_window_event":
 		if strings.TrimSpace(expr[end:]) != "" {
 			return "", false
@@ -564,7 +568,7 @@ func (b *pluginBuilder) windowAction(expr string, bindings map[string]*setupStep
 	case "set_resizable", "set_enabled", "set_decorations", "set_maximizable", "set_minimizable",
 		"set_closable", "set_shadow", "set_always_on_top", "set_always_on_bottom", "set_visible_on_all_workspaces",
 		"set_fullscreen", "set_simple_fullscreen", "set_cursor_grab", "set_skip_taskbar", "set_content_protected", "set_focusable", "set_ignore_cursor_events", "set_cursor_visible":
-		if arg != "true" && arg != "false" {
+		if arg = b.setupLiteral(arg, "bool"); arg == "" {
 			return "", false
 		}
 	case "eval":
@@ -595,7 +599,7 @@ func (b *pluginBuilder) windowAction(expr string, bindings map[string]*setupStep
 			arg = fmt.Sprintf("&gourirt.WindowColor{R:%s,G:%s,B:%s,A:%s}", c[0], c[1], c[2], c[3])
 		}
 	case "set_zoom":
-		arg = setupFloat(arg)
+		arg = b.setupFloat(arg)
 	case "set_size":
 		arg = b.setupGeometry(arg, "Size")
 	case "set_position", "set_cursor_position":
@@ -690,6 +694,14 @@ func writeSetupBranches(code *strings.Builder, step *setupStep) {
 	code.WriteString("}\n")
 }
 
+// The inspector methods return unit. Other calls may discard a result.
+func writeDiscardedCall(code *strings.Builder, call string) {
+	if !strings.HasSuffix(call, ".OpenDevtools()") && !strings.HasSuffix(call, ".CloseDevtools()") {
+		code.WriteString("_ = ")
+	}
+	code.WriteString(call + "\n")
+}
+
 func writeSetupSteps(code *strings.Builder, steps []*setupStep) {
 	for _, step := range steps {
 		if step.guard != "" {
@@ -754,7 +766,7 @@ func writeSetupSteps(code *strings.Builder, steps []*setupStep) {
 		}
 		if step.call != "" {
 			if step.discard {
-				fmt.Fprintf(code, "_ = %s.%s\n", step.handle, step.call)
+				writeDiscardedCall(code, step.handle+"."+step.call)
 				continue
 			}
 			fmt.Fprintf(code, "if err:=%s.%s;err!=nil{return fmt.Errorf(\"update window in setup: %%w\",err)}\n", step.handle, step.call)
@@ -812,6 +824,12 @@ func writeSetupSteps(code *strings.Builder, steps []*setupStep) {
 
 func (s desktopSetup) option() string {
 	var code strings.Builder
+	for _, startup := range s.startupOptions {
+		code.WriteString(startup)
+	}
+	if s.channelHandler != "" {
+		fmt.Fprintf(&code, "\nopts=append(opts,gourirt.WithChannelInterceptor(%s))\n", s.channelHandler)
+	}
 	for _, registration := range s.protocols {
 		code.WriteString(registration)
 	}
@@ -821,6 +839,12 @@ func (s desktopSetup) option() string {
 	code.WriteString(s.menu)
 	if s.runHandler != "" {
 		fmt.Fprintf(&code, "\nopts=append(opts,gourirt.WithRunEvent(%s))\n", s.runHandler)
+	}
+	if s.appPermission != "" {
+		fmt.Fprintf(&code, "\nopts=append(opts,gourirt.WithOnPermissionRequest(%s))\n", s.appPermission)
+	}
+	if s.processTerminate != "" {
+		fmt.Fprintf(&code, "\nopts=append(opts,gourirt.WithOnWebviewProcessTerminate(%s))\n", s.processTerminate)
 	}
 	if s.pageLoad != "" {
 		fmt.Fprintf(&code, "\nopts=append(opts,gourirt.WithOnWebviewPageLoad(%s))\n", s.pageLoad)

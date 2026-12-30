@@ -11,12 +11,14 @@ import (
 // a captured handle or a window obtained from the app handle.
 type desktopListener struct {
 	*pluginBuilder
-	app, event string
-	window     bool
-	tray, icon bool
-	native     bool
-	boundValue func(string) string
-	boundLabel string
+	app, event  string
+	window      bool
+	tray, icon  bool
+	run         bool
+	native      func(string) *setupStep
+	boundValue  func(string) string
+	boundLabel  string
+	sourceLabel string
 }
 
 func (b *pluginBuilder) menuHandler(expr string, window bool) string {
@@ -31,17 +33,7 @@ func (b *pluginBuilder) menuHandler(expr string, window bool) string {
 		body = strings.TrimSpace(body[1 : len(body)-1])
 	}
 	body = strings.TrimSpace(strings.TrimSuffix(body, ";"))
-	var code string
-	switch {
-	case strings.HasPrefix(body, "match "):
-		code = h.switchID(body[len("match "):])
-	case window && visibilityTest.MatchString(body):
-		code = h.actions(body)
-	case strings.HasPrefix(body, "if ") && !setupIfLet.MatchString(body):
-		code = h.ifID(body[len("if "):])
-	default:
-		code = h.actions(body)
-	}
+	code := h.menuActions(body)
 	if code == "" {
 		return ""
 	}
@@ -49,6 +41,21 @@ func (b *pluginBuilder) menuHandler(expr string, window bool) string {
 		return "func(window gourirt.MenuWindow,id string){\n" + code + "\n}"
 	}
 	return "func(app gourirt.MenuApp,id string){\n" + code + "\n}"
+}
+
+func (h desktopListener) menuActions(body string) string {
+	var code string
+	switch {
+	case strings.HasPrefix(body, "match "):
+		code = h.switchID(body[len("match "):])
+	case h.window && visibilityTest.MatchString(body):
+		code = h.actions(body)
+	case strings.HasPrefix(body, "if ") && !setupIfLet.MatchString(body):
+		code = h.ifID(body[len("if "):])
+	default:
+		code = h.actions(body)
+	}
+	return code
 }
 
 func (h desktopListener) isID(s string) bool {
@@ -72,16 +79,26 @@ func (h desktopListener) ifID(expr string) string {
 	if !ok || rest != "" {
 		return ""
 	}
+	guard := h.idGuard(expr[:open])
+	if guard == "" {
+		return ""
+	}
+	actions := h.actions(condition)
+	if actions == "" {
+		return ""
+	}
+	return fmt.Sprintf("if %s{\n%s}\n", guard, actions)
+}
+
+func (h desktopListener) idGuard(expr string) string {
 	for _, op := range []string{"==", "!="} {
-		lhs, rhs, ok := strings.Cut(expr[:open], op)
+		lhs, rhs, ok := strings.Cut(expr, op)
 		if !ok || !h.isID(lhs) {
 			continue
 		}
-		key, actions := h.label(rhs), h.actions(condition)
-		if key == "" || actions == "" {
-			return ""
+		if key := h.label(rhs); key != "" {
+			return "id" + op + key
 		}
-		return fmt.Sprintf("if id%s%s{\n%s}\n", op, key, actions)
 	}
 	return ""
 }
@@ -163,6 +180,9 @@ func (h desktopListener) actions(body string) string {
 		if code == "" {
 			return ""
 		}
+		if h.run {
+			return fmt.Sprintf("if window,ok:=app.GetWebviewWindow(%s);ok{\n_ = window\n%s}\n", label, code)
+		}
 		return fmt.Sprintf("if window:=app.WebviewWindow(%s);window!=nil{\n%s}\n", label, code)
 	}
 	return h.statements(body, "")
@@ -187,7 +207,17 @@ func (h desktopListener) statements(body, window string) string {
 		expr := strings.TrimSpace(stmt[pos:])
 		var call string
 		var discard bool
-		if window != "" {
+		if h.native != nil {
+			call, discard = h.nativeAction(receiver, expr)
+			if call == "" {
+				return ""
+			}
+			if discard {
+				// A bare call also works for Unlisten, which returns no value.
+				fmt.Fprintln(&b, call)
+				continue
+			}
+		} else if window != "" {
 			if receiver != window {
 				return ""
 			}
@@ -220,15 +250,7 @@ func (h desktopListener) statements(body, window string) string {
 				}
 				expr = expr[m[1]:]
 			}
-			src := "app"
-			if h.native {
-				if h.event != "_" && strings.Join(strings.Fields(expr), "") == ".unlisten("+h.event+".id())" {
-					b.WriteString("events.Unlisten(event.ID())\n")
-					continue
-				}
-				src = "events"
-			}
-			call, discard = h.receiverCall(src, expr)
+			call, discard = h.receiverCall("app", expr)
 			if call == "" {
 				return ""
 			}
@@ -270,7 +292,7 @@ func (h desktopListener) receiverCall(receiver, expr string) (string, bool) {
 		}
 	case "emit", "emit_to", "emit_str", "emit_str_to":
 		raw := strings.HasPrefix(m[1], "emit_str")
-		if raw && !h.native {
+		if raw && h.native == nil {
 			return "", false
 		}
 		var target string
@@ -281,6 +303,9 @@ func (h desktopListener) receiverCall(receiver, expr string) (string, bool) {
 			target = h.eventTarget(a[0])
 			if h.isBoundLabel(a[0]) {
 				target = h.boundLabel
+			}
+			if runLabel(a[0], h.sourceLabel) {
+				target = "delivery.Label"
 			}
 			if target == "" {
 				return "", false
@@ -305,7 +330,7 @@ func (h desktopListener) receiverCall(receiver, expr string) (string, bool) {
 			payload = h.boundLabel
 		case value != "":
 			payload = value
-		case h.native:
+		case h.native != nil:
 			payload = h.nativePayload(payload, raw)
 		case h.tray && h.event != "_" && (payload == h.event || payload == "&"+h.event || payload == h.event+".clone()"):
 			payload = "event"

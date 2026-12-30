@@ -150,8 +150,24 @@ func (v *browser) connect(p *tauriruntime.PendingWebview) {
 		p.DownloadHandler = v.download
 	}
 
-	if hooks.get().OnWebContentProcessTerminate != nil && p.OnWebContentProcessTerminateHandler == nil {
-		p.OnWebContentProcessTerminateHandler = v.terminated
+	if p.OnWebContentProcessTerminateHandler == nil {
+		observers := hooks.get()
+		if fn := observers.OnWebviewProcessTerminate; fn != nil && v.app.effectiveGOOS() == "darwin" {
+			// The lookup is tied to this webview's lifetime. A new view may
+			// already have reused its label when WebKit reports a termination.
+			p.OnWebContentProcessTerminateHandler = func() {
+				if view := v.view(); view != nil {
+					label := view.WindowLabel()
+					notify := hooks.get().OnWebContentProcessTerminate
+					v.app.tell("on_webview_process_terminate_panic", func() { fn(view) })
+					if notify != nil {
+						v.app.tell("on_web_content_process_terminate_panic", func() { notify(label) })
+					}
+				}
+			}
+		} else if observers.OnWebContentProcessTerminate != nil {
+			p.OnWebContentProcessTerminateHandler = v.terminated
+		}
 	}
 
 	p.Extension = wry.Extension{

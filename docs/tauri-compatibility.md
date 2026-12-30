@@ -92,6 +92,21 @@ to := gourirt.EventTarget{Kind: gourirt.TargetWebviewWindow, Label: "editor"}
 return gourirt.EmitTo(app, to, "selection", selection)
 ```
 
+Use `gourirt.EventsFor(handle)` for native subscriptions. In `setup`,
+migration keeps `listen`, `listen_any`, `once` and `once_any` on the
+app, window, webview or webview window that registered them. A callback
+can change a captured window's title, visibility or other supported flags
+and send a reply. An `if let Some(w) = handle.get_webview_window("editor")`
+inside the callback looks up the window on each delivery. This also works
+for `get_window` and `get_webview`. A closed window and a new one with the
+same label need not have the same listeners.
+
+`event.Payload()` is JSON text. For example, an incoming string arrives with
+its surrounding quotes. `events.Emit("out", event.Payload())` sends that
+text as a string. `events.EmitStr("out", event.Payload())` forwards the
+original JSON value. Keep an unsupported callback together when porting it
+manually, including its registration and any `Unlisten` calls.
+
 Menu and tray migration recognizes `emit_to` with a static label or Tauri
 `EventTarget` constructor. It uses the same listener registry as the JS
 API. An unresolved target leaves the callback for a manual port.
@@ -549,6 +564,22 @@ For a `JavaScriptChannelId` embedded in a request struct, use
 the calling document. Decoding an ID alone leaves the callback registered.
 Close each stream you open.
 
+Use `gourirt.WithChannelInterceptor` for a Rust `Builder::channel_interceptor`.
+The last registered hook receives the sending webview, callback ID, message
+index and encoded body before inline delivery or queuing. Inspect `body.Kind`
+to select `body.JSON` (serialized text) or `body.Raw` (a byte copy). A
+`Vec<u8>` sent as JSON becomes a numeric array. Use `ipc.NewRawBinary` for
+an `InvokeResponseBody::Raw` buffer.
+
+Return `false` for normal delivery. Return `true` only when your handler
+takes responsibility for that index. The frontend `Channel` waits for
+missing indices, including before unregistering at the end. The end marker
+bypasses the interceptor. Hooks may run concurrently and may close a stream.
+The last active send delivers the end marker in that case.
+
+Migration recognizes simple predicates on the label, callback ID, index
+or body variant. Port custom delivery code as a whole in `main.go`.
+
 For Tauri v2, `gouri migrate` sets `app.tauriWindowDefaults`. An empty
 window list stays empty, explicit blank titles stay blank, and macOS title
 bar styles leave Linux decorations alone. A window with `create: false`
@@ -559,6 +590,36 @@ Migration follows the app builder through adjacent local bindings,
 reassignments and shadowing, including a local import of `tauri::Builder`.
 If a branch, helper or unrelated statement breaks that chain, review
 the setup and run callbacks.
+
+Use `gourirt.WithInvokeSystem(source)` to port `Builder::invoke_system`.
+Each call replaces the transport script and discards earlier appends.
+Even an empty string replaces the default. Keep the app's message handler
+and any custom protocol it uses together. Gouri does not inject its direct
+bridge into a replacement. For a custom protocol or application-specific
+message handling, check the migration report for any Go code still needed.
+
+`WithInvokeInitializationScript` appends to the native invoke script
+before Tauri installs the public JavaScript API. Like
+`append_invoke_initialization_script`, it joins the fragments verbatim.
+Migration supports string literals, a single immutable local binding,
+string constants and project-local `include_str!` scripts. Use
+`WithInitScript` for ordinary document initialization.
+
+On Windows and Linux, `gourirt.WithAnyThread()` lets a worker call `Run` or
+`RunReturn`. The event loop stays on that OS thread. If you create windows
+before `Run`, call `runtime.LockOSThread()` before `NewApp` and keep the
+goroutine pinned through `Run`. macOS still requires the main thread.
+Migration preserves platform guards on a standalone reassignment such as
+`#[cfg(windows)] let app = app.any_thread();`. Port the code that starts
+the worker in Go.
+
+`WithDeviceEventFilter` sets the initial filter. `WithMacOSDefaultMenu`
+and `WithActivateIgnoringOtherApps` control the default menu and initial
+activation on Mac. Both default to enabled. A macOS-only reassignment
+of the same builder can include these two options. Review any other
+conditional builder code before porting it. The [desktop startup
+example](../pkg/migrate/testdata/desktop-startup) covers initialization
+in two windows, two URI handlers and intercepted channel messages.
 
 For `Builder::setup`, migration follows a direct closure, a named function
 taking `&mut tauri::App`, or a closure forwarding its argument and result
@@ -575,18 +636,42 @@ accept a valid literal or string constant parsed with `Url::parse` or
 `.parse()`. Computed addresses keep the full setup in the migration report
 for manual porting. Common setters such as
 `title`, `position`, `inner_size`, `center` and `visible` keep their
-source order. Literal `initialization_script` and
+source order. A window builder can get its size from `f64` constants,
+or a physical size from `u32` constants passed to `set_size`. Physical
+positions use `i32`. Boolean controls accept literal flags, typed
+constants and supported `cfg!(...)` expressions, including negation.
+For example, `.devtools(cfg!(debug_assertions))` follows the original
+Cargo profile. Imported constants and alias chains resolve in the
+declaring module. Review values computed at runtime and definitions
+that have conditional attributes.
+
+Literal `initialization_script` and
 `initialization_script_for_all_frames` calls keep that order too. The
 latter also runs in child frames. Only use it for code suitable for every
 frame. The [startup example](../pkg/migrate/testdata/setupwindows)
 checks both scopes with the same page on two Tauri versions.
 
 The builder accepts a literal 16-byte array for `data_store_identifier`
-and `profile_identifier`, including repeats such as `[0x34; 16]`. A data
+and `profile_identifier`, including repeats such as `[0x34; 16]`. A Rust
+`const` declared as `[u8; 16]` can also supply that array, including
+through a module import or an alias. Review conditional definitions. A data
 store ID alone selects a store on macOS 14 and later. A profile ID takes
 precedence there and also selects a WebView2 profile on Windows.
 `browser_accelerator_keys(false)` disables WebView2 browser shortcuts.
 These settings do not select a different data store on Linux.
+
+In Go commands, `AppHandle.FetchProfileIdentifiers` and `RemoveProfile`
+use the application's native profiles on macOS and Windows. Pass a
+completion callback. Check both the returned dispatch error and the
+error passed to the callback. The callback can run immediately or on
+the main thread later. Do not wait for it from a UI callback. A
+successful empty list encodes as `[]`. Close all views that use a
+profile before removing it. On Windows the profile may remain in use
+until WebView2 has released its files. The older
+`FetchDataStoreIdentifiers` and `RemoveDataStore` methods refer only to
+macOS WebKit stores. On unsupported systems the native methods report
+an error. The JavaScript plugin keeps Tauri's portable empty result or
+no-op behavior on those systems.
 
 In Linux WebKitGTK comparisons with Tauri 2.12.7 and 2.13.1, an
 incognito window opened first ran the app page. When opened after a
@@ -658,6 +743,15 @@ the native engine's serialized result in the callback. For instance, a
 JavaScript string includes the JSON quotes. For objects, decode the JSON
 before reading properties since the engine may vary the key order.
 `Print` and `ClearAllBrowsingData` also use the attached webview.
+
+Both `gourirt.Webview` and `gourirt.WebviewWindow` expose `WebviewCookies`.
+Use `CookiesForURL(absoluteURL)` for the HTTP or HTTPS address you need,
+`Cookies()` for the complete webview store, and `SetCookie` or
+`DeleteCookie` with a `gourirt.Cookie`. The browser applies the domain,
+path and other attributes. A missing attribute is `nil`. Cookie results
+from an empty store are non-nil empty slices. On Windows read cookies
+in an async command or worker goroutine so WebView2 can finish the
+request on the UI thread. The HTTP client plugin has a separate store.
 
 Use `gourirt.WindowControls` for operations common to a `Window` and a
 `WebviewWindow`. For example, a backend can set a minimum width in logical
@@ -816,6 +910,19 @@ if err != nil {
 return details.Show()
 ```
 
+`Webview` and `WebviewWindow` both expose `OpenDevtools()`,
+`CloseDevtools()` and `IsDevtoolsOpen()`. They address the same inspector
+when the handles point to the same webview. The two actions return no
+value. In a normal release build without Tauri's `devtools` feature,
+the actions have no effect and the query returns false. Platform support
+and the individual webview settings still apply.
+
+Migration recognizes `open_devtools()` and `close_devtools()` in supported
+setup and page-load callbacks. For example, a call guarded by
+`#[cfg(debug_assertions)]` in setup leaves subsequent window creation
+in place when the guard is false. A native `Window` can have multiple
+webviews. Obtain the intended webview before calling these methods.
+
 For a URL whose variant was selected explicitly in Rust, use
 `NewWebviewWindowBuilderWithURL` or `NewWebviewBuilderWithURL`. For
 example, `gourirt.WebviewURL{Kind: gourirt.WebviewURLExternal, Value: "about:blank"}`
@@ -885,10 +992,29 @@ opts = append(opts, gourirt.WithRunEvent(func(app gourirt.AppHandle, event gouri
 
 Migration recognizes a direct `.build(…).expect(…).run(…)` chain
 and a built app bound to a local variable before `run` or `run_return`.
-A single `ExitRequested` branch can test `code.is_none()`,
-`code.is_some()` or a supported `cfg!` predicate, prevent the request
-and request a literal exit code. More complex callback bodies produce
-a warning. Port the whole callback to preserve the order of its actions.
+A run callback can match `Ready`, `Resumed`, `MainEventsCleared`,
+`Opened`, `Reopen`, `WindowEvent`, `WebviewEvent`, `ExitRequested`
+`MenuEvent`, `TrayIconEvent` and `Exit`. Each arm can look up a
+window, change its title or visibility and emit an event. On macOS a
+`Reopen` branch can test `has_visible_windows` before showing and
+focusing a window. `Opened` can forward its URL list to the frontend.
+
+A `WindowEvent` arm can match `CloseRequested`, check the label, call
+`prevent_close` and hide that particular window. The same callback can
+allow other windows to close. The event can appear in the arm's pattern
+or in a nested match. Supported window and webview payloads include
+physical sizes, focus state and paths from a drag-and-drop event.
+
+A `MenuEvent` arm can select items by ID. A `TrayIconEvent` arm can
+distinguish a left-button release from a press or a right click. These
+arms run at the original callback position after the plugin listeners.
+
+Migration preserves supported platform conditions, the first matching
+arm and the difference between a match guard and an `if` in its body.
+`ExitRequested` can test `code.is_none()`, `code.is_some()` or a
+supported `cfg!` predicate, prevent the request and request a literal
+exit code. An unsupported arm leaves the entire callback for manual
+porting and produces a warning.
 
 Call `PreventExit` during the callback. A restart request always
 continues. `RunEventExit` runs before final cleanup. Use
@@ -1282,6 +1408,12 @@ are separate. Implement `DropResource()` when the Go value also needs to
 release a handle at teardown. This hook runs for a registration still in
 the table at teardown. The caller owns a taken or replaced value.
 
+For an immediate process exit outside the normal event loop, call
+`appHandle.CleanupBeforeExit()` just before exiting. It releases the
+app, window and webview resources. Avoid further calls into the desktop
+runtime. Starting with Tauri 2.13, every table is detached before any
+of the registrations are dropped. Normal shutdown already runs cleanup.
+
 ### Images shared with a webview
 
 Use `gourirt.ResourcesFor(view)` on the invoking webview. A page can pass
@@ -1367,13 +1499,20 @@ true, or return false to cancel. For `gourirt.DownloadEventFinished`,
 check `Success` and the optional `Path`. On Linux the engine can send
 a completion with `Success` false after cancellation.
 
-For browser permissions, return `PermissionResponseAllow`,
-`PermissionResponseDeny` or `PermissionResponseDefault`. The original
-capability files still decide which IPC commands the page can call.
+Use `gourirt.WithOnPermissionRequest` to set the application's browser
+permission handler. The last registration wins. A webview's own
+`OnPermissionRequest` runs first. Returning `PermissionResponseAllow` or
+`PermissionResponseDeny` there decides the request. With
+`PermissionResponseDefault` or no local policy, the app handler runs.
+Default at the app level leaves the decision to the browser. A stored
+decision or a missing user gesture may keep a request from reaching either
+handler. The original capability files still govern IPC commands.
+
 Migration translates simple popup decisions based on the requested URL,
 constant download decisions and complete permission matches with a
-fallback. If a setup contains a policy it cannot translate, port that
-setup as a unit, keeping its original conditions and handlers.
+fallback. Permission conditions can compare the requesting view's label
+and the permission kind. If the report flags a policy, port the entire
+decision in Go, including its original conditions and fallback.
 
 ### Webview callbacks
 
@@ -1381,6 +1520,17 @@ setup as a unit, keeping its original conditions and handlers.
 native started or finished event. A second registration replaces the
 first. It runs before plugin hooks and `WebviewWindowBuilder.OnPageLoad`.
 The separate portable `WithOnPageLoad` observer can also report failures.
+
+On macOS, `WithOnWebviewProcessTerminate(func(view gourirt.Webview) { ... })`
+receives the webview whose content process ended. Registration replaces
+the default reload, even with an empty handler. Use `view.Reload()` to
+request a reload. Only the last registration applies. The portable
+`WithOnWebContentProcessTerminate` observer receives a window label.
+Migration preserves direct `on_web_content_process_terminate` callbacks
+with supported webview actions, including a label check followed by a
+reload. A macOS-only builder assignment can use `target_os = "macos"`,
+`target_vendor = "apple"` or a guard selecting macOS and iOS.
+
 Drag and drop on window content goes to the window handlers. With the
 `unstable` feature, check the webview delivery path even for a window
 with a single view. Migration preserves direct `on_webview_event` handlers
