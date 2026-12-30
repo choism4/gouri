@@ -375,3 +375,413 @@ func TestBusyDMGEjectChecksMountAndDevice(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func mockHDIUtilInfoPlist(imagePath, parent, slice, mountPoint string) []byte {
+	if imagePath == "" {
+		return []byte(`<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>images</key><array/></dict></plist>`)
+	}
+	mountEntry := ""
+	if mountPoint != "" {
+		mountEntry = `<key>mount-point</key><string>` + html.EscapeString(mountPoint) + `</string>`
+	}
+	return []byte(`<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>images</key><array><dict><key>image-path</key><string>` + html.EscapeString(imagePath) + `</string><key>system-entities</key><array><dict><key>dev-entry</key><string>` + parent + `</string><key>content-hint</key><string>GUID_partition_scheme</string></dict><dict><key>dev-entry</key><string>` + slice + `</string><key>content-hint</key><string>Apple_HFS</string>` + mountEntry + `</dict></array></dict></array></dict></plist>`)
+}
+
+func totalWait(waits []time.Duration) time.Duration {
+	var sum time.Duration
+	for _, d := range waits {
+		sum += d
+	}
+	return sum
+}
+
+func TestDMGDetachBusyUnmountedRecovers(t *testing.T) {
+	t.Setenv("CI", "true")
+	t.Setenv("TAURI_BUNDLER_DMG_IGNORE_CI", "")
+	for _, tc := range []struct {
+		name            string
+		ejectFails      bool
+		detachFailCount int
+		wantForce       bool
+	}{
+		{"diskutil-eject", false, 3, false},
+		{"retry-clears", true, 4, false},
+		{"force-last-resort", true, 99, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			volumes := t.TempDir()
+			work, err := os.MkdirTemp(t.TempDir(), "gouri-dmg-")
+			if err != nil {
+				t.Fatal(err)
+			}
+			raw := filepath.Join(work, "writable.dmg")
+			writeTestFile(t, raw, "raw")
+			mount := filepath.Join(volumes, filepath.Base(work))
+			var waits []time.Duration
+			detachCalls := 0
+			forceCalled := false
+			ejectCalled := false
+			unmounted := false
+			run := func(name string, args ...string) ([]byte, error) {
+				switch name {
+				case "chmod":
+					return nil, nil
+				case "hdiutil":
+					switch args[0] {
+					case "attach":
+						return mockDMGAttach(t, mount), nil
+					case "info":
+						if !slices.Equal(args, []string{"info", "-plist"}) {
+							t.Fatalf("unexpected hdiutil info args: %v", args)
+						}
+						mp := mount
+						if unmounted {
+							mp = ""
+						}
+						return mockHDIUtilInfoPlist(raw, "/dev/disk21", "/dev/disk21s1", mp), nil
+					case "detach":
+						isForce := slices.Contains(args, "-force")
+						if isForce {
+							if !unmounted {
+								t.Fatal("forced detach called while volume was still mounted")
+							}
+							forceCalled = true
+							return nil, nil
+						}
+						detachCalls++
+						// First detach unmounts the volume while the device stays busy.
+						if detachCalls == 1 && !unmounted {
+							_ = os.Remove(mount)
+							unmounted = true
+						}
+						if detachCalls <= tc.detachFailCount {
+							return []byte(`hdiutil: couldn't eject "disk21" - Resource busy`), exitCodeError{code: 16, err: errors.New("exit status 16")}
+						}
+						return nil, nil
+					}
+				case "diskutil":
+					if !slices.Equal(args, []string{"eject", "/dev/disk21"}) {
+						t.Fatalf("unexpected diskutil args: %v", args)
+					}
+					ejectCalled = true
+					if tc.ejectFails {
+						return []byte("unable to eject"), exitCodeError{code: 1, err: errors.New("exit status 1")}
+					}
+					return nil, nil
+				}
+				t.Fatalf("unexpected command: %s %v", name, args)
+				return nil, nil
+			}
+			v := dmgVolume{work: work, raw: raw, app: "Demo.app", layout: tauriutils.DefaultDmgConfig()}
+			if err := v.finish(volumes, run, func(d time.Duration) { waits = append(waits, d) }); err != nil {
+				t.Fatalf("expected recovery, got error: %v", err)
+			}
+			if !ejectCalled {
+				t.Error("expected diskutil eject to be tried on unmounted busy device")
+			}
+			if forceCalled != tc.wantForce {
+				t.Errorf("forceCalled=%v, want %v", forceCalled, tc.wantForce)
+			}
+			if total := totalWait(waits); total > 35*time.Second {
+				t.Errorf("total extra wait %s exceeds bound", total)
+			}
+		})
+	}
+}
+
+func TestDMGDetachBusyRecycledDevice(t *testing.T) {
+	t.Setenv("CI", "true")
+	t.Setenv("TAURI_BUNDLER_DMG_IGNORE_CI", "")
+	volumes := t.TempDir()
+	work, err := os.MkdirTemp(t.TempDir(), "gouri-dmg-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw := filepath.Join(work, "writable.dmg")
+	other := filepath.Join(t.TempDir(), "other.dmg")
+	writeTestFile(t, raw, "raw")
+	writeTestFile(t, other, "other")
+	mount := filepath.Join(volumes, filepath.Base(work))
+	detachCalls := 0
+	run := func(name string, args ...string) ([]byte, error) {
+		switch name {
+		case "chmod":
+			return nil, nil
+		case "hdiutil":
+			switch args[0] {
+			case "attach":
+				return mockDMGAttach(t, mount), nil
+			case "info":
+				return mockHDIUtilInfoPlist(other, "/dev/disk21", "/dev/disk21s1", ""), nil
+			case "detach":
+				if slices.Contains(args, "-force") {
+					t.Fatal("must never force detach a recycled device")
+				}
+				detachCalls++
+				if detachCalls == 1 {
+					_ = os.Remove(mount)
+				}
+				if detachCalls > 3 {
+					t.Fatal("must not detach device after hdiutil info showed it was recycled")
+				}
+				return []byte(`hdiutil: couldn't eject "disk21" - Resource busy`), exitCodeError{code: 16, err: errors.New("exit status 16")}
+			}
+		case "diskutil":
+			t.Fatalf("must not touch recycled device with diskutil: %v", args)
+		}
+		t.Fatalf("unexpected command: %s %v", name, args)
+		return nil, nil
+	}
+	v := dmgVolume{work: work, raw: raw, app: "Demo.app", layout: tauriutils.DefaultDmgConfig()}
+	err = v.finish(volumes, run, func(time.Duration) {})
+	if err == nil {
+		t.Fatal("expected error for recycled device")
+	}
+	msg := err.Error()
+	for _, want := range []string{"hdiutil detach", "hdiutil info", "other.dmg"} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("error missing %q: %s", want, msg)
+		}
+	}
+}
+
+func TestDMGDetachBusyMountedNeverForced(t *testing.T) {
+	t.Setenv("CI", "true")
+	t.Setenv("TAURI_BUNDLER_DMG_IGNORE_CI", "")
+	volumes := t.TempDir()
+	work, err := os.MkdirTemp(t.TempDir(), "gouri-dmg-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw := filepath.Join(work, "writable.dmg")
+	writeTestFile(t, raw, "raw")
+	mount := filepath.Join(volumes, filepath.Base(work))
+	var waits []time.Duration
+	ejectCalled := false
+	run := func(name string, args ...string) ([]byte, error) {
+		switch name {
+		case "chmod":
+			return nil, nil
+		case "hdiutil":
+			switch args[0] {
+			case "attach":
+				return mockDMGAttach(t, mount), nil
+			case "info":
+				return mockHDIUtilInfoPlist(raw, "/dev/disk21", "/dev/disk21s1", mount), nil
+			case "detach":
+				if slices.Contains(args, "-force") {
+					t.Fatal("must never force detach while volume is mounted")
+				}
+				return []byte(`hdiutil: couldn't unmount "disk21" - Resource busy`), exitCodeError{code: 16, err: errors.New("exit status 16")}
+			}
+		case "diskutil":
+			if slices.Equal(args, []string{"info", "-plist", mount}) {
+				return []byte(`<plist><dict><key>MountPoint</key><string>` + html.EscapeString(mount) + `</string><key>DeviceNode</key><string>/dev/disk21s1</string></dict></plist>`), nil
+			}
+			if slices.Equal(args, []string{"eject", mount}) {
+				ejectCalled = true
+				return []byte("volume busy"), exitCodeError{code: 1, err: errors.New("exit status 1")}
+			}
+		}
+		t.Fatalf("unexpected command: %s %v", name, args)
+		return nil, nil
+	}
+	v := dmgVolume{work: work, raw: raw, app: "Demo.app", layout: tauriutils.DefaultDmgConfig()}
+	err = v.finish(volumes, run, func(d time.Duration) { waits = append(waits, d) })
+	if err == nil {
+		t.Fatal("expected error for busy mounted volume")
+	}
+	if !ejectCalled {
+		t.Error("expected normal diskutil eject attempt")
+	}
+	total := totalWait(waits)
+	if total <= 6*time.Second || total > 35*time.Second {
+		t.Errorf("total extra wait %s outside expected bound (6s, 35s]", total)
+	}
+	msg := err.Error()
+	for _, want := range []string{"hdiutil detach", "hdiutil info", "diskutil eject", "still mounted"} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("error missing %q: %s", want, msg)
+		}
+	}
+}
+
+func TestDMGDetachDeviceGoneBetweenTries(t *testing.T) {
+	t.Setenv("CI", "true")
+	t.Setenv("TAURI_BUNDLER_DMG_IGNORE_CI", "")
+	for _, tc := range []struct {
+		name           string
+		secondCode     int
+		otherAttached  bool
+		wantErr        bool
+		wantErrContain string
+	}{
+		{"gone-after-busy-retries", 16, false, false, ""},
+		{"gone-with-nonbusy-error", 1, false, false, ""},
+		{"image-still-attached-elsewhere", 16, true, true, "/dev/disk99"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			volumes := t.TempDir()
+			work, err := os.MkdirTemp(t.TempDir(), "gouri-dmg-")
+			if err != nil {
+				t.Fatal(err)
+			}
+			raw := filepath.Join(work, "writable.dmg")
+			writeTestFile(t, raw, "raw")
+			mount := filepath.Join(volumes, filepath.Base(work))
+			detachCalls := 0
+			run := func(name string, args ...string) ([]byte, error) {
+				switch name {
+				case "chmod":
+					return nil, nil
+				case "hdiutil":
+					switch args[0] {
+					case "attach":
+						return mockDMGAttach(t, mount), nil
+					case "info":
+						if tc.otherAttached {
+							return mockHDIUtilInfoPlist(raw, "/dev/disk99", "/dev/disk99s1", ""), nil
+						}
+						return mockHDIUtilInfoPlist("", "", "", ""), nil
+					case "detach":
+						if args[1] == "/dev/disk99" {
+							t.Fatal("must not detach unexpected device")
+						}
+						detachCalls++
+						if detachCalls == 1 {
+							_ = os.Remove(mount)
+							return []byte(`hdiutil: couldn't eject "disk21" - Resource busy`), exitCodeError{code: 16, err: errors.New("exit status 16")}
+						}
+						if tc.secondCode != 16 {
+							return []byte("hdiutil: detach failed - No such file or directory"), exitCodeError{code: tc.secondCode, err: errors.New("exit status 1")}
+						}
+						return []byte(`hdiutil: couldn't eject "disk21" - Resource busy`), exitCodeError{code: 16, err: errors.New("exit status 16")}
+					}
+				}
+				t.Fatalf("unexpected command: %s %v", name, args)
+				return nil, nil
+			}
+			v := dmgVolume{work: work, raw: raw, app: "Demo.app", layout: tauriutils.DefaultDmgConfig()}
+			err = v.finish(volumes, run, func(time.Duration) {})
+			if tc.wantErr {
+				if err == nil {
+					t.Fatal("expected error")
+				}
+				if !strings.Contains(err.Error(), tc.wantErrContain) {
+					t.Errorf("error missing %q: %v", tc.wantErrContain, err)
+				}
+			} else if err != nil {
+				t.Fatalf("expected nil when device is gone, got %v", err)
+			}
+		})
+	}
+}
+
+func TestDMGDetachPermanentlyBusy(t *testing.T) {
+	t.Setenv("CI", "true")
+	t.Setenv("TAURI_BUNDLER_DMG_IGNORE_CI", "")
+	volumes := t.TempDir()
+	work, err := os.MkdirTemp(t.TempDir(), "gouri-dmg-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw := filepath.Join(work, "writable.dmg")
+	writeTestFile(t, raw, "raw")
+	mount := filepath.Join(volumes, filepath.Base(work))
+	var waits []time.Duration
+	detachCalls := 0
+	run := func(name string, args ...string) ([]byte, error) {
+		switch name {
+		case "chmod":
+			return nil, nil
+		case "hdiutil":
+			switch args[0] {
+			case "attach":
+				return mockDMGAttach(t, mount), nil
+			case "info":
+				return mockHDIUtilInfoPlist(raw, "/dev/disk21", "/dev/disk21s1", ""), nil
+			case "detach":
+				detachCalls++
+				if detachCalls == 1 {
+					_ = os.Remove(mount)
+				}
+				return []byte(`hdiutil: couldn't eject "disk21" - Resource busy`), exitCodeError{code: 16, err: errors.New("exit status 16")}
+			}
+		case "diskutil":
+			if slices.Equal(args, []string{"eject", "/dev/disk21"}) {
+				return []byte("eject failed"), exitCodeError{code: 1, err: errors.New("exit status 1")}
+			}
+		}
+		t.Fatalf("unexpected command: %s %v", name, args)
+		return nil, nil
+	}
+	v := dmgVolume{work: work, raw: raw, app: "Demo.app", layout: tauriutils.DefaultDmgConfig()}
+	err = v.finish(volumes, run, func(d time.Duration) { waits = append(waits, d) })
+	if err == nil {
+		t.Fatal("expected error for permanently busy device")
+	}
+	total := totalWait(waits)
+	if total <= 6*time.Second || total > 35*time.Second {
+		t.Errorf("total extra wait %s outside expected bound (6s, 35s]", total)
+	}
+	msg := err.Error()
+	for _, want := range []string{"hdiutil detach", "hdiutil info", "diskutil eject", "-force"} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("error missing %q: %s", want, msg)
+		}
+	}
+}
+
+func TestDMGDetachBusyMatchesSymlinkedImagePath(t *testing.T) {
+	t.Setenv("CI", "true")
+	t.Setenv("TAURI_BUNDLER_DMG_IGNORE_CI", "")
+	volumes := t.TempDir()
+	realDir := t.TempDir()
+	linkDir := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(realDir, linkDir); err != nil {
+		t.Fatal(err)
+	}
+	work, err := os.MkdirTemp(linkDir, "gouri-dmg-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw := filepath.Join(work, "writable.dmg")
+	realRaw := filepath.Join(realDir, filepath.Base(work), "writable.dmg")
+	writeTestFile(t, raw, "raw")
+	mount := filepath.Join(volumes, filepath.Base(work))
+	detachCalls := 0
+	ejectCalled := false
+	run := func(name string, args ...string) ([]byte, error) {
+		switch name {
+		case "chmod":
+			return nil, nil
+		case "hdiutil":
+			switch args[0] {
+			case "attach":
+				return mockDMGAttach(t, mount), nil
+			case "info":
+				return mockHDIUtilInfoPlist(realRaw, "/dev/disk21", "/dev/disk21s1", ""), nil
+			case "detach":
+				detachCalls++
+				if detachCalls == 1 {
+					_ = os.Remove(mount)
+				}
+				return []byte(`hdiutil: couldn't eject "disk21" - Resource busy`), exitCodeError{code: 16, err: errors.New("exit status 16")}
+			}
+		case "diskutil":
+			if slices.Equal(args, []string{"eject", "/dev/disk21"}) {
+				ejectCalled = true
+				return nil, nil
+			}
+		}
+		t.Fatalf("unexpected command: %s %v", name, args)
+		return nil, nil
+	}
+	v := dmgVolume{work: work, raw: raw, app: "Demo.app", layout: tauriutils.DefaultDmgConfig()}
+	if err := v.finish(volumes, run, func(time.Duration) {}); err != nil {
+		t.Fatalf("expected symlinked image path to match, got %v", err)
+	}
+	if !ejectCalled {
+		t.Error("expected diskutil eject after matching symlinked image path")
+	}
+}
