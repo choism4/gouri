@@ -13,6 +13,7 @@ on:
       - 'go.sum'
       - 'scripts/updater_interop.sh'
       - 'scripts/installers_smoke.sh'
+      - 'scripts/windows_no_webview2_smoke.sh'
       - 'scripts/ci_scope.sh'
       - 'tools/updater-reference/**'
       - '.github/workflows/bundles.yml'
@@ -251,3 +252,28 @@ jobs:
       - name: Build, install, probe and remove the installers
         shell: bash
         run: bash scripts/installers_smoke.sh
+
+  windows-no-webview2:
+    name: Windows installers without WebView2 Runtime (windows-latest)
+    needs: runners
+    if: github.event.action != 'closed' && needs.runners.outputs.run_full == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 25
+    env:
+      CGO_ENABLED: "0"
+      # Disposable CI runner only: uninstalls the Evergreen runtime and launches --smoke-test.
+      GOURI_ALLOW_UNINSTALL_WEBVIEW2: "1"
+      GOURI_GUI_TESTS: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+      - name: Install NSIS (WiX v3 is on the runner image)
+        shell: bash
+        run: |
+          choco install nsis -y --no-progress
+          echo "C:\\Program Files (x86)\\NSIS" >> "$GITHUB_PATH"
+      - name: Uninstall WebView2 and test NSIS and MSI install modes
+        shell: bash
+        run: bash scripts/windows_no_webview2_smoke.sh
