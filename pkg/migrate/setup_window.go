@@ -85,6 +85,7 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 		return ok
 	}
 	hasWindowState := hasPlugin("window-state")
+	hasDialog := hasPlugin("dialog")
 	hasStore := hasPlugin("store")
 	hasFS := hasPlugin("fs")
 	hasShortcuts := hasPlugin("global-shortcut")
@@ -138,7 +139,7 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 			}
 			trayEvents := trayEventCall.MatchString(ops)
 			setMenu := hasSetupCall && menuChange.MatchString(ops)
-			startup := fn.namedSetup || hasSetupCall && (mentionsSetupWindow(m, ops) || shortcutSetupCall.MatchString(ops) || fsSetupCall.MatchString(ops) || deepLinkSetupCall.MatchString(ops) || removePluginCall.MatchString(ops) || len(plugins["store"].registrations) > 0 && mentionsSetupStore(m, ops) || hasCLI && cliSetupCall.MatchString(ops))
+			startup := fn.namedSetup || hasSetupCall && (mentionsSetupWindow(m, ops) || shortcutSetupCall.MatchString(ops) || fsSetupCall.MatchString(ops) || deepLinkSetupCall.MatchString(ops) || removePluginCall.MatchString(ops) || len(plugins["store"].registrations) > 0 && mentionsSetupStore(m, ops) || hasCLI && cliSetupCall.MatchString(ops) || hasDialog && dialogSetupCall.MatchString(ops))
 			native := hasSetupCall && mentionsSetupListener(ops)
 			listeners := windowListener.MatchString(ops)
 			menu, menuEvents := appMenuCall.MatchString(ops), appMenuListener.MatchString(ops)
@@ -159,7 +160,7 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 			hasSetup = hasSetup || startup
 			hasNativeListeners = hasNativeListeners || native
 			hasEvents = hasEvents || listeners
-			b := pluginBuilder{scope: m, symbols: defaultSymbols(modules), project: project, file: fn.file, stateRecords: records, deepLinks: deepLinks, hasStore: hasStore, hasFS: hasFS, hasShortcuts: hasShortcuts, hasWindowState: hasWindowState, hasCLI: hasCLI}
+			b := pluginBuilder{scope: m, symbols: defaultSymbols(modules), project: project, file: fn.file, stateRecords: records, deepLinks: deepLinks, hasStore: hasStore, hasFS: hasFS, hasShortcuts: hasShortcuts, hasWindowState: hasWindowState, hasDialog: hasDialog, hasCLI: hasCLI}
 			if registrations > 0 {
 				b.protocols = protocolFunctions(modules)
 			}

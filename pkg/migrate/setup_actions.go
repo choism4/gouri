@@ -593,6 +593,13 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 			}
 		}
 		if pending == nil && len(menus.locals) == 0 {
+			if p.hasDialog {
+				if code := p.dialogStatement(stmt, eventHandle); code != "" {
+					step.statement = code
+					steps = append(steps, step)
+					continue
+				}
+			}
 			if p.hasWindowState {
 				if code := p.saveStateStatement(stmt); code != "" {
 					step.statement = code

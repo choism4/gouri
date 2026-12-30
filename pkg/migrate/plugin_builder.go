@@ -101,6 +101,7 @@ type pluginBuilder struct {
 	hasStore        bool
 	hasCLI          bool
 	hasWindowState  bool
+	hasDialog       bool
 	hasShortcuts    bool
 	shortcutLocals  map[string]shortcutBinding
 	hasFS           bool
