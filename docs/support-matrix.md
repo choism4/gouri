@@ -109,18 +109,27 @@ Notes:
 
 ## Multi-display DPI transitions
 
-`e2e/parity` scenario `dpi-two-displays` (wired into
-`.github/workflows/parity-system.yml`, default configuration without
-`unstable` and without child webviews) moves a window between two active
-displays with different scale factors via both `setPosition` and a real
-title-bar drag, recording `tauri://scale-change`, inner/outer size,
-position, and `devicePixelRatio`:
+Verified against Tauri on the default configuration (no `unstable`, no child
+webview) via `e2e/parity` scenario `dpi-two-displays` (`.github/workflows/parity-system.yml`,
+`Parity` run `52736823859`), moving a window between two active displays via
+`setPosition` and a real title-bar drag:
 
-- **macOS `amd64` (`macos-15-intel`):** real `1x` display beside a
-  `CGVirtualDisplay` `2x` display.
-- **Windows `amd64` (`windows-latest`):** `1x` `1024x768` primary beside a
-  pinned `VirtualDisplayDriver 26.12.3` `1.25x` `1920x1080` secondary
-  (`scripts/windows_virtual_display.ps1`).
+- **macOS `amd64` (`macos-15-intel`, real `1x` + `CGVirtualDisplay` `2x`):**
+  3/3 Tauri & Gouri matched on `monitorCount`, `devicePixelRatio` (`1` ↔ `2`),
+  `scaleFactor`, `innerSize`/`outerSize` (`640x480` ↔ `1280x960`),
+  `outerPosition`, `WKWebView` bounds, `tauri://scale-change`, and
+  `NSWindowDidChangeBackingProperties@main`. Only intermediate drag-frame
+  move samples varied (Tauri 29 varying values; `B04`/`B05` in
+  `e2e/parity/allowed.json`).
+- **Windows `amd64` (`windows-latest`, `1x` `1024x768` + pinned
+  `VirtualDisplayDriver 26.12.3` `1.25x` `1920x1080`,
+  `scripts/windows_virtual_display.ps1`):** 3/3 Tauri & Gouri matched on
+  `monitorCount`, `devicePixelRatio` (`1` ↔ `1.25`), `scaleFactor`,
+  `innerSize` (`640x480` ↔ `802x602`), `outerSize` (`656x519` ↔ `820x649`),
+  `outerPosition`, `WRY_WEBVIEW#1` bounds, `tauri://scale-change`, and
+  `tauri://resize`. Same `dom.resize` variation seen in both (e.g.
+  `api-to-scale-2` without transient `(512,384)`: Tauri 8/13, Gouri 7/12 in
+  the repeat job; 0 findings before an unrelated clipboard flake on run 13).
 
 ## Not yet verified
 

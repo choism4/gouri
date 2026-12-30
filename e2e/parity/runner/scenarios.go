@@ -600,7 +600,7 @@ func noTwoDisplays(_ *run) error {
 	return nil
 }
 
-func (r *run) dragTitleTo(name string, targetX func() float64) {
+func (r *run) dragTitleTo(name string, edgeX, targetX func() float64) {
 	var end point
 	r.step(name+"-held", func() error {
 		w, err := r.window("main")
@@ -612,7 +612,38 @@ func (r *run) dragTitleTo(name string, targetX func() float64) {
 		if err := r.press(start); err != nil {
 			return err
 		}
-		return osinput.Path(r.in, osinput.Left, start.X, start.Y, end.X, end.Y, 25, 25*time.Millisecond)
+		dir := 1.0
+		if end.X < start.X {
+			dir = -1.0
+		}
+		// Small first move + pause lets AppKit enter its drag loop cleanly so
+		// the first move event lands at a repeatable offset.
+		first := start.X + dir*20
+		if err := r.in.Drag(osinput.Left, first, start.Y); err != nil {
+			return err
+		}
+		time.Sleep(250 * time.Millisecond)
+		// Pause before and after crossing the display edge so both bursts'
+		// boundary move events settle deterministically around scale-change.
+		edge := edgeX()
+		beforeEdge := edge - dir*100
+		afterEdge := edge + dir*100
+		if (dir > 0 && first < beforeEdge && afterEdge < end.X) || (dir < 0 && first > beforeEdge && afterEdge > end.X) {
+			if err := osinput.Path(r.in, osinput.Left, first, start.Y, beforeEdge, start.Y, 12, 25*time.Millisecond); err != nil {
+				return err
+			}
+			time.Sleep(250 * time.Millisecond)
+			if err := r.in.Drag(osinput.Left, afterEdge, start.Y); err != nil {
+				return err
+			}
+			time.Sleep(250 * time.Millisecond)
+			if err := osinput.Path(r.in, osinput.Left, afterEdge, start.Y, end.X, end.Y, 12, 25*time.Millisecond); err != nil {
+				return err
+			}
+			time.Sleep(150 * time.Millisecond)
+			return nil
+		}
+		return osinput.Path(r.in, osinput.Left, first, start.Y, end.X, end.Y, 25, 25*time.Millisecond)
 	})
 	r.step(name+"-released", func() error { return r.in.Up(osinput.Left, end.X, end.Y) })
 }
@@ -642,7 +673,7 @@ func dpiTwoDisplays(r *run) {
 	r.step("api-to-scale-1", func() error {
 		return r.windowCall("main", "setPosition", map[string]any{"logicalPosition": []float64{realDisp.X + 60, realDisp.Y + 40}})()
 	})
-	r.dragTitleTo("drag-to-scale-2", func() float64 { return virtDisp.X + virtDisp.W/2 })
-	r.dragTitleTo("drag-to-scale-1", func() float64 { return realDisp.X + realDisp.W/2 })
+	r.dragTitleTo("drag-to-scale-2", func() float64 { return virtDisp.X }, func() float64 { return virtDisp.X + virtDisp.W/2 })
+	r.dragTitleTo("drag-to-scale-1", func() float64 { return virtDisp.X }, func() float64 { return realDisp.X + realDisp.W/2 })
 	r.step("remove-display", r.undo.pop)
 }
