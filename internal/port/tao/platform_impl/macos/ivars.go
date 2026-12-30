@@ -66,9 +66,9 @@ func (w weakWindow) load() ID {
 // closed tells whether the window has been closed, also if it is gone since.
 func (w weakWindow) closed() bool { return w.state != nil && w.state.closed }
 
-// enter runs a callback of the object self, which stays alive until it returns, in an
-// autorelease pool. A panic is logged and not passed on into the native caller.
-func enter[S any](m map[ID]*S, self ID, name string, fn func(*S)) {
+// Keep self alive across reentrant calls and catch panics before they can
+// cross the native boundary. Use the existing pool during event dispatch.
+func enterInCurrentPool[S any](m map[ID]*S, self ID, name string, fn func(*S)) {
 	state, ok := m[self]
 	if !ok {
 		return // being deallocated
@@ -76,7 +76,13 @@ func enter[S any](m map[ID]*S, self ID, name string, fn func(*S)) {
 	sys.Retain(self)
 	defer sys.Release(self)
 	defer recoverCallback(name)
-	sys.AutoreleasePool(func() { fn(state) })
+	fn(state)
+}
+
+func enter[S any](m map[ID]*S, self ID, name string, fn func(*S)) {
+	enterInCurrentPool(m, self, name, func(state *S) {
+		sys.AutoreleasePool(func() { fn(state) })
+	})
 }
 
 // A window goes on to the superclass in its callbacks, also when it has been closed. A view

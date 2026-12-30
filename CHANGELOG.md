@@ -4,6 +4,58 @@ All notable changes to Gouri are documented in this file.
 
 ## [Unreleased]
 
+## [v0.12.0] - 2026-12-30
+
+### Added
+
+- Access desktop window handles and borrow the native webview on the UI thread. Keep opener relationships, managed popup handlers and download destinations when porting supported callbacks.
+- Expose typed plugin configuration, command and global scopes, URI schemes, event and drop callbacks, and plugin replacement at runtime. Support the desktop restart and request-restart APIs.
+- Open a store during setup, share it with the frontend and condition startup actions on stored values. Carry tray icon templates, native menu images, per-item handlers and AppIndicator directories through migration.
+- Keep supported log filters, formatters, source locations and structured fields in file, console and webview output.
+
+### Changed
+
+- Update mocks for new methods on desktop handles. Native webview references are valid only within the callback.
+
+### Fixed
+
+- Respect plugin setup order and preserve store number types and reload errors. Follow the selected Tauri version for menu item callbacks and macOS image sizing.
+
+## [v0.11.0] - 2026-12-30
+
+### Added
+
+- Port supported ready, resume, open, reopen and exit callbacks. Preserve window close, resize, drop, menu and tray actions in the application event loop.
+- Control the initialization scripts and invoke system from Go. Use supported Windows and Linux event loop options, development tools, macOS content recovery and typed window settings.
+- Work with browser profiles and cookies through the desktop handles. Handle webview permission requests with a fallback to the application.
+
+### Changed
+
+- Update mocks for the expanded app and webview interfaces. `Webview.CookiesForURL` now accepts a URL string in place of the internal URL type.
+
+### Fixed
+
+- Route channel responses, interceptors and completion to the originating webview. Keep native listener targets separate when a window is closed and its label is reused.
+- Respect the selected Tauri version when cleaning up application resources before exit.
+
+## [v0.10.0] - 2026-12-30
+
+### Added
+
+- Open webview windows from a command's app, window or webview handle. Use a configuration entry by index or choose a URL variant explicitly. Query displays, adjust constraints, cursors, icons and progress indicators, and control the attached webview from Go.
+- Expose the current application, theme, menu, tray and asset resolver to ported code. Preserve stored asset bytes when iterating over the bundle.
+- Migrate supported synchronous and asynchronous custom URI handlers, including shared response helpers, binary bodies, repeated headers and encoded paths. Keep supported web resource hooks attached to their original builders.
+
+### Changed
+
+- `NewWebviewWindowBuilder`, `WebviewWindowBuilderFromConfig` and `GetWebviewWindow` now accept `any` as their first parameter. Direct calls with `core.App` continue to work. Update stored function types and mocks of the extended app, window and webview interfaces.
+
+### Fixed
+
+- Keep parent relationships, label errors, menu changes, theme changes and local event handlers in the original order when creating windows. Keep the application available to menu and tray callbacks.
+- Preserve child webview bounds, automatic resizing and reparenting restrictions. Route webview operations to the intended document even when multiple webviews share a native window.
+- Use AppKit's event pool when forwarding application and window events on macOS. Keep temporary responder objects alive until AppKit finishes dispatch.
+
 ## [v0.9.0] - 2026-12-29
 
 ### Added
