@@ -221,11 +221,125 @@ linux)
   ;;
 
 windows)
+  # report_nsis_leftovers INSTDIR SHORTCUT KEY VIEW: only called after the silent
+  # uninstall wait expires with something left behind. Prints RestartManager holders
+  # for leftover files, matching processes (app, uninstaller copy, msedgewebview2),
+  # and whether the shortcut and registry key remain.
+  report_nsis_leftovers() {
+    local inst="$1" sm="$2" key="$3" view="$4"
+    echo "==> NSIS uninstall leftover diagnostics" >&2
+    if [ -e "$inst" ]; then
+      echo "  install dir remains: $inst" >&2
+    else
+      echo "  install dir removed: $inst" >&2
+    fi
+    if [ -e "$sm" ]; then
+      echo "  Start menu shortcut remains: $sm" >&2
+    else
+      echo "  Start menu shortcut removed: $sm" >&2
+    fi
+    if MSYS_NO_PATHCONV=1 reg query "$key" $view >/dev/null 2>&1; then
+      echo "  uninstall registry key remains: $key ($view)" >&2
+    else
+      echo "  uninstall registry key removed: $key ($view)" >&2
+    fi
+    cat > "$WORK/nsis-leftovers.ps1" <<'PSEOF'
+param([string]$Inst, [string]$Shortcut, [string]$BinName)
+$ErrorActionPreference = 'Continue'
+Add-Type -TypeDefinition @"
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+public class GouriRmCheck {
+  [StructLayout(LayoutKind.Sequential)]
+  public struct RM_UNIQUE_PROCESS {
+    public int dwProcessId;
+    public System.Runtime.InteropServices.ComTypes.FILETIME ProcessStartTime;
+  }
+  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+  public struct RM_PROCESS_INFO {
+    public RM_UNIQUE_PROCESS Process;
+    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)] public string strAppName;
+    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)] public string strServiceShortName;
+    public int ApplicationType;
+    public uint AppStatus;
+    public uint TSSessionId;
+    [MarshalAs(UnmanagedType.Bool)] public bool bRestartable;
+  }
+  [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)]
+  static extern int RmStartSession(out uint pSessionHandle, int dwSessionFlags, string strSessionKey);
+  [DllImport("rstrtmgr.dll")]
+  static extern int RmEndSession(uint pSessionHandle);
+  [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)]
+  static extern int RmRegisterResources(uint pSessionHandle, uint nFiles, string[] rgsFilenames, uint nApplications, IntPtr rgApplications, uint nServices, string[] rgsServiceNames);
+  [DllImport("rstrtmgr.dll")]
+  static extern int RmGetList(uint dwSessionHandle, out uint pnProcInfoNeeded, ref uint pnProcInfo, [In, Out] RM_PROCESS_INFO[] rgAffectedApps, ref uint lpdwRebootReasons);
+  public static string[] WhoLocks(string path) {
+    uint handle;
+    if (RmStartSession(out handle, 0, Guid.NewGuid().ToString()) != 0) return new[] { "RmStartSession failed" };
+    try {
+      if (RmRegisterResources(handle, 1, new[] { path }, 0, IntPtr.Zero, 0, null) != 0) return new[] { "RmRegisterResources failed" };
+      uint need = 0, count = 0, reasons = 0;
+      int res = RmGetList(handle, out need, ref count, null, ref reasons);
+      if (res == 0) return new[] { "no RestartManager holders (reasons=" + reasons + ")" };
+      if (res != 234) return new[] { "RmGetList rc=" + res };
+      var info = new RM_PROCESS_INFO[need];
+      count = need;
+      res = RmGetList(handle, out need, ref count, info, ref reasons);
+      if (res != 0) return new[] { "RmGetList(fill) rc=" + res };
+      var list = new List<string>();
+      list.Add("reasons=" + reasons);
+      for (int i = 0; i < count; i++) {
+        list.Add("pid=" + info[i].Process.dwProcessId + " name=" + info[i].strAppName + " svc=" + info[i].strServiceShortName + " type=" + info[i].ApplicationType);
+      }
+      return list.ToArray();
+    } finally {
+      RmEndSession(handle);
+    }
+  }
+}
+"@
+$targets = @()
+if (Test-Path -LiteralPath $Inst) {
+  Get-ChildItem -LiteralPath $Inst -Recurse -File -Force -ErrorAction SilentlyContinue | ForEach-Object { $targets += $_.FullName }
+}
+if (Test-Path -LiteralPath $Shortcut) {
+  $targets += $Shortcut
+}
+if ($targets.Count -eq 0) {
+  [Console]::Error.WriteLine("  RestartManager: no leftover files to inspect")
+} else {
+  foreach ($t in $targets) {
+    [Console]::Error.WriteLine("  RestartManager for ${t}:")
+    foreach ($line in [GouriRmCheck]::WhoLocks($t)) {
+      [Console]::Error.WriteLine("    $line")
+    }
+  }
+}
+[Console]::Error.WriteLine("  processes (app / uninstaller copy / msedgewebview2):")
+$procs = Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object {
+  $_.Name -like "*$BinName*" -or
+  $_.Name -match "^(Au_|Un_|uninstall|msedgewebview2)" -or
+  ($_.ExecutablePath -and ($_.ExecutablePath -like "*~nsu*" -or $_.ExecutablePath -like "$Inst*"))
+}
+if (-not $procs) {
+  [Console]::Error.WriteLine("    (none)")
+} else {
+  foreach ($p in $procs) {
+    [Console]::Error.WriteLine("    pid=$($p.ProcessId) ppid=$($p.ParentProcessId) name=$($p.Name) path=$($p.ExecutablePath)")
+  }
+}
+PSEOF
+    MSYS_NO_PATHCONV=1 powershell -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$WORK/nsis-leftovers.ps1")" \
+      -Inst "$(cygpath -w "$inst")" -Shortcut "$(cygpath -w "$sm")" -BinName "$BIN" || true
+  }
+
   # nsis_cycle FLAG INSTDIR HIVE SHORTCUTROOT: silent install (with FLAG), check the tree,
   # registry and Start menu shortcut, probe, silent uninstall and check nothing is left.
   nsis_cycle() {
-    local flag="$1" inst="$2" hive="$3" smroot="$4" key view=""
+    local flag="$1" inst="$2" hive="$3" smroot="$4" key sm view=""
     key="$hive\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\$PRODUCT"
+    sm="$smroot/Microsoft/Windows/Start Menu/Programs/$PRODUCT.lnk"
     # Like tauri-bundler's, the x64 installer writes HKLM in the 64-bit view (SetRegView 64);
     # nothing may land in WOW6432Node, or Apps & features lists the app twice.
     [ "$hive" = HKLM ] && view=/reg:64
@@ -239,19 +353,22 @@ windows)
     else
       MSYS_NO_PATHCONV=1 reg query "HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\$PRODUCT" /reg:64 >/dev/null 2>&1 && fail "NSIS $flag per-user install wrote HKLM" || true
     fi
-    [ -f "$smroot/Microsoft/Windows/Start Menu/Programs/$PRODUCT.lnk" ] || fail "NSIS $flag Start menu shortcut missing"
+    [ -f "$sm" ] || fail "NSIS $flag Start menu shortcut missing"
     probe_ok "$inst/$BIN.exe"
     if [ "$GUI" = 1 ]; then "$inst/$BIN.exe" --smoke-test; fi
     MSYS_NO_PATHCONV=1 "$inst/uninstall.exe" /S
     # The uninstaller copies itself to %TEMP% and returns before it finishes; tauri-bundler's
     # removes the install directory before the shortcuts and registry keys, so wait for all.
     for _ in $(seq 1 90); do
-      if [ ! -e "$inst" ] && [ ! -e "$smroot/Microsoft/Windows/Start Menu/Programs/$PRODUCT.lnk" ] &&
+      if [ ! -e "$inst" ] && [ ! -e "$sm" ] &&
         ! MSYS_NO_PATHCONV=1 reg query "$key" $view >/dev/null 2>&1; then break; fi
       sleep 1
     done
+    if [ -e "$inst" ] || [ -e "$sm" ] || MSYS_NO_PATHCONV=1 reg query "$key" $view >/dev/null 2>&1; then
+      report_nsis_leftovers "$inst" "$sm" "$key" "$view"
+    fi
     [ ! -e "$inst" ] || fail "NSIS $flag uninstall left $(ls -R "$inst")"
-    [ ! -e "$smroot/Microsoft/Windows/Start Menu/Programs/$PRODUCT.lnk" ] || fail "NSIS $flag uninstall left the Start menu shortcut"
+    [ ! -e "$sm" ] || fail "NSIS $flag uninstall left the Start menu shortcut"
     MSYS_NO_PATHCONV=1 reg query "$key" $view >/dev/null 2>&1 && fail "NSIS $flag uninstall key left behind" || true
   }
 
