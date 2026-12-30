@@ -1109,7 +1109,6 @@ func (w InnerWebView) Reparent(parent HWND) error {
 	if w.windowGone() {
 		return ErrWebViewClosed
 	}
-	w.parentChanges++
 	change := w.parentChanges
 	controller := w.controller.Clone()
 	defer controller.Release()
@@ -1126,6 +1125,10 @@ func (w InnerWebView) Reparent(parent HWND) error {
 		}
 		return nil
 	}
+	// Like wry, replace the parent only after SetParent succeeds. Count
+	// committed moves so a failed nested call cannot cancel this one.
+	w.parentChanges++
+	change = w.parentChanges
 	previous := w.parent
 	w.parent = next
 	defer previous.unwatch()
