@@ -23,6 +23,9 @@ func (p *setupParser) dialogStatement(stmt string, lookup func(string) *setupSte
 		return ""
 	}
 	method, arg, end = setupNextMethod(stmt, end)
+	if method == "file" && arg == "" {
+		return p.fileDialog(stmt, end, lookup)
+	}
 	if method != "message" {
 		return ""
 	}
@@ -50,11 +53,7 @@ func (p *setupParser) dialogStatement(stmt string, lookup func(string) *setupSte
 		case "buttons":
 			value = p.dialogButtons(arg)
 		case "parent":
-			if name, ref := strings.CutPrefix(arg, "&"); ref {
-				if w := lookup(strings.TrimSpace(name)); w != nil && !w.nativeView {
-					value = w.use()
-				}
-			}
+			value = dialogParent(arg, lookup)
 		case "show", "show_with_result":
 			if end != len(stmt) {
 				return ""
@@ -72,7 +71,7 @@ func (p *setupParser) dialogStatement(stmt string, lookup func(string) *setupSte
 		}
 		fmt.Fprintf(&chain, ".%s(%s)", rustIdentToGoPascal(method), value)
 		if method == "show" || method == "show_with_result" {
-			return fmt.Sprintf("{dialog,err:=tauriplugin.DialogFor(app);if err!=nil{return err}\nif err:=%s;err!=nil{return err}\n}\n", chain.String())
+			return dialogCall("", chain.String())
 		}
 	}
 	return ""
@@ -224,4 +223,17 @@ func (c dialogCallback) actions(body string) (string, bool) {
 		}
 	}
 	return out.String(), true
+}
+
+func dialogParent(arg string, lookup func(string) *setupStep) string {
+	if name, ref := strings.CutPrefix(arg, "&"); ref {
+		if w := lookup(strings.TrimSpace(name)); w != nil && !w.nativeView {
+			return w.use()
+		}
+	}
+	return ""
+}
+
+func dialogCall(prepare, chain string) string {
+	return fmt.Sprintf("{dialog,err:=tauriplugin.DialogFor(app);if err!=nil{return err}\n%s\nif err:=%s;err!=nil{return err}\n}\n", prepare, chain)
 }

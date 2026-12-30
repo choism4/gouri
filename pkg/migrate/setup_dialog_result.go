@@ -5,6 +5,9 @@ import "strings"
 // A custom button can have the same label as a built-in variant. Branch
 // on the result kind and expose the string only inside its pattern.
 func (c dialogCallback) pattern(expr string) (string, string) {
+	if c.isFile() {
+		return c.filePattern(expr)
+	}
 	var tests []string
 	var bound string
 	parts := splitTopLevel(expr, '|')
@@ -61,6 +64,17 @@ func (c dialogCallback) condition(expr string) (string, string) {
 		}
 		return "", ""
 	}
+	if c.isFile() && strings.HasPrefix(expr, c.param) {
+		method, arg, end := setupNextMethod(expr, len(c.param))
+		if arg == "" && end == len(expr) {
+			switch method {
+			case "is_some":
+				return "answer!=nil", ""
+			case "is_none":
+				return "answer==nil", ""
+			}
+		}
+	}
 	if word, pos := readIdent(expr, 0); word == "let" {
 		pattern, value, ok := strings.Cut(expr[pos:], "=")
 		if ok && strings.TrimSpace(value) == c.param {
@@ -86,7 +100,7 @@ func (c dialogCallback) condition(expr string) (string, string) {
 
 func (c dialogCallback) match(expr string) (string, bool) {
 	m := eventMatch.FindStringSubmatch(expr)
-	if m == nil || c.kind != "tauriplugin.MessageDialogResult" || c.param == "_" || m[1] != c.param {
+	if m == nil || c.kind == "bool" || c.param == "_" || m[1] != c.param {
 		return "", false
 	}
 	arms, tail, ok := eventBlock(expr[len(m[0]):])
@@ -140,6 +154,9 @@ func (c dialogCallback) match(expr string) (string, bool) {
 
 func (c dialogCallback) value(arg string) string {
 	value := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(arg), "&"))
+	if c.bound != "" && c.isFile() && (value == c.bound || c.kind == "*string" && value == c.bound+".to_string()") {
+		return "*answer"
+	}
 	if c.bound != "" && value == c.bound {
 		return "answer.Label"
 	}
@@ -159,6 +176,9 @@ func (c dialogCallback) action(expr string) (string, bool) {
 		return "", false
 	}
 	if method == "set_title" {
+		if c.kind == "*string" && c.value(arg) == "*answer" {
+			return "SetTitle(*answer)", discard
+		}
 		if c.value(arg) == "answer.Label" {
 			return "SetTitle(answer.Label)", discard
 		}

@@ -85,3 +85,29 @@ func TestDialogResult(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) { checkSetupDialog(t, prefix+tc.body+");", tc.want...) })
 	}
 }
+
+func TestDialogFiles(t *testing.T) {
+	const file = `app.dialog().file().set_title("Choose")`
+	for _, tc := range []struct {
+		name, stmt string
+		want       []string
+	}{
+		{"save", file + `.set_parent(&w).add_filter("Text",&["md","txt",]).set_file_name("초안.txt").set_can_create_directories(false).save_file(move|result|{if result.is_some(){let _=w.show();}else{let _=w.hide();}});`, []string{`.File().SetTitle("Choose").SetParent(window1).AddFilter("Text", []string{"md", "txt"}).SetFileName("초안.txt").SetCanCreateDirectories(false).SaveFile(func(answer *string)`, "if answer != nil", "window1.Show()", "} else {", "window1.Hide()"}},
+		{"multi", file + `.pick_files(move|files|w.emit("selected",files).unwrap());`, []string{".PickFiles(func(answer *[]string)", `window1.Emit("selected", answer)`}},
+		{"cancel", file + `.pick_folder(move|folder|{if folder.is_none(){w.show().unwrap();}});`, []string{".PickFolder(func(answer *string)", "if answer == nil"}},
+		{"folders", file + `.set_directory("data").pick_folders(move|result|match result {Some(paths)=>w.emit("selected",paths).unwrap(),None=>w.hide().unwrap()});`, []string{`.SetDirectory("data").PickFolders(func(answer *[]string)`, "case answer != nil:", `window1.Emit("selected", *answer)`, "case answer == nil:"}},
+		{"home", file + `.set_directory(app.path().home_dir()?.join("docs")).pick_file(move|file|{if let Some(path)=file {let _=w.set_title(&path.to_string());}});`, []string{".HomeDir()", "SetDirectory(gourirt.JoinPath(", `"docs")).PickFile(func(answer *string)`, "window1.SetTitle(*answer)"}},
+		{"env", file + `.set_directory(std::env::var("HOME").unwrap()+"/choices").pick_file(move|file|{let _=w.emit("file",file);});`, []string{`os.LookupEnv("HOME")`, "utf8.ValidString(", `+ "/choices"`, ".PickFile(func(answer *string)"}},
+		{"binding", `let home=app.path().home_dir()?;` + file + `.set_directory(home.join("docs")).pick_folder(move|v|{let _=w.emit("dir",v);});`, []string{".SetDirectory(gourirt.JoinPath(", ".PickFolder(func(answer *string)"}},
+		{"dynamic filter", file + `.add_filter("X",&[get_ext()]).pick_file(|_|{});`, nil},
+		{"dynamic directory", file + `.set_directory(current()).pick_folder(|_|{});`, nil},
+		{"shadow", file + `.pick_file(move|x|if let Some(w)=x{w.show().unwrap();});`, nil},
+		{"mixed", file + `.set_parent(&w).buttons(B::Ok).pick_file(|_|{});`, nil},
+		{"dynamic env", file + `.set_directory(std::env::var(var()).unwrap()).pick_file(|_|{});`, nil},
+		{"discard branch", file + `.pick_file(move|x|match x {Some(f)=>save(f),_=>w.show().unwrap()});`, nil},
+		{"wrong pattern", file + `.pick_file(move|x|match x {R::Ok=>w.show().unwrap(),_=>{}});`, nil},
+		{"blocking", file + `.blocking_pick_file();`, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) { checkSetupDialog(t, tc.stmt, tc.want...) })
+	}
+}

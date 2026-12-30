@@ -137,7 +137,7 @@ func (b *MigratedBackend) openChannel(ctx context.Context, token string) (*ipc.C
 		exit = "os.Exit(int(appStatus))\n"
 	}
 	utf8Import := ""
-	if strings.Contains(maskRustLiterals(pluginBlock.desktop.contextCode.config), "utf8.ValidString(") {
+	if strings.Contains(maskRustLiterals(pluginBlock.desktop.contextCode.config+"\n"+desktopOptions), "utf8.ValidString(") {
 		utf8Import = "\n\t\"unicode/utf8\""
 	}
 	slicesImport := ""

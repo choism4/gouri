@@ -99,7 +99,7 @@ func (b pluginBuilder) setupWindowCalls(body string, fn pluginFunction, outer ma
 			delete(p.arcVars, app)
 		}
 	}
-	if fsSetupCall.MatchString(masked) {
+	if fsSetupCall.MatchString(masked) || b.hasDialog && dialogSetupCall.MatchString(masked) {
 		p.fsVars = map[string]fsBinding{}
 	}
 	steps, ok := p.block(rest[:end[0]], map[string]*setupStep{})
