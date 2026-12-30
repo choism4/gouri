@@ -191,6 +191,7 @@ func (r *run) collect(s *oracle.Step, state *nativeState, last bool) string {
 	if state == nil {
 		return "the native state could not be read"
 	}
+	s.OtherWindows = state.OtherWindows
 	s.Facts["native.read"] = "ok"
 	oracle.Flatten("native", r.app.tidy(decoded(state.Facts)), s.Facts)
 	previous := r.windows

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"sort"
+	"strings"
 )
 
 // Diff is one observation of the subject that differs from the reference run
@@ -19,7 +20,9 @@ type Diff struct {
 	Known    string `json:"known,omitempty"`
 	Run      int    `json:"run,omitempty"` // the deviating Tauri run (Variance only)
 
-	unit string // the fact, or the stream the event is in
+	unit    string // the fact, or the stream the event is in
+	strict  bool   // a single wrong final state suffices
+	sampled bool   // compare the rates even if all three runs differ
 }
 
 func (d Diff) String() string {
@@ -176,14 +179,14 @@ func compareRun(rules *Rules, ref, sub *Trace) []Diff {
 		case i >= len(ref.Steps):
 			out = append(out, Diff{Step: sub.Steps[i].Name, Key: "step", unit: "step", Tauri: render(Absent), Gouri: render(reached)})
 		default:
-			out = append(out, compareStep(rules, sub.Scenario, &ref.Steps[i], &sub.Steps[i])...)
+			out = append(out, compareStep(rules, sub, &ref.Steps[i], &sub.Steps[i])...)
 		}
 	}
 	return out
 }
 
-func compareStep(rules *Rules, scenario string, ref, sub *Step) []Diff {
-	place := scenario + "/" + sub.Name
+func compareStep(rules *Rules, trace *Trace, ref, sub *Step) []Diff {
+	place := trace.Scenario + "/" + sub.Name
 	var out []Diff
 	if ref.Name != sub.Name {
 		out = append(out, Diff{Key: "step", unit: "step", Tauri: render(ref.Name), Gouri: render(sub.Name)})
@@ -196,6 +199,16 @@ func compareStep(rules *Rules, scenario string, ref, sub *Step) []Diff {
 	a, b := view{ref.Facts, map[string][]Event{}}, view{sub.Facts, map[string][]Event{}}
 	for _, stream := range keys(ref.Streams, sub.Streams) {
 		want, got := ref.Streams[stream], sub.Streams[stream]
+		// Compare complete sequences as values. Aligning the second resize
+		// of a three-event stream with the last of two confounds two sizes.
+		if rule := rules.sampledStream(place, stream, want, got); rule != nil {
+			a.streams[stream], b.streams[stream] = want, got
+			if left, right := render(want), render(got); left != right {
+				rule.used = true
+				out = append(out, Diff{Key: "events." + rule.Keys[0] + ":sequence", unit: "events." + stream, Tauri: left, Gouri: right, sampled: true})
+			}
+			continue
+		}
 		found := compareEvents(rules, place, stream, want, got)
 		if len(found) > 0 {
 			// Only a stream that is not equal as recorded needs the event rules.
@@ -209,8 +222,23 @@ func compareStep(rules *Rules, scenario string, ref, sub *Step) []Diff {
 		}
 	}
 	out = rules.dropObserved(place, a, b, out)
+	scale := trace.OS == "windows" && scaleStep(trace.Scenario, sub.Name)
 	for i := range out {
 		out[i].Step = sub.Name
+		if scale {
+			out[i].strict = geometry(out[i].Key)
+			// Alignment can pair an intermediate resize with the final one.
+			// Keep those differences for the ordinary frequency test.
+			if strings.HasPrefix(out[i].Key, "events.dom:main.resize") {
+				out[i].sampled = true
+			}
+		}
+	}
+	// Validate the subject's own viewport independently of event alignment.
+	// The reference has already passed the same check in checkSteps.
+	if scale && trace.Runtime == "gouri" && !finalResize(sub) {
+		const key = "events.dom:main.resize:final"
+		out = append(out, Diff{Step: sub.Name, Key: key, unit: key, strict: true, Tauri: "matches viewport", Gouri: "missing or stale"})
 	}
 	return out
 }
@@ -331,4 +359,28 @@ func keys[V any](a, b map[string]V) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// Only the intermediate sizes vary at these scale changes. Do not let
+// frequency testing excuse a single wrong position, scale or final size.
+func scaleStep(scenario, step string) bool {
+	switch scenario {
+	case "native-view-dpi", "dpi":
+		return step == "scale-up" || step == "scale-back"
+	case "dpi-two-displays":
+		return step == "api-to-scale-2" || step == "api-to-scale-1" || step == "drag-to-scale-2-released" || step == "drag-to-scale-1-released"
+	}
+	return false
+}
+
+func geometry(key string) bool {
+	for _, prefix := range []string{
+		"native.main.frame[", "native.main.client[", "native.main.dpi", "page.main.api.window.inner", "page.main.api.window.outer",
+		"page.main.api.window.scaleFactor", "page.main.api.currentMonitor.", "page.main.dom.inner", "page.main.dom.dpr",
+	} {
+		if strings.HasPrefix(key, prefix) {
+			return true
+		}
+	}
+	return false
 }

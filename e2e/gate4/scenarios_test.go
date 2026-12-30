@@ -442,13 +442,23 @@ func TestFileInputDialogCancel(t *testing.T) {
 	a := Launch(t)
 	since := a.Mark()
 	a.Click("main", "#file-input", osinput.Left, 1)
-	a.WaitObsSince(since, "main", "file.click", nil, 5*time.Second)
+	waitClick := func() {
+		click := a.WaitObsSince(since, "main", "file.click", nil, 5*time.Second)
+		if !boolField(click, "trusted") {
+			t.Fatalf("untrusted file input click: %s", click)
+		}
+	}
+	// WebView2 can hold the click handler's POST until its modal dialog
+	// closes. Use the native dialog to decide when to press Escape.
+	if runtime.GOOS != "windows" {
+		waitClick()
+	}
 	// The modal chooser takes key focus away from the page.
 	Eventually(t, 10*time.Second, "native file chooser to take focus", func() bool {
 		if a.Geometry("main").Focused {
 			return false
 		}
-		if runtime.GOOS != "darwin" {
+		if runtime.GOOS != "darwin" && runtime.GOOS != "windows" {
 			return true
 		}
 		var ready bool
@@ -466,6 +476,9 @@ func TestFileInputDialogCancel(t *testing.T) {
 	Eventually(t, 10*time.Second, "focus back after cancelling chooser", func() bool {
 		return a.Geometry("main").Focused
 	})
+	if runtime.GOOS == "windows" {
+		waitClick()
+	}
 	a.WaitObsSince(since, "main", "file.cancel", nil, 5*time.Second)
 	if _, changed := a.ObsSeen(since, "main", "file.change", 300*time.Millisecond); changed {
 		t.Fatal("file input reported a selection after cancel")

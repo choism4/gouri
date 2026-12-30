@@ -5,6 +5,9 @@ package main
 import (
 	"errors"
 	"fmt"
+	"os"
+	"sync"
+	"time"
 
 	"github.com/choism4/gouri/internal/port/sys/objc"
 	pureobjc "github.com/ebitengine/purego/objc"
@@ -12,7 +15,7 @@ import (
 
 // Losing the main window's key status can precede the arrival of the
 // out-of-process file picker. Inspect the actual panel that receives keys.
-func fileChooserReady() (bool, error) {
+func (h *harness) fileChooserReady(string) (bool, error) {
 	var ready bool
 	objc.DispatchMainSync(func() {
 		app := pureobjc.ID(objc.Class("NSApplication")).Send(objc.Sel("sharedApplication"))
@@ -21,8 +24,46 @@ func fileChooserReady() (bool, error) {
 			pureobjc.Send[bool](win, objc.Sel("isKindOfClass:"), pureobjc.ID(objc.Class("NSOpenPanel"))) &&
 			objc.SendBool(win, objc.Sel("isVisible")) && objc.SendBool(win, objc.Sel("isKeyWindow")) &&
 			win.Send(objc.Sel("firstResponder")) != 0
+		if ready {
+			chooserTrace.Do(func() { traceChooserEscape(app, win) })
+		}
 	})
 	return ready, nil
+}
+
+// Gate 4 launches a fresh process for each scenario. Keep the monitor for
+// the rest of this one so we also see where key-up goes after dismissal.
+// The driver prints the app's stderr on failure, even after many focus polls.
+var chooserTrace sync.Once
+
+func traceChooserEscape(app, panel pureobjc.ID) {
+	class := func(id pureobjc.ID) string {
+		if id == 0 {
+			return "nil"
+		}
+		return objc.GoString(id.Send(objc.Sel("className")))
+	}
+	logTarget := func(phase string, target pureobjc.ID) {
+		key := app.Send(objc.Sel("keyWindow"))
+		fmt.Fprintf(os.Stderr, "%s chooser %s active=%t target=%s panel=%t key=%s responder=%s modal=%s\n",
+			time.Now().Format("15:04:05.000"), phase, objc.SendBool(app, objc.Sel("isActive")),
+			class(target), target == panel, class(key), class(key.Send(objc.Sel("firstResponder"))),
+			class(app.Send(objc.Sel("modalWindow"))))
+	}
+	logTarget("ready", panel)
+	const keyDown, keyUp, escape = 10, 11, 53
+	block := pureobjc.NewBlock(func(_ pureobjc.Block, event pureobjc.ID) pureobjc.ID {
+		if pureobjc.Send[uint16](event, objc.Sel("keyCode")) == escape {
+			phase := "Escape down"
+			if objc.SendUintptr(event, objc.Sel("type")) == keyUp {
+				phase = "Escape up"
+			}
+			logTarget(phase, event.Send(objc.Sel("window")))
+		}
+		return event
+	})
+	defer block.Release()
+	pureobjc.ID(objc.Class("NSEvent")).Send(objc.Sel("addLocalMonitorForEventsMatchingMask:handler:"), uintptr(1<<keyDown|1<<keyUp), block)
 }
 
 // contentRect returns the part of window label that the page fills, in Quartz global display

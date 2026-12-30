@@ -185,6 +185,10 @@ static NSDictionary *window(NSWindow *w) {
   d[@"systemClass"] = systemName(w);
   d[@"title"] = w.title ?: @"";
   d[@"number"] = @(w.windowNumber);
+  d[@"owner"] = @{
+    @"pid": @(getpid()), @"delegate": className(w.delegate),
+    @"controller": className(w.windowController), @"contentView": className(w.contentView),
+  };
   d[@"styleMask"] = @(w.styleMask);
   d[@"collectionBehavior"] = @(w.collectionBehavior);
   d[@"level"] = @(w.level);

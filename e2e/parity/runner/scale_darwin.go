@@ -92,15 +92,18 @@ func (d *displays) configure(what string, change func(config uintptr) int32) err
 	return nil
 }
 
-// scale is the scale of the main display, 0 if it has no mode at the moment.
-func (d *displays) scale() float64 {
-	m := d.mode(d.main())
+// scaleOf is the scale of display id, 0 if it has no mode at the moment.
+func (d *displays) scaleOf(id uint32) float64 {
+	m := d.mode(id)
 	if m == 0 {
 		return 0
 	}
 	defer d.releaseMode(m)
 	return float64(d.pixels(m)) / float64(d.width(m))
 }
+
+// scale is the scale of the main display, 0 if it has no mode at the moment.
+func (d *displays) scale() float64 { return d.scaleOf(d.main()) }
 
 // settles waits until the display is the main one with this scale, and then for the apps to hear of it.
 func (d *displays) settles(id uint32, want float64) error {
@@ -158,6 +161,52 @@ func changeScale() (func() error, error) {
 		return restore, err
 	}
 	return restore, d.settles(virtual, 2)
+}
+
+// addSecondDisplay keeps the real display as main at (0,0) with scale 1 and
+// places a virtual HiDPI display beside it at (W,0) with scale 2 so a window
+// can move between two active displays with different scale factors.
+func addSecondDisplay() (displayRect, displayRect, func() error, error) {
+	if err := mayDrive(os.Getenv); err != nil {
+		return displayRect{}, displayRect{}, nil, err
+	}
+	d, err := loadDisplays()
+	if err != nil {
+		return displayRect{}, displayRect{}, nil, err
+	}
+	real, was := d.main(), d.scale()
+	if was != 1 {
+		return displayRect{}, displayRect{}, nil, constraint{fmt.Sprintf("the main display is at scale %v, want 1", was)}
+	}
+	size := d.bounds(real)
+	virtual, object, err := d.add(size)
+	if err != nil {
+		return displayRect{}, displayRect{}, nil, err
+	}
+	restore := sync.OnceValue(func() error {
+		object.Send(objc.RegisterName("release"))
+		time.Sleep(time.Second)
+		return nil
+	})
+	mode, err := d.double(virtual, size)
+	if err != nil {
+		return displayRect{}, displayRect{}, restore, err
+	}
+	if err := d.configure("place the virtual 2x display beside the real 1x display", func(c uintptr) int32 {
+		return cmp.Or(d.setMode(c, virtual, mode, 0), d.origin(c, real, 0, 0), d.origin(c, virtual, int32(size.W), 0))
+	}); err != nil {
+		return displayRect{}, displayRect{}, restore, err
+	}
+	for range 50 {
+		vb := d.bounds(virtual)
+		if d.main() == real && d.scaleOf(real) == 1 && d.scaleOf(virtual) == 2 && vb.X == size.W {
+			time.Sleep(1500 * time.Millisecond)
+			rb := d.bounds(real)
+			return displayRect{rb.X, rb.Y, rb.W, rb.H}, displayRect{vb.X, vb.Y, vb.W, vb.H}, restore, nil
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	return displayRect{}, displayRect{}, restore, fmt.Errorf("second display did not settle: main=%d scale=%v virtScale=%v virtBounds=%+v", d.main(), d.scaleOf(real), d.scaleOf(virtual), d.bounds(virtual))
 }
 
 // toMainDisplay has the app put its window on the main display, which changeScale has put in the place of the other. In

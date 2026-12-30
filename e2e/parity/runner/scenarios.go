@@ -102,8 +102,8 @@ func (r *run) activate() {
 	})
 }
 
-func (r *run) hover(name, selector string) {
-	r.step(name, func() error {
+func (r *run) hover(selector string) func() error {
+	return func() error {
 		p, err := r.element("main", selector)
 		if err != nil {
 			return err
@@ -114,7 +114,7 @@ func (r *run) hover(name, selector string) {
 		}
 		time.Sleep(100 * time.Millisecond)
 		return r.in.Move(p.X, p.Y)
-	})
+	}
 }
 
 func (r *run) edge(pick func(rect) point) func() (point, error) {
@@ -142,8 +142,8 @@ func scenarios() []scenario {
 			do:      func(r *run) {}},
 		{name: "chrome", title: "Default window chrome, icon and cursor", do: func(r *run) {
 			r.activate()
-			r.hover("hover-pointer", "#cursor-pointer")
-			r.hover("hover-text", "#cursor-text")
+			r.step("hover-pointer", r.hover("#cursor-pointer"))
+			r.step("hover-text", r.hover("#cursor-text"))
 			r.step("hover-right-edge", func() error {
 				w, err := r.window("main")
 				if err != nil {
@@ -293,6 +293,9 @@ func scenarios() []scenario {
 		{name: "file-drop", title: "Dropping a file from another app", do: fileDrop},
 		{name: "tray", title: "Tray icon click and menu", blocked: noTray, do: tray},
 		{name: "dpi", title: "Moving across a DPI change", blocked: noDPIChange, do: dpi},
+		{name: "dpi-two-displays", title: "Moving a window between two displays with different scales",
+			windows: []map[string]any{mainWindow(map[string]any{"width": 640, "height": 480})},
+			blocked: noTwoDisplays, do: dpiTwoDisplays},
 	}
 	if mac {
 		list = append(list,
@@ -581,4 +584,96 @@ func noDPIChange(r *run) error {
 	}
 	time.Sleep(2 * time.Second)
 	return nil
+}
+
+type displayRect struct{ X, Y, W, H float64 }
+
+func noTwoDisplays(_ *run) error {
+	_, _, restore, err := addSecondDisplay()
+	if restore != nil {
+		_ = restore()
+	}
+	if err != nil {
+		return err
+	}
+	time.Sleep(2 * time.Second)
+	return nil
+}
+
+func (r *run) dragTitleTo(name string, edgeX, targetX func() float64) {
+	var end point
+	r.step(name+"-held", func() error {
+		w, err := r.window("main")
+		if err != nil {
+			return err
+		}
+		start := point{w.Frame.X + w.Frame.W/2, w.Frame.Y + 14}
+		end = point{targetX(), start.Y}
+		if err := r.press(start); err != nil {
+			return err
+		}
+		dir := 1.0
+		if end.X < start.X {
+			dir = -1.0
+		}
+		// Small first move + pause lets AppKit enter its drag loop cleanly so
+		// the first move event lands at a repeatable offset.
+		first := start.X + dir*20
+		if err := r.in.Drag(osinput.Left, first, start.Y); err != nil {
+			return err
+		}
+		time.Sleep(250 * time.Millisecond)
+		// Pause before and after crossing the display edge so both bursts'
+		// boundary move events settle deterministically around scale-change.
+		edge := edgeX()
+		beforeEdge := edge - dir*100
+		afterEdge := edge + dir*100
+		if (dir > 0 && first < beforeEdge && afterEdge < end.X) || (dir < 0 && first > beforeEdge && afterEdge > end.X) {
+			if err := osinput.Path(r.in, osinput.Left, first, start.Y, beforeEdge, start.Y, 12, 25*time.Millisecond); err != nil {
+				return err
+			}
+			time.Sleep(250 * time.Millisecond)
+			if err := r.in.Drag(osinput.Left, afterEdge, start.Y); err != nil {
+				return err
+			}
+			time.Sleep(250 * time.Millisecond)
+			if err := osinput.Path(r.in, osinput.Left, afterEdge, start.Y, end.X, end.Y, 12, 25*time.Millisecond); err != nil {
+				return err
+			}
+			time.Sleep(150 * time.Millisecond)
+			return nil
+		}
+		return osinput.Path(r.in, osinput.Left, first, start.Y, end.X, end.Y, 25, 25*time.Millisecond)
+	})
+	r.step(name+"-released", func() error { return r.in.Up(osinput.Left, end.X, end.Y) })
+}
+
+func dpiTwoDisplays(r *run) {
+	r.step("place", r.windowCall("main", "setPosition", map[string]any{"logicalPosition": startPosition()}))
+	r.step("activate", func() error {
+		p, err := r.at("main", point{320, 200})
+		if err != nil {
+			return err
+		}
+		return r.clickAt(p, 1)
+	})
+	var realDisp, virtDisp displayRect
+	r.step("add-display", func() error {
+		var restore func() error
+		var err error
+		realDisp, virtDisp, restore, err = addSecondDisplay()
+		if restore != nil {
+			r.undo.push("the second display", restore)
+		}
+		return err
+	})
+	r.step("api-to-scale-2", func() error {
+		return r.windowCall("main", "setPosition", map[string]any{"logicalPosition": []float64{virtDisp.X + 80, virtDisp.Y + 60}})()
+	})
+	r.step("api-to-scale-1", func() error {
+		return r.windowCall("main", "setPosition", map[string]any{"logicalPosition": []float64{realDisp.X + 60, realDisp.Y + 40}})()
+	})
+	r.dragTitleTo("drag-to-scale-2", func() float64 { return virtDisp.X }, func() float64 { return virtDisp.X + virtDisp.W/2 })
+	r.dragTitleTo("drag-to-scale-1", func() float64 { return virtDisp.X }, func() float64 { return realDisp.X + realDisp.W/2 })
+	r.step("remove-display", r.undo.pop)
 }
