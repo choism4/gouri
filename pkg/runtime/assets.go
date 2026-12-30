@@ -4,9 +4,7 @@ package runtime
 
 import (
 	"slices"
-	"sync"
 
-	"github.com/choism4/gouri/internal/buildmode"
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauri/protocol"
 	"github.com/choism4/gouri/internal/port/tauriutils"
@@ -30,62 +28,15 @@ type AssetResolver interface {
 	Iter() []AssetEntry
 }
 
-type assetResolver struct {
-	tauri.AssetResolver
-	encoding *assetEncoding
-}
-
-type assetEncoding struct {
-	encode func([]byte) ([]byte, error)
-	once   sync.Once
-	files  []AssetEntry
-}
-
-// WithAssetEncoder supplies the storage format for AssetResolver.Iter.
-// Migration registers assetbrotli.Encode for Rust asset iterators using
-// Tauri's compression feature. Encoding errors omit the affected entry.
-func WithAssetEncoder(encode func([]byte) ([]byte, error)) AppOption {
-	return func(o *AppOptions) {
-		if encode != nil {
-			WithState(&assetEncoding{encode: encode})(o)
-		}
-	}
-}
+type assetResolver struct{ tauri.AssetResolver }
 
 func (a appHandle) AssetResolver() AssetResolver {
-	r := assetResolver{AssetResolver: a.AppHandle.AssetResolver()}
-	if e, ok := tauri.TryState[*assetEncoding](a.AppHandle); ok {
-		r.encoding = *e.Get()
-	}
-	return r
+	return assetResolver{a.AppHandle.AssetResolver()}
 }
 
-func (r assetResolver) encoded() []AssetEntry {
-	files := r.AssetResolver.Iter()
-	out := make([]AssetEntry, 0, len(files))
-	for _, file := range files {
-		data, err := r.encoding.encode(slices.Clone(file.Data))
-		if err == nil {
-			out = append(out, AssetEntry{Key: file.Key, Data: slices.Clone(data)})
-		}
-	}
-	return out
-}
+func (r assetResolver) Iter() []AssetEntry { return cloneEntries(r.AssetResolver.Iter()) }
 
-func (r assetResolver) Iter() []AssetEntry {
-	var files []AssetEntry
-	switch {
-	case r.encoding == nil:
-		files = r.AssetResolver.Iter()
-	case buildmode.Production():
-		// Packaged assets are immutable. Encode lazily once per application,
-		// without retaining any extra bytes in applications that never iterate.
-		e := r.encoding
-		e.once.Do(func() { e.files = r.encoded() })
-		files = e.files
-	default:
-		return r.encoded()
-	}
+func cloneEntries(files []AssetEntry) []AssetEntry {
 	out := make([]AssetEntry, len(files))
 	for i, file := range files {
 		out[i] = AssetEntry{Key: file.Key, Data: slices.Clone(file.Data)}

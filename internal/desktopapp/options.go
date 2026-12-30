@@ -23,6 +23,12 @@ import (
 // RouterFunc takes a raw IPC message of a page and returns the JavaScript that answers it.
 type RouterFunc func(ctx context.Context, raw []byte) (evalJS string, err error)
 
+// WithContextAssets applies after the packaged files have been attached to
+// the native context and before any plugin, window or asset request.
+func WithContextAssets(install func(*tauri.Context) error) Option {
+	return func(a *App) { a.set.contextAssets = install }
+}
+
 // WithState adds a Builder.manage call before plugin setup and startup.
 func WithState[T any](value T) Option {
 	return func(a *App) {

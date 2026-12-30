@@ -271,25 +271,63 @@ func (p translatedPlugin) registration(c crate, setup pluginSetup, locked string
 }
 
 var (
-	resolverName = regexp.MustCompile(`\b(?:asset_resolver|AssetResolver)\b`)
-	iteratorCall = regexp.MustCompile(`(?:\.|::)\s*iter\s*\(`)
+	resolverName        = regexp.MustCompile(`\b(?:asset_resolver|AssetResolver)\b|\btauri\s*::\s*Assets\b`)
+	iteratorCall        = regexp.MustCompile(`(?:\.|::)\s*iter\s*\(`)
+	assetContextBinding = regexp.MustCompile(`\blet\s+(?:mut\s+)?([a-zA-Z_]\w*)\s*(?::[^=;]+)?=\s*(?:(?:::)?tauri\s*::\s*)?generate_context\s*!`)
+	assetContextParam   = regexp.MustCompile(`\b([a-zA-Z_]\w*)\s*:\s*(?:&\s*(?:mut\s+)?)?(?:::)?tauri\s*::\s*Context\b`)
+	assetContextUse     = regexp.MustCompile(`\b([a-zA-Z_]\w*)\s*\.\s*(set_assets\s*\(|assets\b)`)
+	assetSetter         = regexp.MustCompile(`\btauri\s*::\s*Context\s*::\s*set_assets\s*\(`)
+	assetMacro          = regexp.MustCompile(`\bgenerate_context\s*!\s*\(`)
+	assetArgument       = regexp.MustCompile(`^assets\s*=`)
 )
 
-// Only backends that enumerate the stored assets need the optional
-// encoder. Get and get_for_scheme return decoded bytes.
-func usesAssetIterator(rust string) bool {
-	if !strings.Contains(rust, "asset_resolver") && !strings.Contains(rust, "AssetResolver") {
-		return false
+// Keep custom store diagnostics separate from compression. A backend can
+// replace a page without ever enumerating the stored representation.
+func assetUsage(rust string) (iterate, replace bool) {
+	if !strings.Contains(rust, "asset") && !strings.Contains(rust, "Asset") {
+		return false, false
 	}
 	code := maskRustLiterals(stripRustCommentsPreserveLines(rust))
-	return resolverName.MatchString(code) && iteratorCall.MatchString(code)
+	store := resolverName.MatchString(code)
+	replace = assetSetter.MatchString(code)
+	bindings := map[string]bool{}
+	for _, pattern := range []*regexp.Regexp{assetContextBinding, assetContextParam} {
+		for _, m := range pattern.FindAllStringSubmatch(code, -1) {
+			bindings[m[1]] = true
+		}
+	}
+	for _, indices := range assetContextUse.FindAllStringSubmatchIndex(code, -1) {
+		if !bindings[code[indices[2]:indices[3]]] {
+			continue
+		}
+		store = true
+		rest := strings.TrimSpace(code[indices[1]:])
+		if strings.HasPrefix(code[indices[4]:indices[5]], "set_assets") || strings.HasPrefix(rest, "=") && !strings.HasPrefix(rest, "==") {
+			replace = true
+		}
+	}
+	for _, m := range assetMacro.FindAllStringIndex(code, -1) {
+		args, end := setupArguments(code, m[1]-1)
+		if end == 0 {
+			continue
+		}
+		for _, arg := range splitTopLevel(args, ',') {
+			if assetArgument.MatchString(strings.TrimSpace(arg)) {
+				replace = true
+			}
+		}
+	}
+	return (store || replace) && iteratorCall.MatchString(code), replace
 }
 
 // Keep one registration per distinct call in main.go. Iterate in plugin
 // order so single-instance still runs before any other plugin on every OS.
 func tauriPluginBlock(member cargoMember, configs map[string]core.Config, rust string, builders pluginSetups, http map[cargoTarget][]string, local ...*sourcePlugin) (names, warnings []string, code pluginCode) {
 	variants := make(map[string][]pluginVariant)
-	assetIterator := usesAssetIterator(rust)
+	assetIterator, customAssets := assetUsage(rust)
+	if customAssets {
+		warnings = append(warnings, "port the custom Tauri asset store with gourirt.WithAssets(...) before gourirt.NewApp in main.go. Keep the previous store for any fallback, including iteration and page CSP hashes")
+	}
 	var compressed []cargoTarget
 	n := 0
 	for _, platform := range tauriPlatforms {

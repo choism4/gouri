@@ -1572,6 +1572,43 @@ is hidden in an external dependency or added later in Go, register that
 option when you need compressed entries. Encoding uses Brotli quality 2
 in development and 9 in a production build. Use `Get` for decoded contents.
 
+### Replacing packaged assets
+
+For a Rust `Context::set_assets` call, a direct assignment to
+`context.assets` or a custom `generate_context!(assets = ...)`, port the
+store to Go and register it before `gourirt.NewApp(opts...)`. For example,
+a backend can serve a generated file and delegate all other reads to the
+bundled frontend.
+
+```go
+type workspace struct{ gourirt.Assets }
+
+func (w workspace) Get(key gourirt.AssetKey) ([]byte, bool) {
+    if key.String() == "/workspace.txt" {
+        return []byte("My workspace"), true
+    }
+    return w.Assets.Get(key)
+}
+
+// In main, before NewApp
+opts = append(opts, gourirt.WithAssets(func(previous gourirt.Assets) gourirt.Assets {
+    return workspace{Assets: previous}
+}))
+```
+
+The runtime calls each factory in registration order with the previous
+store. Return a store implementing all three methods for a complete
+replacement. The example inherits `Iter()` and `CspHashes(key)`, so the
+generated file is readable but absent from the list of stored files.
+Override those methods if the Rust provider also changes that list or
+the page's CSP hashes. A custom `Iter` controls its own bytes. The
+encoder above only applies to the original bundled files.
+
+Only the final store's optional `Setup(gourirt.AppHandle)` method runs.
+It runs after configured windows have been created and before the app's
+setup hook. Files may be requested before then. Store methods must be
+safe to call concurrently. Keep returned slices immutable.
+
 ### Finding existing data from a Go command
 
 Use `app.Path().AppDataDir()`, `app.Path().AppConfigDir()` and the other

@@ -17,14 +17,17 @@ import (
 
 func assetHandle(t *testing.T, files map[string][]byte, encode func([]byte) ([]byte, error)) AppHandle {
 	t.Helper()
-	app, err := tauri.AdapterBuilderForTest(&runtimetest.Fake{}).Build(&tauri.Context{HostCreatesWindows: true, Assets: tauriutils.NewEmbeddedAssets(files, nil, nil)})
+	ctx := &tauri.Context{HostCreatesWindows: true, Assets: tauriutils.NewEmbeddedAssets(files, nil, nil)}
+	if encode != nil {
+		if err := collectOptions(WithAssetEncoder(encode)).Assets.install(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	app, err := tauri.AdapterBuilderForTest(&runtimetest.Fake{}).Build(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { app.Close() })
-	if encode != nil && !tauri.Manage(app.Handle(), &assetEncoding{encode: encode}) {
-		t.Fatal("cannot register encoder")
-	}
 	return appHandle{app.Handle()}
 }
 
@@ -90,11 +93,11 @@ func TestAssetEncoding(t *testing.T) {
 	}
 	var opts AppOptions
 	WithAssetEncoder(nil)(&opts)
-	if len(opts.States) != 0 {
+	if opts.Assets.encode != nil {
 		t.Fatal("nil encoder registered")
 	}
 	WithAssetEncoder(encode)(&opts)
-	if len(opts.States) != 1 {
+	if opts.Assets.encode == nil {
 		t.Fatal("missing encoder")
 	}
 }

@@ -53,6 +53,8 @@ var _ core.App = (*App)(nil)
 type settings struct {
 	capabilityRouter *ipc.Router
 
+	contextAssets func(*tauri.Context) error
+
 	startup      Startup
 	editMetadata func(*desktopadapter.AppMetadata)
 	uriSchemes   map[string]tauri.AsyncProtocol
@@ -301,7 +303,16 @@ func (a *App) options(serve Serve) (desktopadapter.Options, error) {
 					return nil, err
 				}
 				scripts = append(append([]string(nil), served.InitScripts...), scripts...)
-				return served.Connect(b, c, app)
+				b, err = served.Connect(b, c, app)
+				if err != nil {
+					return nil, err
+				}
+				if a.set.contextAssets != nil {
+					if err := a.set.contextAssets(c); err != nil {
+						return nil, err
+					}
+				}
+				return b, nil
 			},
 		},
 		IPC: func(b *tauri.Builder, c *tauri.Context, _ func(string) (desktopadapter.IPCAccess, error)) (*tauri.Builder, error) {

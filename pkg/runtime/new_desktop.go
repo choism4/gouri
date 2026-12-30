@@ -36,6 +36,9 @@ func windowByLabel(app core.App, label string) core.Window {
 
 func platformOptions(opts AppOptions) []desktopapp.Option {
 	var out []desktopapp.Option
+	if opts.Assets.encode != nil || len(opts.Assets.layers) > 0 {
+		out = append(out, desktopapp.WithContextAssets(opts.Assets.install))
+	}
 	if opts.EditMetadata != nil {
 		out = append(out, desktopapp.WithAppMetadata(opts.EditMetadata))
 	}

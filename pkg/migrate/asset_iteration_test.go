@@ -53,3 +53,30 @@ fn f(){let _=r#"h.asset_resolver().iter()"#;}`, false, false},
 		})
 	}
 }
+
+func TestMigrateCustomAssetStore(t *testing.T) {
+	const deps = `[dependencies]
+tauri="2"`
+	for _, tc := range []struct {
+		name, src    string
+		warn, encode bool
+	}{
+		{"replaced", `fn main(){let mut c=tauri::generate_context!();let previous=c.set_assets(Box::new(Files));previous.iter();tauri::Builder::default().run(c).unwrap();}`, true, true},
+		{"field", `fn f(c:&mut tauri::Context<tauri::Wry>){c.assets = Box::new(Files);}`, true, false},
+		{"macro", `fn main(){tauri::Builder::default().run(tauri::generate_context!(assets = Files{})).unwrap();}`, true, false},
+		{"macro with path", `fn main(){let c=tauri::generate_context!("tauri.conf.json", assets=load());}`, true, false},
+		{"access", `fn count(c:&tauri::Context<tauri::Wry>){c.assets().iter().count();}`, false, true},
+		{"assets trait", `fn count(a:&dyn tauri::Assets<tauri::Wry>){a.iter().count();}`, false, true},
+		{"comment", `// ctx.set_assets(Box::new(Other));
+fn main(){let note="tauri::generate_context!(assets = fake)";}`, false, false},
+		{"other", `fn main(){let mut page=other::Context::new();page.set_assets(make());page.assets().iter();}`, false, false},
+		{"other field", `fn main(){let _c=tauri::generate_context!();if settings.assets == 0 {return}}`, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			report, main := pluginApp(t, `{"identifier":"org.example.app","productName":"App"}`, deps, tc.src)
+			if strings.Contains(strings.Join(report.Warnings, " "), "gourirt.WithAssets(") != tc.warn || strings.Contains(main, "gourirt.WithAssetEncoder(") != tc.encode {
+				t.Fatalf("store warning or iteration: %v", report.Warnings)
+			}
+		})
+	}
+}

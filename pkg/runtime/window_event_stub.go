@@ -11,6 +11,9 @@ type ChannelInterceptor struct{}
 // DesktopStartup applies only to desktop webviews.
 type DesktopStartup struct{}
 
+// AssetOptions applies only to desktop webviews.
+type AssetOptions struct{}
+
 // AppMetadata is available on the desktop.
 type AppMetadata struct{}
 
