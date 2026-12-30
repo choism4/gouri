@@ -760,3 +760,52 @@ func TestShortcutEventOptions(t *testing.T) {
 		t.Fatal("nil callback kept the earlier handler")
 	}
 }
+
+func TestNativeWindowStateFilenames(t *testing.T) {
+	dir := t.TempDir()
+	for _, tc := range []struct {
+		name     string
+		opts     []WindowStateOption
+		filename string
+		saveErr  bool
+	}{
+		{"unset", nil, ".window-state.json", false},
+		{"empty", []WindowStateOption{StateFilename("")}, "", true},
+		{"replace", []WindowStateOption{StateFilename("old.json"), StateFilename("")}, "", true},
+		{"absolute", []WindowStateOption{StateFilename(filepath.Join(dir, "배치 화면.json"))}, filepath.Join(dir, "배치 화면.json"), false},
+		{"parent absent", []WindowStateOption{StateFilename("missing/panes.json")}, "missing/panes.json", true},
+		{"trailing separator", []WindowStateOption{StateFilename("panes.json/")}, "panes.json/", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			config := t.TempDir()
+			app, err := buildWithDirectory(t, nil, config, WindowState(tc.opts...))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got, err := WindowStateFilename(app); err != nil || got != tc.filename {
+				t.Fatalf("filename %q, %v", got, err)
+			}
+			err = SaveWindowState(app, StateSize)
+			if tc.saveErr {
+				if err == nil || strings.Contains(err.Error(), config) || !strings.Contains(err.Error(), "(os error ") {
+					t.Fatalf("expected native IO error, got %v", err)
+				}
+				if _, err := os.Stat(filepath.Join(config, ".window-state.json")); !os.IsNotExist(err) {
+					t.Fatal("wrote default file despite custom name")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			saved := tc.filename
+			if !filepath.IsAbs(saved) {
+				saved = filepath.Join(config, saved)
+			}
+			data, err := os.ReadFile(saved)
+			if err != nil || !json.Valid(data) {
+				t.Fatalf("saved window state: %s, %v", data, err)
+			}
+		})
+	}
+}

@@ -334,3 +334,43 @@ func TestWindowEventDuringStateRead(t *testing.T) {
 		t.Fatalf("after move and resize: %+v, %v", got, err)
 	}
 }
+
+func TestWindowStatePathWithParentComponents(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows resolves parent components before following a directory symlink")
+	}
+	config := t.TempDir()
+	root := t.TempDir()
+	child := filepath.Join(root, "child")
+	if err := os.Mkdir(child, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(child, filepath.Join(config, "redirect")); err != nil {
+		t.Fatal(err)
+	}
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	ctx := &tauri.Context{}
+	ctx.Config.App.AppDirectoriesOverride = &tauriutils.AppDirectoriesOverride{IsDirectories: true, Directories: tauriutils.AppDirectoryOverrides{Config: &config}}
+	app, err := tauri.AdapterBuilderForTest(&runtimetest.Fake{}).Build(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Close()
+	const name = "redirect/../layout.json"
+	state := map[string]WindowState{"editor": {Width: 708, Height: 400, X: 141, Y: 45}}
+	ps := &pluginState{filename: name, stateFlags: FlagAll}
+	if err := saveWindowState(app.Handle(), ps, &windowStateCache{states: state}, FlagAll); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(root, "layout.json")
+	if _, err := os.Stat(path); err != nil {
+		t.Fatal(err)
+	}
+	for _, filename := range []string{path, name} {
+		got, err := loadSavedWindowStates(app.Handle(), filename)
+		if err != nil || got["editor"] != state["editor"] {
+			t.Errorf("load %q: %#v, %v", filename, got, err)
+		}
+	}
+}

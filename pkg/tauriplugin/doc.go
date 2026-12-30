@@ -131,7 +131,7 @@ type (
 	webSocketOptions   struct{ TLS *tls.Config }
 	windowStateOptions struct {
 		flags    *StateFlags
-		filename string
+		filename *string
 		denied   []string
 		skipped  []string
 		filter   func(label string) bool
@@ -263,9 +263,10 @@ func SaveOnly(flags StateFlags) WindowStateOption {
 	return func(o *windowStateOptions) { o.flags = &flags }
 }
 
-// StateFilename replaces ".window-state.json", the name of the file in the configuration folder of the application.
+// StateFilename replaces ".window-state.json". Relative paths are resolved
+// from the app configuration directory. An explicit empty name is preserved.
 func StateFilename(name string) WindowStateOption {
-	return func(o *windowStateOptions) { o.filename = name }
+	return func(o *windowStateOptions) { o.filename = &name }
 }
 
 // WithoutWindows names windows whose state is neither saved nor restored.

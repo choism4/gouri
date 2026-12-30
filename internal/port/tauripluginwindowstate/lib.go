@@ -13,11 +13,12 @@ import (
 	"fmt"
 	"maps"
 	"os"
-	"path/filepath"
 	"runtime"
 	"sync"
 
 	"github.com/choism4/gouri/internal/port/dpi"
+	"github.com/choism4/gouri/internal/port/rustio"
+	"github.com/choism4/gouri/internal/port/rustpath"
 	"github.com/choism4/gouri/internal/port/semver"
 	"github.com/choism4/gouri/internal/port/serdejson"
 	"github.com/choism4/gouri/internal/port/tauri"
@@ -207,7 +208,7 @@ func saveWindowState(app *tauri.AppHandle, ps *pluginState, cache *windowStateCa
 	if err != nil {
 		return err
 	}
-	statePath := filepath.Join(appDir, ps.filename)
+	statePath := rustpath.Host.Join(appDir, ps.filename)
 	windows := app.WebviewWindows()
 
 	for label := range cache.snapshot() {
@@ -234,13 +235,13 @@ func saveWindowState(app *tauri.AppHandle, ps *pluginState, cache *windowStateCa
 	cache.write.Lock()
 	defer cache.write.Unlock()
 	if err := os.MkdirAll(appDir, 0o755); err != nil {
-		return err
+		return rustio.Error(err)
 	}
 	data, err := json.MarshalIndent(cache.snapshot(), "", "  ")
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(statePath, data, 0o644)
+	return rustio.Error(os.WriteFile(statePath, data, 0o644))
 }
 
 // restoreState mirrors WindowExt::restore_state.
@@ -473,7 +474,7 @@ type Builder struct {
 	skipInitialState map[string]struct{}
 	stateFlags       StateFlags
 	mapLabel         func(string) string
-	filename         string
+	filename         *string
 }
 
 // NewBuilder mirrors Builder::new.
@@ -491,7 +492,7 @@ func (b *Builder) WithStateFlags(flags StateFlags) *Builder {
 }
 
 func (b *Builder) WithFilename(filename string) *Builder {
-	b.filename = filename
+	b.filename = &filename
 	return b
 }
 
@@ -521,9 +522,9 @@ func (b *Builder) MapLabel(fn func(string) string) *Builder {
 // Build mirrors Builder::build.
 func (b *Builder) Build() *tauri.Plugin {
 	stateFlags := b.stateFlags
-	filename := b.filename
-	if filename == "" {
-		filename = DefaultFilename
+	filename := DefaultFilename
+	if b.filename != nil {
+		filename = *b.filename
 	}
 	ps := &pluginState{
 		stateFlags: stateFlags,
@@ -644,7 +645,7 @@ func loadSavedWindowStates(app *tauri.AppHandle, filename string) (map[string]Wi
 	if err != nil {
 		return nil, err
 	}
-	data, err := os.ReadFile(filepath.Join(appDir, filename))
+	data, err := os.ReadFile(rustpath.Host.Join(appDir, filename))
 	if err != nil {
 		return nil, err
 	}

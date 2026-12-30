@@ -302,7 +302,10 @@ func WebSocket(opts ...WebSocketOption) Plugin {
 // WindowState is tauri-plugin-window-state: each window opens where it was, and as large, when the application ended.
 func WindowState(opts ...WindowStateOption) Plugin {
 	o := collect(opts)
-	b := tauripluginwindowstate.NewBuilder().WithFilename(o.filename).WithDenylist(o.denied) // no name is the default one
+	b := tauripluginwindowstate.NewBuilder().WithDenylist(o.denied)
+	if o.filename != nil {
+		b.WithFilename(*o.filename)
+	}
 	if o.flags != nil {
 		b.WithStateFlags(tauripluginwindowstate.StateFlags(*o.flags))
 	}
