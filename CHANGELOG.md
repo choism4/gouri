@@ -4,6 +4,23 @@ All notable changes to Gouri are documented in this file.
 
 ## [Unreleased]
 
+## [v0.11.0] - 2026-12-30
+
+### Added
+
+- Port supported ready, resume, open, reopen and exit callbacks. Preserve window close, resize, drop, menu and tray actions in the application event loop.
+- Control the initialization scripts and invoke system from Go. Use supported Windows and Linux event loop options, development tools, macOS content recovery and typed window settings.
+- Work with browser profiles and cookies through the desktop handles. Handle webview permission requests with a fallback to the application.
+
+### Changed
+
+- Update mocks for the expanded app and webview interfaces. `Webview.CookiesForURL` now accepts a URL string in place of the internal URL type.
+
+### Fixed
+
+- Route channel responses, interceptors and completion to the originating webview. Keep native listener targets separate when a window is closed and its label is reused.
+- Respect the selected Tauri version when cleaning up application resources before exit.
+
 ## [v0.10.0] - 2026-12-30
 
 ### Added

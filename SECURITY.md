@@ -4,7 +4,8 @@
 
 | Version | Supported |
 | --- | --- |
-| `v0.10.x` (`main`) | Yes |
+| `v0.11.x` (`main`) | Yes |
+| `v0.10.x` | Yes |
 | `v0.9.x` | Yes |
 | `v0.8.x` | Yes |
 | `v0.7.x` | No. Update to `v0.8.0` for the Windows installer protection in `pkg/plugin/updater` |
@@ -13,7 +14,7 @@
 | `v0.4.x` and earlier | No. Update to `v0.8.0`: these versions have known security problems |
 
 `go.mod` of your project names the Gouri version your application contains. To
-raise it, run `go get github.com/choism4/gouri@v0.10.0` in the project folder
+raise it, run `go get github.com/choism4/gouri@v0.11.0` in the project folder
 and build again. `go version -m <program>` shows the version in a finished program.
 See [CHANGELOG.md](CHANGELOG.md) for what an application has to change.
 
