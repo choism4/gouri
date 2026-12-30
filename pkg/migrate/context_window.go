@@ -3,7 +3,6 @@ package migrate
 import (
 	"fmt"
 	"regexp"
-	"strconv"
 	"strings"
 )
 
@@ -24,6 +23,11 @@ func (b *pluginBuilder) contextChanges(name, body, masked string) (contextEdits,
 	for pos < len(masked) {
 		start := skipSpacesAndNewlines(masked, pos)
 		if strings.HasPrefix(masked[start:], "if") {
+			if edit, n := b.contextSelectedWindow(body[start:], paths); n != 0 {
+				code.WriteString(edit)
+				pos = start + n
+				continue
+			}
 			if edit, n := b.contextEnvRoot(body[start:], paths); n != 0 {
 				code.WriteString(edit)
 				pos = start + n
@@ -77,7 +81,7 @@ func (b *pluginBuilder) contextChanges(name, body, masked string) (contextEdits,
 		field := contextWindow.FindStringSubmatch(path)
 		if alias != "" {
 			if _, exists := paths[alias]; exists || alias == "_" ||
-				path != ".package_info_mut()" && path != ".config_mut()" && path != ".config_mut().app" && (field == nil || field[2] != "") {
+				path != ".package_info_mut()" && path != ".config_mut()" && path != ".config_mut().app" && path != contextWindowsPath && (field == nil || field[2] != "") {
 				return contextEdits{}, 0, false
 			}
 			paths[alias] = path
@@ -97,8 +101,8 @@ func (b *pluginBuilder) contextChanges(name, body, masked string) (contextEdits,
 			if field[2] == "" {
 				return contextEdits{}, 0, false
 			}
-			index, err := strconv.ParseUint(strings.TrimSuffix(strings.ReplaceAll(field[1], "_", ""), "usize"), 10, 31)
-			if err != nil {
+			index, ok := contextWindowIndex(field[1])
+			if !ok {
 				return contextEdits{}, 0, false
 			}
 			change := b.contextWindowField(field[2], strings.TrimSpace(right))
@@ -136,8 +140,8 @@ func (b *pluginBuilder) contextWindowField(field, expr string) string {
 		assign := target + "=nil"
 		if !optional || expr != "None" {
 			if optional {
-				name, value, ok := b.call(expr)
-				if !ok || name != "Some" && name != "Option::Some" && name != "std::option::Option::Some" {
+				value, ok := b.someValue(expr)
+				if !ok {
 					return ""
 				}
 				expr = value

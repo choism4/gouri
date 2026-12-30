@@ -10,13 +10,8 @@ import (
 
 const contextDirectoriesPath = ".config_mut().app.app_directories_override"
 
-func (b *pluginBuilder) contextSome(expr string) (string, bool) {
-	name, inner, ok := b.call(strings.TrimSpace(expr))
-	return inner, ok && (name == "Some" || name == "Option::Some" || name == "std::option::Option::Some")
-}
-
 func (b *pluginBuilder) contextDirectoryVariant(expr string) (string, string) {
-	value, ok := b.contextSome(expr)
+	value, ok := b.someValue(strings.TrimSpace(expr))
 	if !ok {
 		return "", ""
 	}
@@ -95,7 +90,7 @@ func (b *pluginBuilder) contextDirectoryFields(arg string) (map[string]string, b
 		case "None", "Option::None", "std::option::Option::None":
 			continue
 		}
-		item, ok := b.contextSome(value)
+		item, ok := b.someValue(value)
 		if !ok {
 			return nil, false
 		}

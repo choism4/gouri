@@ -40,6 +40,22 @@ func TestDesktopContextWindows(t *testing.T) {
                 w.hidden_title=true;w.transparent=false;w.drag_drop_enabled=true;
                 w.create=true;w.incognito=true;w.accept_first_mouse=true;w.x=Some(-10.);w.y=None;`,
 			[]string{"Center = true", "VisibleOnAllWorkspaces = true", "Closable = &", "DragDropEnabled = &", "Y = nil"}},
+		{"optional first", start + `if let Some(w)=ctx.config_mut().app.windows.first_mut(){w.title="Front".into();w.width=822.;w.height=510.;}`, []string{`Title = "Start"`, "if len(cfg.App.Windows) > 0", "&cfg.App.Windows[0]", `Title = "Front"`, "822", "510"}},
+		{"optional next", `let cfg=ctx.config_mut();if let Some(win)=cfg.app.windows.get_mut(1_usize) {win.title="Child".into();win.resizable=false}` + start, []string{"if len(cfg.App.Windows) > 1", "&cfg.App.Windows[1]", `Title = "Child"`, `Title = "Start"`}},
+		{"optional last", `let list=&mut ctx.config_mut().app.windows; if let Some(w)=list.last_mut(){w.title="Notes".into();}`, []string{"if len(cfg.App.Windows) > 0", "&cfg.App.Windows[len(cfg.App.Windows)-1]", `Title = "Notes"`}},
+		{"optional label", `let app=&mut ctx.config_mut().app;
+         if let Some(active)=app.windows.iter_mut()
+             .find(|item| item.label=="secondary") {
+              active.title="Tools".into();active.min_width=Some(440.);
+         }`, []string{"range cfg.App.Windows", `window.Label != "secondary"`, `Title = "Tools"`, "440", "break"}},
+		{"reversed label", `if let Some(win)=ctx.config_mut().app.windows.iter_mut().find(|view| "notes" == view.label){win.title="Notes".into();}`, []string{`window.Label != "notes"`, `Title = "Notes"`}},
+		{"other search", start + `if let Some(w)=ctx.config_mut().app.windows.iter_mut().find(|it| other.label == "main"){w.title="First".into();}`, nil},
+		{"predicate", start + `if let Some(w)=ctx.config_mut().app.windows.iter_mut().find(|it| it.label != "main"){w.title="First".into();}`, nil},
+		{"fallback branch", start + `if let Some(w)=ctx.config_mut().app.windows.get_mut(0){w.visible=false;} else { recover(); }`, nil},
+		{"side effect", start + `if let Some(w)=ctx.config_mut().app.windows.first_mut(){w.title="Notes".into();launch(w);}`, nil},
+		{"wrong receiver", start + `if let Some(w)=ctx.config_mut().app.windows.first_mut(){other.title="Notes".into();}`, nil},
+		{"dynamic slot", start + `if let Some(w)=ctx.config_mut().app.windows.get_mut(which){w.visible=false;}`, nil},
+		{"unsupported guarded field", start + `if let Some(w)=ctx.config_mut().app.windows.first_mut(){w.title=get_title();}`, nil},
 		{"unknown value", start + `ctx.config_mut().app.windows[0].title=calculate();`, nil},
 		{"unknown index", start + `ctx.config_mut().app.windows[index].visible=true;`, nil},
 		{"unknown setting", start + `ctx.config_mut().app.security.csp=None;`, nil},
@@ -58,13 +74,16 @@ func TestDesktopContextWindows(t *testing.T) {
 			}
 			pos := strings.Index(main, "core.ParseConfigFS(")
 			for _, s := range append(tc.want, "app.Configure(cfg)", `.SetTitle("Later")`) {
-				i := strings.Index(main, s)
-				if i < pos && s != `.SetTitle("Later")` || i < 0 || warns {
+				if s == `.SetTitle("Later")` {
+					pos = 0
+				}
+				i := strings.Index(main[pos:], s)
+				if i < 0 || warns {
 					t.Fatalf("order or missing %q: %v", s, r.Warnings)
 				}
-				pos = i
+				pos += i + len(s)
 			}
-			if tc.name == "aliases" || tc.name == "flags" {
+			if tc.name == "aliases" || tc.name == "flags" || tc.name == "optional label" || tc.name == "optional first" {
 				vetGenerated(t, r.OutputDir)
 			}
 		})

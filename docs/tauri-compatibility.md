@@ -1106,9 +1106,13 @@ For a mutable context, fixed assignments to `config_mut().app.windows[i]`
 are applied after loading the target platform's configuration, before
 creating windows. This includes titles, visibility, logical sizes,
 minimum and maximum sizes, and common window flags. A local borrow such
-as `let w = &mut ctx.config_mut().app.windows[0];` works too. Port a
-conditional edit, computed index or helper that borrows the context as
-a group. The migration report points to the configuration step.
+as `let w = &mut ctx.config_mut().app.windows[0];` works too.
+For optional windows, `if let Some(w)` can use `first_mut()`, `last_mut()`,
+`get_mut(1)` or `iter_mut().find(|w| w.label == "main")`. A missing
+window skips the block. A match updates the first selected window,
+including a window reserved for later creation with `create: false`.
+Port a computed index, fallback branch or custom predicate as a group.
+The migration report points to the configuration step.
 
 Migration recognizes a direct `.build(…).expect(…).run(…)` chain
 and a built app bound to a local variable before `run` or `run_return`.
