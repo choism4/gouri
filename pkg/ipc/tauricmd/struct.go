@@ -46,8 +46,18 @@ func (f Field) missing() error {
 	// Rust's empty collections must remain [] and {} on the way back.
 	switch v.Kind() {
 	case reflect.String:
-		if f.Integer == "char" {
+		switch f.Integer {
+		case "char":
 			v.SetString("\x00")
+		case "NaiveDate":
+			v.SetString("1970-01-01")
+		case "NaiveTime":
+			v.SetString("00:00:00")
+		case "NaiveDateTime":
+			v.SetString("1970-01-01T00:00:00")
+		case "DateTimeUtc", "DateTimeFixedOffset", "DateTimeLocal":
+			// chrono defaults to the Unix epoch, expressed in the field's zone.
+			return f.decode("1970-01-01T00:00:00Z")
 		}
 	case reflect.Slice:
 		v.Set(reflect.MakeSlice(v.Type(), 0, 0))

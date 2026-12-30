@@ -622,7 +622,9 @@ a seconds field. `DateTime<Utc>` converts the instant to UTC,
 `DateTime<FixedOffset>` retains the offset and `DateTime<Local>` uses
 the host time zone. These rules apply to chrono's default serde
 representation. Go commands that construct their own replies should
-format the returned strings the same way.
+format the returned strings the same way. Missing fields with
+`#[serde(default)]` use the Unix epoch, expressed in the field's zone.
+For a naive date or time this is `1970-01-01` or `00:00:00`.
 
 A field annotated with `#[serde(with = "chrono::serde::ts_milliseconds")]`
 uses an `int64` count of milliseconds since the Unix epoch. The bindings

@@ -135,6 +135,9 @@ func TestChronoTimestampFieldAdapters(t *testing.T) {
    #[serde(with="millis")] millis:DateTime<Utc>,
    #[serde(with="chrono::serde::ts_microseconds_option")] micros:Option<DateTime<Utc>>,
    #[serde(default,with="chrono::naive::serde::ts_nanoseconds_option")] nanos:Option<NaiveDateTime>,
+   #[serde(serialize_with="millis::serialize",deserialize_with="millis::deserialize")] pair:DateTime<Utc>,
+   #[serde(serialize_with="millis::serialize",deserialize_with="custom::deserialize")] mixed:DateTime<Utc>,
+   #[serde(serialize_with="millis::serialize")] outgoing:DateTime<Utc>,
    #[serde(with="calendar::ts_seconds")] other:DateTime<Utc>,
    day:chrono::NaiveDate,
  }
@@ -142,10 +145,10 @@ func TestChronoTimestampFieldAdapters(t *testing.T) {
  `, false)
 	plan := normalizeCodegenInputs(scan.Structs, scan.Enums, scan.TypeAliases, scan.Commands, true)
 	plan.useSequenceTypes()
-	if len(plan.structs) != 1 || len(plan.structs[0].Fields) != 6 {
+	if len(plan.structs) != 1 || len(plan.structs[0].Fields) != 9 {
 		t.Fatalf("packet: %+v", scan.Warnings)
 	}
-	for i, want := range []string{"int64/ts_seconds", "int64/ts_milliseconds", "*int64/ts_microseconds", "*int64/naive_ts_nanoseconds", "string/DateTimeUtc", "string/NaiveDate"} {
+	for i, want := range []string{"int64/ts_seconds", "int64/ts_milliseconds", "*int64/ts_microseconds", "*int64/naive_ts_nanoseconds", "int64/ts_milliseconds", "string/DateTimeUtc", "string/DateTimeUtc", "string/DateTimeUtc", "string/NaiveDate"} {
 		f := plan.structs[0].Fields[i]
 		if got := f.GoType + "/" + plan.fieldHint(f); got != want {
 			t.Errorf("%s got %s, want %s", f.GoName, got, want)

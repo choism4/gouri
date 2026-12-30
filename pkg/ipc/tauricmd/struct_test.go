@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestStructDefaultAndAlias(t *testing.T) {
@@ -149,6 +150,24 @@ func TestOptionWithCustomDeserializer(t *testing.T) {
 		}
 		if result != tc.want {
 			t.Errorf("%+v got %q", tc, result)
+		}
+	}
+}
+
+func TestStructChronoDefaults(t *testing.T) {
+	for hint, want := range map[string]string{
+		"NaiveDate": "1970-01-01", "NaiveTime": "00:00:00", "NaiveDateTime": "1970-01-01T00:00:00",
+		"DateTimeUtc": "1970-01-01T00:00:00Z", "DateTimeFixedOffset": "1970-01-01T00:00:00Z",
+		"DateTimeLocal": time.Unix(0, 0).Local().Format(time.RFC3339),
+		"char":          "\x00", "": "",
+	} {
+		for _, data := range []string{"{}", "[]"} {
+			var got string
+			var ptr *string
+			err := DecodeStruct([]byte(data), "Packet", false, Field{Name: "at", Dest: &got, Default: true, Integer: hint}, Field{Name: "maybe", Dest: &ptr, Default: true, Integer: hint})
+			if err != nil || got != want || ptr != nil {
+				t.Errorf("%s %s: %q %v %v, want %q and nil", hint, data, got, ptr, err, want)
+			}
 		}
 	}
 }

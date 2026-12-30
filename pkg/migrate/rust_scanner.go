@@ -766,7 +766,7 @@ func parseStructFields(body string, structRenameAll serdeRename, skipNone, posit
 		}
 
 		var renameOverride serdeRename
-		var skipIf, defaultFunc, serdeModule string
+		var skipIf, defaultFunc, serdeModule, serializer, deserializer string
 		var aliases, cfg []string
 		var hasDefault bool
 		var skipped, always, skipOut, skipIn, flatten, customOutput bool
@@ -804,10 +804,17 @@ func parseStructFields(body string, structRenameAll serdeRename, skipNone, posit
 					skipOut = true
 				case "skip_deserializing":
 					skipIn = true
-				case "with", "serialize_with":
+				case "with":
 					customOutput = true
-					if strings.TrimSpace(key) == "with" {
-						serdeModule = value
+					serdeModule = value
+				case "serialize_with":
+					customOutput = true
+					if mod, ok := strings.CutSuffix(value, "::serialize"); ok {
+						serializer = mod
+					}
+				case "deserialize_with":
+					if mod, ok := strings.CutSuffix(value, "::deserialize"); ok {
+						deserializer = mod
 					}
 				case "flatten":
 					flatten = true
@@ -815,6 +822,10 @@ func parseStructFields(body string, structRenameAll serdeRename, skipNone, posit
 					skipIf = value
 				}
 			}
+		}
+		// A matching pair is equivalent to #[serde(with = "...")].
+		if serdeModule == "" && serializer == deserializer {
+			serdeModule = serializer
 		}
 		if skipNone && !always && skipIf == "" && isRustOptionType(rustType) {
 			skipIf = "Option::is_none"
