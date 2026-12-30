@@ -311,3 +311,46 @@ func TestWindowStateInSetup(t *testing.T) {
 		})
 	}
 }
+
+func TestWindowStateLocalFlags(t *testing.T) {
+	const header = `use tauri_plugin_window_state::{Builder as Layout,StateFlags as F};
+ fn main(){`
+	const end = `tauri::Builder::default().plugin(Layout::new().with_filename("local.json").with_state_flags(flags).build()).run(tauri::generate_context!()).unwrap();}`
+	for _, tc := range []struct{ name, stmt, want string }{
+		{"mask", `let flags=F::SIZE|F::POSITION;`, `StateSize|StatePosition`},
+		{"typed", `let flags:F=F::SIZE;`, `StateSize`},
+		{"insert", `let mut flags=F::POSITION;flags|=F::SIZE;`, `mask|=StateSize`},
+		{"subtract", `let mut flags=F::all();flags-=F::VISIBLE|F::FULLSCREEN;`, `mask&^=(StateVisible|StateFullscreen)`},
+		{"alternate", `let mut flags=F::POSITION;flags^=F::SIZE;`, `mask^=StateSize`},
+		{"intersect", `let mut flags=F::all();flags&=F::SIZE;`, `mask&=StateSize`},
+		{"set", `let mut flags=F::all();flags.set(F::MAXIMIZED,false);`, `mask&^=StateMaximized`},
+		{"set multiple", `let mut flags=F::empty();flags.set(F::POSITION|F::SIZE,true);`, `mask|=(StatePosition|StateSize)`},
+		{"target", `let flags=F::SIZE;#[cfg(target_os="windows")]let flags=flags|F::POSITION;`, `ifruntime.GOOS=="windows"{mask=(mask|StatePosition)}`},
+		{"other local", `let mut flags=F::all();let name="flags";flags.remove(F::VISIBLE);`, `mask&^=StateVisible`},
+		{"missing initializer", `#[cfg(target_os="windows")]let flags=F::SIZE;`, ""},
+		{"bad update", `let mut flags=F::all();flags-=dynamic();`, ""},
+		{"borrowed", `let mut flags=F::all();change(&mut flags);`, ""},
+		{"condition", `let mut flags=F::all();flags.set(F::POSITION,enabled());`, ""},
+		{"unknown value", `let flags=other::F::all();`, ""},
+		{"conditional update", `let mut flags=F::all();if ok(){flags.remove(F::SIZE);}`, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r, main := pluginApp(t, setupActionsConfig, windowCargo, header+tc.stmt+end)
+			checkWindowWarnings(t, r, tc.want == "")
+			if tc.want == "" {
+				if strings.Contains(main, "tauriplugin.SaveOnly(") || strings.Contains(main, "tauriplugin.StateFilename(") {
+					t.Error("partially resolved layout")
+				}
+				return
+			}
+			code := strings.ReplaceAll(strings.Join(strings.Fields(main), ""), "tauriplugin.", "")
+			if !strings.Contains(code, tc.want) || !strings.Contains(code, `StateFilename("local.json")`) {
+				t.Errorf("missing %q in local flag setup", tc.want)
+			}
+			switch tc.name {
+			case "target", "set", "subtract":
+				vetGenerated(t, r.OutputDir)
+			}
+		})
+	}
+}

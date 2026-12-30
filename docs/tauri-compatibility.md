@@ -519,8 +519,9 @@ restore is skipped. It resolves simple constants and target-specific flags
 at build time. Static flags can use bitwise operators, `union`, `difference`,
 `intersection`, `symmetric_difference` and `complement`. Numeric
 `from_bits_truncate` and `from_bits_retain` values are supported. In a
-zero-argument flag function one local mask can be updated with `insert`,
-`remove` and `toggle`, including per-target updates.
+zero-argument flag function or before the plugin builder, one local mask
+can be updated with `insert`, `remove`, `toggle`, `set` with a fixed boolean,
+and bitwise assignments. The translator preserves per-target updates.
 
 A `map_label` closure can group related windows in a single
 profile. For example, `|s| s.split('-').next().unwrap_or(s)` maps both

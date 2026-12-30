@@ -23,6 +23,12 @@ type stateFlagParser struct {
 
 func (b *pluginBuilder) flags(expr string) string {
 	p := stateFlagParser{symbols: &b.symbols, stack: make(map[*defaultItem]bool)}
+	expr = strings.TrimSpace(expr)
+	if b.prefix != "" && isCleanRustIdent(expr) {
+		if value, found := p.local(b.scope, b.prefix, expr); found {
+			return value
+		}
+	}
 	return p.parse(b.scope, expr, "")
 }
 
@@ -145,6 +151,9 @@ func complementStateFlags(value string) string {
 // only part of a sequence whose final value cannot be reconstructed.
 func (p *stateFlagParser) body(scope *rustModule, body string) string {
 	parts := splitTopLevel(body, ';')
+	if len(parts) == 0 {
+		return ""
+	}
 	if len(parts) == 1 {
 		return p.parse(scope, parts[0], "")
 	}
@@ -179,21 +188,10 @@ func (p *stateFlagParser) body(scope *rustModule, body string) string {
 			if binding == "" || id != binding {
 				return ""
 			}
-			method, arg, end := setupNextMethod(text, pos)
-			if end != len(text) {
+			op, rhs = stateFlagUpdate(text, pos)
+			if op == "" {
 				return ""
 			}
-			switch method {
-			case "insert":
-				op = "|="
-			case "remove":
-				op = "&^="
-			case "toggle":
-				op = "^="
-			default:
-				return ""
-			}
-			rhs = arg
 		}
 		value := p.parse(scope, rhs, binding)
 		if value == "" {
@@ -212,4 +210,95 @@ func (p *stateFlagParser) body(scope *rustModule, body string) string {
 	}
 	mask.WriteString("return mask\n}()")
 	return mask.String()
+}
+
+// A local mask may be edited before the plugin builder is passed into
+// Builder::plugin. Keep each use in order, including cfg-gated shadowing.
+// The final, unfinished statement contains the start of the builder.
+func (p *stateFlagParser) local(scope *rustModule, prefix, name string) (string, bool) {
+	// The scanned function includes its signature and opening brace.
+	// Restrict local assignments to the current enclosing block.
+	masked := maskRustLiterals(prefix)
+	depth := 0
+	for i := len(masked) - 1; i >= 0; i-- {
+		switch masked[i] {
+		case '}':
+			depth++
+		case '{':
+			depth--
+		}
+		if depth < 0 {
+			masked = masked[i+1:]
+			prefix = prefix[i+1:]
+			break
+		}
+	}
+	parts := splitTopLevel(masked, ';')
+	if len(parts) < 2 {
+		return "", false
+	}
+	uses := regexp.MustCompile(`\b` + regexp.QuoteMeta(name) + `\b`)
+	var body []string
+	offset := 0
+	for _, scan := range parts[:len(parts)-1] {
+		// Inspect identifiers outside literals but parse the original cfg
+		// attribute, which may contain a quoted operating system or feature.
+		stmt := prefix[offset : offset+len(scan)]
+		offset += len(scan) + 1
+		if !uses.MatchString(scan) {
+			continue
+		}
+		if len(body) == 0 {
+			_, text, ok := scope.commandTarget.features.builderCondition(stmt)
+			if !ok {
+				return "", true
+			}
+			binding := stateFlagLet.FindStringSubmatch(text)
+			if binding == nil || binding[1] != name {
+				continue
+			}
+		}
+		body = append(body, stmt)
+	}
+	if len(body) == 0 {
+		return "", false
+	}
+	if uses.MatchString(parts[len(parts)-1]) {
+		return "", true
+	}
+	return p.body(scope, strings.Join(append(body, name), ";")), true
+}
+
+var flagAssignment = regexp.MustCompile(`(?s)^\s*(\|=|\^=|&=|-=|=)\s*(.+)$`)
+
+func stateFlagUpdate(text string, pos int) (op, rhs string) {
+	if m := flagAssignment.FindStringSubmatch(text[pos:]); m != nil {
+		if m[1] == "-=" {
+			return "&^=", m[2]
+		}
+		return m[1], m[2]
+	}
+	method, arg, end := setupNextMethod(text, pos)
+	if end != len(text) {
+		return "", ""
+	}
+	switch method {
+	case "insert":
+		return "|=", arg
+	case "remove":
+		return "&^=", arg
+	case "toggle":
+		return "^=", arg
+	case "set":
+		args := splitTopLevel(arg, ',')
+		if len(args) == 2 {
+			switch strings.TrimSpace(args[1]) {
+			case "true":
+				return "|=", args[0]
+			case "false":
+				return "&^=", args[0]
+			}
+		}
+	}
+	return "", ""
 }
