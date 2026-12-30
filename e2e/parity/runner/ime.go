@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -180,6 +181,14 @@ func imeCandidate(r *run) {
 		}
 		// After checking the screen, give AppKit another event in the field.
 		// Its hidden ViewBridge panel can survive idle polling until then.
+		if os.Getenv("PANEL_CONTROL") == "1" && r.trace.Runtime == "gouri" {
+			if err := os.WriteFile(filepath.Join(r.app.scratch, "p.sock.panel"), nil, 0600); err != nil {
+				return err
+			}
+		}
+		if state, err := r.state(); err == nil {
+			fmt.Printf("before move: %s %d %+v\n", r.trace.Runtime, r.trace.Run, state.OtherWindows)
+		}
 		return r.hover("#text")()
 	})
 }
