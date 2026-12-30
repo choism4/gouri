@@ -13,16 +13,19 @@ import (
 	"time"
 
 	"github.com/choism4/gouri/internal/guitest"
-	"github.com/choism4/gouri/pkg/ipc"
 	"github.com/choism4/gouri/internal/port/sys/objc"
+	"github.com/choism4/gouri/pkg/ipc"
 	pureobjc "github.com/ebitengine/purego/objc"
 )
 
 const darwinChildEnv = "GOURI_PLUGIN_DARWIN_CHILD"
 
 func TestMain(m *testing.M) {
-	if os.Getenv(darwinChildEnv) == "1" {
-		os.Exit(runDarwinPluginChild())
+	switch os.Getenv(darwinChildEnv) {
+	case "1":
+		os.Exit(runDarwinPluginChild(verifyDarwinPluginsFromBackground))
+	case "sheets":
+		os.Exit(runDarwinPluginChild(verifyAskSheets))
 	}
 	os.Exit(m.Run())
 }
@@ -49,7 +52,7 @@ func TestDarwinNativeClipboardAndDialogs(t *testing.T) {
 	t.Logf("Darwin native plugin verification output:\n%s", strings.TrimSpace(string(out)))
 }
 
-func runDarwinPluginChild() int {
+func runDarwinPluginChild(verify func() error) int {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 
@@ -96,7 +99,7 @@ func runDarwinPluginChild() int {
 	resultCh := make(chan error, 1)
 	go func() {
 		defer stopApp()
-		resultCh <- verifyDarwinPluginsFromBackground()
+		resultCh <- verify()
 	}()
 
 	nsApp.Send(objc.Sel("run"))

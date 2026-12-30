@@ -8,6 +8,7 @@
 package rfd
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -95,18 +96,22 @@ func (m *modal) drop() {
 
 // newModalFuture is ModalFuture::new, or with blocking the run of Alert and Panel, without their sheet. win is retained
 // and released here.
-func newModalFuture[R any](blocking bool, win pureobjc.ID, buildModal func() *modal, cb func(*modal, int) R) DialogFutureType[R] {
+func newModalFuture[R any](ctx context.Context, blocking bool, win pureobjc.ID, buildModal func() *modal, cb func(*modal, int) R) DialogFutureType[R] {
 	answer := make(chan R, 1)
 	// run_on_main of dispatch2, around all of it.
 	objc.DispatchMainSync(func() {
 		activateCocoaMultithreading()
 
 		var m *modal
+		var stop func() bool
 		dialogCallback := func(result int) {
 			taken := m
 			m = nil
 			if taken == nil {
 				return
+			}
+			if stop != nil {
+				stop()
 			}
 			data := cb(taken, result)
 			taken.drop()
@@ -132,6 +137,15 @@ func newModalFuture[R any](blocking bool, win pureobjc.ID, buildModal func() *mo
 			})
 			defer completion.Release()
 			send(m.id, "beginSheetModalForWindow:completionHandler:", win, completion)
+			if ctx.Done() != nil && m != nil {
+				stop = context.AfterFunc(ctx, func() {
+					objc.DispatchMainAsync(func() {
+						if m != nil {
+							send(win, "endSheet:returnCode:", send(m.id, "window"), 0)
+						}
+					})
+				})
+			}
 		} else {
 			if !blocking {
 				fmt.Fprint(os.Stderr, "\n Hi! It looks like you are running async dialog in unsupported environment, I will fallback to sync dialog for you. \n\n")
@@ -158,11 +172,11 @@ func newAlert(opt AsyncMessageDialog) *modal {
 }
 
 // showAsync is AsyncMessageDialogImpl::show_async.
-func showAsync(opt AsyncMessageDialog) DialogFutureType[MessageDialogResult] {
+func showAsync(ctx context.Context, opt AsyncMessageDialog) DialogFutureType[MessageDialogResult] {
 	if opt.parent == nil && !opt.blocking {
 		return asyncPopDialog(opt)
 	}
-	return newModalFuture(opt.blocking, windowFromRawWindowHandle(opt.parent),
+	return newModalFuture(ctx, opt.blocking, windowFromRawWindowHandle(opt.parent),
 		func() *modal { return newAlert(opt) },
 		func(_ *modal, ret int) MessageDialogResult {
 			return alertResult(opt.buttons, ret-alertFirstButtonReturn)
@@ -284,7 +298,7 @@ func panelPath(path string, fileName *string) string {
 func urlPath(url pureobjc.ID) string { return objc.GoString(send(url, "path")) }
 
 func panelFuture[R any](opt AsyncFileDialog, kind panelKind, result func(*modal) R) DialogFutureType[R] {
-	return newModalFuture(opt.blocking, windowFromRawWindowHandle(opt.parent),
+	return newModalFuture(context.Background(), opt.blocking, windowFromRawWindowHandle(opt.parent),
 		func() *modal { return newPanel(&opt, kind) },
 		func(m *modal, ret int) (none R) {
 			if ret == modalResponseOK {

@@ -6,6 +6,7 @@
 package rfd
 
 import (
+	"context"
 	"runtime"
 	"strings"
 	"syscall"
@@ -52,7 +53,7 @@ func (nativeDialogs) MessageBoxW(parent uintptr, text, caption []uint16, style u
 }
 
 // showAsync is AsyncMessageDialogImpl::show_async.
-func showAsync(opt AsyncMessageDialog) DialogFutureType[MessageDialogResult] {
+func showAsync(_ context.Context, opt AsyncMessageDialog) DialogFutureType[MessageDialogResult] {
 	return future(opt.blocking, func() MessageDialogResult { return newWinMessageDialog(opt).run(nativeDialogs{}) })
 }
 

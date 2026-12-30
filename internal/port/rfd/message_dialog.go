@@ -4,6 +4,8 @@
 
 package rfd
 
+import "context"
+
 // MessageLevel is message_dialog::MessageLevel.
 type MessageLevel int
 
@@ -150,4 +152,14 @@ func (d AsyncMessageDialog) Blocking(blocking bool) AsyncMessageDialog {
 }
 
 // Show shows the dialog. On macOS and Linux call it on the main thread.
-func (d AsyncMessageDialog) Show() DialogFutureType[MessageDialogResult] { return showAsync(d) }
+func (d AsyncMessageDialog) Show() DialogFutureType[MessageDialogResult] {
+	return d.ShowContext(context.Background())
+}
+
+// ShowContext skips an expired request. On macOS cancelling also dismisses its window's alert sheet.
+func (d AsyncMessageDialog) ShowContext(ctx context.Context) DialogFutureType[MessageDialogResult] {
+	if ctx.Err() != nil {
+		return func() MessageDialogResult { return MessageDialogResult{Kind: ResultCancel} }
+	}
+	return showAsync(ctx, d)
+}
