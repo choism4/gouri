@@ -4,6 +4,23 @@ All notable changes to Gouri are documented in this file.
 
 ## [Unreleased]
 
+## [v0.12.0] - 2026-12-30
+
+### Added
+
+- Access desktop window handles and borrow the native webview on the UI thread. Keep opener relationships, managed popup handlers and download destinations when porting supported callbacks.
+- Expose typed plugin configuration, command and global scopes, URI schemes, event and drop callbacks, and plugin replacement at runtime. Support the desktop restart and request-restart APIs.
+- Open a store during setup, share it with the frontend and condition startup actions on stored values. Carry tray icon templates, native menu images, per-item handlers and AppIndicator directories through migration.
+- Keep supported log filters, formatters, source locations and structured fields in file, console and webview output.
+
+### Changed
+
+- Update mocks for new methods on desktop handles. Native webview references are valid only within the callback.
+
+### Fixed
+
+- Respect plugin setup order and preserve store number types and reload errors. Follow the selected Tauri version for menu item callbacks and macOS image sizing.
+
 ## [v0.11.0] - 2026-12-30
 
 ### Added
