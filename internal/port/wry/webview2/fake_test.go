@@ -508,7 +508,12 @@ func (s *fakeSys) SendMessageW(hwnd HWND, msg uint32, wparam, lparam uintptr) ui
 	if _, err := window(); err != nil {
 		return 0
 	}
-	return s.send(hwnd, msg, wparam, lparam)
+	result := s.send(hwnd, msg, wparam, lparam)
+	if after := s.on["SendAfter"]; after != nil {
+		delete(s.on, "SendAfter")
+		after()
+	}
+	return result
 }
 
 func (s *fakeSys) GetMessageA(msg *MSG) (int32, error) {

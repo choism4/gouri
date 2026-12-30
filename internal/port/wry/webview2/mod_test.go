@@ -1691,3 +1691,26 @@ func TestReparentBeforeNativeMove(t *testing.T) {
 		}
 	})
 }
+
+// A callback can run before our subclass sees the detach message or
+// after it has forwarded the message to the rest of the chain.
+func TestReparentBackDuringDetach(t *testing.T) {
+	for _, op := range []string{"SendMessageW", "SendAfter"} {
+		t.Run(op, func(t *testing.T) {
+			s := newScene(false)
+			w := s.mustOpen(t)
+			second := s.sys.addParent(2, 2)
+			s.sys.on[op] = func() {
+				equal(t, "move back", w.Reparent(s.parent), nil)
+			}
+			equal(t, "outer move", w.Reparent(second), nil)
+			equal(t, "native parent", s.sys.windows[w.HWND()].parent, s.parent)
+			equal(t, "recorded parent", w.parent.hwnd, s.parent)
+			equal(t, "subclasses", []int{s.sys.slots(s.parent), s.sys.slots(second)}, []int{1, 0})
+			s.sys.resize(s.parent, 30, 20)
+			equal(t, "bounds", s.controller().bounds, RECT{Right: 30, Bottom: 20})
+			_ = w.Close()
+			s.sys.checkReleased(t)
+		})
+	}
+}
