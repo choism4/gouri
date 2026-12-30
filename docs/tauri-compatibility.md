@@ -1404,7 +1404,9 @@ use `events, child, err := cmd.Spawn()`, check the error, drain `events`
 and release the child with `Drop` or `Kill`.
 
 For `tauri-plugin-positioner`, the migrator translates `move_window` and
-`move_window_constrained` in setup for a window or webview window. Use a
+`move_window_constrained` for a window or webview window. This includes
+setup, supported listeners and windows looked up in app menu, tray and
+run callbacks. Use a
 `Position` variant or a typed constant. The nine screen positions use
 the current monitor and the outer size at the moment of the call. That
 size can change during startup. Tray positions need the `tray-icon`

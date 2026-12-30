@@ -182,6 +182,8 @@ func (h launchListener) block(body, window string) string {
 			target = "window"
 			if method, ignore := h.eventWindowAction(tail); method != "" {
 				call, discard = "window."+method, ignore
+			} else {
+				call, discard = h.positionerCall(tail, nil)
 			}
 		}
 		if call == "" {

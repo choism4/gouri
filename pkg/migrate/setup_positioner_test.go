@@ -55,3 +55,42 @@ tauri-plugin-positioner={version="2.4", features=["tray-icon"]}
 		})
 	}
 }
+
+func TestPositionerCallbacks(t *testing.T) {
+	const pre = `use tauri_plugin_positioner::{WindowExt, Position as At};
+use tauri::{Manager,Listener};
+fn main(){tauri::Builder::default().plugin(tauri_plugin_positioner::init())`
+	const cargo = `[package]
+name="app"
+[dependencies]
+tauri={version="2",features=["unstable","tray-icon"]}
+tauri-plugin-positioner={version="2.4",features=["tray-icon"]}
+`
+	for _, tc := range []struct{ name, body, match string }{
+		{"listen", `.setup(|app|{let w=app.get_webview_window("main").unwrap(); app.listen("move",move |_|{let _=w.move_window(At::Center);});Ok(())})`, `tauriplugin.MoveWindow(app, window1.Label(), tauriplugin.Center)`},
+		{"lookup", `.setup(|app|{let h=app.handle().clone();app.once("move",move |_|{if let Some(w)=h.get_window("main"){w.move_window(At::TopCenter).unwrap();}});Ok(())})`, `if err := tauriplugin.MoveWindow(app, window0.Label(), tauriplugin.TopCenter)`},
+		{"menu", `.on_menu_event(|app,e|{if e.id()=="pick"{if let Some(w)=app.get_webview_window("main"){let _=w.move_window(At::LeftCenter);}}})`, `_ = tauriplugin.MoveWindow(app, window.Label(), tauriplugin.LeftCenter)`},
+		{"tray", `.on_tray_icon_event(|app,e|{if let Some(w)=app.get_webview_window("main"){w.move_window_constrained(At::TrayCenter).expect("move");}})`, `if err := tauriplugin.MoveWindowConstrained(app, window.Label(), tauriplugin.TrayCenter)`},
+		{"ready", `.build(tauri::generate_context!()).unwrap().run(|app,e|match e{tauri::RunEvent::Ready=>{app.get_window("main").unwrap().move_window(At::BottomRight).unwrap();},_=>{}});`, `if err := tauriplugin.MoveWindow(app, window.Label(), tauriplugin.BottomRight)`},
+		{"unresolved", `.on_menu_event(|app,e|{if let Some(w)=app.get_webview_window("main"){let _=w.move_window(At::Center); let _=w.move_window(choice());}})`, ""},
+		{"child", `.setup(|app|{let w=app.get_webview("main").unwrap();app.listen("move",move |_|{let _=w.move_window(At::Center);});Ok(())})`, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			end := `.run(tauri::generate_context!()).unwrap();}`
+			if tc.name == "ready" {
+				end = "}"
+			}
+			r, main := pluginApp(t, setupActionsConfig, cargo, pre+tc.body+end)
+			if tc.match == "" {
+				if strings.Contains(main, "tauriplugin.MoveWindow") {
+					t.Fatal("partial callback was emitted")
+				}
+				return
+			}
+			if !strings.Contains(main, tc.match) {
+				t.Fatalf("missing %s, warnings %v", tc.match, r.Warnings)
+			}
+			vetGenerated(t, r.OutputDir)
+		})
+	}
+}

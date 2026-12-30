@@ -224,7 +224,10 @@ func (h desktopListener) statements(body, window string) string {
 			}
 			if method, drop := h.eventWindowAction(expr); method != "" {
 				call, discard = "window."+method, drop
-			} else {
+			} else if !h.window {
+				call, discard = h.positionerCall(expr, nil)
+			}
+			if call == "" {
 				// Window event emissions use the same manager as the app.
 				// Keep the window lookup as the precondition for both.
 				emitter := "window"

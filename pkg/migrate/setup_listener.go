@@ -229,6 +229,9 @@ func (h desktopListener) nativeAction(receiver, expr string) (string, bool) {
 			}
 			return "", false
 		}
+		if call, drop := h.positionerCall(expr, win); call != "" {
+			return call, drop
+		}
 		if call, drop := h.eventWindowAction(expr); call != "" {
 			return win.use() + "." + call, drop
 		}
