@@ -41,7 +41,7 @@ func serdeMethods(s RustStruct) (decode, encode bool) {
 			continue
 		}
 		decode = decode || f.SkipSerializing != f.SkipDeserializing || ((f.Flatten || f.explicitKey()) && !f.SkipDeserializing)
-		encode = encode || ((f.Flatten || f.platform != "" || f.explicitKey()) && !f.SkipSerializing)
+		encode = encode || ((f.Flatten || f.platform != "" || f.explicitKey() || strings.HasPrefix(f.GoType, "tauricmd.IndexMap[") && omitSerdeField(f)) && !f.SkipSerializing)
 	}
 	return
 }

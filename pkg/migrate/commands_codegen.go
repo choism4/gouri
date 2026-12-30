@@ -322,7 +322,11 @@ func (p *normalizedCodegenPlan) appWireType(rust, goType string) string {
 				if original == "serde_json::Number" {
 					return "map[json.Number]" + value
 				}
-				return "map[" + p.appWireType(parts[0], strings.TrimPrefix(key, "map[")) + "]" + value
+				key = p.appWireType(parts[0], strings.TrimPrefix(key, "map["))
+				if _, ordered := unwrapGenericType(rust, "IndexMap"); ordered && p.setScalar(key) {
+					return "tauricmd.IndexMap[" + key + "," + value + "]"
+				}
+				return "map[" + key + "]" + value
 			}
 		}
 	}
@@ -396,16 +400,20 @@ func (p *normalizedCodegenPlan) useSequenceTypes() bool {
 		used = used || strings.Contains(*typ, "tauricmd.")
 		// Keep the JSON bytes of a Value when object order or exact
 		// number tokens matter, including inside collections.
-		if ordered && strings.HasSuffix(*typ, "any") && isJSONValueType(rust) {
-			*typ = strings.TrimSuffix(*typ, "any") + "json.RawMessage"
+		// Generic maps close after their last value type.
+		core := strings.TrimRight(*typ, "]")
+		closing := (*typ)[len(core):]
+		if ordered && strings.HasSuffix(core, "any") && isJSONValueType(rust) {
+			core = strings.TrimSuffix(core, "any") + "json.RawMessage"
 		}
-		if prefix, ok := strings.CutSuffix(*typ, "[]uint8"); ok {
-			*typ = prefix + "[]byte"
+		if prefix, ok := strings.CutSuffix(core, "[]uint8"); ok {
+			core = prefix + "[]byte"
 		}
-		if prefix, ok := strings.CutSuffix(*typ, "[]byte"); ok {
-			*typ = prefix + "tauricmd.Bytes"
+		if prefix, ok := strings.CutSuffix(core, "[]byte"); ok {
+			core = prefix + "tauricmd.Bytes"
 			used = true
 		}
+		*typ = core + closing
 	}
 	for i := range p.typeAliases {
 		convert(p.typeAliases[i].RustTarget, &p.typeAliases[i].GoTarget)
@@ -525,7 +533,10 @@ func (p *normalizedCodegenPlan) scalarHint(rust, goType string) string {
 	// The Go value type can be wrapped in a named map. Unwrap it
 	// before looking up aliases and byte-vector visitors.
 	for {
-		_, params, ok := strings.Cut(goType, "tauricmd.ByteStringMap[")
+		_, params, ok := strings.Cut(goType, "tauricmd.IndexMap[")
+		if !ok {
+			_, params, ok = strings.Cut(goType, "tauricmd.ByteStringMap[")
+		}
 		if !ok {
 			break
 		}

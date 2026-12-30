@@ -1244,6 +1244,8 @@ func omitSerdeField(f RustField) bool {
 		return strings.HasPrefix(f.GoType, "[]") || f.GoType == "tauricmd.Bytes"
 	}
 	switch strings.TrimPrefix(pred, "std::collections::") {
+	case "IndexMap::is_empty", "indexmap::IndexMap::is_empty":
+		return strings.HasPrefix(f.GoType, "tauricmd.IndexMap[")
 	case "HashMap::is_empty", "BTreeMap::is_empty":
 		return strings.HasPrefix(f.GoType, "map[")
 	case "HashSet::is_empty", "BTreeSet::is_empty", "IndexSet::is_empty", "indexmap::IndexSet::is_empty", "VecDeque::is_empty":

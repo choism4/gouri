@@ -622,6 +622,15 @@ compare path components and retain the first spelling, so `a//b` and
 `a/b` share one entry. A leading `./` remains significant. Use
 `tauricmd.PathBuf` for individual elements of these sets.
 
+For scalar keys, `indexmap::IndexMap<K, V>` uses
+`tauricmd.IndexMap[K, V]`. Use `Get` and `Insert` to read and update
+entries, `ShiftRemove` to delete a key and `All` to iterate in order.
+The zero value is an empty object. By default, Tauri visits keys in the
+order of its sorted `serde_json::Value`. With `serde_json/preserve_order`
+the visitor keeps the incoming order. Replacing a key keeps its position.
+Generated bindings that used a plain Go map need these methods instead
+of map indexing.
+
 An application binding for `[u8; 4]` uses `[4]byte`. The generator preserves
 literal lengths from 0 to 32, including nested arrays and arrays in aliases.
 For a symbolic length such as `[u8; N]`, verify the size when porting the

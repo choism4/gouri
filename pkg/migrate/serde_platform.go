@@ -246,6 +246,8 @@ func outputGuard(f RustField) string {
 		switch {
 		case strings.HasPrefix(f.GoType, "*"):
 			guard += "src." + f.GoName + "!=nil"
+		case strings.HasPrefix(f.GoType, "tauricmd.IndexMap["):
+			guard += "src." + f.GoName + ".Len()>0"
 		case f.GoType == "bool":
 			guard += "src." + f.GoName
 		default:

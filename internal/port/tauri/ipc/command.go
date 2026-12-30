@@ -704,6 +704,14 @@ func marshalSet[T SetScalar](values []T) ([]byte, error) {
 	return []byte(text), err
 }
 
+// DecodeMapKey applies the same key visitor to insertion-ordered maps
+// as to the ordinary Go map representation.
+func DecodeMapKey[K comparable](text, hint string) (K, error) {
+	var key K
+	err := decodeMapKey(text, reflect.ValueOf(&key).Elem(), hint)
+	return key, err
+}
+
 func decodeMapKey(text string, key reflect.Value, hint string) error {
 	if key.Type() == reflect.TypeFor[json.Number]() {
 		return InvalidType(text, "a JSON number")
