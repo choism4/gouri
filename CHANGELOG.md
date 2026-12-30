@@ -4,6 +4,26 @@ All notable changes to Gouri are documented in this file.
 
 ## [Unreleased]
 
+## [v0.13.0] - 2026-12-30
+
+### Added
+
+- Add file scope rules, access checks and native file reads to migrated startup code. Keep file and asset protocol scopes separate. Resolve paths through the application manager, and use `runtime.JoinPath` to join paths like Rust's `PathBuf`.
+- Carry typed vectors, hash maps and optional values into command state. Share `Arc` state between registrations and windows with `tauricmd.Arc`, and port locks from Tokio and Tauri's async runtime with `AsyncMutex` and `AsyncRwLock`.
+- Register, remove and query global shortcuts from Go, one at a time or in batches. Handlers can receive the owning app, the shortcut ID and the press or release state.
+- Read launch arguments and AppImage directories with `Env` and `EnvFor`. Read the values of the OS plugin from Go commands.
+- Add capabilities to a running application from JSON, TOML or `NewCapabilityBuilder`. `WithCapabilityRouter` applies the same update to the application's command router.
+
+### Changed
+
+- Update mocks of the desktop app handle for the new methods `Env` and `AddCapability`.
+- Generated applications connect their command router to runtime capability updates.
+
+### Fixed
+
+- Accept `move` closures without a space before the parameters when migrating desktop callbacks.
+- Skip locale variables with invalid text on Linux and use the next one.
+
 ## [v0.12.0] - 2026-12-30
 
 ### Added
