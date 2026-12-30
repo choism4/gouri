@@ -35,6 +35,7 @@ type setupStep struct {
 	guard             string
 	guardSetup        string
 	fileRead          fsBinding
+	cliValue          string
 }
 
 // Referencing a binding requires its lookup or creation to keep the handle.
@@ -60,6 +61,7 @@ type setupParser struct {
 	storeValues map[string]string
 	arcVars     map[string]string
 	fsVars      map[string]fsBinding
+	cliVars     map[string]string
 	fsWindows   map[string]*setupStep
 	*pluginBuilder
 	app  string
@@ -120,6 +122,11 @@ func (p *setupParser) lookup(expr string) (label string, end int) {
 // A lookup returns Option. A build returns Result, which can be converted
 // to Option by .ok(). Do not strip ? from a preceding from_config call.
 func (p *setupParser) condition(expr, kind string, step *setupStep, bindings map[string]*setupStep, pending *localBuilder) int {
+	if pending == nil && p.hasCLI && kind == "Ok" {
+		if end := p.cliGuard(expr, step); end != 0 {
+			return end
+		}
+	}
 	if pending == nil && p.fsVars != nil && kind == "Ok" {
 		if read, end := p.fsRead(expr, step.id); end != 0 {
 			step.guardSetup = read.code()
@@ -220,6 +227,14 @@ func setupTerminator(masked string) int {
 
 func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*setupStep, bool) {
 	body = strings.TrimSpace(body)
+	if p.hasCLI {
+		parent := p.cliVars
+		p.cliVars = maps.Clone(parent)
+		if p.cliVars == nil {
+			p.cliVars = map[string]string{}
+		}
+		defer func() { p.cliVars = parent }()
+	}
 	if p.hasShortcuts {
 		parent := p.shortcutLocals
 		p.shortcutLocals = maps.Clone(parent)
@@ -320,16 +335,18 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 				pos += len(guard[0])
 				n := p.condition(body[pos:], guard[1], step, bindings, pending)
 				pending = nil
-				if name == p.app || p.hasShortcutBinding(name) || p.arcVars[name] != "" || p.storeBinding(name) || p.fsVars[name].kind != "" || n == 0 {
+				if name == p.app || p.hasShortcutBinding(name) || p.arcVars[name] != "" || p.storeBinding(name) || p.fsVars[name].kind != "" || p.cliVars[name] != "" || n == 0 {
 					return nil, false
 				}
 				pos += n
 				step.optional = true
 				if name != "_" {
-					if (step.storeCall != "" || step.storeRead != "" || step.fileRead.kind != "") && eventHandle(name) != nil {
+					if (step.storeCall != "" || step.storeRead != "" || step.fileRead.kind != "" || step.cliValue != "") && eventHandle(name) != nil {
 						return nil, false
 					}
 					switch {
+					case step.cliValue != "":
+						p.cliVars[name] = step.cliValue
 					case step.fileRead.kind != "":
 						p.fsVars[name] = step.fileRead
 					case step.storeCall != "":
@@ -351,6 +368,9 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 				pos = start + open
 			}
 			step.present, pos, ok = p.braced(body, pos, child)
+			if step.cliValue != "" {
+				delete(p.cliVars, name)
+			}
 			if step.fileRead.kind != "" {
 				delete(p.fsVars, name)
 			}
@@ -402,14 +422,24 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 			steps = append(steps, step)
 			continue
 		}
-		if decl := setupLet.FindStringSubmatch(stmt); decl != nil && decl[1] != "_" && (p.arcVars != nil || p.hasShortcuts) {
+		if decl := setupLet.FindStringSubmatch(stmt); decl != nil && decl[1] != "_" && (p.arcVars != nil || p.hasShortcuts || p.hasCLI) {
 			name, value := decl[1], stmt[len(decl[0]):]
-			if p.arcVars[name] != "" || p.hasShortcutBinding(name) {
+			if p.arcVars[name] != "" || p.hasShortcutBinding(name) || p.cliVars[name] != "" {
 				return nil, false
 			}
 			if pending == nil && len(menus.locals) == 0 {
 				conflicts := func() bool {
 					return name == p.app || p.storeBinding(name) || p.fsVars[name].kind != "" || eventHandle(name) != nil || native.builders[name] != ""
+				}
+				if p.hasCLI {
+					if binding := p.cliBinding(value, step); binding != "" {
+						if conflicts() {
+							return nil, false
+						}
+						p.cliVars[name] = binding
+						steps = append(steps, step)
+						continue
+					}
 				}
 				if p.hasShortcuts {
 					if binding, ok := p.shortcutBinding(value); ok {
@@ -493,7 +523,7 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 				steps = append(steps, step)
 				continue
 			}
-			if value := p.managedStatement(stmt); value != "" {
+			if value := p.managedStatement(stmt, step); value != "" {
 				step.managed = value
 				steps = append(steps, step)
 				continue
@@ -934,6 +964,7 @@ func writeSetupSteps(code *strings.Builder, steps []*setupStep) {
 			continue
 		}
 		if step.managed != "" {
+			code.WriteString(step.statement)
 			fmt.Fprintf(code, "gourirt.Manage(app,%s)\n", step.managed)
 			continue
 		}

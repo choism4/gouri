@@ -929,6 +929,9 @@ func generateBackendGoWithFallback(
 	if appCommands {
 		buf.WriteString("\t\"github.com/choism4/gouri/pkg/core\"\n")
 	}
+	if appCommands && slices.ContainsFunc(plan.commands, RustCommand.usesPluginState) {
+		buf.WriteString("\t\"github.com/choism4/gouri/pkg/tauriplugin\"\n")
+	}
 	if needsArgs {
 		buf.WriteString("\t\"github.com/choism4/gouri/pkg/ipc/tauricmd\"\n")
 	}
@@ -1317,6 +1320,9 @@ func generateBackendTests(pkgName string, structs []RustStruct, enums []RustEnum
 	}
 	if inputs.target {
 		buf.WriteString("\"runtime\"\n")
+	}
+	if appCommands && slices.ContainsFunc(plan.commands, RustCommand.usesPluginState) {
+		buf.WriteString("\t\"github.com/choism4/gouri/pkg/tauriplugin\"\n")
 	}
 	if appCommands && !needsJSON && slices.ContainsFunc(plan.commands, RustCommand.hasBackendArgs) {
 		buf.WriteString("\"github.com/choism4/gouri/pkg/ipc/tauricmd\"\n")

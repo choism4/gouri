@@ -41,6 +41,9 @@ func (idx *moduleTypes) resolveManagedType(m *rustModule, expr string, outer boo
 		return idx.resolveManagedType(m, args[0], false, seen)
 	}
 	path := m.pluginPath(base)
+	if !generic && path == "tauri_plugin_cli::Matches" && idx.lookup(m, base) == nil && idx.enums.lookup(m, base) == nil {
+		return path
+	}
 	if !generic && (path == "tauri::Env" || path == "tauri::utils::Env" || path == "tauri_utils::Env") && idx.lookup(m, base) == nil && idx.enums.lookup(m, base) == nil {
 		return "tauri::Env"
 	}
@@ -143,6 +146,9 @@ func bindCommandStates(cmds []RustCommand, declared map[string]bool, structs []R
 		if name := assigned[rust]; name != "" {
 			return name
 		}
+		if rust == "tauri_plugin_cli::Matches" {
+			return "tauriplugin.Arguments"
+		}
 		if rust == "tauri::Env" {
 			return "tauricmd.Env"
 		}
@@ -230,6 +236,15 @@ func (p RustParam) backendType() string {
 		return "tauricmd.Scope[" + p.GoType + "]"
 	}
 	return ""
+}
+
+func (c RustCommand) usesPluginState() bool {
+	for _, p := range c.InjectedParams {
+		if strings.Contains(p.backendType(), "tauriplugin.") {
+			return true
+		}
+	}
+	return false
 }
 
 func (c RustCommand) hasBackendArgs() bool {
@@ -442,16 +457,23 @@ func (p *setupParser) defineArc(name, prefix string, id int, expr string) string
 // if the rest of the Rust callback tests it.
 var setupManage = regexp.MustCompile(`^(?:let\s+_\s*=\s*)?(\w+)\s*\.\s*(?:handle\s*\(\s*\)\s*\.\s*)?manage\s*\(`)
 
-func (p *setupParser) managedStatement(stmt string) string {
+func (p *setupParser) managedStatement(stmt string, step *setupStep) string {
 	m := setupManage.FindStringSubmatch(stmt)
 	if m == nil || m[1] != p.app {
 		return ""
 	}
-	end, _ := matchBalanced(stmt, len(m[0])-1, '(', ')')
-	if end != len(stmt) || end <= len(m[0]) || stmt[end-1] != ')' {
+	arg, end := setupArguments(stmt, len(m[0])-1)
+	if end == 0 || end != len(stmt) || arg == "" {
 		return ""
 	}
-	arg := stmt[len(m[0]) : end-1]
+	if p.hasCLI {
+		if value := p.cliVars[arg]; value != "" {
+			return value
+		}
+		if value := p.cliBinding(arg, step); value != "" {
+			return value
+		}
+	}
 	if value := p.arcReference(arg); value != "" {
 		return value
 	}

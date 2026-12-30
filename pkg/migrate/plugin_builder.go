@@ -99,6 +99,7 @@ type pluginBuilder struct {
 	protocols       *rustSymbols[protocolFunction]
 	deepLinks       bool
 	hasStore        bool
+	hasCLI          bool
 	hasWindowState  bool
 	hasShortcuts    bool
 	shortcutLocals  map[string]shortcutBinding
