@@ -200,6 +200,12 @@ func IsShortcutRegistered(Manager, string) (bool, error) { return false, errSyst
 // UnregisterShortcut is an error on this system.
 func UnregisterShortcut(Manager, string) error { return errSystem }
 
+// TrayIconEvent has no native events on this platform.
+type TrayIconEvent = any
+
+// OnTrayEvent requires the desktop positioner plugin.
+func OnTrayEvent(Manager, TrayIconEvent) error { return errSystem }
+
 // TrayIconAt is an error on this system.
 func TrayIconAt(_ Manager, _, _, _, _ float64) error { return errSystem }
 

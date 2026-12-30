@@ -1406,16 +1406,19 @@ and release the child with `Drop` or `Kill`.
 For `tauri-plugin-positioner`, the migrator translates `move_window` and
 `move_window_constrained` for a window or webview window. This includes
 setup, supported listeners and windows looked up in app menu, tray and
-run callbacks. Use a
-`Position` variant or a typed constant. The nine screen positions use
-the current monitor and the outer size at the moment of the call. That
-size can change during startup. Tray positions need the `tray-icon`
-feature, a registered plugin and the icon's location.
+run callbacks. Use a `Position` variant or a typed constant. The nine
+screen positions use the current monitor and the outer size at the
+moment of the call. That size can change during startup. Tray positions
+need the `tray-icon` feature, a registered plugin and the icon's location.
+Pass the event to `tauriplugin.OnTrayEvent(app, event)` at the same point
+as `tauri_plugin_positioner::on_tray_event` in Rust. Click, enter, move
+and leave update the icon's bounds. Double clicks leave them unchanged.
+Use `TrayIconAt` to supply the bounds directly in physical pixels.
 
 Use `OpenStore` for `app.store(…)`, `RegisterShortcut` for
 `app.global_shortcut().on_shortcut(…)`, and `MoveWindow` for
-`window.move_window(…)`. `TrayIconAt` stands for `on_tray_event`, and
-`SetAutostart` and `AutostartEnabled` for `app.autolaunch()`. `OpenedURLs`,
+`window.move_window(…)`. Use `SetAutostart` and `AutostartEnabled` for
+`app.autolaunch()`. `OpenedURLs`,
 `OnOpenURLs`, `ListenOpenURLs`, `RegisterScheme`, `RegisterSchemes`, `UnregisterScheme` and
 `SchemeRegistered` stand for `app.deep_link()`. `CheckUpdate` is
 `app.updater()?.check()`; it returns an `Update` with `Download` and `Install`,

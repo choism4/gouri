@@ -414,6 +414,45 @@ func TestMoveWindowWithoutTrayPlugin(t *testing.T) {
 	}
 }
 
+func TestPositionerTrayBounds(t *testing.T) {
+	app := build(t, Positioner())
+	w := app.(builtApp).handle.(*tauri.AppHandle).GetWindow("main")
+	var event tauri.TrayIconEvent
+	event.Position = dpi.PhysicalPositionF64{X: 14, Y: 22}
+	event.Rect.Size = dpi.PhysicalSize{Width: 25, Height: 23}
+	for i, kind := range []tauri.TrayIconEventType{tauri.TrayIconEventEnter, tauri.TrayIconEventClick, tauri.TrayIconEventMove, tauri.TrayIconEventLeave, tauri.TrayIconEventDoubleClick} {
+		event.Type = kind
+		event.Rect.Position = dpi.PhysicalPosition{X: 800 + int32(i)*100, Y: 770}
+		if err := OnTrayEvent(app, event); err != nil {
+			t.Fatal(err)
+		}
+		if err := MoveWindow(app, "main", TrayCenter); err != nil {
+			t.Fatal(err)
+		}
+		pos, err := w.OuterPosition()
+		if err != nil || pos.X != 412+int32(min(i, 3))*100 || pos.Y != 170 {
+			t.Errorf("%s: %v %v", kind, pos, err)
+		}
+	}
+	event.Type = tauri.TrayIconEventClick
+	event.Rect.Position = dpi.LogicalPosition{X: 4, Y: 7}
+	event.Rect.Size = dpi.LogicalSize{Width: 22, Height: 15}
+	if err := OnTrayEvent(app, event); err != nil {
+		t.Fatal(err)
+	}
+	if err := MoveWindow(app, "main", TrayBottomRight); err != nil {
+		t.Fatal(err)
+	}
+	pos, err := w.OuterPosition()
+	if err != nil || pos.X != 26 || pos.Y != 7 {
+		t.Errorf("logical coordinates: %v %v", pos, err)
+	}
+	event.Rect.Size = nil
+	if err = OnTrayEvent(app, event); err == nil {
+		t.Error("incomplete tray bounds accepted")
+	}
+}
+
 func TestMoveWindow(t *testing.T) {
 	app := build(t, Positioner())
 	at := func() [2]int32 {

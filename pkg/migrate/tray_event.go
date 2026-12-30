@@ -34,6 +34,10 @@ func (b *pluginBuilder) trayHandler(expr string, icon bool) string {
 
 func (h desktopListener) trayActions(body string) string {
 	body = h.bindTrayApp(body)
+	before, body := h.trayPosition(body)
+	if body == "" {
+		return before
+	}
 	var condition string
 	if pat, ok := singleEventPattern(body, h.event); ok {
 		if h.event == "_" {
@@ -45,14 +49,54 @@ func (h desktopListener) trayActions(body string) string {
 		}
 		body = h.bindTrayApp(pat.body)
 	}
-	code := h.actions(body)
+	inside, body := h.trayPosition(body)
+	code := inside
+	if body != "" {
+		actions := h.actions(body)
+		if actions == "" {
+			return ""
+		}
+		code += actions
+	}
 	if code == "" {
 		return ""
 	}
 	if condition != "" {
 		code = "if " + condition + "{\n" + code + "\n}\n"
 	}
-	return code
+	return before + code
+}
+
+// A positioner update can precede a click filter or be conditional on it.
+// Resolve both arguments. Replacing a call on another app or event would
+// move later windows relative to the wrong icon.
+func (h desktopListener) trayPosition(body string) (prefix, rest string) {
+	if h.event == "_" || h.event == "" {
+		return "", body
+	}
+	m := rustPluginCall.FindStringSubmatch(body)
+	if m == nil || !strings.HasPrefix(body, m[0]) || h.scope.pluginPath(m[1]) != "tauri_plugin_positioner::on_tray_event" {
+		return "", body
+	}
+	raw, end := setupArguments(body, len(m[0])-1)
+	parts := menuArgs(raw)
+	if end == 0 || len(parts) != 2 {
+		return "", body
+	}
+	app := h.app
+	if h.icon {
+		app += ".app_handle()"
+	}
+	first := strings.Join(strings.Fields(parts[0]), "")
+	second := strings.Join(strings.Fields(parts[1]), "")
+	if strings.TrimPrefix(first, "&") != app || second != "&"+h.event {
+		return "", body
+	}
+	tail := strings.TrimSpace(body[end:])
+	if tail != "" && !strings.HasPrefix(tail, ";") {
+		return "", body
+	}
+	return "if err:=tauriplugin.OnTrayEvent(app,event);err!=nil{panic(err)}\n", strings.TrimSpace(strings.TrimPrefix(tail, ";"))
 }
 
 // Recognize exactly one leading let app = tray.app_handle() binding.

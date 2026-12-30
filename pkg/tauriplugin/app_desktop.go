@@ -604,6 +604,32 @@ func IsShortcutRegistered(app Manager, name string) (bool, error) {
 	return plugin.IsRegistered(key), nil
 }
 
+// TrayIconEvent is the same native event delivered to runtime tray callbacks.
+type TrayIconEvent = tauri.TrayIconEvent
+
+// OnTrayEvent records the icon bounds used by the positioner plugin.
+// Pass the tray event itself, not the mouse position. As in the Rust plugin,
+// a double click leaves the previous rectangle unchanged.
+func OnTrayEvent(app Manager, event TrayIconEvent) error {
+	switch event.Type {
+	case tauri.TrayIconEventClick, tauri.TrayIconEventEnter, tauri.TrayIconEventMove, tauri.TrayIconEventLeave:
+	default:
+		return nil
+	}
+	if event.Rect.Position == nil || event.Rect.Size == nil {
+		return errors.New("tauriplugin: missing tray icon bounds")
+	}
+	pos, err := event.Rect.Position.ToPhysicalF64(1)
+	if err != nil {
+		return err
+	}
+	size, err := event.Rect.Size.ToPhysicalF64(1)
+	if err != nil {
+		return err
+	}
+	return TrayIconAt(app, pos.X, pos.Y, size.Width, size.Height)
+}
+
 // TrayIconAt tells the plugin Positioner where the icon in the tray is, in physical pixels. Call it with the Rect of
 // each event of the icon.
 func TrayIconAt(app Manager, x, y, width, height float64) error {

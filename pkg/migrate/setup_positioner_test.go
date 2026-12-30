@@ -94,3 +94,56 @@ tauri-plugin-positioner={version="2.4",features=["tray-icon"]}
 		})
 	}
 }
+
+func TestPositionerTrayCallbacks(t *testing.T) {
+	const cargo = `[package]
+name="app"
+[dependencies]
+tauri={version="2",features=["tray-icon"]}
+tauri-plugin-positioner={version="2.4",features=["tray-icon"]}
+`
+	const pre = `use tauri::{Manager,tray::{TrayIconBuilder,TrayIconEvent}};
+use tauri_plugin_positioner::{WindowExt,Position as At,on_tray_event as record};
+fn main(){tauri::Builder::default().plugin(tauri_plugin_positioner::init())`
+	const save = `tauriplugin.OnTrayEvent(app, event)`
+	const click = `if let TrayIconEvent::Click{..}=ev`
+	const action = `if let Some(w)=app.get_webview_window("main"){let _=w.move_window_constrained(At::TrayRight);}`
+	for _, tc := range []struct {
+		name, body string
+		want       []string
+	}{
+		{"all", `.on_tray_icon_event(|app,ev|tauri_plugin_positioner::on_tray_event(app,&ev))`, []string{"WithOnTrayIconEvent(", save}},
+		{"before filter", `.on_tray_icon_event(|app,ev|{record(app,&ev);` + click + `{` + action + `}})`, []string{save, "event.Type == gourirt.TrayIconEventClick", "tauriplugin.MoveWindowConstrained(app,"}},
+		{"inside filter", `.on_tray_icon_event(|app,ev|{` + click + `{record(app,&ev);` + action + `}})`, []string{"event.Type == gourirt.TrayIconEventClick", save, "tauriplugin.MoveWindowConstrained(app,"}},
+		{"run", `.build(tauri::generate_context!()).unwrap().run(|app,e|match e{tauri::RunEvent::TrayIconEvent(ev)=>{record(app,&ev);` + action + `},_=>{}});`, []string{"RunEventTrayIconEvent", save, "tauriplugin.MoveWindowConstrained(app,"}},
+		{"icon", `.setup(|app|{let _tray=TrayIconBuilder::new().on_tray_icon_event(|icon,ev| {tauri_plugin_positioner::on_tray_event(icon.app_handle(),&ev);}).build(app)?;Ok(())})`, []string{"OnTrayIconEvent:", save}},
+		{"local", `.setup(|s|{let _tray=TrayIconBuilder::new().on_tray_icon_event(|icon,ev| {let app=icon.app_handle();record(app,&ev);` + action + `}).build(s)?;Ok(())})`, []string{"OnTrayIconEvent:", save, "tauriplugin.MoveWindowConstrained(app,"}},
+		{"unknown event", `.on_tray_icon_event(|app,ev|{record(app,&old);` + action + `})`, nil},
+		{"other app", `.on_tray_icon_event(|app,ev|{record(other,&ev);` + action + `})`, nil},
+		{"foreign", `.on_tray_icon_event(|app,ev|{other::on_tray_event(app,&ev);` + action + `})`, nil},
+		{"unhandled", `.on_tray_icon_event(|app,ev|{record(app,&ev);custom(ev);})`, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			end := `.run(tauri::generate_context!()).unwrap();}`
+			if tc.name == "run" {
+				end = "}"
+			}
+			r, main := pluginApp(t, setupActionsConfig, cargo, pre+tc.body+end)
+			if tc.want == nil {
+				if strings.Contains(main, save) || strings.Contains(main, "tauriplugin.MoveWindow") {
+					t.Fatal("partial tray handler")
+				}
+				return
+			}
+			rest := main
+			for _, want := range tc.want {
+				_, after, ok := strings.Cut(rest, want)
+				if !ok {
+					t.Fatalf("missing %q in order, warnings %v", want, r.Warnings)
+				}
+				rest = after
+			}
+			vetGenerated(t, r.OutputDir)
+		})
+	}
+}
