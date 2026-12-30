@@ -3,6 +3,7 @@ package publicassets_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -346,5 +347,40 @@ func TestAdapterBoundApp(t *testing.T) {
 	bindings.Bind("echo", func(context.Context, json.RawMessage) (any, error) { return nil, context.Canceled })
 	if got := ask("__ipc__/echo", "POST"); string(got.Body) != context.Canceled.Error() {
 		t.Fatal("error text")
+	}
+
+	// What the bridge of Gouri does not send to __ipc__ takes the road of Tauri: calls with options or bytes, and large
+	// ones. If the page loses the answer there, the repeat does not run the command again.
+	for i, kind := range []string{"json", "bytes"} {
+		runs := 0
+		bindings.Bind("echo", func(context.Context, json.RawMessage) (any, error) { runs++; return runs, nil })
+		id, callback := fmt.Sprintf("again_%d", i), 100+i
+		body, contentType, payload := []byte(`{"json":"7"}`), "application/json", any(map[string]string{"json": "7"})
+		if kind == "bytes" {
+			body, contentType, payload = []byte{7}, "application/octet-stream", []int{7}
+		}
+		req, err := http.BuildRequest(http.NewRequestBuilder().URI("ipc://localhost/echo").Method("POST").Header("Origin", origin).
+			Header("Content-Type", contentType).Header("Tauri-Invoke-Key", key).Header("Tauri-Callback", fmt.Sprint(callback)).Header("Tauri-Error", "2").
+			Header(port.DocumentHeader, document).Header(ipc.HeaderIPCReqID, id).Header("X-Gouri-Args", kind), body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pending.UriSchemeProtocols["ipc"]("view", req, func(http.Response[[]byte]) {})
+		raw, err := json.Marshal(map[string]any{
+			"cmd": "echo", "callback": callback, "error": 2, "payload": payload, "__TAURI_INVOKE_KEY__": key, "__TAURI_DOCUMENT__": document,
+			"options": map[string]any{"customProtocolIpcBlocked": true, "headers": map[string]string{ipc.HeaderIPCReqID: id, "X-Gouri-Args": kind}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		message, err := http.BuildRequest(http.NewRequestBuilder().URI(sender().URL).Extension(sender()), string(raw))
+		if err != nil {
+			t.Fatal(err)
+		}
+		fake.TakeLog()
+		pending.IpcHandler(rt.DetachedWebview{Label: "view"}, message)
+		if log := strings.Join(fake.TakeLog(), "\n"); runs != 1 || !strings.Contains(log, id) {
+			t.Fatalf("%s: the command ran %d times, and the page heard %s", kind, runs, log)
+		}
 	}
 }
