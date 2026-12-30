@@ -67,6 +67,9 @@ type Step struct {
 	// Order lists the events of each page across its streams, as that page
 	// numbered them. It is evidence for a reader and is not compared.
 	Order map[string][]string `json:"order,omitempty"`
+	// OtherWindows describes the macOS windows counted in native.otherWindows.
+	// Only the fact participates in comparison.
+	OtherWindows []map[string]any `json:"otherWindows,omitempty"`
 	// Facts is the state after the step, flattened to typed scalars.
 	Facts map[string]any `json:"facts"`
 	// Silent marks a step in which a native loop (an open menu) keeps the page

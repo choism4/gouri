@@ -173,8 +173,16 @@ func (a *app) nativeState() (*nativeState, error) {
 		f := w.(map[string]any)
 		number := num(f["number"])
 		delete(f, "number")
+		owner := f["owner"]
+		delete(f, "owner")
 		key := windowKey(fmt.Sprint(f["title"]))
 		if key == "" {
+			// Keep the identity of even a hidden window for diagnosis. Its number
+			// and owner vary between launches and must stay out of the facts.
+			st.OtherWindows = append(st.OtherWindows, map[string]any{
+				"number": number, "owner": owner, "class": f["class"], "systemClass": f["systemClass"],
+				"title": f["title"], "level": f["level"], "frame": f["frame"], "visible": f["visible"],
+			})
 			class := fmt.Sprint(f["systemClass"])
 			byNumber[number] = class
 			visible := ""
