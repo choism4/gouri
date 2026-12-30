@@ -441,7 +441,6 @@ func TestFileInputDialogCancel(t *testing.T) {
 	guitest.Require(t)
 	a := Launch(t)
 	since := a.Mark()
-	trace := tracePanel(a.cmd.Process.Pid)
 	a.Click("main", "#file-input", osinput.Left, 1)
 	waitClick := func() {
 		click := a.WaitObsSince(since, "main", "file.click", nil, 5*time.Second)
@@ -470,20 +469,10 @@ func TestFileInputDialogCancel(t *testing.T) {
 	})
 	// Give the focused panel time to finish its presentation animation.
 	// Send exactly one Escape, then require both focus and the cancel event.
-	start := time.Now()
-	for !trace("hit") && time.Since(start) < 1500*time.Millisecond {
-		time.Sleep(100 * time.Millisecond)
-	}
-	t.Logf("probe %s calling Press", time.Now().Format("15:04:05.000"))
+	time.Sleep(700 * time.Millisecond)
 	if err := a.In.Press(osinput.KeyEscape, 0); err != nil {
 		t.Fatal(err)
 	}
-	trace("sent")
-	defer func() {
-		if t.Failed() {
-			trace("timeout")
-		}
-	}()
 	Eventually(t, 10*time.Second, "focus back after cancelling chooser", func() bool {
 		return a.Geometry("main").Focused
 	})

@@ -240,7 +240,7 @@ func (a *App) shutdown() {
 			<-a.exited
 		}
 	}
-	if true {
+	if a.t.Failed() {
 		if head := crashHead(a.stderr.String()); head != "" {
 			a.t.Logf("---- harness app crash ----\n%s", head)
 		}
