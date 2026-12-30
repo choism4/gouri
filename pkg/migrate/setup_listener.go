@@ -8,7 +8,7 @@ import (
 
 var (
 	setupInvocation    = regexp.MustCompile(`\.\s*setup\s*\(`)
-	listenerInvocation = regexp.MustCompile(`\.\s*(?:listen|listen_any|once|once_any|unlisten|on_open_url|emit|emit_to)\s*\(`)
+	listenerInvocation = regexp.MustCompile(`\.\s*(?:listen|listen_any|once|once_any|unlisten|on_open_url|emit(?:_str)?(?:_to)?)\s*\(`)
 )
 
 func mentionsSetupListener(masked string) bool {
@@ -260,7 +260,7 @@ func (h desktopListener) nativePayload(expr string, raw bool) string {
 	return h.label(expr)
 }
 
-var setupEmitter = regexp.MustCompile(`^([a-zA-Z_]\w*)\s*(?:\.\s*handle\s*\(\s*\)\s*)?(\.\s*emit(?:_to)?\s*\()`)
+var setupEmitter = regexp.MustCompile(`^([a-zA-Z_]\w*)\s*(?:\.\s*handle\s*\(\s*\)\s*)?(\.\s*emit(?:_str)?(?:_to)?\s*\()`)
 
 // Preserve the position of each emission in setup. In particular, an
 // app listener installed afterward must not receive an earlier payload.
@@ -288,12 +288,23 @@ func (p *setupParser) setupEmission(stmt string, bindings map[string]*setupStep)
 		target = step.use()
 		h.boundLabel = target + ".Label()"
 	}
-	call, discard := h.receiverCall(target, tail)
+	// The generated setup receives a core.App. Resolve its native event
+	// registry for methods that do not belong to the core interface.
+	emitter := target
+	if strings.Contains(stmt[m[4]:m[5]], "emit_str") {
+		emitter = "events"
+	}
+	call, discard := h.receiverCall(emitter, tail)
 	if call == "" {
 		return ""
 	}
 	if discard {
-		return "_=" + call + "\n"
+		call = "_=" + call + "\n"
+	} else {
+		call = "if err:=" + call + ";err!=nil{return err}\n"
 	}
-	return "if err:=" + call + ";err!=nil{return err}\n"
+	if emitter == "events" {
+		return fmt.Sprintf("{events,err:=gourirt.EventsFor(%s);if err!=nil{return err}\n%s}\n", target, call)
+	}
+	return call
 }

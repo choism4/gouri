@@ -104,7 +104,9 @@ same label need not have the same listeners.
 `event.Payload()` is JSON text. For example, an incoming string arrives with
 its surrounding quotes. `events.Emit("out", event.Payload())` sends that
 text as a string. `events.EmitStr("out", event.Payload())` forwards the
-original JSON value. Keep an unsupported callback together when porting it
+original JSON value. At startup, migration also keeps `emit_str` and
+`emit_str_to` calls with literal JSON strings in their original order.
+Keep an unsupported callback together when porting it
 manually, including its registration and any `Unlisten` calls.
 
 Use `EmitFilter` or `EmitStrFilter` to select subscriptions by their

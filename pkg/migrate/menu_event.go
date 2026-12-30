@@ -298,7 +298,7 @@ func (h desktopListener) receiverCall(receiver, expr string) (string, bool) {
 		}
 	case "emit", "emit_to", "emit_str", "emit_str_to":
 		raw := strings.HasPrefix(m[1], "emit_str")
-		if raw && h.native == nil {
+		if raw && receiver != "events" {
 			return "", false
 		}
 		var target string
@@ -328,10 +328,12 @@ func (h desktopListener) receiverCall(receiver, expr string) (string, bool) {
 		}
 		payload := a[1]
 		var value string
-		if h.boundValue != nil {
+		if h.boundValue != nil && !raw {
 			value = h.boundValue(payload)
 		}
 		switch {
+		case raw && h.native == nil:
+			payload = h.label(payload)
 		case h.isBoundLabel(payload):
 			payload = h.boundLabel
 		case value != "":
@@ -356,7 +358,7 @@ func (h desktopListener) receiverCall(receiver, expr string) (string, bool) {
 				if target == "" {
 					return fmt.Sprintf("%s.EmitStr(%s,%s)", receiver, event, payload), discard
 				}
-				if strings.HasPrefix(target, `"`) {
+				if strings.HasPrefix(target, `"`) || target == h.boundLabel {
 					target = "gourirt.EventTarget{Kind:gourirt.TargetAnyLabel,Label:" + target + "}"
 				}
 				return fmt.Sprintf("%s.EmitStrTo(%s,%s,%s)", receiver, target, event, payload), discard
