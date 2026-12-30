@@ -107,6 +107,18 @@ text as a string. `events.EmitStr("out", event.Payload())` forwards the
 original JSON value. Keep an unsupported callback together when porting it
 manually, including its registration and any `Unlisten` calls.
 
+Use `EmitFilter` or `EmitStrFilter` to select subscriptions by their
+registered target. A listener registered with `listen_any` or with the
+default JS `Any` target receives the event even if the predicate returns
+false. For example, this predicate selects `WebviewWindow` listeners
+without selecting `Window` or `Webview` listeners with the same label.
+
+```go
+return events.EmitFilter("progress", percent, func(t gourirt.EventTarget) bool {
+    return t.Kind == gourirt.TargetWebviewWindow && t.Label == "editor"
+})
+```
+
 Menu and tray migration recognizes `emit_to` with a static label or Tauri
 `EventTarget` constructor. It uses the same listener registry as the JS
 API. An unresolved target leaves the callback for a manual port.

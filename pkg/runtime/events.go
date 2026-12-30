@@ -23,9 +23,15 @@ type EventID = event.EventId
 //
 // Emit and EmitTo serialize their payload. EmitStr and EmitStrTo expect
 // already serialized JSON, for example an incoming Event's Payload().
+// EmitFilter and EmitStrFilter apply a predicate to individual listener
+// targets. An Any listener always receives the event, even with a filter
+// that returns false. A nil filter broadcasts to every target. The filter
+// runs during dispatch and must not modify the listener registry.
 type Events interface {
 	EventSource
 	EmitTo(EventTarget, string, any) error
+	EmitFilter(name string, payload any, filter func(EventTarget) bool) error
+	EmitStrFilter(name, payload string, filter func(EventTarget) bool) error
 	EmitStr(name, payload string) error
 	EmitStrTo(target EventTarget, name, payload string) error
 	Listen(string, func(Event)) (EventID, error)
