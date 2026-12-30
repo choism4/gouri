@@ -10,3 +10,7 @@ import "errors"
 func (h *harness) closeButton(string) (float64, float64, error) {
 	return 0, 0, errors.New("close button position is not available on Linux; close through the window manager (Alt+F4)")
 }
+
+func (h *harness) fileChooserReady(string) (bool, error) {
+	return false, errors.New("file-chooser-ready is unavailable on Linux")
+}

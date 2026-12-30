@@ -15,7 +15,7 @@ import (
 
 // Losing the main window's key status can precede the arrival of the
 // out-of-process file picker. Inspect the actual panel that receives keys.
-func fileChooserReady() (bool, error) {
+func (h *harness) fileChooserReady(string) (bool, error) {
 	var ready bool
 	objc.DispatchMainSync(func() {
 		app := pureobjc.ID(objc.Class("NSApplication")).Send(objc.Sel("sharedApplication"))
