@@ -776,6 +776,12 @@ override fields such as `title`, `label`, `url` and `width` before creation.
 Later edits to the clone leave the original declaration and windows
 already created from it unchanged.
 
+A setup loop can visit `&app.config().app.windows` or use `.iter()`.
+For example, `.iter().filter(|w| !w.create)` visits the declarations
+that Tauri leaves for manual creation. Supported selectors include
+literal `skip` and `take` counts before a filter. Conditions on the label,
+`create`, `visible` or `resizable` can also guard actions inside the loop.
+
 New windows take a literal label
 and a `WebviewUrl`. Windows and child webviews can use `default()`, an
 `App` path, or an explicit `External` or `CustomProtocol` URL. The last two

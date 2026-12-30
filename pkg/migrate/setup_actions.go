@@ -37,6 +37,7 @@ type setupStep struct {
 	fileRead          fsBinding
 	cliValue          string
 	windowConfig      string
+	loop              string
 }
 
 // Referencing a binding requires its lookup or creation to keep the handle.
@@ -57,14 +58,15 @@ var (
 // A Rust binding is local to its block. A reference from a nested block must
 // still cause the original lookup or creation to keep its handle in Go.
 type setupParser struct {
-	plugins     map[string]setupRegistration
-	stores      map[string]string
-	storeValues map[string]string
-	arcVars     map[string]string
-	fsVars      map[string]fsBinding
-	cliVars     map[string]string
-	configVars  map[string]setupConfigBinding
-	fsWindows   map[string]*setupStep
+	plugins         map[string]setupRegistration
+	stores          map[string]string
+	storeValues     map[string]string
+	arcVars         map[string]string
+	fsVars          map[string]fsBinding
+	cliVars         map[string]string
+	configVars      map[string]setupConfigBinding
+	configLoopDepth int
+	fsWindows       map[string]*setupStep
 	*pluginBuilder
 	app  string
 	next int
@@ -341,6 +343,24 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 			steps = append(steps, step)
 			continue
 		}
+		if keyword, _ := readIdent(body, pos); keyword == "for" {
+			if pending != nil || len(menus.locals) > 0 || len(native.builders) > 0 {
+				return nil, false
+			}
+			blocked := func(name string) bool {
+				return name == p.app || p.configVars[name].index != "" || eventHandle(name) != nil || p.storeBinding(name) || p.hasShortcutBinding(name) || p.arcVars[name] != "" || p.fsVars[name].kind != "" || p.cliVars[name] != ""
+			}
+			n := p.configuredLoop(body[pos:], step, maps.Clone(bindings), blocked)
+			if n == 0 {
+				return nil, false
+			}
+			pos += n
+			if condition != "" {
+				step = &setupStep{guard: condition, present: []*setupStep{step}}
+			}
+			steps = append(steps, step)
+			continue
+		}
 		if keyword, start := readIdent(body, pos); keyword == "if" {
 			if len(menus.locals) > 0 || condition != "" && pending != nil {
 				return nil, false
@@ -395,7 +415,14 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 				}
 			} else {
 				open := strings.IndexByte(masked[start:], '{')
-				if pending != nil || open < 0 || !(p.storeCondition(body[start:start+open], step) || p.fsCondition(body[start:start+open], step) || p.shortcutCondition(body[start:start+open], step) || p.cliCondition(body[start:start+open], step)) {
+				if pending != nil || open < 0 {
+					return nil, false
+				}
+				expr := body[start : start+open]
+				if p.configVars != nil {
+					step.guard = p.configCondition(expr)
+				}
+				if step.guard == "" && !(p.storeCondition(expr, step) || p.fsCondition(expr, step) || p.shortcutCondition(expr, step) || p.cliCondition(expr, step)) {
 					return nil, false
 				}
 				pos = start + open
@@ -458,6 +485,11 @@ func (p *setupParser) block(body string, bindings map[string]*setupStep) ([]*set
 			if !ok {
 				return nil, false
 			}
+			steps = append(steps, step)
+			continue
+		}
+		if p.configLoopDepth > 0 && stmt == "continue" && pending == nil && len(menus.locals) == 0 && len(native.builders) == 0 {
+			step.statement = "continue\n"
 			steps = append(steps, step)
 			continue
 		}
@@ -995,6 +1027,12 @@ func writeDiscardedCall(code *strings.Builder, call string) {
 
 func writeSetupSteps(code *strings.Builder, steps []*setupStep) {
 	for _, step := range steps {
+		if step.loop != "" {
+			code.WriteString(step.loop)
+			writeSetupSteps(code, step.present)
+			code.WriteString("}\n")
+			continue
+		}
 		if step.storeRead != "" {
 			fmt.Fprintf(code, "var %s json.RawMessage\nif found,err:=%s;err!=nil{return err}else ", step.storeValueName(), step.storeRead)
 		}

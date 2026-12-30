@@ -152,10 +152,7 @@ func (p *setupParser) configSource(expr string) setupConfigBinding {
 }
 
 func (ref setupConfigBinding) copyTo(code *strings.Builder, id int) setupConfigBinding {
-	source := ref.local
-	if source == "" {
-		source = "cfg.App.Windows[" + ref.index + "]"
-	}
+	source := ref.options()
 	ref.local = "windowOptions" + strconv.Itoa(id)
 	fmt.Fprintf(code, "%s:=%s\n_=%s\n", ref.local, source, ref.local)
 	return ref
