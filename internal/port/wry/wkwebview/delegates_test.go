@@ -507,11 +507,21 @@ func TestNewWindowRequest(t *testing.T) {
 	}
 	kept = nil
 
-	// Something is missing where upstream panics. The handler is not asked.
-	url = ""
-	if f.open(v, "") != 0 || url != "" {
-		t.Error("asked without a URL")
+	// An addressless popup must reach the same deny policy as about:blank.
+	url = "not called"
+	if f.open(v, "") != 0 || url != "" || len(kept) != 1 {
+		t.Errorf("addressless request: handler got %q, calls %d", url, len(kept))
 	}
+	for _, o := range kept {
+		o.Release()
+	}
+	kept = nil
+	url = ""
+	f.fail["URLAbsoluteString"] = true
+	if f.open(v, "a:b") != 0 || len(kept) != 0 {
+		t.Error("asked with an unreadable URL")
+	}
+	delete(f.fail, "URLAbsoluteString")
 	f.noScreen = true
 	if f.open(v, "a:b") != 0 || url != "" {
 		t.Error("asked without a screen")

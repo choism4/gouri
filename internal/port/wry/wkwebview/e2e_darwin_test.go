@@ -600,6 +600,59 @@ func (s *session) delegates() error {
 		s.check(until(func() bool { return len(windowDelegates) == 0 }) && popup() == 0, "closing it frees its delegate")
 	}
 
+	// Test the native window independently of WindowProxy.closed. WebKit can
+	// discard the page while its NSWindow is still on screen.
+	for _, tc := range []struct{ open, close string }{
+		{"window.open()", "p.close(); p.close()"},
+		{"window.open('')", "p.document.querySelector('button').click()"},
+		{"window.open('about:blank')", "p.close()"},
+		{"window.open('about:blank')", "p.document.querySelector('button').click()"},
+		{"window.open()", "title bar"},
+		{"window.open()", "deny"},
+	} {
+		name := tc.open + " / " + tc.close
+		var calls []string
+		var original func(string, wry.NewWindowFeatures) wry.NewWindowResponse
+		onMain(func() {
+			oHandler := uiDelegates[v.uiDelegate]
+			original = oHandler.newWindowReqHandler
+			oHandler.newWindowReqHandler = func(url string, _ wry.NewWindowFeatures) wry.NewWindowResponse {
+				calls = append(calls, url)
+				if tc.close == "deny" {
+					return wry.NewWindowResponseDeny{}
+				}
+				return wry.NewWindowResponseAllow{}
+			}
+		})
+		eval("window.p = "+tc.open+"; p === null", fmt.Sprint(tc.close == "deny"))
+		onMain(func() {
+			uiDelegates[v.uiDelegate].newWindowReqHandler = original
+			s.check(len(calls) == 1 && (calls[0] == "" || calls[0] == "about:blank"), "%s handler %q", name, calls)
+		})
+		id := popup()
+		s.check((id == 0) == (tc.close == "deny"), "%s native window %v", name, id != 0)
+		if id == 0 {
+			continue
+		}
+		eval(`p.document.write("<button onclick='window.close()'>written</button>"); p.document.close(); p.document.body.textContent`, `"written"`)
+		onMain(func() {
+			sys.Retain(id)
+			s.check(get[bool](id, "isVisible"), "%s visible", name)
+		})
+		if tc.close == "title bar" {
+			onMain(func() { send(id, "performClose:", objcID(0)) })
+		} else {
+			inOpener(tc.close + "; 1")
+		}
+		s.check(until(func() bool { return !get[bool](id, "isVisible") && len(windowDelegates) == 0 }) && popup() == 0, "%s native close and delegate release", name)
+		onMain(func() {
+			if get[bool](id, "isVisible") {
+				send(id, "performClose:", objcID(0))
+			}
+			sys.Release(id)
+		})
+	}
+
 	// What WebKit would raise an exception for: the application answers with something that is no web view.
 	answer = func(f wry.NewWindowFeatures) wry.NewWindowResponse {
 		return wry.NewWindowResponseCreate{WebView: f.Opener.TargetConfiguration.(Owned).Clone()}
