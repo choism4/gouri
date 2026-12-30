@@ -4,6 +4,24 @@ All notable changes to Gouri are documented in this file.
 
 ## [Unreleased]
 
+## [v0.13.0] - 2026-12-30
+
+### Added
+
+- Expose the desktop path resolver and filesystem service to Go commands. Carry file reads and the selected success or error branch through supported startup code.
+- Share application state across windows, including vectors, hash maps, optional values and shared locks from Tauri's async runtime and Tokio.
+- Register and remove shortcuts individually or in groups and handle key presses and releases with their original shortcut IDs.
+- Expose launch arguments and AppImage paths through the manager. Use desktop OS plugin values from the backend.
+- Add capabilities to a running application from JSON, TOML, files and supported builder expressions.
+
+### Changed
+
+- Update mocks and wrappers for the expanded desktop interfaces.
+
+### Fixed
+
+- Keep changes to filesystem and asset protocol scopes separate. Deliver each shortcut to its local handler before the plugin-wide handler.
+
 ## [v0.12.0] - 2026-12-30
 
 ### Added
