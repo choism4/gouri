@@ -126,9 +126,16 @@ uninstall_webview2() {
       $isUser = $s.FullName.StartsWith($env:LOCALAPPDATA, [System.StringComparison]::OrdinalIgnoreCase)
       $args = @("--uninstall", "--msedgewebview", "--verbose-logging", "--force-uninstall")
       if (-not $isUser) { $args += "--system-level" }
-      Write-Host "   running $($s.FullName) $($args -join " ")"
-      $p = Start-Process -FilePath $s.FullName -ArgumentList $args -Wait -PassThru -NoNewWindow
-      Write-Host "   exit code: $($p.ExitCode)"
+      # EdgeUpdate can hold the Chromium setup singleton (exit code 60) briefly after an install.
+      for ($attempt = 1; $attempt -le 12; $attempt++) {
+        Write-Host "   running $($s.FullName) $($args -join " ") (attempt $attempt)"
+        $p = Start-Process -FilePath $s.FullName -ArgumentList $args -Wait -PassThru -NoNewWindow
+        Write-Host "   exit code: $($p.ExitCode)"
+        if ($p.ExitCode -ne 60) { break }
+        Get-Process -Name setup,MicrosoftEdgeUpdate -ErrorAction SilentlyContinue |
+          Select-Object Id, Name, Path | Format-Table -AutoSize
+        Start-Sleep -Seconds 5
+      }
     }
     # Give EdgeUpdate a moment to flush registry and files.
     Start-Sleep -Seconds 3

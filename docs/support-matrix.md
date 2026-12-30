@@ -1,8 +1,8 @@
 # Support Matrix
 
-> Last complete review: gouri `v0.4.1` (2026-12-16); the table of platforms: `v0.6.0`
-> (2026-12-26), whose window code is new. "Not yet verified"
-> below means exactly that — it is a known unknown, not a support promise.
+> Last complete review: gouri `v0.13.0` (2026-12-30). Every verified claim below
+> names the workflow, test, or release backing it. "Not yet verified" means
+> exactly that — it is a known unknown, not a support promise.
 
 Gouri is a standalone Pure Go desktop runtime. It calls the operating
 system's native WebView directly from Go with `CGO_ENABLED=0` — no Rust,
@@ -15,24 +15,26 @@ what is verified where.
 
 | OS | Architecture | WebView engine | Compile (`CGO_ENABLED=0`) | Runtime verified |
 |---|---|---|---|---|
-| macOS | `arm64` (Apple Silicon) | AppKit + `WKWebView` via `ebitengine/purego` | Verified | CI (`macos-latest` runners); real hardware up to v0.4.1 |
-| macOS | `amd64` (Intel) | AppKit + `WKWebView` via `purego` | Verified | CI (`macos-15-intel` runners); not yet maintainer-hardware verified |
-| Windows | `amd64` | Win32 + Microsoft Edge `WebView2` via pure-Go `syscall` COM vtables | Verified | CI (`windows-latest` runners); real hardware up to v0.4.1 |
-| Windows | `arm64` | Win32 + `WebView2` via pure-Go `syscall` COM vtables | Not in CI cross-compile matrix | Not yet verified |
-| Linux | `amd64` | GTK3 + `WebKitGTK 4.1` via `purego` | Verified | CI (Ubuntu + xvfb) |
-| Linux | `arm64` | GTK3 + `WebKitGTK 4.1` (Ubuntu) via `purego` | Verified | **Real hardware** (Ubuntu + xvfb, WebKitGTK 4.1) |
+| macOS | `arm64` (Apple Silicon) | AppKit + `WKWebView` via `ebitengine/purego` | Verified (`ci.yml` cross-compile; `bundles.yml` dep check) | CI (`macos-latest` on `main`/daily/manual runs in `ci.yml` and `bundles.yml`: `TestDarwinOwnPagesInAWebView`, Gate 2, Gate 4, `e2e/upgrade`, `.dmg` smoke test); real hardware up to `v0.4.1` |
+| macOS | `amd64` (Intel) | AppKit + `WKWebView` via `purego` | Verified (`bundles.yml` dep check; native build in `ci.yml`) | CI (`macos-15-intel` in `ci.yml`, `bundles.yml`, `parity.yml`); maintainer hardware not yet verified |
+| Windows | `amd64` | Win32 + Microsoft Edge `WebView2` via pure-Go `syscall` COM vtables | Verified (`ci.yml` cross-compile; `bundles.yml` dep check) | CI (`windows-latest` in `ci.yml`: `TestWindowsOwnPagesInAWebView`, `examples/smoke-app`, Gate 4, `e2e/upgrade`; `bundles.yml`: NSIS/MSI install smoke tests and `windows-no-webview2`; `webview2-port.yml`); real hardware up to `v0.4.1` |
+| Windows | `arm64` | Win32 + `WebView2` via pure-Go `syscall` COM vtables | Dependency check only (`bundles.yml` `go list -deps`); not in `ci.yml` `go build` matrix | **Partial — one package only:** `webview2-port.yml` (`webview2-arm64` on `windows-11-arm`) runs `go test ./internal/port/wry/webview2`. Full app runtime, `examples/smoke-app`, Gate 4, and installers are **not yet verified**. |
+| Linux | `amd64` | GTK3 + `WebKitGTK 4.1` via `purego` | Verified (`ci.yml` cross-compile; `bundles.yml` dep check) | CI (`ubuntu-latest` + xvfb in `ci.yml` `linux-gtk`: `TestLinuxOwnPagesInAWebView`, `migrated-invoke.sh`, `e2e/upgrade`, Gate 4; `bundles.yml`: `.deb` and `.AppImage` smoke tests) |
+| Linux | `arm64` | GTK3 + `WebKitGTK 4.1` (Ubuntu) via `purego` | Dependency check only (`bundles.yml` `go list -deps`); not in `ci.yml` `go build` matrix | **Real hardware** up to `v0.4.1` (Ubuntu + xvfb, WebKitGTK 4.1); not exercised on a CI runner |
 
 Notes:
 
-- "Compile verified" means the app builds with `CGO_ENABLED=0` for that
-  target, including cross-compilation from another OS. It does **not** mean
-  the resulting binary has been run on that OS/architecture.
-- "Runtime verified" means a real native WebView was booted and IPC smoke
-  checks passed (`gouri dev --smoke-test`), on real hardware where stated.
-- iOS, Android, and web targets are **not supported yet**. They are part of
-  the long-term roadmap (all platforms, all operating systems), not the
-  current release. Tauri v2 supports iOS/Android today; gouri does not —
-  choose accordingly.
+- "Compile verified" means `CGO_ENABLED=0 go build` runs in CI for that
+  target. "Dependency check only" means `bundles.yml` verifies `cmd/gouri`
+  and `pkg/...` do not import `mobile/` for that `GOOS`/`GOARCH` with
+  `go list -deps`, without running a full `go build`.
+- "Runtime verified" means a real native WebView was booted and the listed
+  tests passed. Where `v0.4.1` is noted, the maintainer hardware check has
+  not been repeated on `v0.13.0`.
+- Mobile targets (iOS/Android) have CI build and hook workflows under
+  `.github/workflows/mobile*.yml`, but desktop-equivalent end-user mobile
+  app runtime support is not covered by this matrix. Web targets are not
+  supported.
 
 ## Runtime dependencies
 
@@ -40,14 +42,13 @@ Notes:
 
 - Uses the system `WKWebView` (WebKit) that ships with macOS; nothing extra
   to install.
-- Minimum macOS version: bundles default to
-  `LSMinimumSystemVersion` 12.0 (configurable via bundle config).
-  That is a packaging default, not a tested floor — running on macOS
-  versions older than the maintainers' test machines is not yet
-  verified.
+- Minimum macOS version: bundles default to `LSMinimumSystemVersion` 12.0
+  (configurable via bundle config). That is a packaging default, not a
+  tested floor — running on macOS versions older than the CI runners is
+  not yet verified.
 - Web engine behavior tracks the user's installed macOS version, so newer
-    web platform features may be unavailable on older systems. A
-  per-release feature floor has not been documented yet.
+  web platform features may be unavailable on older systems. A per-release
+  feature floor has not been documented yet.
 
 ### Windows
 
@@ -55,11 +56,31 @@ Notes:
   machine; gouri loads it dynamically at run time.
 - WebView2 is preinstalled on most current Windows 10/11 systems, but it is
   not guaranteed on every machine (older installs, LTSC, stripped images).
-  The installers check the registry for the WebView2 runtime and,
-  if missing, download and silently install Microsoft's Evergreen
-  bootstrapper (Tauri's `downloadBootstrapper` behavior);
-  `webviewInstallMode` can put it into the installer or skip it. A
-  fixed-version bundled runtime is not offered by the installer today.
+  Without WebView2 installed, the smoke-test binary logs
+  `smoke_test_timeout` and fails to start (verified in `bundles.yml`
+  `windows-no-webview2` via `scripts/windows_no_webview2_smoke.sh`).
+- Installers check the registry `pv` values for
+  `{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}`
+  (`cmd/gouri/nsis_template/includes/webview2.nsh` and
+  `cmd/gouri/wix_template/main.wxs`) and support every Tauri
+  `bundle.windows.webviewInstallMode` option
+  (`cmd/gouri/installer_webview2.go`):
+  - `downloadBootstrapper` (default): downloads and runs Microsoft's
+    Evergreen bootstrapper. Verified for NSIS and MSI on `windows-latest`
+    with the Evergreen runtime uninstalled via its official `setup.exe`
+    (`bundles.yml` `windows-no-webview2`, `scripts/windows_no_webview2_smoke.sh`).
+  - `embedBootstrapper`: embeds the Evergreen bootstrapper in the
+    installer. Verified for NSIS and MSI in `windows-no-webview2`.
+  - `offlineInstaller`: embeds Microsoft's standalone offline installer.
+    Verified for NSIS and MSI in `windows-no-webview2`.
+  - `fixedRuntime`: copies the configured WebView2 folder alongside the
+    app as a bundled resource and skips system WebView2 installation in
+    both NSIS and MSI templates. Tested with placeholder files in
+    `TestRenderNSISAndMSIFixedRuntime`, `TestBuildNSISAllOptionsFixedRuntime`,
+    and `TestBuildMSIAllOptionsFixedRuntime`
+    (`cmd/gouri/installer_webview2_test.go`); **not yet verified** with a
+    real Microsoft Fixed Version runtime archive.
+  - `skip`: skips checking, downloading, and installing WebView2.
 - Minimum Windows version: not yet documented or tested as a floor.
 - Engine behavior tracks the installed WebView2/Chromium version, which
   updates independently of your app.
@@ -68,23 +89,56 @@ Notes:
 
 - At run time, gouri dynamically loads system libraries:
   - `libgtk-3`
-  - `libwebkit2gtk-4.1` (`4.0` was the last resort up to v0.5.0)
-- The AppImage contains those of the computer that built it, as Tauri's
-  does. In every other case they must be installed via the distribution's
-  package manager. The `.deb` declares them as dependencies
-  (`libwebkit2gtk-4.1-0`, `libgtk-3-0` on Debian/Ubuntu; package names
-  on other distros have not been documented yet).
-- Supported distributions are effectively "any distro shipping GTK3 +
-  WebKitGTK 4.1", but only Ubuntu has actually been tested (CI
-  `ubuntu-latest` amd64 under xvfb, real hardware arm64). Fedora,
-  Arch, Debian, etc. are not yet verified.
+  - `libwebkit2gtk-4.1` (`4.0` was the last resort up to `v0.5.0`)
+- Packaging tested in `.github/workflows/bundles.yml`:
+  - `.deb`: installed, probed, launched under `xvfb-run --smoke-test`, and
+    purged on Ubuntu (`scripts/installers_smoke.sh`).
+  - `.rpm`: writer tested in `TestBuildRpm`; installed with `dnf`, probed,
+    launched under `xvfb-run --smoke-test`, and removed inside a
+    `fedora:44` container (`scripts/rpm_install_smoke.sh`).
+  - `.AppImage`: extracted, run with `APPIMAGE_EXTRACT_AND_RUN=1`, and
+    launched in a clean container of the build host's Ubuntu release
+    without GTK or WebKitGTK (`scripts/appimage_clean_launch.sh`).
 - Wayland vs X11: both display servers are handled, with known
   differences — e.g. Wayland has no window-manager hint to disable
   maximize/minimize (that call returns an unsupported error) and
-  clients cannot read the global pointer position. A full
-  difference list has not been documented yet.
+  clients cannot read the global pointer position. A full difference list
+  has not been documented yet.
 - Engine behavior tracks the distro's WebKitGTK version, which can lag
   upstream WebKit significantly on LTS releases.
+
+## Not yet verified
+
+The items below have no end-to-end CI or hardware evidence today and must
+not be treated as verified:
+
+- **Real Apple notarization:** only a mocked command-flow test exists
+  (`TestDMGAndNotarizeCommandFlow` in `cmd/gouri/bundle_release_test.go`).
+  Real `xcrun notarytool submit`, `stapler`, and `spctl` checks against
+  Apple's notarization service are not verified in CI.
+- **Moving a window between two monitors with different scales:** parity
+  DPI tests (`e2e/parity/README.md`, `e2e/parity/allowed.json`) change the
+  display scale on a single/main display rather than moving a window across
+  two monitors with different scale factors.
+- **Input methods (IME) on Linux, and for Japanese and Chinese:**
+  `e2e/parity/runner/ime_other.go` returns `errPlatform` on Linux, and the
+  parity IME helpers (`e2e/parity/runner/ime_darwin.go`,
+  `e2e/parity/runner/ime_windows.go`) only cover Korean. Input methods on
+  Linux (IBus/Fcitx) and Japanese/Chinese input methods on any OS are not
+  verified.
+- **Linux distributions other than Ubuntu:** CI desktop jobs run on
+  Ubuntu (`ubuntu-latest` / `ubuntu-24.04`). The `.rpm` check runs inside
+  a headless `fedora:44` Docker container under Xvfb
+  (`scripts/rpm_install_smoke.sh`), not on a desktop session. Desktop
+  Fedora, Arch, Debian, openSUSE, and other distributions are not verified.
+- **Windows `arm64` full app runtime and installers:** only
+  `internal/port/wry/webview2` is tested on `windows-11-arm`
+  (`.github/workflows/webview2-port.yml`).
+- **WebView2 `fixedRuntime` with a real runtime binary:** only placeholder
+  resource bundling and template compilation tests exist
+  (`cmd/gouri/installer_webview2_test.go`).
+- **OS version floors:** minimum macOS, Windows, and WebKitGTK/distro
+  versions are not tested as compatibility floors.
 
 ## Known WebView limitations (honest list)
 
@@ -105,7 +159,8 @@ it does not hide them:
     boot in gouri's own benchmark, higher than a minimal Rust/Tauri host
     (8–20 MiB before WebKit maps windows). See Benchmarks.
 - **Windows / WebView2**
-  - Depends on the separately installed/updated WebView2 runtime (above).
+  - Depends on the separately installed/updated WebView2 runtime (above),
+    unless `fixedRuntime` is used.
   - WebView2 restrictions (custom scheme handling, download UI,
     permission prompts, print support) apply as on any WebView2 app;
     a gouri-specific tested list has not been documented yet.
@@ -130,16 +185,18 @@ it does not hide them:
 
 ## Build-time requirements
 
-- Go 1.25+ (per `go.mod`: `go 1.25.0`).
+- Go 1.25+ (per `go.mod`: `go 1.25.0`; CI workflows use Go `1.26`).
 - No C/C++ toolchain, Rust, Xcode, MSVC, MinGW, or gcc at build time
   (`CGO_ENABLED=0` on all three OSes).
-- Two external Go module dependencies (`ebitengine/purego` and `golang.org/x/net`) plus the Go
-  standard library.
+- Core Go module dependencies are `ebitengine/purego` and `golang.org/x/net`
+  plus the Go standard library; optional plugin features declare
+  additional `gouri:optional=...` dependencies in `go.mod`.
 
 ## How to read this page
 
-- "Verified" reflects the `v0.4.1` README, CI configuration, and
-  maintainer hardware checks as of 2026-12-16.
-- "Not yet verified/documented" is a known unknown. It will either be
-  confirmed and documented, or explicitly listed as unsupported — it
+- "Verified" reflects `v0.13.0` (2026-12-30) CI workflows and tests under
+  `.github/workflows/`, plus earlier `v0.4.1` maintainer hardware checks
+  where explicitly noted.
+- "Not yet verified" is a known unknown. It will either be confirmed with
+  a workflow/test and documented, or explicitly listed as unsupported — it
   will not silently become a promise.
