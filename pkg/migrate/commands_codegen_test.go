@@ -52,7 +52,7 @@ func TestInteger128Bindings(t *testing.T) {
 	for _, cmd := range plan.commands {
 		want := map[string]string{
 			"stamp": "Stamp", "offsets": "tauricmd.BTreeSet[tauricmd.Int128]",
-			"counts": "map[tauricmd.Int128][]*tauricmd.Uint128",
+			"counts": "tauricmd.BTreeMap[tauricmd.Int128,[]*tauricmd.Uint128]",
 			"ids":    "tauricmd.Uint128", "large": "tauricmd.Int128", "raw": "[2]tauricmd.Uint128",
 		}[cmd.Name]
 		p := cmd.Params[0]

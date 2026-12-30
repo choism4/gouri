@@ -204,15 +204,6 @@ func (plan *normalizedCodegenPlan) platformFields() {
 	}
 }
 
-func (p serdePlan) childHasPlatform(f RustField) bool {
-	for _, k := range p.types[strings.TrimPrefix(f.GoType, "*")].Fields {
-		if k.platform != "" && !k.Skipped && !k.SkipDeserializing && !k.Flatten {
-			return true
-		}
-	}
-	return false
-}
-
 func (p serdePlan) flattenedKeys(b *bytes.Buffer, f RustField) {
 	child := p.types[strings.TrimPrefix(f.GoType, "*")]
 	var keys []string

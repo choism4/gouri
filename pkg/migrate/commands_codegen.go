@@ -295,7 +295,7 @@ func (p *normalizedCodegenPlan) appWireType(rust, goType string) string {
 		case "PathBuf":
 			item = "tauricmd.PathBuf"
 		default:
-			if !p.setScalar(item) {
+			if p.collectionGoScalar(item) == "" {
 				return "[]" + item
 			}
 		}
@@ -323,8 +323,18 @@ func (p *normalizedCodegenPlan) appWireType(rust, goType string) string {
 					return "map[json.Number]" + value
 				}
 				key = p.appWireType(parts[0], strings.TrimPrefix(key, "map["))
-				if _, ordered := unwrapGenericType(rust, "IndexMap"); ordered && p.setScalar(key) {
-					return "tauricmd.IndexMap[" + key + "," + value + "]"
+				if scalar := p.collectionGoScalar(key); scalar != "" {
+					kind, _, _ := strings.Cut(rust, "<")
+					kind = lastRustName(strings.TrimSpace(kind))
+					// The normal object writer already sorts string and
+					// boolean keys in Rust order. Paths compare by component.
+					path := p.keyScalarHint(parts[0]) == "PathBuf"
+					if kind == "IndexMap" || kind == "BTreeMap" && (path || scalar != "string" && scalar != "bool") {
+						if path {
+							key = "tauricmd.PathBuf"
+						}
+						return "tauricmd." + kind + "[" + key + "," + value + "]"
+					}
 				}
 				return "map[" + key + "]" + value
 			}
@@ -338,12 +348,12 @@ func (p *normalizedCodegenPlan) appWireType(rust, goType string) string {
 }
 
 // A user-defined Ord implementation cannot be inferred from the Go shape.
-// Only choose a scalar set when its element order is known.
-func (p *normalizedCodegenPlan) setScalar(typ string) bool {
+// Only choose a collection binding when its key order is known.
+func (p *normalizedCodegenPlan) collectionGoScalar(typ string) string {
 	for i := 0; i <= len(p.typeAliases); i++ {
 		switch typ {
 		case "int", "int64", "uint", "uint64", "byte", "string", "bool", "tauricmd.Int128", "tauricmd.Uint128":
-			return true
+			return typ
 		}
 		found := false
 		for _, alias := range p.typeAliases {
@@ -357,7 +367,7 @@ func (p *normalizedCodegenPlan) setScalar(typ string) bool {
 			break
 		}
 	}
-	return false
+	return ""
 }
 
 func isJSONValueType(rust string) bool {
@@ -534,6 +544,9 @@ func (p *normalizedCodegenPlan) scalarHint(rust, goType string) string {
 	// before looking up aliases and byte-vector visitors.
 	for {
 		_, params, ok := strings.Cut(goType, "tauricmd.IndexMap[")
+		if !ok {
+			_, params, ok = strings.Cut(goType, "tauricmd.BTreeMap[")
+		}
 		if !ok {
 			_, params, ok = strings.Cut(goType, "tauricmd.ByteStringMap[")
 		}

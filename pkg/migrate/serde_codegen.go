@@ -124,7 +124,7 @@ func (p serdePlan) needsFieldDecoder(s RustStruct) bool {
 		return true
 	}
 	for _, f := range s.Fields {
-		if !f.Skipped && !f.SkipDeserializing && (f.platform != "" || (f.Flatten && p.childHasPlatform(f)) || (!f.Flatten && (f.explicitKey() || f.InputName != nil || len(f.Aliases) > 0 || f.Default))) {
+		if !f.Skipped && !f.SkipDeserializing && (f.platform != "" || f.Flatten || f.explicitKey() || f.InputName != nil || len(f.Aliases) > 0 || f.Default) {
 			return true
 		}
 	}

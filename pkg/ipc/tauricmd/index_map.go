@@ -12,7 +12,7 @@ import (
 )
 
 type indexKey interface {
-	bool | byte | int | uint | int64 | uint64 | string | Int128 | Uint128
+	bool | byte | int | uint | int64 | uint64 | string | Int128 | Uint128 | PathBuf
 }
 
 // IndexMap is the command representation of indexmap::IndexMap. It
@@ -47,7 +47,7 @@ func (m IndexMap[K, V]) Keys() []K {
 // Get looks up a value without changing its position.
 func (m IndexMap[K, V]) Get(key K) (value V, ok bool) {
 	if m.data != nil {
-		value, ok = m.data.values[key]
+		value, ok = m.data.values[port.CollectionKey(key)]
 	}
 	return
 }
@@ -58,19 +58,21 @@ func (m *IndexMap[K, V]) Insert(key K, value V) (old V, replaced bool) {
 	if m.data == nil {
 		m.data = &indexData[K, V]{values: make(map[K]V)}
 	}
-	old, replaced = m.data.values[key]
+	token := port.CollectionKey(key)
+	old, replaced = m.data.values[token]
 	if !replaced {
 		m.data.order = append(m.data.order, key)
 	}
-	m.data.values[key] = value
+	m.data.values[token] = value
 	return
 }
 
 // ShiftRemove removes a key while keeping the other entries in order.
 func (m *IndexMap[K, V]) ShiftRemove(key K) (old V, removed bool) {
 	if old, removed = m.Get(key); removed {
-		delete(m.data.values, key)
-		i := slices.Index(m.data.order, key)
+		token := port.CollectionKey(key)
+		delete(m.data.values, token)
+		i := slices.IndexFunc(m.data.order, func(k K) bool { return port.CollectionKey(k) == token })
 		m.data.order = slices.Delete(m.data.order, i, i+1)
 	}
 	return
@@ -84,7 +86,7 @@ func (m IndexMap[K, V]) All() iter.Seq2[K, V] {
 			return
 		}
 		for _, k := range m.data.order {
-			if !yield(k, m.data.values[k]) {
+			if !yield(k, m.data.values[port.CollectionKey(k)]) {
 				return
 			}
 		}

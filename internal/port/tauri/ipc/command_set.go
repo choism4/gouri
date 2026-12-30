@@ -6,7 +6,7 @@ import (
 	"github.com/choism4/gouri/internal/port/rustpath"
 )
 
-// PathBuf is a path in a set. Keep the original spelling of the first
+// PathBuf is a path in a collection. Keep the original spelling of the first
 // insertion even when another path has the same components.
 type PathBuf string
 
@@ -28,6 +28,15 @@ type IndexSet[T SetScalar] []T
 // indexmap uses a distinct Serde visitor even for an empty input.
 func (*IndexSet[T]) sequenceExpectation() string { return "a set" }
 
+// CollectionKey is the comparable value for a key or set element.
+// Keep the original spelling separately for iteration and serialization.
+func CollectionKey[T SetScalar](v T) T {
+	if path, ok := any(v).(PathBuf); ok {
+		return any(PathBuf(rustpath.Host.ComponentKey(string(path)))).(T)
+	}
+	return v
+}
+
 func uniqueValues[T SetScalar](values []T) []T {
 	if len(values) < 2 {
 		return values
@@ -35,10 +44,7 @@ func uniqueValues[T SetScalar](values []T) []T {
 	seen := make(map[T]struct{})
 	out := values[:0]
 	for _, v := range values {
-		key := v
-		if path, ok := any(v).(PathBuf); ok {
-			key = any(PathBuf(rustpath.Host.ComponentKey(string(path)))).(T)
-		}
+		key := CollectionKey(v)
 		if _, ok := seen[key]; ok {
 			continue
 		}

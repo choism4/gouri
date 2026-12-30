@@ -470,6 +470,10 @@ func decodeTypedArg(v any, out reflect.Value, integer string) error {
 		}
 		out.Set(reflect.MakeMapWithSize(typ, len(obj.Pairs)))
 		validator, _ := out.Interface().(interface{ ValidateTauriKey(string) error })
+		var paths map[PathBuf]string
+		if (keyHint == "PathBuf" || typ.Key() == reflect.TypeFor[PathBuf]()) && typ.Key().Kind() == reflect.String {
+			paths = make(map[PathBuf]string, len(obj.Pairs))
+		}
 		for _, p := range obj.Pairs {
 			if validator != nil {
 				if err := validator.ValidateTauriKey(p.Key); err != nil {
@@ -479,6 +483,16 @@ func decodeTypedArg(v any, out reflect.Value, integer string) error {
 			key := reflect.New(typ.Key()).Elem()
 			if err := decodeMapKey(p.Key, key, keyHint); err != nil {
 				return err
+			}
+			if paths != nil {
+				// Rust map insertion replaces the value, but keeps the
+				// spelling of the first equal path in visitation order.
+				token := CollectionKey(PathBuf(key.String()))
+				if first, ok := paths[token]; ok {
+					key.SetString(first)
+				} else {
+					paths[token] = key.String()
+				}
 			}
 			item := reflect.New(typ.Elem()).Elem()
 			if err := decodeTypedArg(p.Val, item, valueHint); err != nil {
@@ -639,11 +653,17 @@ func compactOrdered[T cmp.Ordered](values []T) int {
 }
 
 func (s *BTreeSet[T]) finishSet() {
-	if len(*s) < 2 {
-		return
+	*s = SortedUnique([]T(*s))
+}
+
+// SortedUnique sorts a scratch slice of BTreeSet elements or BTreeMap
+// keys in Rust Ord order, retaining the first spelling of equal paths.
+func SortedUnique[T SetScalar](items []T) []T {
+	if len(items) < 2 {
+		return items
 	}
 	var n int
-	switch values := any([]T(*s)).(type) {
+	switch values := any(items).(type) {
 	case []bool:
 		low, high := slices.Contains(values, false), slices.Contains(values, true)
 		values = values[:0]
@@ -681,7 +701,7 @@ func (s *BTreeSet[T]) finishSet() {
 		slices.SortFunc(values, serdejson.Uint128.Cmp)
 		n = len(slices.Compact(values))
 	}
-	*s = (*s)[:n]
+	return items[:n]
 }
 
 // A Go implementation can build a result from an unsorted slice. Do not

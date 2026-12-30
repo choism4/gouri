@@ -631,6 +631,18 @@ the visitor keeps the incoming order. Replacing a key keeps its position.
 Generated bindings that used a plain Go map need these methods instead
 of map indexing.
 
+Numeric and path keys use `tauricmd.BTreeMap[K, V]` for Rust `BTreeMap`.
+Command replies follow Rust key order, so `-21` precedes `-8` and `-1`.
+Go map indexing still works and an ordinary Go `range` is unordered.
+For `PathBuf` keys, deserialization keeps the first spelling and the last
+value among equivalent paths. Use distinct paths when building a reply
+by hand. `IndexMap` also compares path components for lookup and removal.
+
+Application structs with `#[serde(flatten)]` check required fields before
+passing the remaining entries to the flattened member. Flattened JSON
+values use the same number types as other command arguments. Integers in
+Go `any` values may now be `int64` or `uint64`, preserving large values.
+
 An application binding for `[u8; 4]` uses `[4]byte`. The generator preserves
 literal lengths from 0 to 32, including nested arrays and arrays in aliases.
 For a symbolic length such as `[u8; N]`, verify the size when porting the

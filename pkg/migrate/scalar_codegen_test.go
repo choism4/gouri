@@ -44,7 +44,7 @@ func TestImportedScalarBindings(t *testing.T) {
 		"bytes":     {"tauricmd.ByteStringMap[tauricmd.CString,tauricmd.Bytes]", ""},
 		"paths":     {"tauricmd.ByteStringMap[tauricmd.OSString,Code]", "u16"},
 		"counts":    {"map[json.Number]uint", "u16"},
-		"ports":     {"map[uint]string", "u16:IpAddr"},
+		"ports":     {"tauricmd.BTreeMap[uint,string]", "u16:IpAddr"},
 	}
 	for i := range scan.Commands {
 		scan.Commands[i].uuidHint = "UuidBefore120"

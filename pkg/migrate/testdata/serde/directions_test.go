@@ -75,12 +75,21 @@ func TestRoundTrip(t *testing.T) {
 
 	var page Page
 	decode(&page, `{"id":"a","fontSize":18,"title":"Ready","count":2,"items":[1,2],"labels":[]}`)
-	if page.Options.FontSize != 18 || len(page.Extra) != 2 || page.Extra["count"] != float64(2) {
+	if page.Options.FontSize != 18 || len(page.Extra) != 2 || page.Extra["count"] != int64(2) {
 		t.Errorf("flattened fields = %+v", page)
 	}
 	encode(page, `{"id":"a","labels":[],"fontSize":18,"title":"Ready","count":2,"items":[1,2]}`)
 	encode(Page{}, `{"id":"","labels":[],"fontSize":0}`)
-	if err := json.Unmarshal([]byte(`{"fontSize":"invalid"}`), &page); err == nil {
-		t.Error("invalid nested field was ignored")
+	decode(&page, `{"id":"b","fontSize":20,"labels":[],"large":9007199254740993}`)
+	if len(page.Extra) != 1 || page.Extra["large"] != int64(9007199254740993) {
+		t.Errorf("flattened numeric value lost precision (%T): %#v", page.Extra["large"], page.Extra)
+	}
+	for _, bad := range []string{`{"id":"a","fontSize":"invalid","labels":[]}`, `{"id":"a","labels":[]}`, `{"fontSize":12,"labels":[]}`, `[]`, `null`} {
+		if err := json.Unmarshal([]byte(bad), &page); err == nil {
+			t.Errorf("accepted invalid flattened input %s", bad)
+		}
+		if page.Id != "b" || page.Options.FontSize != 20 {
+			t.Errorf("partial update after error: %+v", page)
+		}
 	}
 }

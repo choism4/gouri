@@ -154,7 +154,7 @@ func TestNativeBindingReexports(t *testing.T) {
 		"effect":  {"string", "ClassicWindowEffect"},
 		"windows": {"Map", "u16:IpAddr"},
 		"sizes":   {"Size", ""},
-		"ids":     {"map[uint]uint", "u32:u32"},
+		"ids":     {"tauricmd.BTreeMap[uint,uint]", "u32:u32"},
 		"widths":  {"tauricmd.Bytes", ""},
 	}
 	if !plan.useSequenceTypes() || len(plan.commands) != len(want) || len(plan.unresolved) > 0 {

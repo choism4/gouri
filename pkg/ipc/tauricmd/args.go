@@ -36,7 +36,7 @@ type HashSet[T port.SetScalar] = port.HashSet[T]
 // IndexSet preserves the insertion order of unique scalar values.
 type IndexSet[T port.SetScalar] = port.IndexSet[T]
 
-// PathBuf compares by Rust path components in scalar set bindings.
+// PathBuf compares by Rust path components in scalar collection bindings.
 // The first spelling is preserved when equal paths are supplied.
 type PathBuf = port.PathBuf
 

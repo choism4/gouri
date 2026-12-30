@@ -101,3 +101,35 @@ func TestIndexMapNested(t *testing.T) {
 		t.Fatal(string(got), err)
 	}
 }
+
+func TestIndexMapPathKeys(t *testing.T) {
+	const payload = `{"paths":{"dir//file":1,"./dir/file":2,"dir/./file":3,"dir/sub/../file":4}}`
+	a := NewArgs("inspect", json.RawMessage(payload)).WithPreserveOrder(true)
+	var paths IndexMap[PathBuf, uint]
+	if err := a.Decode("paths", "PathBuf:u16", &paths); err != nil {
+		t.Fatal(err)
+	}
+	want := `{"dir//file":3,"./dir/file":2,"dir/sub/../file":4}`
+	if data, err := json.Marshal(paths); err != nil || string(data) != want {
+		t.Fatal(string(data), err)
+	}
+	var plain map[string]uint
+	if err := a.Decode("paths", "PathBuf:u16", &plain); err != nil || len(plain) != 3 || plain["dir//file"] != 3 {
+		t.Fatal(plain, err)
+	}
+	if old, ok := paths.Insert("dir/file/", 5); !ok || old != 3 {
+		t.Fatal(old, ok)
+	}
+	if got, ok := paths.Get("dir/file"); !ok || got != 5 {
+		t.Fatal(got, ok)
+	}
+	if old, ok := paths.ShiftRemove("dir/file/."); !ok || old != 5 || !slices.Equal(paths.Keys(), []PathBuf{"./dir/file", "dir/sub/../file"}) {
+		t.Fatal(paths.Keys(), old, ok)
+	}
+	if old, ok := paths.Insert("dir/file", 6); ok || old != 0 || paths.Keys()[2] != "dir/file" {
+		t.Fatal(paths.Keys(), old, ok)
+	}
+	if err := a.Decode("paths", "u16", &plain); err != nil || len(plain) != 4 {
+		t.Fatal(plain, err)
+	}
+}
