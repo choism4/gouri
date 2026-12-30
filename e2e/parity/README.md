@@ -279,6 +279,16 @@ method asks the app where the caret is, so a wrong answer shows as another place
 A change smaller than any candidate window does not count. Anything larger does,
 whatever it is: compare the box and look at the screenshot.
 
+On macOS, after checking that the candidate has disappeared from the screen,
+the runner moves the pointer within the field in both apps. The input method's
+hidden panel can stay in the app's window list through idle polling until the
+next event. [Tauri also showed a hidden panel after selection](https://github.com/choism4/gouri/actions/runs/52738907420/job/163237768736).
+In [the pointer experiment](https://github.com/choism4/gouri/actions/runs/52800041662),
+the window number, frame and class (`NSPanel.ViewBridge.rendezvous`) matched
+the panel that had just shown the candidates. The trace keeps these details
+in each step's `otherWindows`. The comparison still checks every entry in
+`native.otherWindows`, including hidden panels.
+
 On Windows the font of the Korean text can change during a job, for both apps at
 once. In [this one](https://github.com/choism4/gouri/actions/runs/51648590058) it did
 so 25 minutes after Korean first came into the language list, and from then on the
