@@ -137,6 +137,18 @@ func run(logger *slog.Logger) error {
 	if os.Getenv("PARITY_SETUP_TRAY") == "1" {
 		opts = append(opts, gourirt.WithOnTrayIconEvent(trayClick("tray-global")), gourirt.WithSetup(setupTray))
 	}
+	opts = append(opts, gourirt.WithSetup(func(app core.App) error {
+		i := 0
+		_, err := gourirt.NewWebviewWindowBuilder(app, "main", "popup.html").Title("opener").OnNewWindow(func(u gourirt.NavigationURL, _ gourirt.NewWindowFeatures) gourirt.NewWindowResponse {
+			i++
+			host("handler", map[string]any{"url": u.String(), "call": i})
+			if i == 6 {
+				return gourirt.NewWindowDeny{}
+			}
+			return gourirt.NewWindowAllow{}
+		}).Build()
+		return err
+	}))
 	app, err := gourirt.NewApp(opts...)
 	if err != nil {
 		return fmt.Errorf("new app: %w", err)
