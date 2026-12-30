@@ -473,11 +473,17 @@ func (s *fakeSys) IsChild(parent, hwnd HWND) bool {
 }
 
 func (s *fakeSys) SetParent(child, parent HWND) (HWND, error) {
-	w, err := s.window("SetParent", child)
+	childWindow := s.at("SetParent", child)
+	parentWindow := s.at("SetParent", parent)
+	if before := s.on["SetParentBefore"]; before != nil {
+		delete(s.on, "SetParentBefore")
+		before()
+	}
+	w, err := childWindow()
 	if err != nil {
 		return 0, err
 	}
-	if _, err := s.window("SetParent", parent); err != nil {
+	if _, err := parentWindow(); err != nil {
 		return 0, err
 	}
 	if s.fail["SetParent"] == nil {

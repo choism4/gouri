@@ -1660,3 +1660,34 @@ func TestFailedNestedReparent(t *testing.T) {
 		})
 	}
 }
+
+func TestReparentBeforeNativeMove(t *testing.T) {
+	eachKind(t, func(t *testing.T, child bool) {
+		for _, back := range []bool{false, true} {
+			s := newScene(child)
+			w := s.mustOpen(t)
+			second, third := s.sys.addParent(2, 2), s.sys.addParent(3, 3)
+			nested := third
+			if back {
+				nested = s.parent
+			}
+			s.sys.on["SetParentBefore"] = func() {
+				equal(t, "nested move", w.Reparent(nested), nil)
+				equal(t, "intermediate parent", s.sys.windows[w.HWND()].parent, nested)
+			}
+			equal(t, "outer move", w.Reparent(second), nil)
+			equal(t, "native parent", s.sys.windows[w.HWND()].parent, second)
+			equal(t, "recorded parent", w.parent.hwnd, second)
+			if !child {
+				equal(t, "subclasses", []int{
+					s.sys.slots(s.parent), s.sys.slots(second), s.sys.slots(third),
+				}, []int{0, 1, 0})
+				s.sys.resize(second, 30, 20)
+				s.sys.resize(nested, 5, 5)
+				equal(t, "bounds", s.controller().bounds, RECT{Right: 30, Bottom: 20})
+			}
+			_ = w.Close()
+			s.sys.checkReleased(t)
+		}
+	})
+}
