@@ -6,7 +6,7 @@
 
 > Zero cgo applies to desktop. The [mobile experiment](mobile/README.md) uses a mobile-only cgo bridge.
 
-**Standalone Pure Go desktop runtime — 100× lighter than Rust Tauri.** Ship native desktop apps in pure Go, not `target/`: instant compile loops, one shared `GOCACHE` across parallel worktrees, zero Cgo, raw `gouri://` binary streaming, and agent-native `--smoke-test` verification. Try the interactive [Worktree Cache & Build Calculator](https://choism4.github.io/gouri/).
+**Standalone Pure Go desktop runtime — 100× lighter builds than Rust Tauri.** Ship native desktop apps in pure Go, not `target/`: instant compile loops, one shared `GOCACHE` across parallel worktrees, zero Cgo, raw `gouri://` binary streaming, and agent-native `--smoke-test` verification. Try the interactive [Worktree Cache & Build Calculator](https://choism4.github.io/gouri/).
 
 ![Gouri — Ship desktop apps, not target/.](docs/assets/hero.png)
 
