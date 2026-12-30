@@ -9,6 +9,7 @@ package tauripluginhaptics
 
 import (
 	_ "embed"
+	"encoding/json"
 
 	"github.com/choism4/gouri/internal/port/plugincommand"
 	"github.com/choism4/gouri/internal/port/tauri"
@@ -22,6 +23,10 @@ func Init() *tauri.Plugin {
 	return &tauri.Plugin{
 		Name:      "haptics",
 		GlobalAPI: globalAPI,
+		Initialize: func(app *tauri.AppHandle, _ json.RawMessage) error {
+			tauri.Manage(app, &Haptics{app: app})
+			return nil
+		},
 		ExtendAPI: plugincommand.Handler(map[string]plugincommand.Command{
 			"vibrate":               vibrate,
 			"impact_feedback":       impactFeedback,

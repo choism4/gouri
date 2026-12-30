@@ -173,7 +173,7 @@ func decodeElements(seq []any, name string, fields []Field) error {
 		} else if name == "" {
 			return fmt.Errorf("invalid length %d, expected a tuple of size %d", i, len(fields))
 		} else if !f.Default {
-			return missingElement(i, name, len(fields))
+			return port.MissingElement(i, name, len(fields))
 		} else if err := f.missing(); err != nil {
 			return err
 		}
@@ -182,14 +182,6 @@ func decodeElements(seq []any, name string, fields []Field) error {
 		return fmt.Errorf("invalid length %d, expected fewer elements in array", len(seq))
 	}
 	return nil
-}
-
-func missingElement(index int, name string, count int) error {
-	noun := "elements"
-	if count == 1 {
-		noun = "element"
-	}
-	return fmt.Errorf("invalid length %d, expected %s with %d %s", index, name, count, noun)
 }
 
 // DecodeStruct handles serde's field aliases and defaults, including

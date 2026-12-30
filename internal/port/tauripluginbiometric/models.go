@@ -6,17 +6,60 @@
 
 package tauripluginbiometric
 
-// AuthOptions contains the fields of the desktop command. Only the first
-// three options affect LAContext. Rust still validates every supplied option.
+import (
+	"fmt"
+
+	"github.com/choism4/gouri/internal/port/serdejson"
+	"github.com/choism4/gouri/internal/port/tauri/ipc"
+)
+
 type AuthOptions struct {
-	AllowDeviceCredential                       bool
-	CancelTitle, FallbackTitle, Title, Subtitle *string
-	ConfirmationRequired                        *bool
+	AllowDeviceCredential bool    `json:"allowDeviceCredential"`
+	CancelTitle           *string `json:"cancelTitle"`
+	DataToEncrypt         *string `json:"dataToEncrypt"`
+	DataToDecrypt         *string `json:"dataToDecrypt"`
+	FallbackTitle         *string `json:"fallbackTitle"`
+	Title                 *string `json:"title"`
+	Subtitle              *string `json:"subtitle"`
+	ConfirmationRequired  *bool   `json:"confirmationRequired"`
+}
+
+type BiometryType uint8
+
+const (
+	BiometryNone BiometryType = iota
+	BiometryTouchID
+	BiometryFaceID
+)
+
+// BiometryType uses serde_repr, including its distinction between a
+// number outside u8 and a valid u8 without a corresponding variant.
+func (dst *BiometryType) UnmarshalTauriValue(v ipc.JSONValue) error {
+	var n uint8
+	if err := ipc.DecodeValue(v.Value, &n); err != nil {
+		return err
+	}
+	if n > uint8(BiometryFaceID) {
+		return fmt.Errorf("invalid value: %d, expected one of: 0, 1, 2", n)
+	}
+	*dst = BiometryType(n)
+	return nil
+}
+func (dst *BiometryType) UnmarshalJSON(data []byte) error {
+	v, err := serdejson.Parse(data)
+	if err != nil {
+		return err
+	}
+	return dst.UnmarshalTauriValue(ipc.JSONValue{Value: v})
 }
 
 type Status struct {
-	IsAvailable  bool    `json:"isAvailable"`
-	BiometryType uint8   `json:"biometryType"`
-	Error        *string `json:"error"`
-	ErrorCode    *string `json:"errorCode"`
+	IsAvailable  bool         `json:"isAvailable"`
+	BiometryType BiometryType `json:"biometryType"`
+	Error        *string      `json:"error"`
+	ErrorCode    *string      `json:"errorCode"`
+}
+
+type CipherResult struct {
+	Data string `json:"data"`
 }

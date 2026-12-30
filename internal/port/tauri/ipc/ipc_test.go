@@ -1003,3 +1003,24 @@ func BenchmarkProtocolJSONResponse(b *testing.B) {
 		})
 	}
 }
+
+func TestCommandMissingElement(t *testing.T) {
+	type Single struct{ Field string }
+	type Pair struct {
+		A string
+		B string
+	}
+	for _, tc := range []struct {
+		values []any
+		dst    any
+		want   string
+	}{
+		{[]any{}, new(Single), "invalid length 0, expected struct Single with 1 element"},
+		{[]any{"x"}, new(Pair), "invalid length 1, expected struct Pair with 2 elements"},
+		{[]any{false}, new(Pair), "invalid type: boolean `false`, expected a string"},
+	} {
+		if err := DecodeValue(tc.values, tc.dst); err == nil || err.Error() != tc.want {
+			t.Errorf("got %v; want %v", err, tc.want)
+		}
+	}
+}

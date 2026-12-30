@@ -216,6 +216,15 @@ func DecodeValueWithInteger(v any, dst any, integer string) error {
 	return decodeTypedArg(v, reflect.ValueOf(dst).Elem(), integer)
 }
 
+// MissingElement formats Serde positional record and tuple length errors.
+func MissingElement(index int, name string, count int) error {
+	noun := "elements"
+	if count == 1 {
+		noun = "element"
+	}
+	return fmt.Errorf("invalid length %d, expected %s with %d %s", index, name, count, noun)
+}
+
 // InvalidType is the error of serde_json for a Value of the wrong type.
 func InvalidType(v any, expected string) error {
 	if _, ok := v.(serdejson.Number); ok {
@@ -404,7 +413,7 @@ func decodeTypedArg(v any, out reflect.Value, integer string) error {
 			// order. An invalid present field precedes a length error.
 			for i, index := range indices {
 				if i == len(x) {
-					return fmt.Errorf("invalid length %d, expected struct %s with %d elements", len(x), name, len(fields))
+					return MissingElement(i, "struct "+name, len(fields))
 				}
 				hint := typ.Field(index).Tag.Get("tauriInt")
 				if err := decodeTypedArg(x[i], out.Field(index), hint); err != nil {

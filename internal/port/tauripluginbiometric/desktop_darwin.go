@@ -56,7 +56,7 @@ func (desktop) status() (result Status) {
 			result = err.unavailable(kind)
 			return
 		}
-		result = Status{IsAvailable: true, BiometryType: kind}
+		result = Status{IsAvailable: true, BiometryType: BiometryType(kind)}
 	})
 	return result
 }
@@ -68,6 +68,7 @@ func (desktop) authenticate(reason string, opts AuthOptions) *failure {
 	objc.AutoreleasePool(func() {
 		context = laClass().Send(objc.Sel("new"))
 		if err := canEvaluate(context); err != nil && (context == 0 || !opts.AllowDeviceCredential) {
+			err.unavailableDevice = true
 			problem = err
 			return
 		}

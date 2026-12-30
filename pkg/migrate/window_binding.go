@@ -45,6 +45,16 @@ func tauriWindowName(path string) string {
 		return "ProgressBarState"
 	case "tauri::WebviewUrl", "tauri::utils::config::WebviewUrl", "tauri_utils::config::WebviewUrl":
 		return "WebviewUrl"
+	case "tauri_plugin_biometric::BiometryType":
+		return "BiometryType"
+	case "tauri_plugin_biometric::Status":
+		return "BiometricStatus"
+	case "tauri_plugin_biometric::CipherResult":
+		return "BiometricCipherResult"
+	case "tauri_plugin_biometric::AuthOptions":
+		return "BiometricAuthOptions"
+	case "tauri_plugin_haptics::ImpactFeedbackStyle", "tauri_plugin_haptics::NotificationFeedbackType":
+		return strings.TrimPrefix(path, "tauri_plugin_haptics::")
 	case "tauri_plugin_geolocation::PositionOptions", "tauri_plugin_geolocation::WatchEvent", "tauri_plugin_geolocation::Coordinates":
 		return strings.TrimPrefix(path, "tauri_plugin_geolocation::")
 	case "tauri_plugin_geolocation::Position":
@@ -113,7 +123,9 @@ func windowBinding(rust string, resolve func(string) string) string {
 		return "uint"
 	case "ProgressBarStatus", "WebviewUrl", "WindowEffect", "WindowEffectState", "SafePathBuf", "CursorIcon", "UserAttentionType", "Theme", "TitleBarStyle":
 		return "string"
-	case "LocationPosition", "Coordinates", "PositionOptions", "WatchEvent", "LocationPermission", "LocationPermissionStatus", "PermissionState",
+	case "BiometryType", "BiometricStatus", "BiometricCipherResult", "BiometricAuthOptions",
+		"ImpactFeedbackStyle", "NotificationFeedbackType",
+		"LocationPosition", "Coordinates", "PositionOptions", "WatchEvent", "LocationPermission", "LocationPermissionStatus", "PermissionState",
 		"MessageDialogKind", "MessageDialogButtons", "MessageDialogResult", "PickerMode", "FileAccessMode":
 		return "tauriplugin." + name
 	case "FilePath", "SafeFilePath", "Monitor", "Rect", "WindowEffectsConfig", "JSImage", "ProgressBarState", "BaseDirectory", "Size", "Position", "PixelUnit", "WindowSizeConstraints", "EventTarget", "Color":

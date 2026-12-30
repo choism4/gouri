@@ -15,5 +15,5 @@ func (desktop) status() Status {
 }
 
 func (desktop) authenticate(string, AuthOptions) *failure {
-	return &failure{Message: unsupported, Code: notAvailable}
+	return &failure{Message: unsupported, Code: notAvailable, unavailableDevice: true}
 }
