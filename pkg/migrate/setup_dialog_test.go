@@ -62,3 +62,26 @@ func TestDialogSetup(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) { checkSetupDialog(t, tc.stmt, tc.want...) })
 	}
 }
+
+func TestDialogResult(t *testing.T) {
+	const prefix = `app.dialog().message(TEXT).show_with_result(move|out|`
+	for _, tc := range []struct {
+		name, body string
+		want       []string
+	}{
+		{"match", `match out{R::Ok|R::Yes=>w.show().unwrap(),R::Custom(s)=>w.set_title(&s).unwrap(),_=>{let _=w.hide();}}`, []string{".ShowWithResult(func(answer tauriplugin.MessageDialogResult)", "answer.Kind == tauriplugin.DialogResultOK || answer.Kind == tauriplugin.DialogResultYes", "window1.Show()", "answer.Kind == tauriplugin.DialogResultCustom", "window1.SetTitle(answer.Label)", "_ = window1.Hide()"}},
+		{"equals", `if out==R::Cancel{w.hide().unwrap();}else{w.show().unwrap();}`, []string{"if answer.Kind == tauriplugin.DialogResultCancel", "window1.Hide()", "} else {", "window1.Show()"}},
+		{"matches", `if matches!(out,R::No|R::Cancel){w.hide().unwrap();}`, []string{"if answer.Kind == tauriplugin.DialogResultNo || answer.Kind == tauriplugin.DialogResultCancel", "window1.Hide()"}},
+		{"custom", `{if let R::Custom(title)=out{let _=w.set_title(&title);}}`, []string{"if answer.Kind == tauriplugin.DialogResultCustom", "window1.SetTitle(answer.Label)"}},
+		{"emit", `{w.emit("answer",out).unwrap();let _=w.show();}`, []string{`window1.Emit("answer", answer)`, "window1.Show()"}},
+		{"wrong enum", `match out {other::R::Ok=>w.show().unwrap(),_=>{}}`, nil},
+		{"guard", `match out {R::Custom(s) if s=="okay"=>w.show().unwrap(),_=>{}}`, nil},
+		{"extra effect", `match out {R::No=>{log();w.hide().unwrap();},_=>{}}`, nil},
+		{"shadow", `if let R::Custom(w)=out {let _=w.show();}`, nil},
+		{"out of scope", `if let R::Custom(x)=out {w.show().unwrap();}else{w.set_title(&x).unwrap();}`, nil},
+		{"unknown payload", `{w.emit("answer",choose()).unwrap();}`, nil},
+		{"boolean", `if out{w.show().unwrap();}`, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) { checkSetupDialog(t, prefix+tc.body+");", tc.want...) })
+	}
+}

@@ -55,11 +55,14 @@ func (p *setupParser) dialogStatement(stmt string, lookup func(string) *setupSte
 					value = w.use()
 				}
 			}
-		case "show":
+		case "show", "show_with_result":
 			if end != len(stmt) {
 				return ""
 			}
-			cb := dialogCallback{pluginBuilder: p.pluginBuilder, lookup: lookup}
+			cb := dialogCallback{pluginBuilder: p.pluginBuilder, lookup: lookup, kind: "bool"}
+			if method == "show_with_result" {
+				cb.kind = "tauriplugin.MessageDialogResult"
+			}
 			value = cb.parse(arg)
 		default:
 			return ""
@@ -68,7 +71,7 @@ func (p *setupParser) dialogStatement(stmt string, lookup func(string) *setupSte
 			return ""
 		}
 		fmt.Fprintf(&chain, ".%s(%s)", rustIdentToGoPascal(method), value)
-		if method == "show" {
+		if method == "show" || method == "show_with_result" {
 			return fmt.Sprintf("{dialog,err:=tauriplugin.DialogFor(app);if err!=nil{return err}\nif err:=%s;err!=nil{return err}\n}\n", chain.String())
 		}
 	}
@@ -119,6 +122,7 @@ func (b *pluginBuilder) dialogButtons(expr string) string {
 }
 
 type dialogCallback struct {
+	kind, bound string
 	*pluginBuilder
 	lookup func(string) *setupStep
 	param  string
@@ -142,32 +146,33 @@ func (c dialogCallback) parse(expr string) string {
 	if !ok {
 		return ""
 	}
-	return "func(answer bool){" + code + "}"
+	return "func(answer " + c.kind + "){" + code + "}"
 }
 
 // Keep both branches of a decision or leave the whole setup for manual
 // translation. A callback may run after setup returns, so retain the original
 // window handle even if the application later reuses its label.
 func (c dialogCallback) body(body string) (string, bool) {
-	if keyword, _ := readIdent(body, 0); keyword == "if" {
+	keyword, _ := readIdent(body, 0)
+	if keyword == "match" {
+		return c.match(body)
+	}
+	if keyword == "if" {
 		open := strings.IndexByte(body, '{')
 		if open < 0 || c.param == "_" {
 			return "", false
 		}
-		condition := ""
-		switch strings.Join(strings.Fields(body[2:open]), "") {
-		case c.param:
-			condition = "answer"
-		case "!" + c.param:
-			condition = "!answer"
-		default:
+		condition, bound := c.condition(body[2:open])
+		if condition == "" {
 			return "", false
 		}
 		yes, rest, ok := eventBlock(body[open:])
 		if !ok {
 			return "", false
 		}
-		positive, ok := c.actions(yes)
+		branch := c
+		branch.bound = bound
+		positive, ok := branch.actions(yes)
 		if !ok {
 			return "", false
 		}
@@ -204,10 +209,10 @@ func (c dialogCallback) actions(body string) (string, bool) {
 		}
 		receiver, pos := readIdent(stmt, 0)
 		win := c.lookup(receiver)
-		if win == nil || win.nativeView || receiver == c.param {
+		if win == nil || win.nativeView || receiver == c.param || receiver == c.bound {
 			return "", false
 		}
-		method, discard := c.eventWindowAction(strings.TrimSpace(stmt[pos:]))
+		method, discard := c.action(strings.TrimSpace(stmt[pos:]))
 		if method == "" {
 			return "", false
 		}
