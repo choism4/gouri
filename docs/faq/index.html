@@ -115,10 +115,10 @@
           },
           {
             "@type": "Question",
-            "name": "Why is Gouri's macOS host RSS 115.03 MiB compared to 8–20 MiB for a Rust backend?",
+            "name": "How much memory does Gouri use compared to Rust Tauri v2 on macOS?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Gouri's starter RSS measurement (115.03 MiB on examples/smoke-app, v0.1.0-bootstrap, measured 2026-12-06, pending re-measurement) is taken after WKWebView boots and transfers a 1 MiB binary payload, when Cocoa, AppKit, and WebKit backing stores reside in-process alongside Go's heap. Rust's 8-20 MiB figure reflects a backend measured before WebKit maps windows."
+              "text": "Tauri uses less memory. In GitHub Actions macos-15 CI (run 52911817012, 2026-12-31, Apple M1 VM, 3 cores, 7 GiB RAM, 10 valid alternating runs per side) comparing benchmarks/repro/gouri-starter (v0.13.0 plus 26 later commits, 14bc389) vs benchmarks/repro/tauri-starter (Tauri 2.12.7) 3 s after the first ping reaches the backend: Activity Monitor memory footprint is 65.98 MiB (65.02 to 67.06) vs 55.0 MiB (54.09 to 55.06) for app + WebKit (1.20x more), and 26.5 MiB (26 to 27) vs 17.0 MiB (17 to 17) for the app process only (1.56x more). RSS for app + WebKit is 158.58 MiB (149.05 to 159.36) vs 136.75 MiB (131.75 to 141.78, 1.16x more). Start-up to first ping is about the same, Gouri slightly slower on this machine (position 1: 1.28 s vs 1.23 s; position 2: 1.40 s vs 1.35 s)."
             }
           },
           {
@@ -275,9 +275,9 @@
         </details>
 
         <details class="faq-item">
-          <summary>8. Why is Gouri's macOS host RSS <code>115.03 MiB</code> compared to <code>8&ndash;20 MiB</code> for a Rust backend?</summary>
+          <summary>8. How much memory does Gouri use compared to Rust Tauri v2 on macOS?</summary>
           <div class="faq-answer">
-            <p>Gouri's starter RSS measurement (<code>115.03 MiB</code> on <code>examples/smoke-app</code>, <code>v0.1.0-bootstrap, measured 2026-12-06, pending re-measurement</code>) is captured after <code>WKWebView</code> boots and transfers a 1 MiB binary payload, when Cocoa, AppKit, and WebKit framework backing stores reside in-process alongside Go's heap. Rust's <code>8&ndash;20 MiB</code> figure reflects a Rust backend measured before WebKit maps windows.</p>
+            <p><strong>Tauri uses less memory.</strong> In GitHub Actions <code>macos-15</code> CI (<a href="https://github.com/choism4/gouri/actions/runs/52911817012" target="_blank" rel="noopener">run <code>52911817012</code></a>, <code>2026-12-31</code>, Apple M1 VM, 3 cores, 7 GiB RAM, 10 valid alternating runs per side) comparing <code>benchmarks/repro/gouri-starter</code> (<code>v0.13.0</code> plus 26 later commits, <code>14bc389</code>) vs <code>benchmarks/repro/tauri-starter</code> (Tauri <code>2.12.7</code>) 3 s after the first ping reaches the backend: memory footprint (what macOS Activity Monitor shows) is <strong>65.98 MiB</strong> (<code>65.02</code> to <code>67.06</code>) vs <strong>55.0 MiB</strong> (<code>54.09</code> to <code>55.06</code>) for app + WebKit (<code>1.20&times;</code> more), and <strong>26.5 MiB</strong> (<code>26</code> to <code>27</code>) vs <strong>17.0 MiB</strong> (<code>17</code> to <code>17</code>) for the app process only (<code>1.56&times;</code> more). RSS for app + WebKit is <strong>158.58 MiB</strong> (<code>149.05</code> to <code>159.36</code>) vs <strong>136.75 MiB</strong> (<code>131.75</code> to <code>141.78</code>, <code>1.16&times;</code> more). Start-up to first ping is about the same, Gouri slightly slower on this machine (position 1: <code>1.28 s</code> vs <code>1.23 s</code>; position 2: <code>1.40 s</code> vs <code>1.35 s</code>). Do not compare those VM times with times from another computer.</p>
           </div>
         </details>
 

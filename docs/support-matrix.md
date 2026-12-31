@@ -182,9 +182,13 @@ it does not hide them:
     WebRTC/camera/microphone permission flow, service worker support,
     custom-scheme constraints) apply as on any WKWebView app; a
     gouri-specific tested list has not been documented yet.
-  - Host-process memory: measured macOS RSS was ~115 MiB after WKWebView
-    boot in gouri's own benchmark, higher than a minimal Rust/Tauri host
-    (8–20 MiB before WebKit maps windows). See Benchmarks.
+  - Memory usage: in GitHub Actions `macos-15` CI (`2026-12-31`, run `52911817012`,
+    `v0.13.0` plus 26 later commits, `gouri-starter` vs `tauri-starter` 2.12.7),
+    app + WebKit memory footprint (what Activity Monitor shows) was `65.98 MiB`
+    vs `55.0 MiB` (`1.20×` more), app process only was `26.5 MiB` vs `17.0 MiB`
+    (`1.56×` more), and app + WebKit RSS was `158.58 MiB` vs `136.75 MiB`
+    (`1.16×` more). Tauri uses less memory. See
+    [benchmarks/bench_report.md](benchmarks/bench_report.md).
 - **Windows / WebView2**
   - Depends on the separately installed/updated WebView2 runtime (above),
     unless `fixedRuntime` is used.

@@ -35,13 +35,31 @@ Rust Tauri v2 vs Pure Go Gouri (Go 1.26, `CGO_ENABLED=0`). Not re-measured on
 | 1-line incremental rebuild (warm) | **0.65 s** (`0.64–1.08 s`) | **13.50 s** (`13.41–13.80 s`) | `20.8×` faster |
 | Stripped binary | 20.69 MiB (`21,691,954 B`) | **11.06 MiB** (`11,595,984 B`) | **Gouri 1.87× larger** |
 | `.app` bundle (`gouri build`) | 20.57 MiB (`21,568,964 B`) | — (+~18 KiB plist/icon) | **Gouri 1.86× larger (+9.51 MiB)** |
-| Host + WebKit memory & start-up | To be measured again in CI | To be measured again in CI | `.github/workflows/bench-runtime.yml` |
+| Host + WebKit memory & start-up | See table below (`benchmarks/repro/gouri-starter`) | See table below (`benchmarks/repro/tauri-starter`) | Measured in CI (`2026-12-31`, run `52911817012`) |
 
 `smoke-app` links all built-in plugins; `tauri-starter` links `tauri-plugin-fs`
 only. With `BENCH_PRINT_READY=1` added, Tauri's stripped binary is `11.07 MiB`
 (`11,612,448 B`).
 
-### Worktree build cache (starter pair, release)
+### Memory and start-up (`benchmarks/repro/gouri-starter` vs `benchmarks/repro/tauri-starter`)
+
+Measured in GitHub Actions [run `52911817012`](https://github.com/choism4/gouri/actions/runs/52911817012) on `2026-12-31` (`macos-15`, Apple M1 virtual machine, 3 cores, 7 GiB RAM) at Gouri **`14bc389`** (`v0.13.0` plus 26 later commits) vs Tauri **`2.12.7`**. Both apps opened the same page in alternating order (10 valid runs per side, 0 invalid runs; warm-up runs were uncounted), with start-up recorded when the first ping reached the backend and memory sampled 3 s later. **Memory footprint** (from macOS `footprint`) is what Activity Monitor shows and is used as the main memory figure. **Tauri uses less memory.**
+
+| Metric — median (min to max) | Gouri (`gouri-starter`) | Tauri (`tauri-starter`) | Difference |
+| --- | ---: | ---: | --- |
+| Memory footprint, app + WebKit | 65.98 MiB (65.02 to 67.06) | **55.0 MiB** (54.09 to 55.06) | **Gouri 1.20× more** |
+| Memory footprint, app process only | 26.5 MiB (26 to 27) | **17.0 MiB** (17 to 17) | **Gouri 1.56× more** |
+| RSS, app + WebKit | 158.58 MiB (149.05 to 159.36) | **136.75 MiB** (131.75 to 141.78) | **Gouri 1.16× more** |
+| Start-up to first ping (overall) | 1.39 s (1.27 to 1.48) | **1.29 s** (1.23 to 1.37) | See position breakdown |
+
+Start-up has two groups on both sides: starting right after itself is about `0.12 s` faster than starting after the other app, so the overall medians fall between the two groups (Gouri after self `1.28 s` / `1,275.72 ms` [n=4] vs after Tauri `1.40 s` / `1,402.12 ms` [n=6]; Tauri after self `1.23 s` / `1,233.37 ms` [n=5] vs after Gouri `1.35 s` / `1,350.81 ms` [n=5]). Compared in the same position (`order_in_round`), Gouri is about `0.05 s` slower:
+
+- **`order_in_round=1` (n=5 each):** Gouri **1.28 s** (`1,277.99 ms`) vs Tauri **1.23 s** (`1,233.37 ms`), `+0.045 s` (`+44.62 ms`).
+- **`order_in_round=2` (n=5 each):** Gouri **1.40 s** (`1,396.69 ms`) vs Tauri **1.35 s** (`1,350.81 ms`), `+0.046 s` (`+45.88 ms`).
+
+Overall start-up result: **about the same, Gouri slightly slower on this machine**. These absolute times belong to a small 3-core, 7 GiB virtual machine; do not compare them with times from another computer. Note that this measurement used `benchmarks/repro/gouri-starter`, whereas the build and `20.57 MiB` size table above used `examples/smoke-app`.
+
+### Worktree build cache (starter pair, release: `examples/smoke-app` vs `benchmarks/repro/tauri-starter`)
 
 Gouri really built 20 git worktrees (`examples/smoke-app`). Tauri really built
 3 git worktrees sequentially (baseline) and 3 concurrently with a shared
@@ -71,10 +89,14 @@ Gouri really built 20 git worktrees (`examples/smoke-app`). Tauri really built
    Tauri's **11.06 MiB** stripped binary (**1.86× larger, +9.51 MiB**), due to
    Go's runtime, GC, reflection metadata, and the translated window code from
    `v0.6.0`.
-3. **Lower idle host RSS (Tauri).** Public Tauri v2 reference range is
-   **8–20 MiB** before WebKit maps windows, vs **115.03 MiB** on Gouri
-   `v0.1.0-bootstrap` (`2026-12-06`) after `WKWebView` boot (to be measured
-   again in CI via `.github/workflows/bench-runtime.yml`).
+3. **Lower memory usage (Tauri).** Tauri uses less memory on `macos-15`
+   CI ([run `52911817012`](https://github.com/choism4/gouri/actions/runs/52911817012),
+   `2026-12-31`, `v0.13.0` plus 26 later commits, `gouri-starter` vs
+   `tauri-starter`): Activity Monitor memory footprint is **65.98 MiB** vs
+   **55.0 MiB** app + WebKit (**1.20× more**) and **26.5 MiB** vs **17.0 MiB**
+   app process only (**1.56× more**); RSS is **158.58 MiB** vs **136.75 MiB**
+   app + WebKit (**1.16× more**). Start-up is about the same, Gouri slightly
+   slower on this machine (about `0.05 s` slower in the same position).
 4. **1-worktree and shared-`target/` cache (Tauri).** At 1 worktree or with
    shared `CARGO_TARGET_DIR`, disk is `2.9×` Gouri, not `57×` or `100×`.
 5. **Zero-GC CPU-bound work (Tauri).** LLVM without GC pauses leads by
@@ -83,10 +105,11 @@ Gouri really built 20 git worktrees (`examples/smoke-app`). Tauri really built
 ## 4. Older dated measurements (not re-measured on `46f8d8838`)
 
 - **`v0.1.0-bootstrap` (`dd0dac7`, `2026-12-06`):** `gouri dev --smoke-test`
-  `0.631 s`, `gate1` `0.329 s`, host RSS `115.03 MiB` (no Tauri comparison),
-  1 MiB `gouri://` fetch `1.00 ms`, 4 MiB router `6.917 µs`, cross-compile
-  `linux/amd64` `93.8 ms` / `windows/amd64` `96.8 ms`, stripped binary
-  `7.50 MiB`.
+  `0.631 s`, `gate1` `0.329 s`, 1 MiB `gouri://` fetch `1.00 ms`, 4 MiB router
+  `6.917 µs`, cross-compile `linux/amd64` `93.8 ms` / `windows/amd64` `96.8 ms`,
+  stripped binary `7.50 MiB`. (The older single-process host RSS reading from
+  that run is kept only in `historical_not_remeasured.v0_1_0_bootstrap` of
+  [`results.json`](./results.json).)
 - **Public showcases (`v0.13.0`, `2026-12-31`, 3-trial median under background load):**
   OpenPencil `609.4 MiB` vs `134.5 GiB` (`226×`, calc `20 × target/`),
   clean release `9.67 s` vs `236.87 s`, clean debug `10.46 s` vs `56.66 s`,

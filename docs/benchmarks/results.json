@@ -21,10 +21,18 @@
   "starter_pair": {
     "gouri": {
       "target": "./examples/smoke-app",
-      "flags": ["CGO_ENABLED=0", "-trimpath", "-ldflags=-s -w"],
+      "flags": [
+        "CGO_ENABLED=0",
+        "-trimpath",
+        "-ldflags=-s -w"
+      ],
       "notes": "examples/smoke-app registers all built-in plugins via plugin.RegisterAllOnRouter.",
       "clean_build_ms_low_load": {
-        "values": [7096.25, 6641.61, 6806.98],
+        "values": [
+          7096.25,
+          6641.61,
+          6806.98
+        ],
         "median": 6806.98,
         "min": 6641.61,
         "max": 7096.25,
@@ -32,7 +40,11 @@
         "load_range": "4.10-12.83"
       },
       "clean_build_ms_high_load": {
-        "values": [16619.88, 8178.75, 9736.22],
+        "values": [
+          16619.88,
+          8178.75,
+          9736.22
+        ],
         "median": 9736.22,
         "min": 8178.75,
         "max": 16619.88,
@@ -40,13 +52,21 @@
         "load_range": "17.21-28.17"
       },
       "incremental_build_ms": {
-        "values": [1078.18, 647.53, 644.14],
+        "values": [
+          1078.18,
+          647.53,
+          644.14
+        ],
         "median": 647.53,
         "min": 644.14,
         "max": 1078.18,
         "count": 3,
         "load_range": "10.36-17.34",
-        "earlier_run_values": [756.55, 832.9, 7086.96],
+        "earlier_run_values": [
+          756.55,
+          832.9,
+          7086.96
+        ],
         "earlier_run_note": "Run 3 (7086.96 ms) hit a load spike to 16.61."
       },
       "stripped_binary_bytes": 21691954,
@@ -68,7 +88,11 @@
       "profile": "release (opt-level=3, debug=false, incremental=false, strip=true, lto=false, codegen-units=16)",
       "notes": "Versions pinned to match e2e/parity/app/src-tauri/Cargo.toml; includes tauri-plugin-fs only (fewer plugins than smoke-app).",
       "clean_build_ms_compare_pair_low_load": {
-        "values": [176982.05, 174678.2, 473019.78],
+        "values": [
+          176982.05,
+          174678.2,
+          473019.78
+        ],
         "median": 176982.05,
         "min": 174678.2,
         "max": 473019.78,
@@ -77,7 +101,11 @@
         "note": "Run 3 hit 473.02 s under host rustc wrapper + background load."
       },
       "clean_build_ms_compare_pair_high_load": {
-        "values": [196317.73, 216777.13, 234764.34],
+        "values": [
+          196317.73,
+          216777.13,
+          234764.34
+        ],
         "median": 216777.13,
         "min": 196317.73,
         "max": 234764.34,
@@ -85,7 +113,11 @@
         "load_range": "14.27-28.17"
       },
       "clean_build_ms_worktree_script": {
-        "values": [37855.2, 42885.14, 42254.58],
+        "values": [
+          37855.2,
+          42885.14,
+          42254.58
+        ],
         "median": 42254.58,
         "min": 37855.2,
         "max": 42885.14,
@@ -93,12 +125,20 @@
         "note": "Measured via tauri-worktree-cache.sh (git worktree, --manifest-path, unset CARGO_TARGET_DIR)."
       },
       "incremental_build_ms": {
-        "values": [13500.78, 13411.1, 13804.22],
+        "values": [
+          13500.78,
+          13411.1,
+          13804.22
+        ],
         "median": 13500.78,
         "min": 13411.1,
         "max": 13804.22,
         "count": 3,
-        "earlier_run_values": [13894.94, 13972.9, 13402.83]
+        "earlier_run_values": [
+          13894.94,
+          13972.9,
+          13402.83
+        ]
       },
       "stripped_binary_bytes_pre_hook": 11595984,
       "stripped_binary_mib_pre_hook": 11.06,
@@ -144,10 +184,18 @@
       "mode": "git-worktree",
       "phase": "sequential",
       "shared_target_dir": false,
-      "measured_target_bytes_per_worktree": [872832856, 872832856, 872832856],
+      "measured_target_bytes_per_worktree": [
+        872832856,
+        872832856,
+        872832856
+      ],
       "measured_total_3_bytes": 2618498568,
       "measured_total_3_gib": 2.439,
-      "measured_build_ms_per_worktree": [37855.2, 42885.14, 42254.58],
+      "measured_build_ms_per_worktree": [
+        37855.2,
+        42885.14,
+        42254.58
+      ],
       "measured_sequential_wall_ms": 123239.73,
       "extrapolated_5_bytes": 4364164280,
       "extrapolated_5_gib": 4.064,
@@ -167,7 +215,11 @@
       "phase": "concurrent",
       "parallel": 3,
       "shared_target_dir": true,
-      "build_ms_per_worktree": [65002.9, 51728.16, 37898.84],
+      "build_ms_per_worktree": [
+        65002.9,
+        51728.16,
+        37898.84
+      ],
       "concurrent_wall_ms": 65046.84,
       "total_target_bytes": 872791158,
       "total_target_mib": 832.36,
@@ -188,11 +240,23 @@
       "date_utc": "2026-12-31",
       "load_before": "10.50 9.52 8.19",
       "load_after": "13.47 10.64 8.73",
-      "clean_debug_ms": [10508.9, 10829.2, 10220.7],
+      "clean_debug_ms": [
+        10508.9,
+        10829.2,
+        10220.7
+      ],
       "clean_debug_median_ms": 10508.9,
-      "incremental_ms": [903.4, 1225.3, 861.5],
+      "incremental_ms": [
+        903.4,
+        1225.3,
+        861.5
+      ],
       "incremental_median_ms": 903.4,
-      "clean_release_ms": [10385.0, 11133.0, 9724.6],
+      "clean_release_ms": [
+        10385.0,
+        11133.0,
+        9724.6
+      ],
       "clean_release_median_ms": 10385.0,
       "debug_binary_bytes": 26490194,
       "release_binary_bytes": 18857010,
@@ -209,11 +273,23 @@
       "date_utc": "2026-12-31",
       "load_before": "5.75 8.60 7.74",
       "load_after": "11.33 9.66 8.23",
-      "clean_debug_ms": [10678.4, 9919.5, 10460.2],
+      "clean_debug_ms": [
+        10678.4,
+        9919.5,
+        10460.2
+      ],
       "clean_debug_median_ms": 10460.2,
-      "incremental_ms": [1274.2, 1203.4, 1200.8],
+      "incremental_ms": [
+        1274.2,
+        1203.4,
+        1200.8
+      ],
       "incremental_median_ms": 1203.4,
-      "clean_release_ms": [10794.3, 9672.6, 9439.5],
+      "clean_release_ms": [
+        10794.3,
+        9672.6,
+        9439.5
+      ],
       "clean_release_median_ms": 9672.6,
       "debug_binary_bytes": 27213138,
       "release_binary_bytes": 18936658,
@@ -224,10 +300,1509 @@
     }
   },
   "runtime_memory_and_startup": {
-    "status": "pending_ci_runner",
-    "reason": "Memory and startup require opening real windows and are measured only on GitHub Actions macOS runners (both apps in the same job, host + newly spawned com.apple.WebKit.* processes counted identically). Not run on developer Mac.",
+    "status": "completed",
+    "date_utc": "2026-12-31",
+    "timestamp_utc": "2026-12-31T06:21:32Z",
+    "ci_run_id": 52911817012,
+    "ci_run_url": "https://github.com/choism4/gouri/actions/runs/52911817012",
     "workflow": ".github/workflows/bench-runtime.yml",
-    "script": "benchmarks/repro/runtime-mem-startup.py"
+    "script": "benchmarks/repro/runtime-mem-startup.py",
+    "gouri_commit": "14bc389f32c848d4268f75c9014bff30fee88113",
+    "gouri_commit_short": "14bc389",
+    "gouri_version_describe": "v0.13.0-26-g14bc389",
+    "gouri_version_label": "v0.13.0 plus 26 later commits",
+    "starter_pair": "benchmarks/repro/gouri-starter vs benchmarks/repro/tauri-starter (Tauri 2.12.7)",
+    "host": {
+      "os": "Darwin",
+      "os_version": "15.8.3",
+      "os_build": "24H241",
+      "arch": "arm64",
+      "cpu": "Apple M1 (Virtual)",
+      "cpu_cores": 3,
+      "memory_bytes": 7516192768,
+      "ci_runner": "GitHub Actions 1000031785"
+    },
+    "protocol": {
+      "requested_runs_per_side": 10,
+      "max_retries_per_side": 10,
+      "settle_seconds": 3.0,
+      "timeout_seconds": 20.0,
+      "load_wait_seconds": 60.0,
+      "ready_marker": "bench.ready",
+      "shared_env": {
+        "BENCH_PRINT_READY": "1"
+      },
+      "termination": "SIGTERM (5s grace), then SIGKILL",
+      "webkit_validity_rule": "exactly 1 WebContent, <=1 Networking, <=1 GPU, 0 other",
+      "alternating_order": "round 1: gouri, tauri; round 2: tauri, gouri; ..."
+    },
+    "warmup": {
+      "gouri": {
+        "valid": false,
+        "invalid_reason": "expected 1 WebContent process, got 4; expected at most 1 Networking process, got 3",
+        "startup_ms": 2568.95,
+        "host_rss_mib": 90.81,
+        "webkit_rss_mib": 188.83,
+        "total_rss_mib": 279.64,
+        "host_phys_footprint_mib": 26.0,
+        "webkit_phys_footprint_mib": null,
+        "total_phys_footprint_mib": null,
+        "webkit_processes": [
+          {
+            "pid": 5291,
+            "name": "com.apple.WebKit.WebContent",
+            "kind": "webcontent",
+            "rss_mib": 51.28,
+            "phys_footprint_mib": 34.0
+          },
+          {
+            "pid": 5297,
+            "name": "com.apple.WebKit.Networking",
+            "kind": "networking",
+            "rss_mib": 18.08,
+            "phys_footprint_mib": 5.17
+          },
+          {
+            "pid": 5308,
+            "name": "com.apple.WebKit.WebContent",
+            "kind": "webcontent",
+            "rss_mib": 25.17,
+            "phys_footprint_mib": null
+          },
+          {
+            "pid": 5310,
+            "name": "com.apple.WebKit.Networking",
+            "kind": "networking",
+            "rss_mib": 12.42,
+            "phys_footprint_mib": null
+          },
+          {
+            "pid": 5313,
+            "name": "com.apple.WebKit.WebContent",
+            "kind": "webcontent",
+            "rss_mib": 33.48,
+            "phys_footprint_mib": 9.24
+          },
+          {
+            "pid": 5314,
+            "name": "com.apple.WebKit.WebContent",
+            "kind": "webcontent",
+            "rss_mib": 32.75,
+            "phys_footprint_mib": 8.86
+          },
+          {
+            "pid": 5315,
+            "name": "com.apple.WebKit.Networking",
+            "kind": "networking",
+            "rss_mib": 15.64,
+            "phys_footprint_mib": 4.34
+          }
+        ],
+        "webkit_counts": {
+          "webcontent": 4,
+          "networking": 3,
+          "gpu": 0,
+          "other": 0
+        },
+        "load_after": [
+          8.22,
+          11.96,
+          6.39
+        ],
+        "load_before": [
+          8.85,
+          12.14,
+          6.42
+        ],
+        "load_waited_s": 60.34,
+        "load_timed_out": true,
+        "counted": false
+      },
+      "tauri": {
+        "valid": false,
+        "invalid_reason": "expected 1 WebContent process, got 3; expected at most 1 Networking process, got 2",
+        "startup_ms": 705.28,
+        "host_rss_mib": 75.89,
+        "webkit_rss_mib": 142.62,
+        "total_rss_mib": 218.52,
+        "host_phys_footprint_mib": 17.0,
+        "webkit_phys_footprint_mib": null,
+        "total_phys_footprint_mib": null,
+        "webkit_processes": [
+          {
+            "pid": 6693,
+            "name": "com.apple.WebKit.WebContent",
+            "kind": "webcontent",
+            "rss_mib": 49.09,
+            "phys_footprint_mib": 33.0
+          },
+          {
+            "pid": 6694,
+            "name": "com.apple.WebKit.Networking",
+            "kind": "networking",
+            "rss_mib": 18.05,
+            "phys_footprint_mib": 5.16
+          },
+          {
+            "pid": 6698,
+            "name": "com.apple.WebKit.WebContent",
+            "kind": "webcontent",
+            "rss_mib": 27.77,
+            "phys_footprint_mib": null
+          },
+          {
+            "pid": 6699,
+            "name": "com.apple.WebKit.Networking",
+            "kind": "networking",
+            "rss_mib": 12.36,
+            "phys_footprint_mib": null
+          },
+          {
+            "pid": 6701,
+            "name": "com.apple.WebKit.WebContent",
+            "kind": "webcontent",
+            "rss_mib": 35.36,
+            "phys_footprint_mib": 10.0
+          }
+        ],
+        "webkit_counts": {
+          "webcontent": 3,
+          "networking": 2,
+          "gpu": 0,
+          "other": 0
+        },
+        "load_after": [
+          6.14,
+          10.64,
+          6.37
+        ],
+        "load_before": [
+          6.59,
+          10.8,
+          6.4
+        ],
+        "load_waited_s": 60.88,
+        "load_timed_out": true,
+        "counted": false
+      }
+    },
+    "comparison": {
+      "total_phys_footprint_ratio_gouri_vs_tauri": 1.2,
+      "host_phys_footprint_ratio_gouri_vs_tauri": 1.56,
+      "total_rss_ratio_gouri_vs_tauri": 1.16,
+      "host_rss_ratio_gouri_vs_tauri": 1.2,
+      "startup_diff_ms_order_in_round_1": 44.62,
+      "startup_diff_ms_order_in_round_2": 45.88,
+      "startup_after_self_vs_after_other": {
+        "gouri_after_self_ms_median": 1275.72,
+        "gouri_after_self_count": 4,
+        "gouri_after_other_ms_median": 1402.12,
+        "gouri_after_other_count": 6,
+        "tauri_after_self_ms_median": 1233.37,
+        "tauri_after_self_count": 5,
+        "tauri_after_other_ms_median": 1350.81,
+        "tauri_after_other_count": 5
+      },
+      "startup_summary": "about the same, Gouri slightly slower on this machine",
+      "notes": "Physical footprint (macOS footprint tool) is what Activity Monitor displays and is used as the main memory metric. Start-up has two groups on both sides: starting right after itself is ~0.12 s faster than starting after the other app (round 1 Gouri ran after the Tauri warm-up). Absolute start-up times belong to this 3-core, 7 GiB Apple M1 VM and must not be compared with times from another computer. Tauri uses less memory.",
+      "winner_memory": "tauri"
+    },
+    "gouri": {
+      "bin": "gouri-starter",
+      "valid_count": 10,
+      "invalid_count": 0,
+      "startup_ms": {
+        "values": [
+          1478.71,
+          1407.56,
+          1273.44,
+          1396.69,
+          1277.99,
+          1393.18,
+          1291.51,
+          1392.46,
+          1272.94,
+          1411.9
+        ],
+        "median": 1392.82,
+        "min": 1272.94,
+        "max": 1478.71,
+        "count": 10
+      },
+      "host_phys_footprint_mib": {
+        "values": [
+          27.0,
+          26.0,
+          27.0,
+          26.0,
+          26.0,
+          27.0,
+          26.0,
+          27.0,
+          26.0,
+          27.0
+        ],
+        "median": 26.5,
+        "min": 26.0,
+        "max": 27.0,
+        "count": 10
+      },
+      "webkit_phys_footprint_mib": {
+        "values": [
+          38.95,
+          39.02,
+          40.06,
+          39.95,
+          39.99,
+          39.05,
+          39.95,
+          39.08,
+          40.03,
+          38.97
+        ],
+        "median": 39.52,
+        "min": 38.95,
+        "max": 40.06,
+        "count": 10
+      },
+      "total_phys_footprint_mib": {
+        "values": [
+          65.95,
+          65.02,
+          67.06,
+          65.95,
+          65.99,
+          66.05,
+          65.95,
+          66.08,
+          66.03,
+          65.97
+        ],
+        "median": 65.98,
+        "min": 65.02,
+        "max": 67.06,
+        "count": 10
+      },
+      "host_rss_mib": {
+        "values": [
+          91.69,
+          91.05,
+          91.59,
+          90.7,
+          91.33,
+          91.23,
+          91.17,
+          91.16,
+          91.19,
+          91.16
+        ],
+        "median": 91.18,
+        "min": 90.7,
+        "max": 91.69,
+        "count": 10
+      },
+      "webkit_rss_mib": {
+        "values": [
+          67.67,
+          67.95,
+          58.3,
+          67.83,
+          57.94,
+          67.72,
+          58.31,
+          67.97,
+          57.86,
+          67.48
+        ],
+        "median": 67.58,
+        "min": 57.86,
+        "max": 67.97,
+        "count": 10
+      },
+      "total_rss_mib": {
+        "values": [
+          159.36,
+          159.0,
+          149.89,
+          158.53,
+          149.27,
+          158.95,
+          149.48,
+          159.12,
+          149.05,
+          158.64
+        ],
+        "median": 158.58,
+        "min": 149.05,
+        "max": 159.36,
+        "count": 10
+      },
+      "runs": [
+        {
+          "valid": true,
+          "invalid_reason": null,
+          "startup_ms": 1478.71,
+          "host_rss_mib": 91.69,
+          "webkit_rss_mib": 67.67,
+          "total_rss_mib": 159.36,
+          "host_phys_footprint_mib": 27.0,
+          "webkit_phys_footprint_mib": 38.95,
+          "total_phys_footprint_mib": 65.95,
+          "webkit_processes": [
+            {
+              "pid": 7695,
+              "name": "com.apple.WebKit.WebContent",
+              "kind": "webcontent",
+              "rss_mib": 49.89,
+              "phys_footprint_mib": 34.0
+            },
+            {
+              "pid": 7698,
+              "name": "com.apple.WebKit.Networking",
+              "kind": "networking",
+              "rss_mib": 17.78,
+              "phys_footprint_mib": 4.95
+            }
+          ],
+          "webkit_counts": {
+            "webcontent": 1,
+            "networking": 1,
+            "gpu": 0,
+            "other": 0
+          },
+          "load_after": [
+            2.75,
+            8.94,
+            6.0
+          ],
+          "round": 1,
+          "order_in_round": 1,
+          "load_before": [
+            2.99,
+            9.09,
+            6.03
+          ],
+          "load_waited_s": 41.31,
+          "load_timed_out": false,
+          "run": 1
+        },
+        {
+          "valid": true,
+          "invalid_reason": null,
+          "startup_ms": 1407.56,
+          "host_rss_mib": 91.05,
+          "webkit_rss_mib": 67.95,
+          "total_rss_mib": 159.0,
+          "host_phys_footprint_mib": 26.0,
+          "webkit_phys_footprint_mib": 39.02,
+          "total_phys_footprint_mib": 65.02,
+          "webkit_processes": [
+            {
+              "pid": 7979,
+              "name": "com.apple.WebKit.WebContent",
+              "kind": "webcontent",
+              "rss_mib": 49.8,
+              "phys_footprint_mib": 34.0
+            },
+            {
+              "pid": 7980,
+              "name": "com.apple.WebKit.Networking",
+              "kind": "networking",
+              "rss_mib": 18.16,
+              "phys_footprint_mib": 5.02
+            }
+          ],
+          "webkit_counts": {
+            "webcontent": 1,
+            "networking": 1,
+            "gpu": 0,
+            "other": 0
+          },
+          "load_after": [
+            2.87,
+            8.57,
+            5.93
+          ],
+          "round": 2,
+          "order_in_round": 2,
+          "load_before": [
+            2.78,
+            8.65,
+            5.95
+          ],
+          "load_waited_s": 2.14,
+          "load_timed_out": false,
+          "run": 2
+        },
+        {
+          "valid": true,
+          "invalid_reason": null,
+          "startup_ms": 1273.44,
+          "host_rss_mib": 91.59,
+          "webkit_rss_mib": 58.3,
+          "total_rss_mib": 149.89,
+          "host_phys_footprint_mib": 27.0,
+          "webkit_phys_footprint_mib": 40.06,
+          "total_phys_footprint_mib": 67.06,
+          "webkit_processes": [
+            {
+              "pid": 8149,
+              "name": "com.apple.WebKit.WebContent",
+              "kind": "webcontent",
+              "rss_mib": 43.47,
+              "phys_footprint_mib": 35.0
+            },
+            {
+              "pid": 8150,
+              "name": "com.apple.WebKit.Networking",
+              "kind": "networking",
+              "rss_mib": 14.83,
+              "phys_footprint_mib": 5.06
+            }
+          ],
+          "webkit_counts": {
+            "webcontent": 1,
+            "networking": 1,
+            "gpu": 0,
+            "other": 0
+          },
+          "load_after": [
+            2.88,
+            8.48,
+            5.92
+          ],
+          "round": 3,
+          "order_in_round": 1,
+          "load_before": [
+            2.87,
+            8.57,
+            5.93
+          ],
+          "load_waited_s": 0.0,
+          "load_timed_out": false,
+          "run": 3
+        },
+        {
+          "valid": true,
+          "invalid_reason": null,
+          "startup_ms": 1396.69,
+          "host_rss_mib": 90.7,
+          "webkit_rss_mib": 67.83,
+          "total_rss_mib": 158.53,
+          "host_phys_footprint_mib": 26.0,
+          "webkit_phys_footprint_mib": 39.95,
+          "total_phys_footprint_mib": 65.95,
+          "webkit_processes": [
+            {
+              "pid": 8485,
+              "name": "com.apple.WebKit.WebContent",
+              "kind": "webcontent",
+              "rss_mib": 50.11,
+              "phys_footprint_mib": 35.0
+            },
+            {
+              "pid": 8486,
+              "name": "com.apple.WebKit.Networking",
+              "kind": "networking",
+              "rss_mib": 17.72,
+              "phys_footprint_mib": 4.95
+            }
+          ],
+          "webkit_counts": {
+            "webcontent": 1,
+            "networking": 1,
+            "gpu": 0,
+            "other": 0
+          },
+          "load_after": [
+            2.52,
+            8.12,
+            5.84
+          ],
+          "round": 4,
+          "order_in_round": 2,
+          "load_before": [
+            2.74,
+            8.26,
+            5.87
+          ],
+          "load_waited_s": 0.0,
+          "load_timed_out": false,
+          "run": 4
+        },
+        {
+          "valid": true,
+          "invalid_reason": null,
+          "startup_ms": 1277.99,
+          "host_rss_mib": 91.33,
+          "webkit_rss_mib": 57.94,
+          "total_rss_mib": 149.27,
+          "host_phys_footprint_mib": 26.0,
+          "webkit_phys_footprint_mib": 39.99,
+          "total_phys_footprint_mib": 65.99,
+          "webkit_processes": [
+            {
+              "pid": 8500,
+              "name": "com.apple.WebKit.WebContent",
+              "kind": "webcontent",
+              "rss_mib": 43.27,
+              "phys_footprint_mib": 35.0
+            },
+            {
+              "pid": 8501,
+              "name": "com.apple.WebKit.Networking",
+              "kind": "networking",
+              "rss_mib": 14.67,
+              "phys_footprint_mib": 4.99
+            }
+          ],
+          "webkit_counts": {
+            "webcontent": 1,
+            "networking": 1,
+            "gpu": 0,
+            "other": 0
+          },
+          "load_after": [
+            2.4,
+            8.01,
+            5.81
+          ],
+          "round": 5,
+          "order_in_round": 1,
+          "load_before": [
+            2.52,
+            8.12,
+            5.84
+          ],
+          "load_waited_s": 0.0,
+          "load_timed_out": false,
+          "run": 5
+        },
+        {
+          "valid": true,
+          "invalid_reason": null,
+          "startup_ms": 1393.18,
+          "host_rss_mib": 91.23,
+          "webkit_rss_mib": 67.72,
+          "total_rss_mib": 158.95,
+          "host_phys_footprint_mib": 27.0,
+          "webkit_phys_footprint_mib": 39.05,
+          "total_phys_footprint_mib": 66.05,
+          "webkit_processes": [
+            {
+              "pid": 8943,
+              "name": "com.apple.WebKit.WebContent",
+              "kind": "webcontent",
+              "rss_mib": 49.89,
+              "phys_footprint_mib": 34.0
+            },
+            {
+              "pid": 8944,
+              "name": "com.apple.WebKit.Networking",
+              "kind": "networking",
+              "rss_mib": 17.83,
+              "phys_footprint_mib": 5.05
+            }
+          ],
+          "webkit_counts": {
+            "webcontent": 1,
+            "networking": 1,
+            "gpu": 0,
+            "other": 0
+          },
+          "load_after": [
+            1.99,
+            7.55,
+            5.69
+          ],
+          "round": 6,
+          "order_in_round": 2,
+          "load_before": [
+            2.17,
+            7.68,
+            5.73
+          ],
+          "load_waited_s": 0.0,
+          "load_timed_out": false,
+          "run": 6
+        },
+        {
+          "valid": true,
+          "invalid_reason": null,
+          "startup_ms": 1291.51,
+          "host_rss_mib": 91.17,
+          "webkit_rss_mib": 58.31,
+          "total_rss_mib": 149.48,
+          "host_phys_footprint_mib": 26.0,
+          "webkit_phys_footprint_mib": 39.95,
+          "total_phys_footprint_mib": 65.95,
+          "webkit_processes": [
+            {
+              "pid": 8962,
+              "name": "com.apple.WebKit.WebContent",
+              "kind": "webcontent",
+              "rss_mib": 43.56,
+              "phys_footprint_mib": 35.0
+            },
+            {
+              "pid": 8963,
+              "name": "com.apple.WebKit.Networking",
+              "kind": "networking",
+              "rss_mib": 14.75,
+              "phys_footprint_mib": 4.95
+            }
+          ],
+          "webkit_counts": {
+            "webcontent": 1,
+            "networking": 1,
+            "gpu": 0,
+            "other": 0
+          },
+          "load_after": [
+            1.99,
+            7.46,
+            5.67
+          ],
+          "round": 7,
+          "order_in_round": 1,
+          "load_before": [
+            1.99,
+            7.55,
+            5.69
+          ],
+          "load_waited_s": 0.0,
+          "load_timed_out": false,
+          "run": 7
+        },
+        {
+          "valid": true,
+          "invalid_reason": null,
+          "startup_ms": 1392.46,
+          "host_rss_mib": 91.16,
+          "webkit_rss_mib": 67.97,
+          "total_rss_mib": 159.12,
+          "host_phys_footprint_mib": 27.0,
+          "webkit_phys_footprint_mib": 39.08,
+          "total_phys_footprint_mib": 66.08,
+          "webkit_processes": [
+            {
+              "pid": 9319,
+              "name": "com.apple.WebKit.WebContent",
+              "kind": "webcontent",
+              "rss_mib": 50.06,
+              "phys_footprint_mib": 34.0
+            },
+            {
+              "pid": 9320,
+              "name": "com.apple.WebKit.Networking",
+              "kind": "networking",
+              "rss_mib": 17.91,
+              "phys_footprint_mib": 5.08
+            }
+          ],
+          "webkit_counts": {
+            "webcontent": 1,
+            "networking": 1,
+            "gpu": 0,
+            "other": 0
+          },
+          "load_after": [
+            1.85,
+            7.16,
+            5.6
+          ],
+          "round": 8,
+          "order_in_round": 2,
+          "load_before": [
+            1.93,
+            7.26,
+            5.62
+          ],
+          "load_waited_s": 0.0,
+          "load_timed_out": false,
+          "run": 8
+        },
+        {
+          "valid": true,
+          "invalid_reason": null,
+          "startup_ms": 1272.94,
+          "host_rss_mib": 91.19,
+          "webkit_rss_mib": 57.86,
+          "total_rss_mib": 149.05,
+          "host_phys_footprint_mib": 26.0,
+          "webkit_phys_footprint_mib": 40.03,
+          "total_phys_footprint_mib": 66.03,
+          "webkit_processes": [
+            {
+              "pid": 9489,
+              "name": "com.apple.WebKit.WebContent",
+              "kind": "webcontent",
+              "rss_mib": 43.16,
+              "phys_footprint_mib": 35.0
+            },
+            {
+              "pid": 9490,
+              "name": "com.apple.WebKit.Networking",
+              "kind": "networking",
+              "rss_mib": 14.7,
+              "phys_footprint_mib": 5.03
+            }
+          ],
+          "webkit_counts": {
+            "webcontent": 1,
+            "networking": 1,
+            "gpu": 0,
+            "other": 0
+          },
+          "load_after": [
+            1.79,
+            6.97,
+            5.55
+          ],
+          "round": 9,
+          "order_in_round": 1,
+          "load_before": [
+            1.86,
+            7.07,
+            5.57
+          ],
+          "load_waited_s": 0.0,
+          "load_timed_out": false,
+          "run": 9
+        },
+        {
+          "valid": true,
+          "invalid_reason": null,
+          "startup_ms": 1411.9,
+          "host_rss_mib": 91.16,
+          "webkit_rss_mib": 67.48,
+          "total_rss_mib": 158.64,
+          "host_phys_footprint_mib": 27.0,
+          "webkit_phys_footprint_mib": 38.97,
+          "total_phys_footprint_mib": 65.97,
+          "webkit_processes": [
+            {
+              "pid": 9735,
+              "name": "com.apple.WebKit.WebContent",
+              "kind": "webcontent",
+              "rss_mib": 49.83,
+              "phys_footprint_mib": 34.0
+            },
+            {
+              "pid": 9736,
+              "name": "com.apple.WebKit.Networking",
+              "kind": "networking",
+              "rss_mib": 17.66,
+              "phys_footprint_mib": 4.97
+            }
+          ],
+          "webkit_counts": {
+            "webcontent": 1,
+            "networking": 1,
+            "gpu": 0,
+            "other": 0
+          },
+          "load_after": [
+            1.76,
+            6.71,
+            5.48
+          ],
+          "round": 10,
+          "order_in_round": 2,
+          "load_before": [
+            1.83,
+            6.81,
+            5.51
+          ],
+          "load_waited_s": 0.0,
+          "load_timed_out": false,
+          "run": 10
+        }
+      ],
+      "invalid_runs": [],
+      "target": "./benchmarks/repro/gouri-starter",
+      "flags": [
+        "CGO_ENABLED=0",
+        "-trimpath",
+        "-ldflags=-s -w"
+      ],
+      "startup_ms_by_position": {
+        "order_in_round_1": {
+          "values": [
+            1478.71,
+            1273.44,
+            1277.99,
+            1291.51,
+            1272.94
+          ],
+          "median": 1277.99,
+          "min": 1272.94,
+          "max": 1478.71,
+          "count": 5
+        },
+        "order_in_round_2": {
+          "values": [
+            1407.56,
+            1396.69,
+            1393.18,
+            1392.46,
+            1411.9
+          ],
+          "median": 1396.69,
+          "min": 1392.46,
+          "max": 1411.9,
+          "count": 5
+        }
+      }
+    },
+    "tauri": {
+      "bin": "tauri-starter",
+      "valid_count": 10,
+      "invalid_count": 0,
+      "startup_ms": {
+        "values": [
+          1350.37,
+          1238.64,
+          1372.21,
+          1233.37,
+          1350.81,
+          1236.61,
+          1354.33,
+          1228.51,
+          1349.06,
+          1232.13
+        ],
+        "median": 1293.85,
+        "min": 1228.51,
+        "max": 1372.21,
+        "count": 10
+      },
+      "host_phys_footprint_mib": {
+        "values": [
+          17.0,
+          17.0,
+          17.0,
+          17.0,
+          17.0,
+          17.0,
+          17.0,
+          17.0,
+          17.0,
+          17.0
+        ],
+        "median": 17.0,
+        "min": 17.0,
+        "max": 17.0,
+        "count": 10
+      },
+      "webkit_phys_footprint_mib": {
+        "values": [
+          38.02,
+          37.91,
+          38.0,
+          38.0,
+          38.03,
+          37.94,
+          38.06,
+          37.99,
+          37.09,
+          37.94
+        ],
+        "median": 38.0,
+        "min": 37.09,
+        "max": 38.06,
+        "count": 10
+      },
+      "total_phys_footprint_mib": {
+        "values": [
+          55.02,
+          54.91,
+          55.0,
+          55.0,
+          55.03,
+          54.94,
+          55.06,
+          54.99,
+          54.09,
+          54.94
+        ],
+        "median": 55.0,
+        "min": 54.09,
+        "max": 55.06,
+        "count": 10
+      },
+      "host_rss_mib": {
+        "values": [
+          75.8,
+          76.2,
+          76.39,
+          76.45,
+          76.2,
+          76.3,
+          75.97,
+          76.06,
+          75.95,
+          76.0
+        ],
+        "median": 76.13,
+        "min": 75.8,
+        "max": 76.45,
+        "count": 10
+      },
+      "webkit_rss_mib": {
+        "values": [
+          65.38,
+          55.55,
+          65.39,
+          55.89,
+          65.53,
+          55.88,
+          65.47,
+          55.86,
+          65.25,
+          55.91
+        ],
+        "median": 60.58,
+        "min": 55.55,
+        "max": 65.53,
+        "count": 10
+      },
+      "total_rss_mib": {
+        "values": [
+          141.17,
+          131.75,
+          141.78,
+          132.34,
+          141.73,
+          132.17,
+          141.44,
+          131.92,
+          141.2,
+          131.91
+        ],
+        "median": 136.75,
+        "min": 131.75,
+        "max": 141.78,
+        "count": 10
+      },
+      "runs": [
+        {
+          "valid": true,
+          "invalid_reason": null,
+          "startup_ms": 1350.37,
+          "host_rss_mib": 75.8,
+          "webkit_rss_mib": 65.38,
+          "total_rss_mib": 141.17,
+          "host_phys_footprint_mib": 17.0,
+          "webkit_phys_footprint_mib": 38.02,
+          "total_phys_footprint_mib": 55.02,
+          "webkit_processes": [
+            {
+              "pid": 7802,
+              "name": "com.apple.WebKit.WebContent",
+              "kind": "webcontent",
+              "rss_mib": 47.67,
+              "phys_footprint_mib": 33.0
+            },
+            {
+              "pid": 7803,
+              "name": "com.apple.WebKit.Networking",
+              "kind": "networking",
+              "rss_mib": 17.7,
+              "phys_footprint_mib": 5.02
+            }
+          ],
+          "webkit_counts": {
+            "webcontent": 1,
+            "networking": 1,
+            "gpu": 0,
+            "other": 0
+          },
+          "load_after": [
+            2.93,
+            8.87,
+            5.99
+          ],
+          "round": 1,
+          "order_in_round": 2,
+          "load_before": [
+            2.75,
+            8.94,
+            6.0
+          ],
+          "load_waited_s": 0.0,
+          "load_timed_out": false,
+          "run": 1
+        },
+        {
+          "valid": true,
+          "invalid_reason": null,
+          "startup_ms": 1238.64,
+          "host_rss_mib": 76.2,
+          "webkit_rss_mib": 55.55,
+          "total_rss_mib": 131.75,
+          "host_phys_footprint_mib": 17.0,
+          "webkit_phys_footprint_mib": 37.91,
+          "total_phys_footprint_mib": 54.91,
+          "webkit_processes": [
+            {
+              "pid": 7961,
+              "name": "com.apple.WebKit.WebContent",
+              "kind": "webcontent",
+              "rss_mib": 41.05,
+              "phys_footprint_mib": 33.0
+            },
+            {
+              "pid": 7962,
+              "name": "com.apple.WebKit.Networking",
+              "kind": "networking",
+              "rss_mib": 14.5,
+              "phys_footprint_mib": 4.91
+            }
+          ],
+          "webkit_counts": {
+            "webcontent": 1,
+            "networking": 1,
+            "gpu": 0,
+            "other": 0
+          },
+          "load_after": [
+            3.02,
+            8.79,
+            5.98
+          ],
+          "round": 2,
+          "order_in_round": 1,
+          "load_before": [
+            2.93,
+            8.87,
+            5.99
+          ],
+          "load_waited_s": 0.0,
+          "load_timed_out": false,
+          "run": 2
+        },
+        {
+          "valid": true,
+          "invalid_reason": null,
+          "startup_ms": 1372.21,
+          "host_rss_mib": 76.39,
+          "webkit_rss_mib": 65.39,
+          "total_rss_mib": 141.78,
+          "host_phys_footprint_mib": 17.0,
+          "webkit_phys_footprint_mib": 38.0,
+          "total_phys_footprint_mib": 55.0,
+          "webkit_processes": [
+            {
+              "pid": 8307,
+              "name": "com.apple.WebKit.WebContent",
+              "kind": "webcontent",
+              "rss_mib": 47.66,
+              "phys_footprint_mib": 33.0
+            },
+            {
+              "pid": 8309,
+              "name": "com.apple.WebKit.Networking",
+              "kind": "networking",
+              "rss_mib": 17.73,
+              "phys_footprint_mib": 5.0
+            }
+          ],
+          "webkit_counts": {
+            "webcontent": 1,
+            "networking": 1,
+            "gpu": 0,
+            "other": 0
+          },
+          "load_after": [
+            2.89,
+            8.39,
+            5.9
+          ],
+          "round": 3,
+          "order_in_round": 2,
+          "load_before": [
+            2.88,
+            8.48,
+            5.92
+          ],
+          "load_waited_s": 0.0,
+          "load_timed_out": false,
+          "run": 3
+        },
+        {
+          "valid": true,
+          "invalid_reason": null,
+          "startup_ms": 1233.37,
+          "host_rss_mib": 76.45,
+          "webkit_rss_mib": 55.89,
+          "total_rss_mib": 132.34,
+          "host_phys_footprint_mib": 17.0,
+          "webkit_phys_footprint_mib": 38.0,
+          "total_phys_footprint_mib": 55.0,
+          "webkit_processes": [
+            {
+              "pid": 8325,
+              "name": "com.apple.WebKit.WebContent",
+              "kind": "webcontent",
+              "rss_mib": 41.09,
+              "phys_footprint_mib": 33.0
+            },
+            {
+              "pid": 8326,
+              "name": "com.apple.WebKit.Networking",
+              "kind": "networking",
+              "rss_mib": 14.8,
+              "phys_footprint_mib": 5.0
+            }
+          ],
+          "webkit_counts": {
+            "webcontent": 1,
+            "networking": 1,
+            "gpu": 0,
+            "other": 0
+          },
+          "load_after": [
+            2.74,
+            8.26,
+            5.87
+          ],
+          "round": 4,
+          "order_in_round": 1,
+          "load_before": [
+            2.89,
+            8.39,
+            5.9
+          ],
+          "load_waited_s": 0.0,
+          "load_timed_out": false,
+          "run": 4
+        },
+        {
+          "valid": true,
+          "invalid_reason": null,
+          "startup_ms": 1350.81,
+          "host_rss_mib": 76.2,
+          "webkit_rss_mib": 65.53,
+          "total_rss_mib": 141.73,
+          "host_phys_footprint_mib": 17.0,
+          "webkit_phys_footprint_mib": 38.03,
+          "total_phys_footprint_mib": 55.03,
+          "webkit_processes": [
+            {
+              "pid": 8665,
+              "name": "com.apple.WebKit.WebContent",
+              "kind": "webcontent",
+              "rss_mib": 47.67,
+              "phys_footprint_mib": 33.0
+            },
+            {
+              "pid": 8666,
+              "name": "com.apple.WebKit.Networking",
+              "kind": "networking",
+              "rss_mib": 17.86,
+              "phys_footprint_mib": 5.03
+            }
+          ],
+          "webkit_counts": {
+            "webcontent": 1,
+            "networking": 1,
+            "gpu": 0,
+            "other": 0
+          },
+          "load_after": [
+            2.21,
+            7.87,
+            5.77
+          ],
+          "round": 5,
+          "order_in_round": 2,
+          "load_before": [
+            2.21,
+            7.87,
+            5.77
+          ],
+          "load_waited_s": 0.0,
+          "load_timed_out": false,
+          "run": 5
+        },
+        {
+          "valid": true,
+          "invalid_reason": null,
+          "startup_ms": 1236.61,
+          "host_rss_mib": 76.3,
+          "webkit_rss_mib": 55.88,
+          "total_rss_mib": 132.17,
+          "host_phys_footprint_mib": 17.0,
+          "webkit_phys_footprint_mib": 37.94,
+          "total_phys_footprint_mib": 54.94,
+          "webkit_processes": [
+            {
+              "pid": 8680,
+              "name": "com.apple.WebKit.WebContent",
+              "kind": "webcontent",
+              "rss_mib": 41.28,
+              "phys_footprint_mib": 33.0
+            },
+            {
+              "pid": 8681,
+              "name": "com.apple.WebKit.Networking",
+              "kind": "networking",
+              "rss_mib": 14.59,
+              "phys_footprint_mib": 4.94
+            }
+          ],
+          "webkit_counts": {
+            "webcontent": 1,
+            "networking": 1,
+            "gpu": 0,
+            "other": 0
+          },
+          "load_after": [
+            2.17,
+            7.68,
+            5.73
+          ],
+          "round": 6,
+          "order_in_round": 1,
+          "load_before": [
+            2.27,
+            7.79,
+            5.76
+          ],
+          "load_waited_s": 0.0,
+          "load_timed_out": false,
+          "run": 6
+        },
+        {
+          "valid": true,
+          "invalid_reason": null,
+          "startup_ms": 1354.33,
+          "host_rss_mib": 75.97,
+          "webkit_rss_mib": 65.47,
+          "total_rss_mib": 141.44,
+          "host_phys_footprint_mib": 17.0,
+          "webkit_phys_footprint_mib": 38.06,
+          "total_phys_footprint_mib": 55.06,
+          "webkit_processes": [
+            {
+              "pid": 9138,
+              "name": "com.apple.WebKit.WebContent",
+              "kind": "webcontent",
+              "rss_mib": 47.62,
+              "phys_footprint_mib": 33.0
+            },
+            {
+              "pid": 9139,
+              "name": "com.apple.WebKit.Networking",
+              "kind": "networking",
+              "rss_mib": 17.84,
+              "phys_footprint_mib": 5.06
+            }
+          ],
+          "webkit_counts": {
+            "webcontent": 1,
+            "networking": 1,
+            "gpu": 0,
+            "other": 0
+          },
+          "load_after": [
+            1.83,
+            7.33,
+            5.64
+          ],
+          "round": 7,
+          "order_in_round": 2,
+          "load_before": [
+            1.99,
+            7.46,
+            5.67
+          ],
+          "load_waited_s": 0.0,
+          "load_timed_out": false,
+          "run": 7
+        },
+        {
+          "valid": true,
+          "invalid_reason": null,
+          "startup_ms": 1228.51,
+          "host_rss_mib": 76.06,
+          "webkit_rss_mib": 55.86,
+          "total_rss_mib": 131.92,
+          "host_phys_footprint_mib": 17.0,
+          "webkit_phys_footprint_mib": 37.99,
+          "total_phys_footprint_mib": 54.99,
+          "webkit_processes": [
+            {
+              "pid": 9304,
+              "name": "com.apple.WebKit.WebContent",
+              "kind": "webcontent",
+              "rss_mib": 41.22,
+              "phys_footprint_mib": 33.0
+            },
+            {
+              "pid": 9305,
+              "name": "com.apple.WebKit.Networking",
+              "kind": "networking",
+              "rss_mib": 14.64,
+              "phys_footprint_mib": 4.99
+            }
+          ],
+          "webkit_counts": {
+            "webcontent": 1,
+            "networking": 1,
+            "gpu": 0,
+            "other": 0
+          },
+          "load_after": [
+            1.93,
+            7.26,
+            5.62
+          ],
+          "round": 8,
+          "order_in_round": 1,
+          "load_before": [
+            1.83,
+            7.33,
+            5.64
+          ],
+          "load_waited_s": 0.0,
+          "load_timed_out": false,
+          "run": 8
+        },
+        {
+          "valid": true,
+          "invalid_reason": null,
+          "startup_ms": 1349.06,
+          "host_rss_mib": 75.95,
+          "webkit_rss_mib": 65.25,
+          "total_rss_mib": 141.2,
+          "host_phys_footprint_mib": 17.0,
+          "webkit_phys_footprint_mib": 37.09,
+          "total_phys_footprint_mib": 54.09,
+          "webkit_processes": [
+            {
+              "pid": 9521,
+              "name": "com.apple.WebKit.WebContent",
+              "kind": "webcontent",
+              "rss_mib": 47.44,
+              "phys_footprint_mib": 32.0
+            },
+            {
+              "pid": 9522,
+              "name": "com.apple.WebKit.Networking",
+              "kind": "networking",
+              "rss_mib": 17.81,
+              "phys_footprint_mib": 5.09
+            }
+          ],
+          "webkit_counts": {
+            "webcontent": 1,
+            "networking": 1,
+            "gpu": 0,
+            "other": 0
+          },
+          "load_after": [
+            1.81,
+            6.89,
+            5.53
+          ],
+          "round": 9,
+          "order_in_round": 2,
+          "load_before": [
+            1.79,
+            6.97,
+            5.55
+          ],
+          "load_waited_s": 0.0,
+          "load_timed_out": false,
+          "run": 9
+        },
+        {
+          "valid": true,
+          "invalid_reason": null,
+          "startup_ms": 1232.13,
+          "host_rss_mib": 76.0,
+          "webkit_rss_mib": 55.91,
+          "total_rss_mib": 131.91,
+          "host_phys_footprint_mib": 17.0,
+          "webkit_phys_footprint_mib": 37.94,
+          "total_phys_footprint_mib": 54.94,
+          "webkit_processes": [
+            {
+              "pid": 9720,
+              "name": "com.apple.WebKit.WebContent",
+              "kind": "webcontent",
+              "rss_mib": 41.2,
+              "phys_footprint_mib": 33.0
+            },
+            {
+              "pid": 9721,
+              "name": "com.apple.WebKit.Networking",
+              "kind": "networking",
+              "rss_mib": 14.7,
+              "phys_footprint_mib": 4.94
+            }
+          ],
+          "webkit_counts": {
+            "webcontent": 1,
+            "networking": 1,
+            "gpu": 0,
+            "other": 0
+          },
+          "load_after": [
+            1.83,
+            6.81,
+            5.51
+          ],
+          "round": 10,
+          "order_in_round": 1,
+          "load_before": [
+            1.81,
+            6.89,
+            5.53
+          ],
+          "load_waited_s": 0.0,
+          "load_timed_out": false,
+          "run": 10
+        }
+      ],
+      "invalid_runs": [],
+      "target": "./benchmarks/repro/tauri-starter",
+      "versions": {
+        "tauri": "2.12.7",
+        "tauri-build": "2.7.6",
+        "tauri-plugin-fs": "2.7.1"
+      },
+      "startup_ms_by_position": {
+        "order_in_round_1": {
+          "values": [
+            1238.64,
+            1233.37,
+            1236.61,
+            1228.51,
+            1232.13
+          ],
+          "median": 1233.37,
+          "min": 1228.51,
+          "max": 1238.64,
+          "count": 5
+        },
+        "order_in_round_2": {
+          "values": [
+            1350.37,
+            1372.21,
+            1350.81,
+            1354.33,
+            1349.06
+          ],
+          "median": 1350.81,
+          "min": 1349.06,
+          "max": 1372.21,
+          "count": 5
+        }
+      }
+    }
   },
   "historical_not_remeasured": {
     "v0_1_0_bootstrap": {

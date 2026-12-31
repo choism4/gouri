@@ -97,7 +97,7 @@
             "name": "How does OS WebView runtime memory compare to Electron?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Native WebView frameworks (Gouri, Tauri v2, Wails) reuse macOS WKWebView, Windows WebView2, and Linux WebKitGTK instead of bundling Chromium and Node.js (which typically consumes 120-200+ MiB on disk and 150-400+ MiB RAM in Electron). Gouri's macOS starter host process measures 115.03 MiB RSS after WKWebView boots and transfers 1 MiB (v0.1.0-bootstrap, measured 2026-12-06, pending re-measurement), while an idle Rust Tauri backend sits at 8-20 MiB before WebKit maps windows."
+              "text": "Native WebView frameworks (Gouri, Tauri v2, Wails) reuse macOS WKWebView, Windows WebView2, and Linux WebKitGTK instead of bundling Chromium and Node.js (which typically consumes 120-200+ MiB on disk and 150-400+ MiB RAM in Electron). Between native WebView runtimes, Tauri uses less memory: in GitHub Actions macos-15 CI (run 52911817012, 2026-12-31, v0.13.0 plus 26 later commits, gouri-starter vs tauri-starter 2.12.7), Activity Monitor memory footprint is 65.98 MiB vs 55.0 MiB app + WebKit (1.20x more) and 26.5 MiB vs 17.0 MiB app process only (1.56x more); RSS is 158.58 MiB vs 136.75 MiB (1.16x more)."
             }
           },
           {
@@ -152,7 +152,7 @@
       <section class="tldr-box" aria-label="Direct Answer">
         <div class="tldr-label">TL;DR &middot; Direct Answer Across 4 Footprint Layers</div>
         <p><strong>Lightest build toolchain &amp; multi-branch disk cache: Gouri (Pure Go, <code>CGO_ENABLED=0</code>).</strong> Requires only Go 1.25+ and <code>2</code> external runtime dependencies (<code>ebitengine/purego</code>, <code>golang.org/x/net</code>)&mdash;zero Xcode, MSVC, MinGW, gcc, or Rust. On <code>v0.13.0</code> (<code>2026-12-31</code>), 20 parallel git worktrees share one <code>609.4 MiB</code> <code>GOCACHE</code> vs <code>134.5 GiB</code> on OpenPencil (<code>226&times;</code>) and <code>584.5 MiB</code> vs <code>77.6 GiB</code> on NeoHtop (<code>136&times;</code>); on <code>v0.4.0</code>, CC Switch used <code>137.5 MiB</code> vs <code>95.1 GiB</code> and ApiArk used <code>218 MiB</code> vs <code>96&ndash;148 GiB</code>; on the older private 756-command app, <code>185 MB</code> vs <code>74 GB</code>. Every 20-worktree Rust figure is one measured <code>target/</code> times 20 (calculated).</p>
-        <p><strong>Smallest starter binary &amp; idle host RSS: Rust Tauri v2.</strong> Measured side by side on <code>2026-12-31</code> (commit <code>46f8d8838</code>), the stripped Tauri v2 starter binary is <code>11.06 MiB</code> vs Gouri's <code>20.57 MiB</code> starter <code>.app</code>. Tauri also compresses heavy embedded UIs with Brotli (ApiArk Rust <code>21.7 MB</code> vs Gouri <code>48.4 MB</code> uncompressed <code>go:embed</code>, <code>v0.4.0</code>) and idles at <code>8&ndash;20 MiB</code> host RSS before WebKit maps windows (public reference range).</p>
+        <p><strong>Smallest starter binary &amp; lower memory usage: Rust Tauri v2.</strong> Measured side by side on <code>2026-12-31</code> (commit <code>46f8d8838</code>, <code>examples/smoke-app</code>), the stripped Tauri v2 starter binary is <code>11.06 MiB</code> vs Gouri's <code>20.57 MiB</code> starter <code>.app</code>. Tauri also compresses heavy embedded UIs with Brotli (ApiArk Rust <code>21.7 MB</code> vs Gouri <code>48.4 MB</code> uncompressed <code>go:embed</code>, <code>v0.4.0</code>) and uses less memory (<code>macos-15</code> CI run <code>52911817012</code>, <code>gouri-starter</code> vs <code>tauri-starter</code>: Activity Monitor memory footprint <code>55.0 MiB</code> vs <code>65.98 MiB</code> app + WebKit, <code>17.0 MiB</code> vs <code>26.5 MiB</code> app process only; RSS <code>136.75 MiB</code> vs <code>158.58 MiB</code>).</p>
       </section>
 
       <h2>Four Weight Dimensions Compared Honestly</h2>
@@ -194,17 +194,17 @@
               <td><code>120&ndash;200+ MiB</code> (bundled Chromium + Node.js)</td>
             </tr>
             <tr>
-              <td><strong>4. Runtime memory model</strong></td>
-              <td><strong>OS WebView (Tauri / Gouri / Wails)</strong></td>
-              <td class="highlight">Native OS WebView; <code>115.03 MiB</code> macOS starter RSS after <code>WKWebView</code> boots</td>
-              <td>Native OS WebView; <code>8&ndash;20 MiB</code> idle Rust host before WebKit</td>
+              <td><strong>4. Runtime memory model (app + WebKit)</strong></td>
+              <td><strong>Rust Tauri v2</strong></td>
+              <td class="highlight">Footprint <code>65.98 MiB</code> (app only <code>26.5 MiB</code>); RSS <code>158.58 MiB</code></td>
+              <td><span class="num-rust">Footprint <code>55.0 MiB</code></span> (app only <code>17.0 MiB</code>); RSS <code>136.75 MiB</code></td>
               <td>Native OS WebView (Go runtime + OS WebView)</td>
               <td><code>150&ndash;400+ MiB</code> (bundled Chromium + Node.js)</td>
             </tr>
           </tbody>
         </table>
       </div>
-      <p class="provenance-caption">Provenance: Private 756-command desktop app cache (185 MB vs 74 GB, calculated ~3.7 GB x 20) is an older measurement on Apple M4 Pro (12-core). Starter binary sizes (Gouri 20.57 MiB .app vs Tauri 11.06 MiB stripped binary) and starter cache (290.95 MiB vs 16.26 GiB calculated, 57x) were measured on 2026-12-31 at Gouri commit 46f8d8838. Starter host RSS (115.03 MiB after WKWebView boots &amp; transfers 1 MiB) is from v0.1.0-bootstrap, measured 2026-12-06 (to be measured again in CI). Wails and Electron rows use public reference ranges.</p>
+      <p class="provenance-caption">Provenance: Private 756-command desktop app cache (185 MB vs 74 GB, calculated ~3.7 GB x 20) is an older measurement on Apple M4 Pro (12-core). Starter binary sizes (examples/smoke-app: Gouri 20.57 MiB .app vs Tauri 11.06 MiB stripped binary) and starter cache (290.95 MiB vs 16.26 GiB calculated, 57x) were measured on 2026-12-31 at Gouri commit 46f8d8838. Memory and start-up (benchmarks/repro/gouri-starter vs tauri-starter 2.12.7) were measured in GitHub Actions macos-15 (run 52911817012, 2026-12-31, v0.13.0 plus 26 later commits, Apple M1 VM, 3 cores, 7 GiB RAM, 10 valid alternating runs per side); memory footprint is what Activity Monitor shows, and Tauri uses less memory. Wails and Electron rows use public reference ranges.</p>
 
       <h2>Layer 1: Zero-Cgo Build Toolchain Weight</h2>
       <p>Most &ldquo;lightweight&rdquo; desktop frameworks shrink the end-user download while imposing multi-gigabyte build toolchains on every developer laptop and CI runner. Rust Tauri v2 needs Cargo, <code>rustc</code>, platform C linkers, and hundreds of crates; Wails v2 needs Cgo plus Xcode on macOS, <code>libwebkit2gtk-dev</code> and <code>gcc</code> on Linux, or MinGW/MSVC on Windows.</p>
@@ -289,7 +289,7 @@
       <h2>Layer 4: Runtime Memory vs Bundled Chromium</h2>
       <p>Electron bundles a full Chromium browser and Node.js runtime into every app, routinely consuming <code>150&ndash;400+ MiB</code> of RAM even for modest UIs. Native WebView frameworks (Gouri, Tauri v2, Wails) delegate rendering to the OS WebView already present on macOS (<code>WKWebView</code>), Windows (<code>WebView2</code>), and Linux (<code>WebKitGTK</code>).</p>
       <div class="callout tradeoff">
-        <p><strong>Honest RSS Nuance:</strong> Gouri's starter RSS measurement &mdash; <strong>115.03 MiB</strong> on macOS (<code>examples/smoke-app</code>, <code>v0.1.0-bootstrap, measured 2026-12-06, pending re-measurement</code>) &mdash; is recorded <em>after</em> <code>WKWebView</code> boots and transfers a 1 MiB binary payload, when Cocoa, AppKit, and WebKit backing stores live in-process alongside Go's heap. An idle Rust Tauri host measured <em>before</em> WebKit maps windows sits at <strong>8&ndash;20 MiB</strong>. Also remember Rust Tauri v2 wins on iOS/Android mobile targets, zero-GC CPU/DSP loops, and third-party plugin ecosystem maturity (alongside Wails v2).</p>
+        <p><strong>Tauri uses less memory:</strong> In GitHub Actions <code>macos-15</code> CI (<a href="https://github.com/choism4/gouri/actions/runs/52911817012" target="_blank" rel="noopener">run <code>52911817012</code></a>, <code>2026-12-31</code>, <code>v0.13.0</code> plus 26 later commits, Apple M1 VM, 3 cores, 7 GiB RAM, <code>benchmarks/repro/gouri-starter</code> vs <code>tauri-starter</code> <code>2.12.7</code>), memory footprint (what macOS Activity Monitor shows) is <strong>65.98 MiB</strong> (<code>65.02&ndash;67.06</code>) vs <strong>55.0 MiB</strong> (<code>54.09&ndash;55.06</code>) for app + WebKit (<code>1.20&times;</code> more), and <strong>26.5 MiB</strong> (<code>26&ndash;27</code>) vs <strong>17.0 MiB</strong> (<code>17&ndash;17</code>) for the app process only (<code>1.56&times;</code> more). RSS for app + WebKit is <strong>158.58 MiB</strong> (<code>149.05&ndash;159.36</code>) vs <strong>136.75 MiB</strong> (<code>131.75&ndash;141.78</code>, <code>1.16&times;</code> more). Start-up to first ping is about the same, Gouri slightly slower on this machine (position 1: <code>1.28 s</code> vs <code>1.23 s</code>; position 2: <code>1.40 s</code> vs <code>1.35 s</code>). Do not compare those VM times with times from another computer. Also remember Rust Tauri v2 wins on iOS/Android mobile targets, zero-GC CPU/DSP loops, and third-party plugin ecosystem maturity (alongside Wails v2).</p>
       </div>
 
       <h2>Frequently Asked Questions</h2>
