@@ -19,6 +19,8 @@ type Diff struct {
 	Runs     int    `json:"runs"`
 	Known    string `json:"known,omitempty"`
 	Run      int    `json:"run,omitempty"` // the deviating Tauri run (Variance only)
+	// Numbers are the counts behind a rate. They differ in each job, so no list compares them.
+	Numbers string `json:"numbers,omitempty"`
 
 	unit    string // the fact, or the stream the event is in
 	strict  bool   // a single wrong final state suffices

@@ -61,6 +61,32 @@
      "flaky": true
     }
    ]
+  },
+  {
+   "id": "D03-windows",
+   "os": "windows",
+   "title": "When the scale rises, the page of a window with a native view sees the resize in between more often than in Tauri: in 189 of 290 runs against 145 of 292, over 13 jobs (#374). WebView2 merges sizes that come close together, and Gouri takes longer from moving the container to sending the event (11.6 ms against 2.5 ms). The first and the last size are the same. A job of 30 runs seldom shows it, so it may be missing",
+   "scenarios": [
+    "native-view-dpi"
+   ],
+   "upstream": "tao 0.37.3 src/platform_impl/windows/event_loop.rs and wry 0.57.4 src/webview2/mod.rs make the same native calls in the same order",
+   "ledger": "none (the speed of a handler)",
+   "adoption": "none (nothing promises a page the sizes in between)",
+   "match": [
+    {
+     "at": [
+      "native-view-dpi/scale-up"
+     ],
+     "key": "events.dom:main.resize:~sent",
+     "values": [
+      [
+       "same job",
+       "more often"
+      ]
+     ],
+     "flaky": true
+    }
+   ]
   }
  ]
 }
