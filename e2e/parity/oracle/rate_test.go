@@ -557,3 +557,89 @@ func TestNoRepetitionHelps(t *testing.T) {
 		t.Errorf("another form: %s, again %v, %v", res.Status, res.Again, res.Reasons)
 	}
 }
+
+// TestOnlyTheKnownRateIsTracked judges with the committed list, which has a gain at scale-up (#374).
+// tauri and job are the words of https://github.com/choism4/gouri/actions/runs/52852681496. There
+// scale-up has 11 and 19 of 30, and scale-back 4 and 17: that gain is not listed, so the job fails.
+// gouri is tauri with 14 more resizes at scale-up.
+func TestOnlyTheKnownRateIsTracked(t *testing.T) {
+	const (
+		scenario = "native-view-dpi"
+		tauri    = "00 00 00 01 10 00 00 00 00 00 10 10 10 10 10 00 00 11 00 01 00 00 00 00 10 01 10 10 00 10"
+		job      = "10 10 11 01 11 10 01 10 10 10 01 00 10 10 11 01 10 11 01 11 11 01 10 11 01 11 01 00 00 11"
+		gouri    = "10 10 10 11 10 10 10 10 10 10 10 10 10 10 10 10 10 11 10 11 00 00 00 00 10 01 10 10 10 10"
+	)
+	data, err := os.ReadFile("../known_differences.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// each makes new words of the digits of both steps.
+	each := func(words string, change func(up, back byte) string) string {
+		var out []string
+		for _, w := range strings.Fields(words) {
+			out = append(out, change(w[0], w[1]))
+		}
+		return strings.Join(out, " ")
+	}
+	swap := func(up, back byte) string { return string([]byte{back, up}) }
+	both := func(up, _ byte) string { return string([]byte{up, up}) }
+	// Every Tauri run sent the resize of scale-back here, and no Gouri run did.
+	sent := func(up, _ byte) string { return string([]byte{up, '1'}) }
+	lost := func(up, _ byte) string { return string([]byte{up, '0'}) }
+	first := func(events []Event) []Event { return append(slices.Clone(events[:1]), events...) }
+	stale := func(events []Event) []Event { return events[:len(events)-1] }
+	other := func(events []Event) []Event {
+		return append(slices.Clone(events[:len(events)-1]), resized(761, 536))
+	}
+	for name, c := range map[string]struct {
+		tauri, gouri string
+		change       func([]Event) []Event // of every Gouri run at scale-up
+		status       string
+		known        int
+		fails        bool
+	}{
+		"a gain at scale-up":                 {tauri, gouri, nil, Different, 1, false},
+		"the job":                            {tauri, job, nil, Different, 0, true},
+		"equal apps":                         {tauri, tauri, nil, Same, 0, false},
+		"the apps swapped":                   {gouri, tauri, nil, Different, 0, true},
+		"the same at scale-back":             {each(tauri, swap), each(gouri, swap), nil, Different, 0, true},
+		"the same at both":                   {each(tauri, both), each(gouri, both), nil, Different, 0, true},
+		"with a loss at scale-back":          {each(tauri, sent), each(gouri, lost), nil, Different, 1, true},
+		"with a gain at scale-back":          {each(tauri, lost), each(gouri, sent), nil, Different, 0, true},
+		"with an additional resize":          {tauri, gouri, first, Different, 1, true},
+		"with another last size":             {tauri, gouri, other, Different, 0, true},
+		"without the last size":              {tauri, gouri, stale, Different, 0, true},
+		"Gouri never sends it at scale-up":   {tauri, each(gouri, func(_, back byte) string { return string([]byte{'0', back}) }), nil, Different, 0, true},
+		"Gouri never sends it at scale-back": {each(tauri, sent), each(tauri, lost), nil, Different, 0, true},
+	} {
+		list, err := ParseKnown(data, "windows")
+		if err != nil {
+			t.Fatal(err)
+		}
+		runs := sending("gouri", scenario, c.gouri)
+		if c.change != nil {
+			for _, r := range runs {
+				r.Steps[0].Streams["dom:main"] = c.change(r.Steps[0].Streams["dom:main"])
+			}
+		}
+		res := Result{Name: scenario}
+		res.compareRates(committedRules(t), list, sending("tauri", scenario, c.tauri), runs, nil, map[string]bool{})
+		known := len(res.Diffs) - res.New
+		// With another payload the runs may have no rate, so a known one is no must there.
+		if res.Status != c.status || res.New > 0 != c.fails || c.change == nil && known != c.known {
+			t.Errorf("%s: %s, %d known, %d new: %v", name, res.Status, known, res.New, res.Diffs)
+		}
+		if s := list.stale(map[string]bool{scenario: true}); len(s) > 0 {
+			t.Errorf("%s: stale %v", name, s)
+		}
+		if name != "a gain at scale-up" {
+			continue
+		}
+		md := (&Report{OS: "windows", Results: []Result{res}, known: list}).Markdown()
+		for _, want := range []string{"Seen in: native-view-dpi.", "scale-up: Tauri 11 of 30, Gouri 25 of 30"} {
+			if _, listed, _ := strings.Cut(md, "### Known differences"); !strings.Contains(listed, want) {
+				t.Errorf("no %q in\n%s", want, md)
+			}
+		}
+	}
+}
