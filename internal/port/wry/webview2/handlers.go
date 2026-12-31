@@ -95,9 +95,7 @@ func (h handlers) AttachHandlers(hwnd HWND, webview WebView2, attributes *wry.We
 		}
 		finished := report(wry.PageLoadFinished)
 		if err := webview.AddNavigationCompleted(func(webview WebView2, args NavigationCompletedEventArgs) error {
-			if failed.completed(attributes.Extension.PageLoadFailed, webview, args, gone) {
-				return nil
-			}
+			failed.completed(attributes.Extension.PageLoadFailed, webview, args, gone)
 			return finished(webview)
 		}); err != nil {
 			return err

@@ -77,26 +77,26 @@ func (f *failedLoad) contentLoading(webview WebView2, args ContentLoadingEventAr
 	*f = failedLoad{pending: true, url: url}
 }
 
-// completed reports a failure for either a pending error page (returning true
-// so NavigationCompleted does not also emit finished) or a normal failed load.
-// tell can be nil. Nothing is told after the web view is gone.
-func (f *failedLoad) completed(tell func(wry.PageLoadFailure), webview WebView2, args NavigationCompletedEventArgs, gone func() bool) bool {
+// completed reports a failure for either a pending error page or a normal
+// failed load. wry always reports PageLoadFinished after this. tell can be nil.
+// Nothing is told after the web view is gone.
+func (f *failedLoad) completed(tell func(wry.PageLoadFailure), webview WebView2, args NavigationCompletedEventArgs, gone func() bool) {
 	if gone() {
 		*f = failedLoad{}
-		return true
+		return
 	}
 	if !f.pending {
 		tellFailure(tell, webview, args)
-		return false
+		return
 	}
 	if args == nil {
 		// Cannot read args; behave as now.
-		return false
+		return
 	}
 	page := *f
 	*f = failedLoad{}
 	if tell == nil || webview == nil {
-		return true
+		return
 	}
 	defer Retain(args).Release()
 	url := page.url
@@ -107,10 +107,9 @@ func (f *failedLoad) completed(tell func(wry.PageLoadFailure), webview WebView2,
 	status, err := args.WebErrorStatus()
 	if err != nil {
 		tell(wry.PageLoadFailure{URL: url, Message: "webview2 error page"})
-		return true
+		return
 	}
 	tell(wry.PageLoadFailure{URL: url, Message: fmt.Sprintf("webview2 error status %d", status), Code: int(status)})
-	return true
 }
 
 func processFailed(args ProcessFailedEventArgs, tell func()) error {

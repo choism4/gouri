@@ -141,7 +141,7 @@ func TestErrorPageFailure(t *testing.T) {
 		navCompleted(t, webview, webErrorConnectionAborted)
 		equal(t, "events", *got, []string{
 			"ask https://gone", "started https://gone", "ask https://gone",
-			"failed {https://gone webview2 error status 14 14}",
+			"failed {https://gone webview2 error status 14 14}", "finished https://gone",
 			"ask https://gone", "finished https://gone",
 		})
 		s.closed(t, w)
@@ -158,7 +158,7 @@ func TestErrorPageFailure(t *testing.T) {
 		navCompleted(t, webview, webErrorConnectionAborted)
 		equal(t, "events", *got, []string{
 			"ask https://gone", "started https://gone", "ask https://gone",
-			"failed {https://gone webview2 error status 9 9}",
+			"failed {https://gone webview2 error status 9 9}", "finished https://gone",
 			"ask https://gone", "finished https://gone",
 		})
 		s.closed(t, w)
@@ -175,7 +175,7 @@ func TestErrorPageFailure(t *testing.T) {
 		navCompleted(t, webview, webErrorConnectionAborted)
 		equal(t, "events", *got, []string{
 			"ask https://gone", "started https://gone", "ask https://other",
-			"failed {https://gone webview2 error status 9 9}",
+			"failed {https://gone webview2 error status 9 9}", "finished https://other",
 		})
 		s.closed(t, w)
 	})
@@ -190,7 +190,7 @@ func TestErrorPageFailure(t *testing.T) {
 		navCompleted(t, webview, webErrorConnectionAborted)
 		equal(t, "events", *got, []string{
 			"ask https://gone", "started https://gone",
-			"failed {https://gone webview2 error status 0 0}",
+			"failed {https://gone webview2 error status 0 0}", "finished https://gone",
 			"ask https://gone", "finished https://gone",
 		})
 		s.closed(t, w)
@@ -236,8 +236,8 @@ func TestErrorPageFailure(t *testing.T) {
 		contentLoading(t, webview, 2, true)
 		navCompleted(t, webview, webErrorConnectionAborted)
 		equal(t, "events", *got, []string{
-			"started https://first", "failed {https://first webview2 error status 0 0}",
-			"started https://second", "failed {https://second webview2 error status 9 9}",
+			"started https://first", "failed {https://first webview2 error status 0 0}", "finished https://first",
+			"started https://second", "failed {https://second webview2 error status 9 9}", "finished https://second",
 		})
 		s.closed(t, w)
 	})
@@ -251,9 +251,10 @@ func TestErrorPageFailure(t *testing.T) {
 		_ = w.Close()
 		s.sys.pump()
 		s.sys.destroy(s.parent)
-		equal(t, "error", webview.event(&fakeArgs{kind: webErrorOperationCanceled}, func(args *fakeArgs) error {
+		// No failure is told after close; finished still runs as on main and fails on the closed webview.
+		equal(t, "closed", webview.event(&fakeArgs{kind: webErrorOperationCanceled}, func(args *fakeArgs) error {
 			return completed(webview, args)
-		}), nil)
+		}) != nil, true)
 		equal(t, "events", *got, []string{"started https://gone"})
 		keep.Release()
 		s.sys.checkReleased(t)
@@ -275,7 +276,7 @@ func TestErrorPageFailure(t *testing.T) {
 		equal(t, "events", *got, []string{
 			"started https://gone", "finished https://gone",
 			"started https://gone", "started https://gone", "finished https://gone",
-			"failed {https://gone webview2 error page 0}",
+			"failed {https://gone webview2 error page 0}", "finished https://gone",
 		})
 		s.closed(t, w)
 	})
