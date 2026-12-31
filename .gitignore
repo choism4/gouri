@@ -29,6 +29,8 @@ coverage.*
 benchmarks/repro/last_run.json
 benchmarks/repro/worktree_last_run.json
 benchmarks/repro/tauri_worktree_last_run.json
+benchmarks/repro/swarm_last_run.jsonl
+benchmarks/repro/swarm_last_run.json
 
 # Frontend / Node
 node_modules/

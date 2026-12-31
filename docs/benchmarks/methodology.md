@@ -149,3 +149,129 @@ gh workflow run bench-runtime.yml --repo choism4/gouri --ref main -f runs=10
   (`18.06` vs `12.65 MiB` on OpenPencil, `17.98` vs `5.75 MiB` on NeoHtop).
   `cc-switch-gouri` and `apiark-gouri` keep their `v0.4.0` figures (repos use
   `v0.5.0`).
+
+## Swarm worktree measurement (`2026-12-31`, `9cea8c1e0`)
+
+Reproducible disk and concurrent rebuild measurement of the parity starter pair
+(`benchmarks/repro/gouri-starter` vs `benchmarks/repro/tauri-starter` — same
+HTML page, same `ping` IPC command, `fs` plugin only) using
+`benchmarks/repro/swarm-bench.py`. Raw per-worktree and per-round records live
+in [`swarm_runs.jsonl`](./swarm_runs.jsonl); aggregated tables live in
+[`swarm_summary.json`](./swarm_summary.json).
+
+### Protocol and host conditions
+
+- **Host:** Apple M4 Pro, 12 cores, 24 GiB RAM, macOS 27.0.1 (`26A434`, `arm64`)
+- **Commit / toolchain:** Gouri `9cea8c1e0`, `go1.26.0 darwin/arm64`
+  (`CGO_ENABLED=0 -trimpath -ldflags=-s -w`), `cargo 1.98.1`, `rustc 1.98.1`,
+  Cargo profile `release` (`--locked`)
+- **Unique edits:** Every worktree receives a different one-line edit inside
+  `ping()` containing a unique marker string (`SWARM_P1_*` / `SWARM_P2_*`), so
+  builds are never no-ops and the compiled binary can be checked directly.
+- **Disk accounting:** Allocated bytes via `du -sk` (`× 1024`). For setup `a`,
+  `GOCACHE` starts fresh and empty. For setup `b`, each worktree sets an
+  explicit `CARGO_TARGET_DIR` inside its own checkout (overriding any host
+  Cargo `target-dir` setting). For setup `c`, every worktree shares one
+  `CARGO_TARGET_DIR`. Setups ran one at a time, and each setup's worktrees and
+  target/cache directories were deleted before starting the next.
+- **Module caches (filled before, excluded from both sides):** Go `GOMODCACHE`
+  `3.69 GiB` (`3,962,097,664 B`); Cargo `registry + git` `3.31 GiB`
+  (`3,549,384,704 B`: `registry` `3,358,486,528 B`, `git` `190,898,176 B`).
+  Both are the host's shared caches and may include dependencies from other
+  projects.
+- **`sccache` and host Cargo config:** `sccache 0.15.0` was installed on the
+  host and was **not measured** and not used. Host Cargo configuration outside
+  this repository set a `rustc` wrapper, `jobs = 2`, and `CARGO_INCREMENTAL = 0`
+  (no local paths recorded).
+- **Concurrency and load:** Other workloads shared the host and build volume
+  during the run (1-minute load average `5.43–28.56` overall; per-round values
+  are saved in `swarm_runs.jsonl`). Part 1 ran under `nice -n 15`; Part 2 ran
+  under `nice -n 5`. Free-space checks ran before every worktree and every
+  round, stopping cleanly below a `20.00 GiB` floor. No GUI window was opened.
+
+### Part 1: Disk usage (`du`, measured worktrees only)
+
+| N | a. Gouri shared `GOCACHE` | b. Tauri per-worktree `target/` | b/a | c. Tauri shared `CARGO_TARGET_DIR` | c/a |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | `287.6 MiB` (`301,555,712 B`) | `925.2 MiB` (`970,113,024 B`) | `3.2×` | `924.0 MiB` (`968,855,552 B`) | `3.2×` |
+| 5 | `301.9 MiB` (`316,579,840 B`) | `4.52 GiB` (`4,851,073,024 B`) | `15.3×` | `924.0 MiB` (`968,855,552 B`) | `3.1×` |
+| 10 | `320.2 MiB` (`335,806,464 B`) | `9.03 GiB` (`9,695,379,456 B`) | `28.9×` | `924.0 MiB` (`968,855,552 B`) | `2.9×` |
+| 12 | `327.7 MiB` (`343,658,496 B`) | `10.83 GiB` (`11,633,426,432 B`) | `33.9×` | `924.0 MiB` (`968,855,552 B`) | `2.8×` |
+| 20 | `358.2 MiB` (`375,578,624 B`) | — | — | `924.0 MiB` (`968,855,552 B`) | `2.6×` |
+| 30 | `395.9 MiB` (`415,150,080 B`) | — | — | `924.0 MiB` (`968,855,552 B`) | `2.3×` |
+| 40 | `432.4 MiB` (`453,365,760 B`) | — | — | `924.0 MiB` (`968,855,552 B`) | `2.1×` |
+
+- Setup `a` and setup `c` completed all `40` worktrees; every marker verified
+  in its built binary. Setup `b` stopped cleanly before worktree #13 when free
+  space hit `19.51 GiB` (`< 20.00 GiB` floor). `du -skc` cross-checks for `b`
+  matched the running sum at `N=1` (`diff = 0 B`), `N=5` (`1.83 MiB`, `0.04%`),
+  and `N=10` (`2.22 MiB`, `0.02%`).
+- With unique one-line edits per worktree, Gouri's content-addressed `GOCACHE`
+  grows by about **`+3.71 MiB`** per worktree (`287.6 MiB` → `432.4 MiB` over
+  `N=1..40`), whereas shared `CARGO_TARGET_DIR` stays flat at **`924.0 MiB`**
+  because Cargo overwrites the single target binary on each build. As a result,
+  `c/a` narrows from `3.2×` (`N=1`) to **`2.1×`** (`N=40`).
+- **Calculated values (not measured, excluded from table):** Using the
+  measured `b` mean of `924.54 MiB` (`969,452,203 B`) per worktree from `N=12`,
+  calculated `b` would be `18.06 GiB` at `N=20` (`51.6×` measured `a`) and
+  `36.11 GiB` at `N=40` (`85.5×` measured `a`) — **below `100×`**. Gouri's
+  output binaries sit outside `GOCACHE` (`21,400,418 B` / `20.41 MiB` each);
+  Tauri's sit inside `target/` (`11,595,936 B` / `11.06 MiB` each). Including
+  40 calculated Gouri output binaries (`816.4 MiB`, totaling `1.22 GiB` with
+  `GOCACHE`), calculated `b` at `N=40` would be `29.6×`.
+
+### Part 2: Concurrent warm 1-line rebuild time (all worktrees launched together)
+
+Each worktree was built once first (warm), edited on one line with a unique
+round marker, and all worktrees were released simultaneously via a barrier
+under `nice -n 5` for 3 rounds. Setup `b` first attempted `N=10`, which stopped
+cleanly before round 1 (`19.70 GiB < 20.00 GiB` floor; recorded in
+`swarm_runs.jsonl`), so `b` ran at `N=5` (largest run completing all 3 rounds
+above the floor) and is not ratio-compared against `N=20`.
+
+| Setup | N | Rounds | First (median) | Median (median) | Last (median) | Lock waits / round | Own binary after all | Load avg (1 m range) |
+| --- | ---: | ---: | ---: | ---: | ---: | --- | --- | --- |
+| a. `gouri_shared_gocache` | 20 | 3 | `3.16 s` | `11.30 s` | `11.84 s` | `0/0/0` | `20/20, 20/20, 20/20` | `8.25–10.25` |
+| b. `tauri_per_worktree_target` | 5 | 3 | `30.32 s` | `59.11 s` | `85.31 s` | `5/5/5` | `5/5, 5/5, 5/5` | `6.37–15.91` |
+| c. `tauri_shared_target` | 20 | 3 | `33.50 s` | `333.05 s` | `593.53 s` | `20/20/20` | `1/20, 1/20, 1/20` | `6.01–8.08` |
+
+- At `N=20`, `c` (`tauri_shared_target`) is **`10.6×` slower to first**,
+  **`29.5×` slower to median**, and **`50.1×` slower to last** (`593.53 s` vs
+  `11.84 s`) than `a`.
+- **Lock waits observed (`"Blocking waiting for file lock"`):**
+  - `a`: `0` lock waits across all 60 builds.
+  - `b` (`N=5`): `5/5` worktrees waited in every round on `package cache`
+    (`15/15` builds) and `shared package cache` (`3/15` builds); **no**
+    `build directory` waits. Host Cargo config (`rustc` wrapper + `jobs = 2`)
+    also limited concurrency.
+  - `c` (`N=20`): `20/20` worktrees waited in every round — `build directory`
+    (`57/60` builds, i.e., 19 of 20 per round) and `package cache` (`60/60`
+    builds).
+- **Binary overwrite proof (marker strings):**
+  - `a` (`N=20`): `20` distinct output paths; `20/20` contained their own
+    marker both at exit and after all 20 finished (`0/20` other markers).
+  - `b` (`N=5`): `5` distinct output paths; `5/5` contained their own marker
+    both at exit and after all 5 finished (`0/5` other markers).
+  - `c` (`N=20`): **`1` shared output path**. Every build saw its own marker
+    immediately upon exit (`20/20`), before the next waiting build finished
+    linking (~`27 s` later), but after all 20 settled only **`1/20`** kept its
+    own marker and **`19/20`** ended up with another worktree's binary.
+
+### Reproducing swarm benchmark
+
+```sh
+# Quick default (N=5, cleans up after itself, prints tables)
+python3 benchmarks/repro/swarm-bench.py 5
+
+# Full protocol used above (adjust --work-dir and --min-free-gib for your disk)
+python3 benchmarks/repro/swarm-bench.py 40 --part both \
+  --part1-n 40 --part2-n 20 --part2-rounds 3 \
+  --work-dir /path/to/scratch --min-free-gib 20 \
+  --jsonl /path/to/swarm_runs.jsonl --summary-json /path/to/swarm_summary.json
+```
+
+`benchmarks/repro/worktree-cache.sh` and
+`benchmarks/repro/tauri-worktree-cache.sh` also support `EDIT_FILE`,
+`JSONL_OUT`, `MIN_FREE_GIB`, and `NICE_LEVEL`, and `tauri-worktree-cache.sh`
+now passes `CARGO_TARGET_DIR` explicitly for baseline runs so a host Cargo
+`target-dir` setting cannot silently merge per-worktree builds.

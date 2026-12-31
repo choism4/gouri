@@ -44,6 +44,12 @@ set -euo pipefail
 #                  mix with the baseline.
 #   CARGO_PROFILE  debug (default) or release
 #   CARGO_BIN      cargo executable (default: cargo)
+#   EDIT_FILE      optional file relative to worktree root to inject a unique
+#                  one-line ping() marker per worktree
+#   BIN_NAME       optional built binary name for marker verification
+#   JSONL_OUT      optional path to append one JSONL record per worktree
+#   MIN_FREE_GIB   optional free-space floor (stops before a worktree if below)
+#   NICE_LEVEL     optional nice -n level for cargo build (e.g. 15)
 #   OUT_JSON       result path (default:
 #                  benchmarks/repro/tauri_worktree_last_run.json in this
 #                  repo, gitignored)
@@ -64,6 +70,11 @@ PARALLEL="${PARALLEL:-$WORKTREES}"
 SHARED_TARGET="${SHARED_TARGET:-0}"
 CARGO_PROFILE="${CARGO_PROFILE:-debug}"
 CARGO_BIN="${CARGO_BIN:-cargo}"
+EDIT_FILE="${EDIT_FILE:-}"
+BIN_NAME="${BIN_NAME:-}"
+JSONL_OUT="${JSONL_OUT:-}"
+MIN_FREE_GIB="${MIN_FREE_GIB:-0}"
+NICE_LEVEL="${NICE_LEVEL:-0}"
 OUT_JSON="${OUT_JSON:-$REPO_ROOT/benchmarks/repro/tauri_worktree_last_run.json}"
 KEEP="${KEEP:-0}"
 
@@ -134,6 +145,53 @@ print(total)
 ' "$1"
 }
 
+du_bytes() {
+  [ -d "$1" ] || { echo 0; return; }
+  du -sk "$1" | awk '{print $1 * 1024}'
+}
+
+free_bytes() {
+  python3 -c 'import shutil, sys; print(shutil.disk_usage(sys.argv[1]).free)' "$1"
+}
+
+apply_edit() {
+  # $1 = worktree dir, $2 = marker
+  [ -n "$EDIT_FILE" ] || return 0
+  python3 - "$1/$EDIT_FILE" "$2" <<'PY'
+import re, sys
+path, marker = sys.argv[1], sys.argv[2]
+text = open(path, encoding="utf-8").read()
+new_text, count = re.subn(r'format!\("pong(?:-[^"]*)?:\s*\{msg\}"\)', f'format!("pong-{marker}: {{msg}}")', text)
+if count != 1:
+    raise SystemExit(f"FAIL: expected 1 ping format! match in {path}, got {count}")
+open(path, "w", encoding="utf-8").write(new_text)
+PY
+}
+
+append_jsonl() {
+  [ -n "$JSONL_OUT" ] || return 0
+  mkdir -p "$(dirname "$JSONL_OUT")"
+  python3 - "$JSONL_OUT" "$@" <<'PY'
+import json, os, sys
+from datetime import datetime, timezone
+out, side, setup, wt, b, elapsed_s, free_b, marker, lock_waited = sys.argv[1:10]
+rec = {
+    "time_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    "side": side,
+    "setup": setup,
+    "worktree": int(wt),
+    "bytes": int(b),
+    "seconds": round(float(elapsed_s), 3),
+    "free_bytes": int(free_b),
+    "load_avg": [round(x, 2) for x in os.getloadavg()],
+    "marker": marker or None,
+    "lock_waited": lock_waited == "1",
+}
+with open(out, "a", encoding="utf-8") as f:
+    f.write(json.dumps(rec, separators=(",", ":")) + "\n")
+PY
+}
+
 OS_NAME="$(uname -s)"
 ARCH_NAME="$(uname -m)"
 DATE_UTC="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
@@ -185,16 +243,18 @@ PY
 fi
 
 build_one() {
-  # $1 = worktree dir. Default target/ stays inside the worktree unless
-  # SHARED_TARGET=1 (the workaround control).
-  if [ "$SHARED_TARGET" = "1" ]; then
-    (cd "$1" && CARGO_TARGET_DIR="$SHARED_TARGET_DIR" "$CARGO_BIN" build \
-      --manifest-path "$MANIFEST_REL" \
-      $([ "$CARGO_PROFILE" = "release" ] && echo --release))
+  # $1 = worktree dir. Always pass CARGO_TARGET_DIR explicitly so a host
+  # ~/.cargo/config.toml [build] target-dir cannot silently merge baseline runs.
+  local tdir
+  tdir="$(target_dir_of "$1")"
+  local -a cmd=("$CARGO_BIN" build --locked --manifest-path "$MANIFEST_REL")
+  if [ "$CARGO_PROFILE" = "release" ]; then
+    cmd+=(--release)
+  fi
+  if [ "$NICE_LEVEL" -gt 0 ] 2>/dev/null && command -v nice >/dev/null 2>&1; then
+    (cd "$1" && CARGO_TARGET_DIR="$tdir" nice -n "$NICE_LEVEL" "${cmd[@]}")
   else
-    (cd "$1" && env -u CARGO_TARGET_DIR "$CARGO_BIN" build \
-      --manifest-path "$MANIFEST_REL" \
-      $([ "$CARGO_PROFILE" = "release" ] && echo --release))
+    (cd "$1" && CARGO_TARGET_DIR="$tdir" "${cmd[@]}")
   fi
 }
 
@@ -215,20 +275,58 @@ WALL_MS=""
 if [ "$PHASE" = "sequential" ]; then
   echo "==> Sequential builds (each worktree cold)..."
   WALL_START="$(now_ns)"
+  TOTAL_DU_BYTES=0
+  SIDE_ID="b"
+  SETUP_ID="tauri_per_worktree_target"
+  if [ "$SHARED_TARGET" = "1" ]; then
+    SIDE_ID="c"
+    SETUP_ID="tauri_shared_target"
+  fi
   i=1
   while [ "$i" -le "$WORKTREES" ]; do
+    if [ "$MIN_FREE_GIB" != "0" ]; then
+      FREE_NOW="$(free_bytes "$TMP_BASE")"
+      if ! python3 -c "import sys; sys.exit(0 if int(sys.argv[1]) / (1024**3) >= float(sys.argv[2]) else 1)" "$FREE_NOW" "$MIN_FREE_GIB"; then
+        echo "STOP before wt-$i: free space below MIN_FREE_GIB=$MIN_FREE_GIB" >&2
+        break
+      fi
+    fi
+    MARKER=""
+    if [ -n "$EDIT_FILE" ]; then
+      MARKER="TAURI_WT_${SIDE_ID}_${i}"
+      apply_edit "$TMP_DIR/wt-$i" "$MARKER"
+    fi
     t0="$(now_ns)"
     build_one "$TMP_DIR/wt-$i" >"$TMP_DIR/build-$i.log" 2>&1 || {
       echo "FAIL: cargo build failed in worktree $i" >&2; tail -n 40 "$TMP_DIR/build-$i.log" >&2; exit 1; }
     t1="$(now_ns)"
-    MS_LIST="$MS_LIST $(elapsed_ms "$t0" "$t1")"
-    TARGET_LIST="$TARGET_LIST $(dir_bytes "$(target_dir_of "$TMP_DIR/wt-$i")")"
+    MS="$(elapsed_ms "$t0" "$t1")"
+    SEC="$(python3 -c "print($MS / 1000.0)")"
+    TDIR="$(target_dir_of "$TMP_DIR/wt-$i")"
+    MS_LIST="$MS_LIST $MS"
+    TARGET_LIST="$TARGET_LIST $(dir_bytes "$TDIR")"
+    CUR_DU="$(du_bytes "$TDIR")"
+    if [ "$SHARED_TARGET" = "1" ]; then
+      TOTAL_DU_BYTES="$CUR_DU"
+    else
+      TOTAL_DU_BYTES=$((TOTAL_DU_BYTES + CUR_DU))
+    fi
+    LOCKED=0
+    grep -q "Blocking waiting for file lock" "$TMP_DIR/build-$i.log" && LOCKED=1 || true
+    append_jsonl "$SIDE_ID" "$SETUP_ID" "$i" "$TOTAL_DU_BYTES" "$SEC" "$(free_bytes "$TMP_BASE")" "$MARKER" "$LOCKED"
     echo "    wt-$i done"
     i=$((i + 1))
   done
   WALL_MS="$(elapsed_ms "$WALL_START" "$(now_ns)")"
 else
   echo "==> Concurrent builds (parallel=$PARALLEL, each worktree cold)..."
+  i=1
+  while [ "$i" -le "$WORKTREES" ]; do
+    if [ -n "$EDIT_FILE" ]; then
+      apply_edit "$TMP_DIR/wt-$i" "TAURI_WT_CONC_${i}"
+    fi
+    i=$((i + 1))
+  done
   WALL_START="$(now_ns)"
   running=0
   i=1
@@ -245,15 +343,20 @@ else
   done
   wait
   WALL_MS="$(elapsed_ms "$WALL_START" "$(now_ns)")"
+  LOCK_WAIT_COUNT=0
   i=1
   while [ "$i" -le "$WORKTREES" ]; do
     if [ "$(cat "$TMP_DIR/build-$i.exit")" != "0" ]; then
       echo "FAIL: cargo build failed in worktree $i" >&2; tail -n 40 "$TMP_DIR/build-$i.log" >&2; exit 1
     fi
+    if grep -q "Blocking waiting for file lock" "$TMP_DIR/build-$i.log"; then
+      LOCK_WAIT_COUNT=$((LOCK_WAIT_COUNT + 1))
+    fi
     MS_LIST="$MS_LIST $(cat "$TMP_DIR/build-$i.ms")"
     TARGET_LIST="$TARGET_LIST $(dir_bytes "$(target_dir_of "$TMP_DIR/wt-$i")")"
     i=$((i + 1))
   done
+  echo "    Lock waits ('Blocking waiting for file lock'): $LOCK_WAIT_COUNT/$WORKTREES"
 fi
 
 python3 - "$OUT_JSON" \
