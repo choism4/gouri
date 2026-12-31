@@ -525,11 +525,10 @@ def render_markdown_report(results: dict) -> str:
 
 ## 4. Honest Tradeoffs: Where Tauri (Rust) Wins
 
-Gouri optimizes for **compile speed, Zero-Cgo simplicity, single-toolchain agent verification loops, and Go backend ergonomics** — not for beating Rust at every systems metric. Tauri v2 (Rust) beats Gouri in three clear areas:
+Gouri optimizes for **compile speed, Zero-Cgo simplicity, single-toolchain agent verification loops, and Go backend ergonomics** — not for beating Rust at every systems metric. Tauri v2 (Rust) beats Gouri in two clear areas:
 
 1. **Smaller Minimal Binary Size:** A stripped minimal Tauri v2 macOS app is typically **3–6 MiB** (up to ~10 MiB with plugins), whereas Gouri's stripped `smoke-app` binary is **{bsize["stripped_mib"]:.2f} MiB** because Go embeds its garbage collector, goroutine scheduler, and reflection metadata into every binary.
-2. **Lower Backend Idle RSS:** A minimal Rust Tauri backend process typically uses **8–20 MiB** RSS before WebKit window mappings, whereas Gouri's live host process measures **{rss["median_mib"]:.2f} MiB** RSS after `WKWebView` boot and Retina window + 1 MiB binary transfer (combining `AppKit`/`WebKit` framework & backing-store mappings with Go's runtime/GC heap).
-3. **Pure CPU-Bound Compute & Tail Latency:** Rust compiles to LLVM native code with zero GC pauses and zero-cost abstractions. For tight numerical loops, DSP, or deterministic real-time audio/video codecs inside the backend process, Rust outperforms Go on raw throughput and tail latency.
+2. **Pure CPU-Bound Compute & Tail Latency:** Rust compiles to LLVM native code with zero GC pauses and zero-cost abstractions. For tight numerical loops, DSP, or deterministic real-time audio/video codecs inside the backend process, Rust outperforms Go on raw throughput and tail latency.
 
 ---
 
