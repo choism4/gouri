@@ -282,6 +282,34 @@ func TestDirectInflightTracker_LateRepeats(t *testing.T) {
 	}
 }
 
+// One repeat takes the answer, or waits for it. Another one of the same call must not run the command.
+func TestDirectInflightTracker_ClaimedCallIsRemembered(t *testing.T) {
+	const own = "gouri://localhost"
+	for _, running := range []bool{false, true} {
+		tr := NewDirectInflightTracker(time.Minute)
+		call := tr.Begin("main", "1", "save", own, func() {})
+		if !running {
+			tr.Complete(call, ResponseEntry{Data: []byte("1"), OK: true})
+		}
+		if _, ok := tr.Claim("main", "1", "save", own); !ok {
+			t.Fatal("the first repeat did not find the call")
+		}
+		if _, ok := tr.Claim("main", "1", "save", own); ok || !tr.Started("main", "1", "save", own) {
+			t.Errorf("running %v: a second repeat runs the command again", running)
+		}
+		if running {
+			tr.Complete(call, ResponseEntry{Data: []byte("1"), OK: true})
+			if !tr.Started("main", "1", "save", own) {
+				t.Error("the call is forgotten when its command ends")
+			}
+		}
+		tr.CancelWindow("main")
+		if tr.Started("main", "1", "save", own) {
+			t.Error("the name outlives its window")
+		}
+	}
+}
+
 func TestDirectInflightTracker_CancelWindow(t *testing.T) {
 	tr := NewDirectInflightTracker(5 * time.Second)
 	ctxMain, cancelMain := context.WithCancel(context.Background())

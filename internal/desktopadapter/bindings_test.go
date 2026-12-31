@@ -935,6 +935,34 @@ func TestAdapterSecondRoadDoesNotWait(t *testing.T) {
 	}
 }
 
+func TestAdapterSecondRoadTwice(t *testing.T) {
+	for _, running := range []bool{false, true} {
+		f := fixture8(t, BindingOptions{})
+		call := f.beginHandoff(f.d, "1", func() {})
+		result := ipc.ResponseEntry{OK: true, Data: []byte("1")}
+		if !running {
+			f.inflight.Complete(call, result)
+		}
+		first, second := make(chan ipc.ResponseEntry, 1), make(chan ipc.ResponseEntry, 1)
+		gone := func() { t.Error("gone") }
+		if !f.secondRoad(f.d, "1", func(e ipc.ResponseEntry) { first <- e }, gone) {
+			t.Fatal("the first repeat did not find its request")
+		}
+		if !f.secondRoad(f.d, "1", func(e ipc.ResponseEntry) { second <- e }, gone) {
+			t.Fatalf("running %v: the second repeat runs the command again", running)
+		}
+		if e := <-second; e.OK || !strings.Contains(string(e.Data), "cannot be given again") {
+			t.Errorf("running %v: the second repeat got %q", running, e.Data)
+		}
+		if running {
+			f.inflight.Complete(call, result)
+		}
+		if e := <-first; !e.OK || string(e.Data) != "1" {
+			t.Errorf("running %v: the first repeat got %q", running, e.Data)
+		}
+	}
+}
+
 func TestHandoffEndsWithDocument(t *testing.T) {
 	f := fixture8(t, BindingOptions{})
 	f.inflight = ipc.NewDirectInflightTracker(time.Minute)
