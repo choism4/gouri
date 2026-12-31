@@ -290,34 +290,38 @@ func TestE2EGeneratedRegisterMigratedCommands(t *testing.T) {
 		t.Fatalf("Run migration failed: %v", err)
 	}
 
-	if err := os.WriteFile(filepath.Join(outDir, "go.mod"), []byte("module example.com/e2e_register\n\ngo 1.25.0\n"), 0o644); err != nil {
+	repoRoot, err := filepath.Abs(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatalf("resolve repo root: %v", err)
+	}
+	_ = os.Remove(filepath.Join(outDir, "go.mod"))
+	if _, _, _, err := ensureGoMod(outDir, "e2e_register", repoRoot, nil); err != nil {
 		t.Fatalf("write go.mod: %v", err)
 	}
 
-	// Verify RegisterMigratedCommands binds aliases onto a target exposing BindStruct + Bind.
+	// Verify RegisterMigratedCommands binds both camelCase commands and legacy
+	// snake_case aliases directly via Bind (without BindStruct or MethodByName),
+	// and matches BindMigratedStruct on decoding, errors, and permission checks.
 	registerTest := `package migrated
 
 import (
 	"context"
 	"encoding/json"
+	"reflect"
 	"testing"
+
+	"github.com/choism4/gouri/pkg/core"
+	"github.com/choism4/gouri/pkg/ipc"
+	"github.com/choism4/gouri/pkg/migrate"
 )
 
-type localInvokeHandler func(ctx context.Context, payload json.RawMessage) (any, error)
-
 type mockTarget struct {
-	boundStruct any
-	boundCmds   map[string]localInvokeHandler
+	boundCmds map[string]core.InvokeHandler
 }
 
-func (m *mockTarget) BindStruct(receiver any) error {
-	m.boundStruct = receiver
-	return nil
-}
-
-func (m *mockTarget) Bind(cmd string, h localInvokeHandler) {
+func (m *mockTarget) Bind(cmd string, h core.InvokeHandler) {
 	if m.boundCmds == nil {
-		m.boundCmds = make(map[string]localInvokeHandler)
+		m.boundCmds = make(map[string]core.InvokeHandler)
 	}
 	m.boundCmds[cmd] = h
 }
@@ -333,17 +337,72 @@ func TestGeneratedRegisterMigratedCommands(t *testing.T) {
 	if err := RegisterMigratedCommands(target, backend); err != nil {
 		t.Fatalf("RegisterMigratedCommands failed: %v", err)
 	}
-	if target.boundStruct != backend {
-		t.Fatalf("expected BindStruct to receive backend")
+	for _, cmd := range []string{"greet", "summarizeProject", "summarize_project"} {
+		if _, ok := target.boundCmds[cmd]; !ok {
+			t.Fatalf("expected %q to be bound; got %v", cmd, target.boundCmds)
+		}
 	}
-
-	h, ok := target.boundCmds["summarize_project"]
-	if !ok {
-		t.Fatalf("expected summarize_project alias to be bound")
-	}
-	_, err := h(context.Background(), json.RawMessage(` + "`" + `{"path":".","includeHidden":false}` + "`" + `))
+	_, err := target.boundCmds["summarize_project"](context.Background(), json.RawMessage(` + "`" + `{"path":".","includeHidden":false}` + "`" + `))
 	if err == nil {
 		t.Fatalf("expected stub not-implemented error")
+	}
+
+	// Differential parity against BindMigratedStruct (BindStruct + Alias).
+	genRouter := ipc.NewRouter()
+	if err := RegisterMigratedCommands(genRouter, backend); err != nil {
+		t.Fatalf("RegisterMigratedCommands(router) failed: %v", err)
+	}
+	oldRouter := ipc.NewRouter()
+	if err := migrate.BindMigratedStruct(oldRouter, backend, []migrate.RustCommand{
+		{Name: "greet", GoMethodName: "Greet"},
+		{Name: "summarize_project", GoMethodName: "SummarizeProject"},
+	}); err != nil {
+		t.Fatalf("BindMigratedStruct failed: %v", err)
+	}
+
+	cases := []struct {
+		name string
+		cmd  string
+		args string
+	}{
+		{name: "valid alias", cmd: "summarize_project", args: ` + "`" + `{"path":".","includeHidden":false}` + "`" + `},
+		{name: "missing arg", cmd: "summarize_project", args: ""},
+		{name: "null arg", cmd: "summarize_project", args: "null"},
+		{name: "wrong type", cmd: "summarize_project", args: ` + "`" + `{"path":123}` + "`" + `},
+		{name: "unknown field", cmd: "summarize_project", args: ` + "`" + `{"path":".","extra":true}` + "`" + `},
+		{name: "multi-field wrong type", cmd: "summarize_project", args: ` + "`" + `{"path":123,"includeHidden":"bad"}` + "`" + `},
+		{name: "greet error return", cmd: "greet", args: ` + "`" + `{"name":"world"}` + "`" + `},
+		{name: "greet missing arg", cmd: "greet", args: ""},
+		{name: "greet null", cmd: "greet", args: "null"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			req := core.InvokeRequest{ID: "1", Cmd: tc.cmd, Args: json.RawMessage(tc.args)}
+			want := oldRouter.Handle(context.Background(), req)
+			got := genRouter.Handle(context.Background(), req)
+			if got.OK != want.OK || got.Error != want.Error || !reflect.DeepEqual(got.Data, want.Data) {
+				t.Fatalf("mismatch:\n got:  %+v\n want: %+v", got, want)
+			}
+		})
+	}
+
+	// Permission parity.
+	policy := &ipc.IPCPolicy{
+		DefaultDeny: true,
+		Rules: []ipc.CapabilityRule{{
+			ID: "main-only", Windows: []string{"main"}, Local: true, AllowedCommands: []string{"greet"},
+		}},
+	}
+	genRouter.SetPolicy(policy)
+	oldRouter.SetPolicy(policy)
+	for _, cmd := range []string{"greet", "summarize_project"} {
+		ctx := ipc.WithWindowLabel(context.Background(), "main")
+		req := core.InvokeRequest{ID: "p", Cmd: cmd, Args: json.RawMessage("{}")}
+		want := oldRouter.Handle(ctx, req)
+		got := genRouter.Handle(ctx, req)
+		if got.OK != want.OK || got.Error != want.Error {
+			t.Fatalf("permission mismatch for %q:\n got:  %+v\n want: %+v", cmd, got, want)
+		}
 	}
 }
 `
@@ -357,5 +416,66 @@ func TestGeneratedRegisterMigratedCommands(t *testing.T) {
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("standalone generated RegisterMigratedCommands test failed: %v\nOutput:\n%s", err, string(out))
+	}
+}
+
+func TestReMigratePreservedOldMainCompiles(t *testing.T) {
+	repoRoot, err := filepath.Abs(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatalf("resolve repo root: %v", err)
+	}
+	fixtureRoot := filepath.Join(repoRoot, "examples", "tauri-legacy-fixture", "src-tauri")
+	outDir := t.TempDir()
+
+	if _, err := Run(Options{
+		SourcePath:       fixtureRoot,
+		OutputDir:        outDir,
+		PackageName:      "main",
+		GouriRepoReplace: repoRoot,
+	}); err != nil {
+		t.Fatalf("initial migrate failed: %v", err)
+	}
+
+	// Replace generated main.go with an older pre-SlimApp main.go style.
+	oldMainPath := filepath.Join(outDir, "main.go")
+	mainBytes, err := os.ReadFile(oldMainPath)
+	if err != nil {
+		t.Fatalf("read main.go: %v", err)
+	}
+	oldMain := strings.ReplaceAll(string(mainBytes), "protocol.NewStaticFromConfig(cfg, binaries)", "protocol.NewFromConfig(cfg, false, binaries)")
+	oldMain = strings.ReplaceAll(oldMain, "gourirt.NewSlimApp(opts...)", "gourirt.NewApp(opts...)")
+	if err := os.WriteFile(oldMainPath, []byte(oldMain), 0o644); err != nil {
+		t.Fatalf("write old main.go: %v", err)
+	}
+
+	// Re-run gouri migrate on the existing project.
+	rep, err := Run(Options{
+		SourcePath:       fixtureRoot,
+		OutputDir:        outDir,
+		PackageName:      "main",
+		GouriRepoReplace: repoRoot,
+	})
+	if err != nil {
+		t.Fatalf("re-migrate failed: %v", err)
+	}
+	keptMain := false
+	for _, k := range rep.FilesKept {
+		if filepath.Base(k) == "main.go" {
+			keptMain = true
+		}
+	}
+	if !keptMain {
+		t.Fatalf("expected existing main.go to be kept, FilesKept=%v", rep.FilesKept)
+	}
+	afterMain, err := os.ReadFile(oldMainPath)
+	if err != nil || string(afterMain) != oldMain {
+		t.Fatalf("preserved main.go was modified during re-migration")
+	}
+
+	cmd := exec.Command("go", "build", "-trimpath", "-o", filepath.Join(t.TempDir(), "app"), ".")
+	cmd.Dir = outDir
+	cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("re-migrated project with preserved old main.go failed to build: %v\n%s", err, string(out))
 	}
 }

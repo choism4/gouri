@@ -94,6 +94,7 @@ func TestAllAppOptionsForwarded(t *testing.T) {
 		RunEvent:                     func(AppHandle, RunEvent) {},
 		States:                       collectOptions(WithState("fixture")).States,
 		Setup:                        func(core.App) error { return nil },
+		SlimSetup:                    func(SlimApp) error { return nil },
 		Logger:                       slog.New(slog.NewTextHandler(io.Discard, nil)),
 		InitScripts:                  []string{"s1", "s2"},
 		Router:                       func(context.Context, []byte) (string, error) { return "", nil },
@@ -165,6 +166,28 @@ func TestAllAppOptionsForwarded(t *testing.T) {
 	}
 	if platformOptions(AppOptions{}) != nil {
 		t.Error("no option at all makes some")
+	}
+}
+
+func TestSetupAndSlimSetupLaterWins(t *testing.T) {
+	fullFn := func(core.App) error { return nil }
+	slimFn := func(SlimApp) error { return nil }
+
+	a := collectOptions(WithSetup(fullFn), WithSlimSetup(slimFn))
+	if a.Setup != nil || a.SlimSetup == nil {
+		t.Fatalf("WithSetup then WithSlimSetup: Setup=%v SlimSetup=%v", a.Setup != nil, a.SlimSetup != nil)
+	}
+	b := collectOptions(WithSlimSetup(slimFn), WithSetup(fullFn))
+	if b.SlimSetup != nil || b.Setup == nil {
+		t.Fatalf("WithSlimSetup then WithSetup: Setup=%v SlimSetup=%v", b.Setup != nil, b.SlimSetup != nil)
+	}
+	c := collectOptions(WithSlimSetup(slimFn), WithSetup(nil))
+	if c.SlimSetup != nil || c.Setup != nil {
+		t.Fatalf("WithSlimSetup then WithSetup(nil): Setup=%v SlimSetup=%v", c.Setup != nil, c.SlimSetup != nil)
+	}
+	d := collectOptions(WithSetup(fullFn), WithSlimSetup(nil))
+	if d.SlimSetup != nil || d.Setup != nil {
+		t.Fatalf("WithSetup then WithSlimSetup(nil): Setup=%v SlimSetup=%v", d.Setup != nil, d.SlimSetup != nil)
 	}
 }
 

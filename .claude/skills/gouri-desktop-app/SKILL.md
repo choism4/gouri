@@ -107,6 +107,8 @@ if err := router.BindStruct(&NotesService{store: store}); err != nil {
 }
 ```
 
+`BindStruct` is the shorter option; for a smaller binary, use `runtime.NewSlimApp` with `ipc.Handle*` instead (passing method values keeps `ipc.GenerateDTS` usable from a separate build tool, while standalone functions cannot be reflected into `.d.ts`).
+
 Initialize non-optional Go slices as non-nil (`make([]Item, 0)`) so JSON serializes `[]` instead of `null`.
 
 ### 2.2 Stream Incremental Updates with `ipc.Channel<T>`

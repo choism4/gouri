@@ -57,7 +57,7 @@ fn main(){tauri::Builder::default().setup(|app|{
 	} {
 		t.Run(bad, func(t *testing.T) {
 			report, main := pluginApp(t, conf, cargo, begin+strings.Replace(middle, `Source::External("about:blank#panel".parse :: < Url > () ?)`, bad, 1)+end)
-			if strings.Contains(main, "gourirt.WithSetup(") || !strings.Contains(strings.Join(report.Warnings, "\n"), "WithSetup") {
+			if strings.Contains(main, "gourirt.WithSlimSetup(") || !strings.Contains(strings.Join(report.Warnings, "\n"), "WithSetup") {
 				t.Fatalf("partial setup or missing warning: %v", report.Warnings)
 			}
 		})

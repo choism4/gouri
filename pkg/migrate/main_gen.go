@@ -342,7 +342,7 @@ const smokeProbeScript = ` + "`" + `(function () {
 	// The desktop runtime registers asset:// from app.security.assetProtocol.
 	// Its scope also tracks file selections, drops and restored permissions.
 	// Registering a separate asset handler would shadow that live scope.
-	protoRouter, err := protocol.NewFromConfig(cfg, false, binaries)
+	protoRouter, err := protocol.NewStaticFromConfig(cfg, binaries)
 	if err != nil {
 		logger.Error("protocol_router_failed", "error", err.Error())
 		os.Exit(1)
@@ -390,7 +390,7 @@ const smokeProbeScript = ` + "`" + `(function () {
 		opts = append(opts, gourirt.WithInitScript(smokeProbeScript))
 	}
 
-	app, err := gourirt.NewApp(opts...)
+	app, err := gourirt.NewSlimApp(opts...)
 	if err != nil {
 		logger.Error("new_app_failed", "error", err.Error())
 		os.Exit(1)

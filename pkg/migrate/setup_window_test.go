@@ -61,7 +61,7 @@ tauri="2"
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			report, main := pluginApp(t, conf, cargo, tc.source)
-			if got := strings.Count(main, "gourirt.WithSetup("); got > 1 || (got == 1) != (tc.order != "") {
+			if got := strings.Count(main, "gourirt.WithSlimSetup("); got > 1 || (got == 1) != (tc.order != "") {
 				t.Fatalf("%d setup hooks, warnings %v", got, report.Warnings)
 			}
 			if tc.order != "" {
@@ -103,7 +103,7 @@ pub fn run() {
      .title("A, \"title\" ✓").position(-10.5, 12.0).inner_size(4_12.5_f64,3.0e2,)
      .resizable(false).always_on_top(true).visible(false).center().build().unwrap();`
 	report, main := pluginApp(t, conf, cargo, before+first+second+third+end)
-	if strings.Count(main, "gourirt.WithSetup(") != 1 {
+	if strings.Count(main, "gourirt.WithSlimSetup(") != 1 {
 		t.Fatalf("missing setup, warnings %v", report.Warnings)
 	}
 	for _, want := range []string{
@@ -139,7 +139,7 @@ pub fn run() {
 				t.Fatal("test replacement did not match")
 			}
 			report, main := pluginApp(t, conf, cargo, before+first+body+end)
-			if strings.Contains(main, "gourirt.WithSetup(") || !strings.Contains(strings.Join(report.Warnings, "\n"), "WithSetup") {
+			if strings.Contains(main, "gourirt.WithSlimSetup(") || !strings.Contains(strings.Join(report.Warnings, "\n"), "WithSetup") {
 				t.Fatalf("partially transferred setup or missing warning: %v", report.Warnings)
 			}
 		})
@@ -205,7 +205,7 @@ tauri = "2"
 				t.Fatal("missing test substitution")
 			}
 			report, main := pluginApp(t, conf, cargo, source)
-			if strings.Contains(main, "gourirt.WithSetup(") || !strings.Contains(strings.Join(report.Warnings, "\n"), "WithSetup") {
+			if strings.Contains(main, "gourirt.WithSlimSetup(") || !strings.Contains(strings.Join(report.Warnings, "\n"), "WithSetup") {
 				t.Fatalf("partial or missing setup warning: %v", report.Warnings)
 			}
 		})
@@ -234,7 +234,7 @@ func TestMigrateCustomProtocols(t *testing.T) {
    })
    .run(tauri::generate_context!()).unwrap();
  }`)
-	if strings.Contains(main, "gourirt.WithSetup(") || !strings.Contains(strings.Join(report.Warnings, "\n"), "OnWebResourceRequest") {
+	if strings.Contains(main, "gourirt.WithSlimSetup(") || !strings.Contains(strings.Join(report.Warnings, "\n"), "OnWebResourceRequest") {
 		t.Errorf("partial setup or missing guidance: %v", report.Warnings)
 	}
 }

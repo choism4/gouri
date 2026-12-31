@@ -40,7 +40,7 @@ func TestUnresolvedProfileConstants(t *testing.T) {
 	} {
 		source := decl + "\n" + desktopSetupSource(`View::from_config(state,&state.config().app.windows[1])?.profile_identifier(ID).build()?;`)
 		r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, source)
-		if strings.Contains(main, "WithSetup(") || !strings.Contains(strings.Join(r.Warnings, " "), "window operations") {
+		if strings.Contains(main, "WithSlimSetup(") || !strings.Contains(strings.Join(r.Warnings, " "), "window operations") {
 			t.Fatalf("unexpected ID for %q, warnings %v", decl, r.Warnings)
 		}
 	}

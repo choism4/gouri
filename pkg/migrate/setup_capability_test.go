@@ -55,7 +55,7 @@ func TestDeferUnresolvedRuntimeCapabilities(t *testing.T) {
 		`tauri::ipc::CapabilityBuilder::new("test").window("main").finish()?`,
 	} {
 		r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, desktopSetupSource(`state.add_capability(tauri::ipc::CapabilityBuilder::new("early"))?; state.add_capability(`+expr+`)?;`))
-		if strings.Contains(main, "gourirt.WithSetup(") || !strings.Contains(strings.Join(r.Warnings, " "), "port the Rust setup callback") {
+		if strings.Contains(main, "gourirt.WithSlimSetup(") || !strings.Contains(strings.Join(r.Warnings, " "), "port the Rust setup callback") {
 			t.Errorf("incomplete grant from %s: %v", expr, r.Warnings)
 		}
 	}

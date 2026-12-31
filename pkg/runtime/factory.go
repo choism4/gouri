@@ -75,6 +75,7 @@ type AppOptions struct {
 	URISchemes       map[string]AsyncURIHandler
 	RunEvent         RunEventHandler
 	Setup            func(core.App) error
+	SlimSetup        func(SlimApp) error
 	Logger           *slog.Logger
 	InitScripts      []string
 	Router           func(ctx context.Context, raw []byte) (evalJS string, err error)
@@ -132,9 +133,24 @@ type AppOption func(*AppOptions)
 // WithSetup runs fn on the desktop event loop after the configured startup
 // windows and assets are ready, before plugins receive the Ready event.
 // Use it for the work of a Tauri Builder.setup callback. A returned error
-// stops startup and is wrapped by Run. The last WithSetup option wins.
+// stops startup and is wrapped by Run. If both WithSetup and WithSlimSetup
+// are given, the later option wins.
 func WithSetup(fn func(core.App) error) AppOption {
-	return func(o *AppOptions) { o.Setup = fn }
+	return func(o *AppOptions) {
+		o.Setup = fn
+		o.SlimSetup = nil
+	}
+}
+
+// WithSlimSetup behaves like WithSetup (same moment, order, and error
+// handling) but passes SlimApp so apps built with NewSlimApp do not link
+// core.App or BindStruct. If both WithSetup and WithSlimSetup are given, the
+// later option wins.
+func WithSlimSetup(fn func(SlimApp) error) AppOption {
+	return func(o *AppOptions) {
+		o.SlimSetup = fn
+		o.Setup = nil
+	}
 }
 
 // WithLogger sets the structured logger used by the runtime.

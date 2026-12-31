@@ -34,7 +34,7 @@ func TestMigrateStartupOptions(t *testing.T) {
 		`gourirt.WithActivateIgnoringOtherApps(false)`,
 		`gourirt.WithInvokeInitializationScript(";window.trace = ['초기'];")`,
 		`gourirt.WithInvokeInitializationScript("window.trace.push('")`,
-		`gourirt.WithInvokeInitializationScript("done');")`, `gourirt.WithSetup(`, `"reader"`,
+		`gourirt.WithInvokeInitializationScript("done');")`, `gourirt.WithSlimSetup(`, `"reader"`,
 	} {
 		_, rest, ok := strings.Cut(main, want)
 		if !ok {
@@ -52,7 +52,7 @@ func TestMigrateStartupOnly(t *testing.T) {
    .device_event_filter(tauri::DeviceEventFilter::Always)
    .run(tauri::generate_context!()).unwrap()
  }`)
-	if !strings.Contains(main, `WithInvokeInitializationScript("window.a=1;")`) || !strings.Contains(main, "WithDeviceEventFilter(gourirt.DeviceEventFilterAlways)") || strings.Contains(main, "WithSetup(") {
+	if !strings.Contains(main, `WithInvokeInitializationScript("window.a=1;")`) || !strings.Contains(main, "WithDeviceEventFilter(gourirt.DeviceEventFilterAlways)") || strings.Contains(main, "WithSlimSetup(") {
 		t.Fatal(r.Warnings, main)
 	}
 }

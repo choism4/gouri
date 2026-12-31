@@ -34,7 +34,7 @@ Gouri enforces four architectural invariants via `scripts/gate1.sh`:
 1. **Zero Cgo (`CGO_ENABLED=0`)** — no Cgo bridge files and no native C/C++ build dependencies.
 2. **Locked core contracts** — `pkg/core/interfaces.go` is checksum-locked against `pkg/core/interfaces.sha256`.
 3. **Binary payloads stay off JSON** — raw bytes stream through `pkg/ipc.BinaryRegistry` and `gouri://*/binary/*` instead of base64 JSON encoding.
-4. **Minimal core plugins** — built-in plugins cover OS primitives; domain logic lives in `BindStruct` services or external `plugin.Plugin` packages.
+4. **Minimal core plugins** — built-in plugins cover OS primitives; domain logic lives in `BindStruct` services (shorter) or `ipc.Handle*` with `runtime.NewSlimApp` (smaller binary; `ipc.GenerateDTS` only reflects struct methods, not standalone functions) or external `plugin.Plugin` packages.
 
 ### macOS (`darwin/arm64`, `darwin/amd64`) — `pkg/runtime/darwin/`
 - Uses `github.com/ebitengine/purego` and an internal Objective-C runtime bridge (`objc/`) to invoke `AppKit`, `Foundation`, `WebKit` (`WKWebView`), and Grand Central Dispatch (GCD) directly without Cgo or Xcode.
@@ -107,7 +107,7 @@ Gouri enforces four architectural invariants via `scripts/gate1.sh`:
 3. **Alias `@tauri-apps/*` in Vite & TypeScript (zero `src/` edits):**
    - Point `@tauri-apps/api`, `@tauri-apps/api/core`, `@tauri-apps/api/event`, `@tauri-apps/plugin-opener`, `@tauri-apps/plugin-dialog`, `@tauri-apps/plugin-fs`, and `@tauri-apps/plugin-clipboard-manager` to `./.gouri/tauri-compat` in `vite.config.ts` and `tsconfig.json`.
 4. **Choose Pure Go (Rung 1) or Hybrid `cdylib` (Rung 2):**
-   - **Pure Go (used by OpenPencil, NeoHtop, ApiArk):** Port domain commands directly into Go `BindStruct` services for 100% `CGO_ENABLED=0` builds.
+   - **Pure Go (used by OpenPencil, NeoHtop, ApiArk):** Port domain commands directly into Go `BindStruct` services (shorter) or `ipc.Handle*` with `runtime.NewSlimApp` (smaller binary; `ipc.GenerateDTS` only reflects struct methods, not standalone functions) for 100% `CGO_ENABLED=0` builds.
    - **Rung 2 Hybrid (used by CC Switch, 433k LOC Rust):** Keep heavy Rust domain crates in a zero-Tauri/zero-WRY/zero-TAO/zero-WebKit C-ABI `cdylib` loaded via `purego.Dlopen` while replacing the entire desktop shell (`WKWebView`, window, tray, menu, autostart, deep-link, updater, log) with Pure Go.
 5. **Verify live WebView & package:**
    - `gouri dev --dir ./gouri-backend --smoke-test` (boots real WebView, runs IPC & binary checks, outputs `{"event":"smoke.pass",...}`).

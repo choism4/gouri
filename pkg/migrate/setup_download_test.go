@@ -93,7 +93,7 @@ func TestUnresolvedDownloadDecision(t *testing.T) {
 			t.Fatal(change)
 		}
 		report, main := pluginApp(t, `{"identifier":"org.example.download","app":{"windows":[]}}`, "", source)
-		if strings.Contains(main, "gourirt.WithSetup(") || strings.Contains(main, ".OnDownload(") || !strings.Contains(strings.Join(report.Warnings, "\n"), "WithSetup") {
+		if strings.Contains(main, "gourirt.WithSlimSetup(") || strings.Contains(main, ".OnDownload(") || !strings.Contains(strings.Join(report.Warnings, "\n"), "WithSetup") {
 			t.Errorf("partial policy for %v: %v", change, report.Warnings)
 		}
 	}

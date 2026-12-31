@@ -343,7 +343,7 @@ gouri build --dir ./my-app</code></pre>
             <span class="step-num">2</span>
             <h3>타입 안전 Go IPC &amp; <code>gouri://</code> 원시 바이너리 스트리밍</h3>
           </div>
-          <p>비즈니스 커맨드는 <code>router.BindStruct(...)</code>와 <code>ipc.Channel&lt;T&gt;</code>로 노출하고, 대용량 바이너리·미디어는 JSON/base64 대신 <code>pkg/ipc.BinaryRegistry</code> + <code>gouri://</code> HTTP 206 Range 스트리밍으로 직결합니다(1 MiB <code>WKWebView</code> fetch <code>1.00 ms</code>, 4 MiB 인프로세스 라우터 <code>6.917 &micro;s</code>, <code>v0.1.0-bootstrap, 2026-12-06, 재측정 예정</code>).</p>
+          <p>비즈니스 커맨드는 <code>router.BindStruct(...)</code>(더 짧은 방법)와 <code>ipc.Channel&lt;T&gt;</code>로 노출하며, 더 작은 바이너리가 필요하면 <code>runtime.NewSlimApp</code>과 <code>ipc.Handle*</code>를 쓸 수 있습니다(단, <code>ipc.GenerateDTS</code>는 구조체 리시버의 메서드만 읽으므로 독립 함수에는 <code>.d.ts</code>를 생성할 수 없습니다). 대용량 바이너리·미디어는 JSON/base64 대신 <code>pkg/ipc.BinaryRegistry</code> + <code>gouri://</code> HTTP 206 Range 스트리밍으로 직결합니다(1 MiB <code>WKWebView</code> fetch <code>1.00 ms</code>, 4 MiB 인프로세스 라우터 <code>6.917 &micro;s</code>, <code>v0.1.0-bootstrap, 2026-12-06, 재측정 예정</code>).</p>
         </article>
         <article class="step-card">
           <div class="step-header">

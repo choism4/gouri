@@ -83,7 +83,7 @@ func TestUnresolvedSetupConstant(t *testing.T) {
 		{"", "resizable(cfg!(windows) || condition())"},
 	} {
 		r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, tc.decl+"\n"+desktopSetupSource(`View::from_config(state,&state.config().app.windows[1])?.`+tc.option+`.build()?;`))
-		if strings.Contains(main, "WithSetup(") || !strings.Contains(strings.Join(r.Warnings, " "), "window operations") {
+		if strings.Contains(main, "WithSlimSetup(") || !strings.Contains(strings.Join(r.Warnings, " "), "window operations") {
 			t.Errorf("unexpected setup for %q, warnings %v", tc, r.Warnings)
 		}
 	}

@@ -57,7 +57,7 @@ func TestSetupGeometryDefersUnknownUnits(t *testing.T) {
 		t.Run(method, func(t *testing.T) {
 			source := desktopSetupSource(`let w=state.get_webview_window("main").unwrap();w.show()?;w.` + method + `?;`)
 			r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, source)
-			if strings.Contains(main, "gourirt.WithSetup(") || !strings.Contains(strings.Join(r.Warnings, "\n"), "WithSetup") {
+			if strings.Contains(main, "gourirt.WithSlimSetup(") || !strings.Contains(strings.Join(r.Warnings, "\n"), "WithSetup") {
 				t.Fatalf("partial or missing setup warning: %v", r.Warnings)
 			}
 		})

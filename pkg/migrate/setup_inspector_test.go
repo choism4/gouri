@@ -48,7 +48,7 @@ func TestInspectorRequiresWebviewAndUnitCall(t *testing.T) {
 		`state.get_webview_window("main").unwrap().open_devtools().unwrap();`,
 	} {
 		r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, desktopSetupSource(`state.get_webview_window("main").unwrap().hide()?;`+bad))
-		if strings.Contains(main, "gourirt.WithSetup(") || !strings.Contains(strings.Join(r.Warnings, "\n"), "WithSetup") {
+		if strings.Contains(main, "gourirt.WithSlimSetup(") || !strings.Contains(strings.Join(r.Warnings, "\n"), "WithSetup") {
 			t.Errorf("partial setup for %s, warnings %v", bad, r.Warnings)
 		}
 	}

@@ -34,7 +34,7 @@ func TestSetupTrayBuilder(t *testing.T) {
 	if strings.Contains(strings.Join(r.Warnings, " "), "port Rust") || strings.Contains(main, "gourirt.WithAppMenu(") || strings.Contains(main, "gourirt.SetAppMenu(") {
 		t.Fatalf("unexpected app menu or warning: %v", r.Warnings)
 	}
-	for _, want := range []string{`gourirt.WithSetup(`, `.SetTitle("before")`,
+	for _, want := range []string{`gourirt.WithSlimSetup(`, `.SetTitle("before")`,
 		`if err := gourirt.AddTrayIcon(app, gourirt.TrayIconOptions{`, `ID: trayString("status")`,
 		"DefaultWindowIcon: true", "IconAsTemplate: true", "Menu: &gourirt.AppMenu{", `ID: "inspect"`,
 		"ShowMenuOnLeftClick: menuBool(false)", `Tooltip: trayString("상태")`, `Title: trayString("")`,
@@ -104,7 +104,7 @@ func TestSetupTrayNeedsCompleteSource(t *testing.T) {
 		source := desktopSetupSource(`state.get_webview_window("main").unwrap().show()?;` + stmt)
 		r, main := pluginApp(t, setupActionsConfig, trayCargo, source)
 		warnings := strings.Join(r.Warnings, " ")
-		if strings.Contains(main, "gourirt.WithSetup(") || strings.Contains(warnings, "WithAppMenu") || !strings.Contains(warnings, "gourirt.AddTrayIcon") {
+		if strings.Contains(main, "gourirt.WithSlimSetup(") || strings.Contains(warnings, "WithAppMenu") || !strings.Contains(warnings, "gourirt.AddTrayIcon") {
 			t.Errorf("unexpected partial setup for %q, warnings %v", stmt, r.Warnings)
 		}
 	}

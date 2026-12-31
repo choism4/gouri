@@ -46,7 +46,7 @@ func TestMigrateManagedPopup(t *testing.T) {
  }).run(tauri::generate_context!()).unwrap()}`, []string{`u.Scheme() == "tauri" && u.Path() == "/preview"`, ".InnerSize(", ".Resizable(false)"}},
 	} {
 		report, main := pluginApp(t, popupAppConfig, "", tt.body)
-		for _, part := range append([]string{"gourirt.WithSetup(", ".OnNewWindow(", "gourirt.NewWebviewWindowBuilderWithURL(", `"preview"`, `Value: "about:blank"`, ".WindowFeatures(features)", "BuildManaged()", "return gourirt.NewWindowDeny{}", "return gourirt.NewWindowCreate{Window: popup}", "SetResizable(false)"}, tt.options...) {
+		for _, part := range append([]string{"gourirt.WithSlimSetup(", ".OnNewWindow(", "gourirt.NewWebviewWindowBuilderWithURL(", `"preview"`, `Value: "about:blank"`, ".WindowFeatures(features)", "BuildManaged()", "return gourirt.NewWindowDeny{}", "return gourirt.NewWindowCreate{Window: popup}", "SetResizable(false)"}, tt.options...) {
 			if !strings.Contains(main, part) {
 				t.Errorf("missing %q, warnings: %v", part, report.Warnings)
 			}
@@ -85,7 +85,7 @@ func TestUnsupportedManagedPopup(t *testing.T) {
 			t.Fatal(change)
 		}
 		report, main := pluginApp(t, popupAppConfig, "", modified)
-		if strings.Contains(main, "gourirt.WithSetup(") || strings.Contains(main, ".BuildManaged(") || !strings.Contains(strings.Join(report.Warnings, "\n"), "WithSetup") {
+		if strings.Contains(main, "gourirt.WithSlimSetup(") || strings.Contains(main, ".BuildManaged(") || !strings.Contains(strings.Join(report.Warnings, "\n"), "WithSetup") {
 			t.Errorf("partial setup for %q: %v", change, report.Warnings)
 		}
 	}
@@ -94,7 +94,7 @@ func TestUnsupportedManagedPopup(t *testing.T) {
 func TestForeignPopupBuilder(t *testing.T) {
 	source := strings.Replace(managedPopup, "tauri::{WebviewWindowBuilder as Window", "another::{WebviewWindowBuilder as Window", 1)
 	report, main := pluginApp(t, popupAppConfig, "", source)
-	if strings.Contains(main, "gourirt.WithSetup(") || strings.Contains(main, ".BuildManaged(") || !strings.Contains(strings.Join(report.Warnings, "\n"), "OnNewWindow") {
+	if strings.Contains(main, "gourirt.WithSlimSetup(") || strings.Contains(main, ".BuildManaged(") || !strings.Contains(strings.Join(report.Warnings, "\n"), "OnNewWindow") {
 		t.Errorf("foreign builder treated as a Tauri window: %v", report.Warnings)
 	}
 }
@@ -116,7 +116,7 @@ func TestPopupOpenerHandles(t *testing.T) {
 		}
 		for _, other := range []string{"another.opener()." + form.field + ".clone()", "features.opener().unrelated.clone()", "choose(features)"} {
 			report, main := pluginApp(t, popupAppConfig, "", strings.Replace(source, call, form.method+"("+other+")", 1))
-			if strings.Contains(main, "gourirt.WithSetup(") || !strings.Contains(strings.Join(report.Warnings, "\n"), "WithSetup") {
+			if strings.Contains(main, "gourirt.WithSlimSetup(") || !strings.Contains(strings.Join(report.Warnings, "\n"), "WithSetup") {
 				t.Errorf("used %s: %v", other, report.Warnings)
 			}
 		}
@@ -163,7 +163,7 @@ fn main(){tauri::Builder::default().setup(|app|{
 			strings.Replace(source, builder, `WebviewBuilder::new("editor",WebviewUrl::default()).on_new_window(|_,_| NewWindowResponse::Deny)`, 1),
 		} {
 			report, main := pluginApp(t, popupAppConfig, cargo, invalid)
-			if strings.Contains(main, "gourirt.WithSetup(") || !strings.Contains(strings.Join(report.Warnings, "\n"), "WithSetup") {
+			if strings.Contains(main, "gourirt.WithSlimSetup(") || !strings.Contains(strings.Join(report.Warnings, "\n"), "WithSetup") {
 				t.Errorf("partial child creation: %v", report.Warnings)
 			}
 		}

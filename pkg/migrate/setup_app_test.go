@@ -29,7 +29,7 @@ func TestSetupApplicationControls(t *testing.T) {
  `)
 	r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, source)
 	for _, want := range []string{
-		"gourirt.WithSetup(", "gourirt.AppHandleFor(app)", "handle.SetTheme(gourirt.Some(gourirt.ThemeLight))",
+		"gourirt.WithSlimSetup(", "gourirt.AppHandleFor(app)", "handle.SetTheme(gourirt.Some(gourirt.ThemeLight))",
 		"gourirt.NewWindowBuilder(", ".Theme(gourirt.ThemeDark)", `.SetTitle("ready")`,
 		"handle.SetTheme(gourirt.Some(gourirt.ThemeDark))",
 		"handle.SetDeviceEventFilter(gourirt.DeviceEventFilterAlways)",
@@ -81,7 +81,7 @@ func TestUnknownAppControlsDeferSetup(t *testing.T) {
 		`state.set_theme(None);record_choice();`,
 	} {
 		r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, desktopSetupSource(`let win=state.get_webview_window("main").unwrap();win.set_title("first")?;`+code))
-		if strings.Contains(main, "gourirt.WithSetup(") || !strings.Contains(strings.Join(r.Warnings, " "), "port the Rust setup callback") {
+		if strings.Contains(main, "gourirt.WithSlimSetup(") || !strings.Contains(strings.Join(r.Warnings, " "), "port the Rust setup callback") {
 			t.Errorf("incomplete setup %s: %v", code, r.Warnings)
 		}
 	}

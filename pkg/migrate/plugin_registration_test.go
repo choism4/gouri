@@ -205,7 +205,7 @@ fn main() {
 }`
 	report, main := pluginApp(t, cfg, cargo, src)
 	rest := main
-	for _, text := range []string{`setupPlugins["fs"] = tauriplugin.FSWithOptions(`, `setupPlugins["store"] = tauriplugin.Store()`, `tauriplugin.GuestOnly(setupPlugins["fs"])`, `tauriplugin.GuestOnly(setupPlugins["store"])`, `WithSetup(`, `setupPlugins["fs"]`, `gourirt.RegisterPlugin(app, plugin)`, `cfg.App.Windows[1]`, `setupPlugins["store"]`, `gourirt.RegisterPlugin(app, plugin)`, `cfg.App.Windows[2]`} {
+	for _, text := range []string{`setupPlugins["fs"] = tauriplugin.FSWithOptions(`, `setupPlugins["store"] = tauriplugin.Store()`, `tauriplugin.GuestOnly(setupPlugins["fs"])`, `tauriplugin.GuestOnly(setupPlugins["store"])`, `WithSlimSetup(`, `setupPlugins["fs"]`, `gourirt.RegisterPlugin(app, plugin)`, `cfg.App.Windows[1]`, `setupPlugins["store"]`, `gourirt.RegisterPlugin(app, plugin)`, `cfg.App.Windows[2]`} {
 		var ok bool
 		_, rest, ok = strings.Cut(rest, text)
 		if !ok {
@@ -218,7 +218,7 @@ fn main() {
 	vetGenerated(t, report.OutputDir)
 	for _, stmt := range []string{"other.plugin(install())?;", "app.plugin(install())?;app.plugin(install())?;", "if enabled {app.plugin(install())?;}"} {
 		_, main = pluginApp(t, cfg, cargo, strings.Replace(src, "app.handle().plugin(install())?;", stmt, 1))
-		if strings.Contains(main, "gourirt.WithSetup(") || strings.Contains(main, "setupPlugins[") {
+		if strings.Contains(main, "gourirt.WithSlimSetup(") || strings.Contains(main, "setupPlugins[") {
 			t.Fatal("incomplete setup transferred", stmt)
 		}
 	}

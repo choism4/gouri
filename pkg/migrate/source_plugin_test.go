@@ -277,7 +277,7 @@ tauri="2"`
 		t.Fatal(report.Commands, report.Warnings)
 	}
 	rest := main
-	for _, s := range []string{"WithTauriPlugins(MigratedPlugins(backend)...", "WithSetup(", "cfg.App.Windows[1]", "if err := gourirt.RegisterPlugin(app, migratedSetupPlugin2(backend)); err != nil", "cfg.App.Windows[2]", "_ = gourirt.RegisterPlugin(app, migratedSetupPlugin3(backend))"} {
+	for _, s := range []string{"WithTauriPlugins(MigratedPlugins(backend)...", "WithSlimSetup(", "cfg.App.Windows[1]", "if err := gourirt.RegisterPlugin(app, migratedSetupPlugin2(backend)); err != nil", "cfg.App.Windows[2]", "_ = gourirt.RegisterPlugin(app, migratedSetupPlugin3(backend))"} {
 		var ok bool
 		_, rest, ok = strings.Cut(rest, s)
 		if !ok {
@@ -297,7 +297,7 @@ tauri="2"`
 	for _, stmt := range []string{"other.plugin(reader())?;", "app.plugin(reader())?;custom()?;"} {
 		changed := strings.Replace(src, "app.handle().plugin_boxed(Box::new(reader()))?;", stmt, 1)
 		r, main := pluginApp(t, conf, cargo, changed)
-		if strings.Contains(main, "gourirt.RegisterPlugin(") || strings.Contains(main, "gourirt.WithSetup(") || !strings.Contains(strings.Join(r.Warnings, "\n"), `registration of plugin "reader"`) {
+		if strings.Contains(main, "gourirt.RegisterPlugin(") || strings.Contains(main, "gourirt.WithSlimSetup(") || !strings.Contains(strings.Join(r.Warnings, "\n"), `registration of plugin "reader"`) {
 			t.Fatal(stmt, r.Warnings)
 		}
 	}
@@ -382,7 +382,7 @@ fn main(){
 		{`tauri::plugin::Builder::<tauri::Wry>::new("reader").js_init_script("window.replacement=true").build()`, "window.replacement=true"},
 	} {
 		report, rest := pluginApp(t, conf, cargo, strings.Replace(source, "Box::new(reader())", "Box::new("+tc.call+")", 1))
-		for _, part := range []string{"WithTauriPlugins(MigratedPlugins(backend)...", "WithSetup(", "cfg.App.Windows[0]", `gourirt.RemovePlugin(app, "reader")`, "gourirt.RegisterPlugin(app, migratedSetupPlugin", "cfg.App.Windows[1]", `gourirt.RemovePlugin(app, "reader")`} {
+		for _, part := range []string{"WithTauriPlugins(MigratedPlugins(backend)...", "WithSlimSetup(", "cfg.App.Windows[0]", `gourirt.RemovePlugin(app, "reader")`, "gourirt.RegisterPlugin(app, migratedSetupPlugin", "cfg.App.Windows[1]", `gourirt.RemovePlugin(app, "reader")`} {
 			var ok bool
 			_, rest, ok = strings.Cut(rest, part)
 			if !ok {
@@ -409,7 +409,7 @@ fn main(){
 	} {
 		modified := strings.Replace(source, tc[0], tc[1], 1)
 		report, main := pluginApp(t, conf, cargo, modified)
-		if modified == source || strings.Contains(main, "gourirt.WithSetup(") || !strings.Contains(strings.Join(report.Warnings, "\n"), "WithSetup") {
+		if modified == source || strings.Contains(main, "gourirt.WithSlimSetup(") || !strings.Contains(strings.Join(report.Warnings, "\n"), "WithSetup") {
 			t.Errorf("partly migrated %q: %v", tc, report.Warnings)
 		}
 	}
@@ -479,7 +479,7 @@ fn main(){
 	}
 	for _, bad := range []string{"app.handle().remove_plugin(dynamic())", "other.handle().remove_plugin(\"reader\")", "let removed=app.handle().remove_plugin(\"reader\")"} {
 		r, main, _ := check(strings.Replace(src, `app.handle().remove_plugin("reader")`, bad, 1))
-		if strings.Contains(main, "WithSetup(") || !strings.Contains(strings.Join(r.Warnings, "\n"), "WithSetup") {
+		if strings.Contains(main, "WithSlimSetup(") || !strings.Contains(strings.Join(r.Warnings, "\n"), "WithSetup") {
 			t.Errorf("unresolved removal-only setup %q: %v", bad, r.Warnings)
 		}
 	}
@@ -613,7 +613,7 @@ func TestSourcePluginSetupFallback(t *testing.T) {
 			t.Fatal(err)
 		}
 		warned := strings.Contains(strings.Join(r.Warnings, " "), `port plugin "test" callbacks (setup)`)
-		if warned != tt.manual || strings.Contains(string(b), "gourirt.PluginSetup(target,") == tt.manual || strings.Contains(main, "gourirt.WithSetup(") {
+		if warned != tt.manual || strings.Contains(string(b), "gourirt.PluginSetup(target,") == tt.manual || strings.Contains(main, "gourirt.WithSlimSetup(") {
 			t.Errorf("callback %s: %v", tt.body, r.Warnings)
 		}
 	}

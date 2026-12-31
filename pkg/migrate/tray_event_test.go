@@ -37,7 +37,7 @@ func TestMigrateTrayClickHandlers(t *testing.T) {
 	}
 	for _, want := range []string{
 		"gourirt.WithOnTrayIconEvent(", `app.Emit("first", event)`, "gourirt.WithOnTrayIconEvent(", `app.Emit("second", event.ID)`,
-		"gourirt.WithSetup(", "gourirt.AddTrayIcon(app,", `ID: trayString("status")`, "OnTrayIconEvent: func(app gourirt.TrayApp, event gourirt.TrayIconEvent)",
+		"gourirt.WithSlimSetup(", "gourirt.AddTrayIcon(app,", `ID: trayString("status")`, "OnTrayIconEvent: func(app gourirt.TrayApp, event gourirt.TrayIconEvent)",
 		"event.Type == gourirt.TrayIconEventClick && event.Button == gourirt.MouseButtonLeft && event.ButtonState == gourirt.MouseButtonStateUp",
 		`app.WebviewWindow("main")`, "window.Show()", "window.Unminimize()", "window.SetFocus()",
 		"gourirt.OnTrayIconEvent(app,", "event.Type == gourirt.TrayIconEventDoubleClick && event.Button == gourirt.MouseButtonRight", `app.Emit("right", nil)`, `.SetTitle("ready")`,

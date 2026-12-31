@@ -34,7 +34,7 @@ tauri-plugin-fs="2"`
 	for _, ref := range []string{"configure", "startup::open", "move |a| crate::startup::open(a)", "|app|{configure(app)?; Ok(())}"} {
 		t.Run(ref, func(t *testing.T) {
 			report, main := pluginApp(t, cfg, cargo, setup+strings.Replace(entry, "CALLBACK", ref, 1))
-			for _, want := range []string{"WithSetup(", "cfg.App.Windows[1]", "gourirt.RegisterPlugin(", "cfg.App.Windows[2]"} {
+			for _, want := range []string{"WithSlimSetup(", "cfg.App.Windows[1]", "gourirt.RegisterPlugin(", "cfg.App.Windows[2]"} {
 				var ok bool
 				_, main, ok = strings.Cut(main, want)
 				if !ok {
@@ -55,7 +55,7 @@ tauri-plugin-fs="2"`
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			report, main := pluginApp(t, cfg, cargo, tc.source+strings.Replace(entry, "CALLBACK", tc.ref, 1))
-			if strings.Contains(main, "WithSetup(") || strings.Contains(main, "cfg.App.Windows[1]") {
+			if strings.Contains(main, "WithSlimSetup(") || strings.Contains(main, "cfg.App.Windows[1]") {
 				t.Fatal(report.Warnings)
 			}
 			if !strings.HasPrefix(tc.ref, "|") && !strings.Contains(strings.Join(report.Warnings, "\n"), "WithSetup") {

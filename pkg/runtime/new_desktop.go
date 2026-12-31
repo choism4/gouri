@@ -63,7 +63,10 @@ func platformOptions(opts AppOptions) []desktopapp.Option {
 	if opts.RunEvent != nil {
 		out = append(out, desktopapp.WithRunEvent(nativeRunHandler(opts.RunEvent)))
 	}
-	if opts.Setup != nil {
+	if opts.SlimSetup != nil {
+		fn := opts.SlimSetup
+		out = append(out, desktopapp.WithSetupApp(func(a *desktopapp.App) error { return fn(a) }))
+	} else if opts.Setup != nil {
 		out = append(out, desktopapp.WithSetup(opts.Setup))
 	}
 	if opts.Logger != nil {
