@@ -161,14 +161,52 @@ git clone https://github.com/choism4/gouri
 cd gouri
 ```
 
-### 2. Create, verify, and package an app
+### 2. Write a 20-line desktop app, verify, and package
+
+```go
+package main
+
+import (
+	"context"
+	"embed"
+	"log"
+
+	"github.com/choism4/gouri/pkg/gouri"
+)
+
+//go:embed all:dist gouri*.conf.json all:capabilities
+var assets embed.FS
+
+type GreetArgs struct {
+	Name string `json:"name"`
+}
+
+func main() {
+	app, err := gouri.New(gouri.Options{Assets: assets})
+	if err != nil {
+		log.Fatal(err)
+	}
+	gouri.HandleValue(app, "greet", func(_ context.Context, a GreetArgs) string {
+		return "Hello, " + a.Name + " from Pure Go!"
+	})
+	if err := app.Run(); err != nil {
+		log.Fatal(err)
+	}
+}
+```
 
 ```sh
+# Check Go, Zero-Cgo, WebView, and packaging readiness
+gouri doctor
+
 # Scaffold a standalone pure-Go desktop app
 gouri init my-app
 
-# Build + boot a real native WebView + run IPC smoke checks (< 1 s warm)
-gouri dev --dir ./my-app --smoke-test
+# Generate TypeScript interfaces & typed invoke() wrappers from Go AST (no build required)
+gouri generate bindings --dir ./my-app --out ./my-app/src/gouri.gen.ts
+
+# Build + boot a real native WebView + verify DOM, media, JS errors, and IPC (< 1 s warm)
+gouri verify --dir ./my-app --json
 
 # Launch a live window with watch-mode rebuilds
 gouri dev --dir ./my-app

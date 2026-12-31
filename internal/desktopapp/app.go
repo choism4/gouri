@@ -47,8 +47,6 @@ type App struct {
 	scratch     string // a directory that Run removes at its end
 }
 
-var _ core.App = (*App)(nil)
-
 // settings are the options that nothing changes after New.
 type settings struct {
 	capabilityRouter *ipc.Router
