@@ -147,8 +147,8 @@
               <td><span class="num-rust">120&ndash;200+ MiB</span> (Chromium + Node.js)</td>
             </tr>
             <tr>
-              <td><strong>Starter Memory Footprint (macOS)</strong></td>
-              <td class="highlight"><span class="num-go">115.03 MiB</span> host RSS (after <code>WKWebView</code> boots &amp; 1 MiB transfer)</td>
+              <td><strong>Starter Memory Footprint (macOS, app + WebKit)</strong></td>
+              <td class="highlight"><span class="num-go">65.98 MiB</span> (<code>26.5 MiB</code> app only; RSS <code>158.58 MiB</code>)</td>
               <td><span class="num-rust">150&ndash;300+ MiB</span> total multi-process RSS (reference range)</td>
             </tr>
             <tr>
@@ -184,7 +184,7 @@
           </tbody>
         </table>
       </div>
-      <p class="provenance-caption">Provenance: Starter build and bundle metrics (examples/smoke-app: 6.81 s clean, 0.65 s incremental, 20.57 MiB .app) were measured on 2026-12-31 at Gouri commit 46f8d8838 (Apple M4 Pro 12-core, Go 1.26.0). Smoke test (0.631 s), host RSS (115.03 MiB), and 1 MiB fetch (1.00 ms) are from v0.1.0-bootstrap, measured 2026-12-06 (memory to be measured again in CI). 185 MB shared GOCACHE is from the private 756-command desktop app (older measurement). Electron columns reflect conservative public reference ranges.</p>
+      <p class="provenance-caption">Provenance: Starter build and bundle metrics (examples/smoke-app: 6.81 s clean, 0.65 s incremental, 20.57 MiB .app) were measured on 2026-12-31 at Gouri commit 46f8d8838 (Apple M4 Pro 12-core, Go 1.26.0). Memory (Activity Monitor memory footprint 65.98 MiB app + WebKit, 26.5 MiB app only; RSS 158.58 MiB) was measured on GitHub Actions macos-15 (run 52911817012, 2026-12-31, v0.13.0 plus 26 later commits, benchmarks/repro/gouri-starter, Apple M1 VM, 3 cores, 7 GiB; Tauri uses less memory: 55.0 MiB / 17.0 MiB footprint, 136.75 MiB RSS). Smoke test (0.631 s) and 1 MiB fetch (1.00 ms) are from v0.1.0-bootstrap, measured 2026-12-06. 185 MB shared GOCACHE is from the private 756-command desktop app (older measurement). Electron columns reflect conservative public reference ranges.</p>
 
       <h2>Artifact Footprint &amp; Runtime Memory</h2>
       <p>Every Electron installer carries a full browser binary and Node.js runtime, making even a minimal "Hello World" bundle exceed <code>120 MiB</code> before your own UI assets are added. When users keep multiple Electron desktop apps open simultaneously, each app launches separate Chromium GPU, network, and renderer processes.</p>
