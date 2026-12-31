@@ -32,7 +32,7 @@ const DefaultDirectInflightGrace = 500 * time.Millisecond
 const maxKeptAnswers = 64 << 20
 
 // maxStartedNames limits the calls of one window that are remembered by name
-// alone. One more pushes out the oldest, whose repeat would run the command
+// alone, after their grace period or after Claim. One more pushes out the oldest, whose repeat would run the command
 // again. A page sends a repeat as soon as it hears of the failure, so it would
 // have to finish that many other calls before.
 const maxStartedNames = 1 << 12
@@ -52,7 +52,8 @@ type DirectInflightTracker struct {
 	started atomic.Int64             // how many windows are in names
 }
 
-// startedNames are the calls of a window whose grace period is over.
+// startedNames are the calls of a window that were claimed, or whose grace
+// period is over.
 type startedNames struct {
 	calls map[string]*startedName // by the key of the call
 	order []*startedName          // the oldest first
@@ -275,8 +276,9 @@ func (t *DirectInflightTracker) rememberLocked(call *DirectInflightCall) {
 }
 
 // Started reports whether a direct call that Claim no longer finds has started
-// its command, or may have done a part of it before it was cancelled. A
-// postMessage fallback that repeats the call must be rejected then.
+// its command, which may still run for the fallback that claimed it, or may have
+// done a part of its work before it was cancelled. Another postMessage fallback
+// that repeats the call must be rejected then.
 //
 // The names of a window stay until CancelWindow. A page numbers its calls from
 // one again after a reload, so a caller must use another windowLabel for each
@@ -320,6 +322,7 @@ func (t *DirectInflightTracker) Claim(windowLabel, reqID, cmd, origin string) (*
 		call.graceTimer.Stop()
 		call.graceTimer = nil
 	}
+	t.rememberLocked(call) // one repeat gets the answer, and no other one may run the command
 	t.removeLocked(call)
 	call.mu.Unlock()
 	t.mu.Unlock()

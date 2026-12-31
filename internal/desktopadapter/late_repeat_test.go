@@ -215,7 +215,7 @@ func TestALateRepeatDoesNotRunTheCommandAgain(t *testing.T) {
 		t.Fatalf("a repeat in time: %s, %d runs", got, p.runs)
 	}
 	got := p.call("", p.afterTheGracePeriod)
-	if p.runs != 3 || !strings.HasPrefix(got, "error ") || !strings.Contains(got, "no longer kept") {
+	if p.runs != 3 || !strings.HasPrefix(got, "error ") || !strings.Contains(got, "cannot be given again") {
 		t.Fatalf("a late repeat: %s, %d runs instead of 3", got, p.runs)
 	}
 

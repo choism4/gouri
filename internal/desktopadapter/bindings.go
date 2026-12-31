@@ -883,14 +883,15 @@ func (b *Bindings) handoffKey(d document) (string, bool) {
 // secondRoad answers a message that repeats a direct request which still runs, with the result of that. The engine
 // breaks off the requests of a page when a navigation begins, also one that becomes a download, and the bridge then
 // sends the message. The command can take any time, and this is the main thread, so nothing waits here. A message that
-// comes when the result is no longer kept gets an error, because the command must not run again.
+// comes when the result is no longer kept, or went to another message, gets an error, because the command must not
+// run again.
 func (b *Bindings) secondRoad(d document, id string, done func(ipc.ResponseEntry), gone func()) bool {
 	call, claimed := b.claimHandoff(d, id)
 	if !claimed {
 		if key, ok := b.handoffKey(d); !ok || !b.inflight.Started(key, d.window+"\x00"+id, d.command, d.origin) {
 			return false
 		}
-		done(entryError(ipc.ErrCodeInternal + ": the command was started before, and its answer is no longer kept"))
+		done(entryError(ipc.ErrCodeInternal + ": this call has started its command already, and the answer cannot be given again"))
 		return true
 	}
 	go func() {
