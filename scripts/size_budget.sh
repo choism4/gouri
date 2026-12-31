@@ -87,8 +87,10 @@ check_target() {
   echo "[$name $TARGET] PASS: zero reflect.Method/MethodByName symbols linked."
 
   if [[ "$check_no_tls" == "true" ]]; then
+    # Go 1.26.12's crypto/tls.init calls crypto/tls.policySetting; ignore those
+    # init-only symbols so any real TLS usage (Dial, Config, Conn, etc.) fails.
     local tls_funcs
-    tls_funcs="$(go tool nm "$symbols" | grep -E ' [Tt] crypto/tls\.' | grep -v ' crypto/tls\.init$' || true)"
+    tls_funcs="$(go tool nm "$symbols" | grep -E ' [Tt] crypto/tls\.' | grep -vE ' crypto/tls\.(init|policySetting)$' || true)"
     if [[ -n "$tls_funcs" ]]; then
       echo "FAIL: $name links crypto/tls functions on $TARGET:" >&2
       echo "$tls_funcs" | head -n 20 >&2
