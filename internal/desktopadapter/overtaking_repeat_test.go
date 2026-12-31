@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/choism4/gouri/internal/port/http"
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
@@ -37,12 +38,10 @@ func TestARepeatThatOvertakesItsRequestRunsTheCommandOnce(t *testing.T) {
 	defer func() { _ = in.Close() }()
 
 	var mu sync.Mutex
-	answer := func(a map[string]any) {
+	answer := func(a map[string]any) error {
 		mu.Lock()
 		defer mu.Unlock()
-		if err := json.NewEncoder(in).Encode(a); err != nil {
-			t.Error(err)
-		}
+		return json.NewEncoder(in).Encode(a)
 	}
 	type sending struct {
 		URL, Body, Result string
@@ -96,20 +95,30 @@ func TestARepeatThatOvertakesItsRequestRunsTheCommandOnce(t *testing.T) {
 		request(s, func(r http.Response[[]byte]) { status[s.URL] = r.Status.Uint16() }) // nobody listens any more
 	}
 	dialogs := 0
+	repeatsSent := 0
+	type repeatAnswer struct {
+		url    string
+		status uint16
+		body   string
+		err    error
+	}
+	repeatAnswers := make(chan repeatAnswer, len(direct))
 	p.bindings.Bind("dialog", func(context.Context, json.RawMessage) (any, error) {
 		if dialogs++; dialogs > 1 {
 			return nil, nil
 		}
 		for _, s := range direct {
-			answer(map[string]any{"url": s.URL, "lost": true})
+			if err := answer(map[string]any{"url": s.URL, "lost": true}); err != nil {
+				t.Fatal(err)
+			}
 		}
-		for repeats := 0; repeats < len(direct); {
+		for repeatsSent < len(direct) {
 			s := next()
 			if s.URL == "" {
 				message(s) // after a failure the page announces itself once more
 				continue
 			}
-			repeats++
+			repeatsSent++
 			if !strings.HasPrefix(s.URL, "ipc:") {
 				t.Fatalf("not a repeat: %+v", s)
 			}
@@ -118,7 +127,8 @@ func TestARepeatThatOvertakesItsRequestRunsTheCommandOnce(t *testing.T) {
 				for _, h := range r.Headers.Iter() {
 					headers[h.Name.String()] = string(h.Value.Bytes())
 				}
-				answer(map[string]any{"url": s.URL, "status": r.Status.Uint16(), "body": string(r.Body), "headers": headers})
+				err := answer(map[string]any{"url": s.URL, "status": r.Status.Uint16(), "body": string(r.Body), "headers": headers})
+				repeatAnswers <- repeatAnswer{url: s.URL, status: r.Status.Uint16(), body: string(r.Body), err: err}
 			})
 		}
 		return nil, nil
@@ -129,6 +139,20 @@ func TestARepeatThatOvertakesItsRequestRunsTheCommandOnce(t *testing.T) {
 	for _, s := range messages {
 		message(s)
 	}
+	gotReplies := map[string]repeatAnswer{}
+	timer := time.NewTimer(5 * time.Second)
+	defer timer.Stop()
+	for i := 0; i < repeatsSent; i++ {
+		select {
+		case a := <-repeatAnswers:
+			if a.err != nil {
+				t.Fatalf("answer to repeat %s: %v", a.url, a.err)
+			}
+			gotReplies[a.url] = a
+		case <-timer.C:
+			t.Fatalf("timed out waiting for repeat answers: got %d of %d", i, repeatsSent)
+		}
+	}
 	result := ""
 	for result == "" {
 		result = next().Result
@@ -138,5 +162,9 @@ func TestARepeatThatOvertakesItsRequestRunsTheCommandOnce(t *testing.T) {
 	}
 	if got := status[direct[1].URL]; got != 403 {
 		t.Fatal("the overtaken request:", got)
+	}
+	const wantDialog = `{"id":"req_1","ok":true,"data":null}`
+	if a, ok := gotReplies["ipc://localhost/dialog"]; !ok || a.status != 200 || a.body != wantDialog {
+		t.Fatalf("dialog repeat: %+v (ok=%v), want 200 %s", a, ok, wantDialog)
 	}
 }

@@ -199,10 +199,10 @@ const context = {
 }
 context.window = context.self = context.top = context
 vm.runInNewContext(code, context)
-if (first) context.__GOURI_INVOKE__(first).catch(() => {})
+const firstDone = first ? context.__GOURI_INVOKE__(first).catch(() => {}) : Promise.resolve()
 context.__GOURI_INVOKE__('save', { a: 1 }, options ? JSON.parse(options) : undefined)
  .then(v => 'ok ' + JSON.stringify(v), e => 'error ' + e.message)
- .then(result => { say({ result }); process.exit() })
+ .then(async result => { await firstDone; say({ result }); process.exit() })
 `
 
 func (p *latePage) afterTheGracePeriod() {
