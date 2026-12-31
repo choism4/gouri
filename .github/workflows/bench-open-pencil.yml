@@ -1,0 +1,110 @@
+name: Benchmark OpenPencil showcase (20 worktrees)
+
+on:
+  workflow_dispatch:
+    inputs:
+      showcase_n:
+        description: 'OpenPencil worktree count'
+        type: string
+        default: '20'
+  # Temporary trigger for OpenPencil fix verification; remove before final commit.
+  push:
+    branches:
+      - bench/swarm-dev-and-showcases
+    paths:
+      - '.github/workflows/bench-open-pencil.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bench-open-pencil-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  showcase-open-pencil:
+    runs-on: macos-15
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+          cache: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.4'
+      - name: Free unused simulators and older Xcode versions on runner
+        run: |
+          df -h
+          if [ "${RUNNER_ENVIRONMENT:-}" = "github-hosted" ]; then
+            xcrun simctl runtime delete all || true
+            ACTIVE_DEV="$(xcode-select -p)"
+            for xapp in /Applications/Xcode*.app; do
+              [ -d "$xapp" ] || continue
+              case "$ACTIVE_DEV" in
+                "$xapp"*) echo "Keeping active $xapp" ;;
+                *) echo "Removing unused $xapp"; sudo rm -rf "$xapp" || true ;;
+              esac
+            done
+          fi
+          df -h
+      - name: Clone OpenPencil, generate icons and native menu, run benchmark
+        run: |
+          REPO="$RUNNER_TEMP/open-pencil-gouri"
+          OUT="$RUNNER_TEMP/bench-out"
+          WORK="$RUNNER_TEMP/showcase-work"
+          mkdir -p "$OUT" "$WORK"
+          git clone https://github.com/choism4/open-pencil-gouri.git "$REPO"
+          git -C "$REPO" checkout daa099745
+
+          echo "=== Generating desktop icons and native menu (untimed, lockfile install) ==="
+          (
+            cd "$REPO"
+            bun install --frozen-lockfile
+            bun run generate:icons --target desktop
+            bun run generate:tauri-menu
+            echo "=== Generated/modified files after generate scripts ==="
+            git status --porcelain -uall
+            echo "=== Checking desktop/icons ==="
+            ls -la desktop/icons/
+          )
+
+          # Copy desktop/icons, desktop/generated (if present), and any other generated/modified files outside node_modules into every worktree of both sides.
+          COPY_ARGS=()
+          for gdir in desktop/icons desktop/generated; do
+            if [ -d "$REPO/$gdir" ]; then
+              echo "Adding generated dir to copy list: $gdir"
+              COPY_ARGS+=(--copy-path "$gdir")
+            fi
+          done
+          while IFS= read -r line; do
+            [ -n "$line" ] || continue
+            rel="${line:3}"
+            case "$rel" in
+              node_modules*|desktop/icons*|desktop/generated*) continue ;;
+              *)
+                if [ -e "$REPO/$rel" ]; then
+                  echo "Adding generated path to copy list: $rel"
+                  COPY_ARGS+=(--copy-path "$rel")
+                fi
+                ;;
+            esac
+          done < <(git -C "$REPO" status --porcelain -uall)
+
+          (cd "$REPO" && rustc --version && cargo --version)
+          python3 benchmarks/repro/showcase-swarm-bench.py \
+            --app open-pencil \
+            --repo-dir "$REPO" \
+            --work-dir "$WORK" \
+            --out-dir "$OUT" \
+            --worktrees "${{ inputs.showcase_n || '20' }}" \
+            --runs 3 \
+            --min-free-gib 5 \
+            "${COPY_ARGS[@]}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bench-showcase-open-pencil
+          path: ${{ runner.temp }}/bench-out

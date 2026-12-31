@@ -19,10 +19,6 @@ on:
         description: 'Showcase worktree count'
         type: string
         default: '20'
-  # Temporary trigger for Part B verification; remove before final commit.
-  push:
-    branches:
-      - bench/swarm-dev-and-showcases
 
 permissions:
   contents: read

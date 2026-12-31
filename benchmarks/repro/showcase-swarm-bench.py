@@ -248,6 +248,73 @@ def remove_worktrees(repo_dir: Path, worktrees: list[Path], setup_dir: Path) -> 
         shutil.rmtree(setup_dir, ignore_errors=True)
 
 
+def copy_generated_paths(repo_dir: Path, wt: Path, copy_paths: list[str]) -> None:
+    """Copy pre-generated git-ignored/untracked files from repo_dir into wt."""
+    for rel in copy_paths:
+        src = repo_dir / rel
+        if not src.exists():
+            raise RuntimeError(f"--copy-path not found in repo: {src}")
+        dst = wt / rel
+        if src.is_dir():
+            if dst.exists():
+                shutil.rmtree(dst)
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copytree(src, dst)
+        else:
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, dst)
+
+
+def prepare_worktree_inputs(app: str, repo_dir: Path, wt: Path, copy_paths: list[str]) -> None:
+    copy_generated_paths(repo_dir, wt, copy_paths)
+    prepare_frontend_stubs(app, wt)
+
+
+def preflight_check(
+    app: str,
+    repo_dir: Path,
+    work_dir: Path,
+    env: dict[str, str],
+    copy_paths: list[str],
+) -> None:
+    """Run one untimed build/check per side in scratch caches before measuring."""
+    spec = APP_SPECS[app]
+    pf_dir = work_dir / "preflight"
+    if pf_dir.exists():
+        shutil.rmtree(pf_dir, ignore_errors=True)
+    pf_dir.mkdir(parents=True, exist_ok=True)
+    g_wt = pf_dir / "gouri-wt"
+    t_wt = pf_dir / "tauri-wt"
+    print(f"==> [{app}] Preflight check (untimed, isolated scratch caches)...", flush=True)
+    try:
+        add_worktree(repo_dir, g_wt)
+        prepare_worktree_inputs(app, repo_dir, g_wt, copy_paths)
+        g_cache = pf_dir / "gocache"
+        g_cache.mkdir(parents=True, exist_ok=True)
+        g_bin = pf_dir / "gouri-preflight"
+        s_g = run_build(
+            ["go", "build", "-trimpath", "-o", str(g_bin), "."],
+            g_wt / spec["gouri_dir"],
+            dict(env, GOCACHE=str(g_cache), CGO_ENABLED="0"),
+            f"{app} preflight gouri build",
+        )
+        print(f"    Gouri preflight OK ({s_g:.1f} s)", flush=True)
+
+        add_worktree(repo_dir, t_wt)
+        prepare_worktree_inputs(app, repo_dir, t_wt, copy_paths)
+        t_dir = pf_dir / "target"
+        t_dir.mkdir(parents=True, exist_ok=True)
+        s_t = run_build(
+            ["cargo", "check", "--locked", "--manifest-path", str(t_wt / spec["tauri_manifest"])],
+            t_wt,
+            dict(env, CARGO_TARGET_DIR=str(t_dir)),
+            f"{app} preflight cargo check",
+        )
+        print(f"    Tauri preflight OK ({s_t:.1f} s)", flush=True)
+    finally:
+        remove_worktrees(repo_dir, [g_wt, t_wt], pf_dir)
+
+
 def run_single(
     app: str,
     repo_dir: Path,
@@ -255,6 +322,7 @@ def run_single(
     jsonl_path: Path,
     env: dict[str, str],
     runs: int,
+    copy_paths: list[str],
 ) -> dict[str, Any]:
     spec = APP_SPECS[app]
     single_dir = work_dir / "single"
@@ -265,6 +333,7 @@ def run_single(
     g_wt = single_dir / "gouri-wt"
     add_worktree(repo_dir, g_wt)
     try:
+        prepare_worktree_inputs(app, repo_dir, g_wt, copy_paths)
         g_cwd = g_wt / spec["gouri_dir"]
         g_dbg_clean: list[float] = []
         g_rel_clean: list[float] = []
@@ -325,7 +394,7 @@ def run_single(
     t_wt = single_dir / "tauri-wt"
     add_worktree(repo_dir, t_wt)
     try:
-        prepare_frontend_stubs(app, t_wt)
+        prepare_worktree_inputs(app, repo_dir, t_wt, copy_paths)
         manifest = t_wt / spec["tauri_manifest"]
         t_dbg_clean: list[float] = []
         t_rel_clean: list[float] = []
@@ -385,6 +454,7 @@ def run_disk_side(
     env: dict[str, str],
     n_wt: int,
     min_free_gib: float,
+    copy_paths: list[str],
 ) -> dict[str, Any]:
     spec = APP_SPECS[app]
     setup_label = {"a": "gouri_shared_gocache", "b": "tauri_per_worktree_target", "c": "tauri_shared_target"}[side]
@@ -415,7 +485,7 @@ def run_disk_side(
             wt = sdir / f"wt-{i:02d}"
             add_worktree(repo_dir, wt)
             worktrees.append(wt)
-            prepare_frontend_stubs(app, wt)
+            prepare_worktree_inputs(app, repo_dir, wt, copy_paths)
             marker = f"SHOWCASE_{app.upper().replace('-', '_')}_{side.upper()}_W{i:02d}"
             apply_edit(app, wt, side, marker, i)
 
@@ -510,6 +580,8 @@ def main() -> int:
     ap.add_argument("--worktrees", type=int, default=20)
     ap.add_argument("--runs", type=int, default=3)
     ap.add_argument("--min-free-gib", type=float, default=5.0)
+    ap.add_argument("--copy-path", action="append", default=[], help="Relative generated path in repo_dir to copy into every worktree")
+    ap.add_argument("--skip-preflight", action="store_true")
     args = ap.parse_args()
 
     repo_dir = Path(args.repo_dir).resolve()
@@ -556,10 +628,13 @@ def main() -> int:
         }
         append_jsonl(jsonl_path, meta)
 
-        single = run_single(args.app, repo_dir, work_dir, jsonl_path, env, args.runs)
+        if not args.skip_preflight:
+            preflight_check(args.app, repo_dir, work_dir, env, args.copy_path)
+
+        single = run_single(args.app, repo_dir, work_dir, jsonl_path, env, args.runs, args.copy_path)
         side_summaries = {}
         for side in ("a", "c", "b"):
-            side_summaries[side] = run_disk_side(args.app, side, repo_dir, work_dir, jsonl_path, env, args.worktrees, args.min_free_gib)
+            side_summaries[side] = run_disk_side(args.app, side, repo_dir, work_dir, jsonl_path, env, args.worktrees, args.min_free_gib, args.copy_path)
 
         rows: dict[str, dict[int, dict[str, Any]]] = {"a": {}, "b": {}, "c": {}}
         for line in jsonl_path.read_text(encoding="utf-8").splitlines():
