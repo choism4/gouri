@@ -71,7 +71,7 @@ func main() {
 
 	router := ipc.NewRouter()
 	router.SetPolicy(ipcPolicy)
-	if err := plugin.RegisterRouterPlugin(router, plugin.NewFSPlugin()); err != nil {
+	if err := plugin.NewFSPlugin().RegisterOnRouter(router); err != nil {
 		logger.Error("register_fs_plugin_failed", "error", err.Error())
 		os.Exit(1)
 	}

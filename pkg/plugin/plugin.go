@@ -28,8 +28,8 @@ type RouterPlugin interface {
 	RegisterOnRouter(r *ipc.Router) error
 }
 
-// RouterRegistrar registers a plugin directly on an *ipc.Router without referencing core.App.
-type RouterRegistrar interface {
+// routerRegistrar registers a plugin directly on an *ipc.Router without referencing core.App.
+type routerRegistrar interface {
 	Name() string
 	RegisterOnRouter(r *ipc.Router) error
 }
@@ -201,7 +201,7 @@ func BuiltinPlugins(opts ...Option) []Plugin {
 	return out
 }
 
-func builtinRouterPlugins(opts ...Option) []RouterRegistrar {
+func builtinRouterPlugins(opts ...Option) []routerRegistrar {
 	cfg := buildConfig(opts)
 
 	var dialogOpts []DialogOption
@@ -287,7 +287,7 @@ func builtinRouterPlugins(opts ...Option) []RouterRegistrar {
 		eventOpts = append(eventOpts, withEventController(cfg.windowController))
 	}
 
-	return []RouterRegistrar{
+	return []routerRegistrar{
 		NewDialogPlugin(dialogOpts...),
 		NewClipboardPlugin(clipboardOpts...),
 		NewFSPlugin(fsOpts...),
@@ -326,17 +326,6 @@ func RegisterAllOnRouter(r *ipc.Router, opts ...Option) error {
 		}
 	}
 	return nil
-}
-
-// RegisterRouterPlugin registers a RouterRegistrar on r without constructing a core.App adapter.
-func RegisterRouterPlugin(r *ipc.Router, p RouterRegistrar) error {
-	if r == nil {
-		return codedErr(ErrCodeInvalidArgs, "router must not be nil")
-	}
-	if p == nil {
-		return codedErr(ErrCodeInvalidArgs, "plugin must not be nil")
-	}
-	return p.RegisterOnRouter(r)
 }
 
 // RegisterOnRouter registers a single Plugin onto an *ipc.Router.

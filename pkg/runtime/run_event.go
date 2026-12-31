@@ -8,7 +8,6 @@ import (
 	"github.com/choism4/gouri/internal/desktopapp"
 	"github.com/choism4/gouri/internal/port/tauri"
 	rt "github.com/choism4/gouri/internal/port/tauriruntime"
-	"github.com/choism4/gouri/pkg/core"
 )
 
 // RunEvent is one event delivered by the desktop application's event loop.
@@ -25,10 +24,10 @@ func WithRunEvent(fn RunEventHandler) AppOption {
 	return func(o *AppOptions) { o.RunEvent = fn }
 }
 
-// RunReturn runs an app from NewApp on its UI thread. It returns a
+// RunReturn runs an app from NewApp or NewSlimApp on its UI thread. It returns a
 // requested exit code to the caller instead of terminating the process
 // on a nonzero code. The app can only be run once.
-func RunReturn(app core.App) (int32, error) {
+func RunReturn(app SlimApp) (int32, error) {
 	a, ok := app.(*desktopapp.App)
 	if !ok || a == nil {
 		return 0, errors.New("run_return: expected a desktop application")

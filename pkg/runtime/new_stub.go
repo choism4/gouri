@@ -17,6 +17,6 @@ func newPlatformSlimApp(func() AppOptions) (SlimApp, error) {
 	return nil, fmt.Errorf("%w: %s", ErrUnsupportedPlatform, goruntime.GOOS)
 }
 
-func windowByLabel(core.App, string) core.Window { return nil }
+func windowByLabel(SlimApp, string) core.Window { return nil }
 
-func onMenuEvent(core.App, MenuEventHandler) error { return ErrUnsupportedPlatform }
+func onMenuEvent(SlimApp, MenuEventHandler) error { return ErrUnsupportedPlatform }

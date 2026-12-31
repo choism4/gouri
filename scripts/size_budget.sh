@@ -2,8 +2,9 @@
 set -euo pipefail
 
 # Binary size and linker DCE regression guard for Gouri desktop builds.
-# Fails when gouri-starter or smoke-app exceeds its stripped release budget
-# or when reflect.Method / reflect.MethodByName is linked again.
+# Fails when gouri-starter or smoke-app exceeds its stripped release budget,
+# when reflect.Method / reflect.MethodByName is linked again, or when
+# gouri-starter links crypto/tls functions on macOS or Windows.
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
@@ -15,24 +16,24 @@ TARGET="${TARGET_OS}/${TARGET_ARCH}"
 # Default budgets in bytes (~3% above measured stripped release builds).
 case "$TARGET" in
   darwin/arm64)
-    DEFAULT_STARTER_BYTES=18054000
-    DEFAULT_SMOKE_BYTES=18389000
+    DEFAULT_STARTER_BYTES=15693000
+    DEFAULT_SMOKE_BYTES=17949000
     ;;
   darwin/amd64)
-    DEFAULT_STARTER_BYTES=19184000
-    DEFAULT_SMOKE_BYTES=19559000
+    DEFAULT_STARTER_BYTES=16631000
+    DEFAULT_SMOKE_BYTES=19089000
     ;;
   linux/amd64)
-    DEFAULT_STARTER_BYTES=17999000
+    DEFAULT_STARTER_BYTES=17518000
     DEFAULT_SMOKE_BYTES=18361000
     ;;
   windows/amd64)
-    DEFAULT_STARTER_BYTES=19729000
-    DEFAULT_SMOKE_BYTES=20120000
+    DEFAULT_STARTER_BYTES=17215000
+    DEFAULT_SMOKE_BYTES=19650000
     ;;
   *)
-    DEFAULT_STARTER_BYTES=19729000
-    DEFAULT_SMOKE_BYTES=20120000
+    DEFAULT_STARTER_BYTES=17518000
+    DEFAULT_SMOKE_BYTES=19650000
     ;;
 esac
 
@@ -50,6 +51,7 @@ check_target() {
   local name="$1"
   local pkg="$2"
   local limit="$3"
+  local check_no_tls="$4"
   local ext=""
   if [[ "$TARGET_OS" == "windows" ]]; then
     ext=".exe"
@@ -83,8 +85,24 @@ check_target() {
     exit 1
   fi
   echo "[$name $TARGET] PASS: zero reflect.Method/MethodByName symbols linked."
+
+  if [[ "$check_no_tls" == "true" ]]; then
+    local tls_funcs
+    tls_funcs="$(go tool nm "$symbols" | grep -E ' [Tt] crypto/tls\.' | grep -v ' crypto/tls\.init$' || true)"
+    if [[ -n "$tls_funcs" ]]; then
+      echo "FAIL: $name links crypto/tls functions on $TARGET:" >&2
+      echo "$tls_funcs" | head -n 20 >&2
+      exit 1
+    fi
+    echo "[$name $TARGET] PASS: zero non-init crypto/tls functions linked."
+  fi
 }
 
-check_target "gouri-starter" "./benchmarks/repro/gouri-starter" "$MAX_STARTER_BYTES"
-check_target "smoke-app" "./examples/smoke-app" "$MAX_SMOKE_BYTES"
+CHECK_STARTER_NO_TLS=false
+if [[ "$TARGET_OS" == "darwin" || "$TARGET_OS" == "windows" ]]; then
+  CHECK_STARTER_NO_TLS=true
+fi
+
+check_target "gouri-starter" "./benchmarks/repro/gouri-starter" "$MAX_STARTER_BYTES" "$CHECK_STARTER_NO_TLS"
+check_target "smoke-app" "./examples/smoke-app" "$MAX_SMOKE_BYTES" "false"
 echo "PASS: Binary size & DCE budget checks passed for $TARGET."

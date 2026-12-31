@@ -118,6 +118,16 @@ func (p *DevProxyProvider) ServeAsset(assetPath string) ([]byte, string, error) 
 	return resp.Data, resp.MimeType, nil
 }
 
+func (p *DevProxyProvider) isDevProxySelf(self any) bool {
+	// Comparing the pointer against the interface value distinguishes a direct
+	// *DevProxyProvider from a foreign struct that embeds *DevProxyProvider.
+	return p == self
+}
+
+func (p *DevProxyProvider) serveDevRequest(ctx context.Context, method, rawURL string, reqHeaders map[string]string, reqBody []byte) (*SchemeResponse, error) {
+	return p.ServeRequest(ctx, method, rawURL, reqHeaders, reqBody)
+}
+
 // ServeRequest proxies an HTTP-like scheme request to the upstream dev server,
 // preserving upstream status code, Content-Type, and response headers.
 func (p *DevProxyProvider) ServeRequest(ctx context.Context, method, rawURL string, reqHeaders map[string]string, reqBody []byte) (*SchemeResponse, error) {

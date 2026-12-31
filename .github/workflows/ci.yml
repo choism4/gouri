@@ -319,6 +319,11 @@ jobs:
         shell: bash
         run: bash scripts/size_budget.sh
 
+      - name: Binary size & linker DCE regression guard (windows/amd64)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: GOOS=windows GOARCH=amd64 bash scripts/size_budget.sh
+
       - name: Desktop contract fixtures
         if: runner.os != 'macOS'
         shell: bash

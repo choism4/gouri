@@ -433,7 +433,7 @@ func (r *Router) Handle(ctx context.Context, method, rawURL string, reqHeaders m
 	if resp == nil {
 		return nil
 	}
-	if _, isProxy := r.assets.(*DevProxyProvider); !isProxy {
+	if r.devProxy() == nil {
 		for name, v := range resp.Headers {
 			if strings.EqualFold(name, "Access-Control-Allow-Origin") && v != "" {
 				// The application set it with WithExtraHeaders.
@@ -443,6 +443,18 @@ func (r *Router) Handle(ctx context.Context, method, rawURL string, reqHeaders m
 	}
 	resp.Headers = ipc.AllowAppReader(ctx, reqHeaders, resp.Headers)
 	return resp
+}
+
+type devProxy interface {
+	isDevProxySelf(self any) bool
+	serveDevRequest(ctx context.Context, method, rawURL string, reqHeaders map[string]string, reqBody []byte) (*SchemeResponse, error)
+}
+
+func (r *Router) devProxy() devProxy {
+	if p, ok := r.assets.(devProxy); ok && p != nil && p.isDevProxySelf(r.assets) {
+		return p
+	}
+	return nil
 }
 
 // handleContent answers everything but commands. Handle adds who may read it.
@@ -487,9 +499,8 @@ func (r *Router) handleContent(ctx context.Context, method, rawURL string, reqHe
 		return resp
 	}
 
-	switch p := r.assets.(type) {
-	case *DevProxyProvider:
-		resp, err := p.ServeRequest(ctx, method, rawURL, reqHeaders, reqBody)
+	if p := r.devProxy(); p != nil {
+		resp, err := p.serveDevRequest(ctx, method, rawURL, reqHeaders, reqBody)
 		if err != nil {
 			resp = errorResponse(err)
 		}
@@ -498,6 +509,8 @@ func (r *Router) handleContent(ctx context.Context, method, rawURL string, reqHe
 		}
 		attachCSPHeader(resp, r.csp)
 		return resp
+	}
+	switch p := r.assets.(type) {
 	case *FSAssetProvider:
 		resp, err := p.ServeResponse(rawURL)
 		if err != nil {
@@ -843,8 +856,7 @@ func (r *Router) isAsyncAsset(rawURL string) bool {
 	if _, _, isBinary, err := r.binaryRoute(rawURL); err == nil && isBinary {
 		return false
 	}
-	_, isProxy := r.assets.(*DevProxyProvider)
-	return isProxy
+	return r.devProxy() != nil
 }
 
 // parseBinaryRoute recognizes both "gouri://binary/<name>?..." and

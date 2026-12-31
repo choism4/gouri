@@ -41,7 +41,7 @@ func newDesktopApp(opts func() AppOptions) (*desktopapp.App, error) {
 	return app, nil
 }
 
-func windowByLabel(app core.App, label string) core.Window {
+func windowByLabel(app SlimApp, label string) core.Window {
 	if a, ok := app.(*desktopapp.App); ok {
 		if w, ok := a.WindowByLabel(label); ok {
 			return w
@@ -225,7 +225,7 @@ func schemeAdapter(handlerFn ProtocolHandlerFunc, asyncMode bool) desktopapp.Sch
 	}
 }
 
-func onMenuEvent(app core.App, fn MenuEventHandler) error {
+func onMenuEvent(app SlimApp, fn MenuEventHandler) error {
 	if a, ok := app.(*desktopapp.App); ok && a != nil {
 		if h, _ := a.TauriHandle().(*tauri.AppHandle); h != nil {
 			h.OnMenuEvent(nativeMenuHandler(fn))
