@@ -6,6 +6,17 @@ All notable changes to Gouri are documented in this file.
 
 ### Added
 
+- Add `runtime.WithSlimSetup` alongside `WithSetup` (later option wins) so apps using `runtime.NewSlimApp` can register setup callbacks without linking `core.App` or `BindStruct` (#407).
+
+### Changed
+
+- Generate `gouri init` apps with `runtime.NewSlimApp`, `protocol.NewStaticFromConfig`, and a `registerCommands` helper using `ipc.HandleValue` (loading `./app.js` so `gouri dev` works without the dev proxy), dropping stripped `gouri build` binaries from 19.94 to 14.83 MiB on macOS arm64, 21.95 to 16.27 MiB on Windows amd64, and 20.75 to 16.52 MiB on Linux amd64 (#407).
+- Generate `gouri migrate` apps with `runtime.NewSlimApp`, `protocol.NewStaticFromConfig`, `runtime.WithSlimSetup`, and `SlimApp`, and switch `emitStructCommands` to bind commands and aliases via `Bind(string, core.InvokeHandler)` without `BindStruct` or `MethodByName` (standalone generated packages now import `pkg/core`) (#407).
+- Widen `updater.WithApp` to `interface{ Emit(string, any) error }` so migrated apps using the updater compile with `SlimApp` (#407).
+- Extend `scripts/size_budget.sh` to scaffold and check `gouri init`, `examples/tauri-legacy-fixture`, and `pkg/migrate/testdata/setupwindows` using `gouri build` production flags (#407).
+
+### Added
+
 - Add `runtime.NewSlimApp` / `runtime.SlimApp`, typed `ipc.Handle*` command helpers, and `protocol.NewStaticFromConfig` so apps that do not call `BindStruct` let the Go linker drop unused exported methods, cutting stripped release binaries by 3.7–4.2 MiB (#406).
 - Add `scripts/size_budget.sh` and a CI step on macOS and Linux (including a `windows/amd64` cross-compile check) to guard stripped binary sizes for `gouri-starter` and `smoke-app` and reject `reflect.Method` / `reflect.MethodByName` symbols (and `crypto/tls` where decoupled) (#406).
 
