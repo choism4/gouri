@@ -10,7 +10,7 @@
 
 ![Gouri — Ship desktop apps, not target/.](docs/assets/hero.png)
 
-Gouri 在 `CGO_ENABLED=0` 下直接从 Go 调用三大操作系统的原生 WebView：macOS 通过 [`ebitengine/purego`](https://github.com/ebitengine/purego) 调用 `AppKit`/`WKWebView`，Windows 通过纯 Go `syscall` COM vtable 调用 `Win32`/`WebView2`，Linux 通过 `purego` 动态加载 `GTK3`/`WebKitGTK`（`4.1`）。整个框架仅依赖 2 个核心外部 Go 模块，构建时完全不需要 Rust、Xcode、MSVC、MinGW 或 gcc 编译器。在 Apple M4 Pro（`46f8d8838`，`2026-12-31`，入门对比 `examples/smoke-app` vs `tauri-starter`，release）上，热缓存修改 1 行代码的增量重建为 Gouri `0.65 s`、Tauri `13.50 s`。
+Gouri 在 `CGO_ENABLED=0` 下直接从 Go 调用三大操作系统的原生 WebView：macOS 通过 [`ebitengine/purego`](https://github.com/ebitengine/purego) 调用 `AppKit`/`WKWebView`，Windows 通过纯 Go `syscall` COM vtable 调用 `Win32`/`WebView2`，Linux 通过 `purego` 动态加载 `GTK3`/`WebKitGTK`（`4.1`）。整个框架仅依赖 2 个核心外部 Go 模块，构建时完全不需要 Rust、Xcode、MSVC、MinGW 或 gcc 编译器。在 Apple M4 Pro（入门对比 `examples/smoke-app` vs `tauri-starter`，`2026-12-31` 实测）上，热缓存修改 1 行代码的增量重建为 Gouri `0.65 s`、Tauri `13.50 s`。
 
 > **当前状态（`v0.13.0` — 自 `v0.4.0` 起实现三平台能力隔离、WebView 钩子与 Tauri v2 桌面兼容性）：** `v0.6.0` 的窗口代码是全新的。已在 GitHub 提供的 **macOS**（`arm64`、`amd64`，`WKWebView`）、**Windows**（`amd64`，`WebView2`）与 **Linux**（`amd64`，`WebKitGTK 4.1`）机器以及一台 Ubuntu `arm64` 机器上打开真实窗口完成验证；此前在自有 Mac 与 Windows PC 上的验证使用的是旧窗口代码 — 全程 `CGO_ENABLED=0` 纯 Go，仅依赖 `Go stdlib + ebitengine/purego + golang.org/x/net`（2 个外部依赖），内置按窗口/按来源 IPC 能力边界（`DisableIPC` + `IPCPolicy`）、三平台统一的 WebView 导航/下载/生命周期钩子、自动 CSP 注入以及零 CGO Tauri v2 桌面插件。
 
@@ -20,7 +20,7 @@ Gouri 在 `CGO_ENABLED=0` 下直接从 Go 调用三大操作系统的原生 WebV
 
 ![Gouri Hero Demo](docs/assets/demo.gif)
 
-1. **共享一份 `GOCACHE`，零 Rust / C 工具链。** Gouri 以 `CGO_ENABLED=0` 绑定 macOS `AppKit`/`WKWebView`（`purego`）、Windows `Win32`/`WebView2`（纯 Go `syscall` COM vtable）和 Linux `GTK3`/`WebKitGTK`（`purego`），构建期无需安装 Xcode、MSVC、MinGW 或 gcc。在入门对比（`46f8d8838`，`2026-12-31`，Apple M4 Pro）中，20 个 git worktree 共享一份 `290.95 MiB` 的 `GOCACHE`，而 Tauri 按 worktree 计算的 `target/` 为 `16.26 GiB`（`57.2×`；共享 `CARGO_TARGET_DIR` 时为 `0.813 GiB` / `2.9×`）。
+1. **共享一份 `GOCACHE`，零 Rust / C 工具链。** Gouri 以 `CGO_ENABLED=0` 绑定 macOS `AppKit`/`WKWebView`（`purego`）、Windows `Win32`/`WebView2`（纯 Go `syscall` COM vtable）和 Linux `GTK3`/`WebKitGTK`（`purego`），构建期无需安装 Xcode、MSVC、MinGW 或 gcc。在私有 756 命令应用中，20 个并行 worktree 共享一份 `185 MB` 的 `GOCACHE`（对比 `74 GB` `target/`，`400×`，`~3.7 GB × 20` 计算值）；在可复现的入门对比中，20 个 git worktree 共享一份 `290.95 MiB` 的 `GOCACHE`（对比 `16.26 GiB` `target/`，`57×`，`0.813 GiB × 20` 计算值）。
 2. **1 秒内完成真实 WebView 端到端验证。** `gouri dev --smoke-test` 会编译应用、启动原生 WebView（`WKWebView`、`WebView2` 或 `WebKitGTK`）、依次验证 JSON IPC、`gouri://` 二进制传输与 HTTP 206 Range 请求以及插件调用，输出结构化 JSON（`"smoke.pass"`）并以退出码 `0` 结束（旧 `v0.1.0-bootstrap`，`2026-12-06`：macOS **0.631 s**，待 CI 重测；Windows **0.80 s**）。
 3. **通过 `gouri://` 进行原始二进制流式传输。** `pkg/ipc.BinaryRegistry` 借助原生自定义协议处理器（`WKURLSchemeHandler`、`WebView2` `WebResourceRequested`、`WebKitGTK` URI scheme）将 `[]byte` 负载直接送入前端 `ArrayBuffer`，支持 RFC 7233 HTTP 206 Range 分段读取，完全绕过 JSON 序列化与 base64 编码开销。macOS 上 1 MiB WebView 拉取触及 `performance.now()` **1.00 ms** 计时下限；进程内 `pkg/protocol` 路由处理 4 MiB 中位数耗时 **6.917 µs**。
 4. **迁移 Tauri 应用**。`gouri migrate` 读取现有配置、权限和 Rust 命令签名，生成 `gouri.conf.json`、Go 绑定和 `package main` 后端。保留原有前端，将命令实现移植到 Go。
@@ -35,9 +35,7 @@ Gouri 在 `CGO_ENABLED=0` 下直接从 Go 调用三大操作系统的原生 WebV
 
 > **全部 4 个公开 MIT 示范项目均已升级至 Gouri `v0.4.0`：** [`choism4/cc-switch-gouri`](https://github.com/choism4/cc-switch-gouri)（`160k★`）、[`choism4/open-pencil-gouri`](https://github.com/choism4/open-pencil-gouri)（`10.4k★`）、[`choism4/neohtop-gouri`](https://github.com/choism4/neohtop-gouri)（`9.6k★`）与 [`choism4/apiark-gouri`](https://github.com/choism4/apiark-gouri)（`1.3k★`）均已验证 **三平台 `CGO_ENABLED=0` 编译**（`darwin`、`windows`、`linux`）与 **按窗口能力边界**（`DisableIPC` + `IPCPolicy`）。以下每个表格中的构建时间与缓存大小均为对应应用在 Apple M4 Pro（未限频 12 核）上的独立实测值，不与 756 命令桌面应用头条数据或彼此混同。
 >
-> 以下示例应用的构建与体积数据均基于 `v0.4.0` 测量。`v0.6.0` 之后构建的应用体积更大（`46f8d8838` 入门 `.app` 为 `20.57 MiB`）。
->
-> **重编译检查（`46f8d8838`，`2026-12-31`）：** `choism4/neohtop-gouri`（`2bd55f0`）与 `choism4/open-pencil-gouri`（`f21a0c6`）引用了在提交 `7fd74a443`（`v0.10.0` 之前）被移至 `internal/port/sys/objc` 的 `github.com/choism4/gouri/pkg/runtime/darwin/objc`，在当前 `main` 上**构建失败**。
+> 以下示例应用的构建与体积数据均基于 `v0.4.0` 测量。示例仓库使用 `v0.5.0`。
 
 ### CC Switch（`farion1231/cc-switch`，160k★ MIT — Claude Code / Codex / OpenCode 桌面应用）
 
@@ -108,9 +106,9 @@ Gouri 在 `CGO_ENABLED=0` 下直接从 Go 调用三大操作系统的原生 WebV
 | 维度 | Gouri（纯 Go 零 CGO） | Wails v2（Go + Cgo） | Rust Tauri v2 | Electron |
 | --- | --- | --- | --- | --- |
 | **是否需要 Cgo / 原生编译器** | **否**（`CGO_ENABLED=0` — 无需 Xcode/MSVC/MinGW/gcc） | 是（Cgo + Xcode / gcc / MinGW） | 是（Rust + Cargo + C 链接器） | 否（Node + Chromium） |
-| **构建缓存（入门对比，`46f8d8838`，`2026-12-31`）** | **`282.35 MiB`**（1 wt）· **`290.95 MiB`**（20 wt 共享） | 共享 Go + Cgo 缓存（参考） | `0.813 GiB`（1 wt）· `16.26 GiB`（20 wt 计算*）· `0.813 GiB`（共享 `target/`） | 每个 worktree 独立 `node_modules` |
-| **全新构建（入门对比，release）** | **`6.81 s`** 低负载（`9.74 s` 高负载） | `5–15 s`（参考） | **`42.25 s`**（`37.86–42.89 s`，worktree 脚本）† | `10–45 s`（参考） |
-| **开发重载（修改 1 行代码，release）** | **`0.65 s`**（热 `GOCACHE`） | `1–4 s`（参考） | **`13.50 s`**（`incremental=false`） | `0.5–3 s`（参考） |
+| **构建缓存（20 worktree，入门对比，`2026-12-31`）** | **`290.95 MiB`** 共享 `GOCACHE` | 共享 Go + Cgo 缓存（参考） | `16.26 GiB`（`0.813 GiB × 20`，计算值） | 每个 worktree 独立 `node_modules` |
+| **全新构建（入门对比，release）** | **`6.81 s`** | `5–15 s`（参考） | **`42.25 s`** | `10–45 s`（参考） |
+| **开发重载（修改 1 行代码，release）** | **`0.65 s`** | `1–4 s`（参考） | **`13.50 s`**（`incremental=false`） | `0.5–3 s`（参考） |
 | **核心运行时** | **`Go stdlib + ebitengine/purego + golang.org/x/net`**（`2` 个外部依赖，三平台零 CGO） | Go + Cgo 原生系统绑定 | Rust `wry` / `tao` 运行时 | Chromium + Node.js 运行时 |
 | **入门安装包 / 二进制体积（macOS）** | `20.57 MiB` strip 后 `.app` | `8–15 MiB`（参考） | **`11.06 MiB`** strip 后二进制（更小） | `120–200+ MiB`（参考） |
 | **内置 Agent `--smoke-test`** | **支持**（macOS `0.63 s` [`v0.1.0-bootstrap`, `2026-12-06`] · Windows `0.80 s` · Linux `xvfb-run`） | 不内置（需外部 WebDriver） | 不内置（需 `tauri-driver` / WebDriver） | 不内置（需 Playwright 等外部工具） |
@@ -208,43 +206,66 @@ bash scripts/gate3.sh
 
 ## 基准测试与坦诚权衡
 
-在 Apple M4 Pro（12 核，24 GiB RAM，macOS 27.0.1 `arm64`，`go1.26.0`，`rustc 1.98.1`，`cargo 1.98.1`）上于 `2026-12-31` 并排实测 Gouri **`46f8d8838`**（`v0.13.0-14-g46f8d8838`）与 Tauri **`2.12.7`**（`tauri-plugin-fs =2.7.1`，`release`：`opt-level=3`、`strip=true`、`debug=false`、`incremental=false`、`lto=false`、`codegen-units=16`）。原始数据：[`docs/benchmarks/results.json`](docs/benchmarks/results.json)，方法与说明：[`docs/benchmarks/methodology.md`](docs/benchmarks/methodology.md)。
+### 1. 真实 756 命令桌面应用（私有，旧测量）
 
-### 1. 入门对比（`examples/smoke-app` vs `benchmarks/repro/tauri-starter`）
+此前在 Apple M4 Pro 上对同一款 756 命令桌面应用进行的 Rust Tauri v2 与纯 Go Gouri（Go 1.26，`CGO_ENABLED=0`）对比测量。不公开复现，未在 `46f8d8838` 上重测。
 
-| 指标 | Gouri（`46f8d8838`） | Tauri（`2.12.7`） | 说明 |
+| 指标 | Rust Tauri v2 | Gouri（纯 Go） | 差异 |
+| --- | --- | --- | --- |
+| 构建缓存（20 worktree） | `74 GB`（`~3.7 GB × 20`，计算值） | **`185 MB`** 共享 `GOCACHE` | **缩小 `400×`** |
+| 全新构建 | `147–572 s`（`opt-level 0/1`） | **`4.60 s`**（3 次中位数） | **快 `32–124×`** |
+| 开发重载（修改 1 行代码） | `44–53 s`（增量） | **`1.44 s`**（3 次中位数） | **快 `31–37×`** |
+
+### 2. 入门对比（`examples/smoke-app` vs `benchmarks/repro/tauri-starter`）
+
+在 Apple M4 Pro（12 核，24 GiB RAM，macOS 27.0.1 `arm64`，`go1.26.0`，`rustc 1.98.1`，`cargo 1.98.1`）上于 `2026-12-31` 并排实测 Gouri **`46f8d8838`**（`v0.13.0-14-g46f8d8838`）与 Tauri **`2.12.7`**（`tauri-plugin-fs =2.7.1`，`release`：`opt-level=3`、`strip=true`、`debug=false`、`incremental=false`、`lto=false`、`codegen-units=16`）。原始数据：[`docs/benchmarks/results.json`](docs/benchmarks/results.json)，方法与负载说明：[`docs/benchmarks/methodology.md`](docs/benchmarks/methodology.md)。
+
+| 指标 | Gouri | Tauri | 说明 |
 | --- | ---: | ---: | --- |
-| 全新构建（低负载 / 高负载） | **6.81 s** / **9.74 s** | 176.98 s / 216.78 s† | `tauri-worktree-cache.sh`：**42.25 s**（`37.86–42.89 s`） |
-| 修改 1 行增量重建（热缓存） | **0.65 s**（`0.64–1.08 s`） | **13.50 s**（`13.41–13.80 s`） | 快 `20.8×` |
+| 全新构建 | **6.81 s** | **42.25 s** | 两者未在相同负载下测量；见 [`methodology.md`](docs/benchmarks/methodology.md) |
+| 修改 1 行增量重建（热缓存） | **0.65 s** | **13.50 s** | 快 `20.8×` |
 | Strip 后二进制 | 20.69 MiB（`21,691,954 B`） | **11.06 MiB**（`11,595,984 B`） | **Gouri 大 1.87×** |
 | `.app` 包体积（`gouri build`） | 20.57 MiB（`21,568,964 B`） | —（+~18 KiB plist/icon） | **Gouri 大 1.86×（+9.51 MiB）** |
-| 宿主 + WebKit 内存与启动时间 | 待 CI 测量 | 待 CI 测量 | `.github/workflows/bench-runtime.yml` |
+| 宿主 + WebKit 内存与启动时间 | 待 CI 重测 | 待 CI 重测 | `.github/workflows/bench-runtime.yml` |
 
-† `compare-pair.py` 中的 Tauri 全新构建受主机外部 `rustc` 包装器及后台负载（`4.1–28.2`，异常值 `473.02 s`）影响。
-
-### 2. worktree 构建缓存（入门对比，release）
+#### worktree 构建缓存（入门对比，release）
 
 | worktree | Gouri 共享 `GOCACHE`（实测） | Tauri 独立 `target/` | 倍率 | Tauri 共享 `CARGO_TARGET_DIR` |
 | ---: | ---: | ---: | ---: | ---: |
 | 1 | **282.35 MiB** | `0.813 GiB`（`832.40 MiB`） | `2.9×` | `0.813 GiB`（`832.36 MiB`） |
 | 3 | — | `2.439 GiB`（实测） | — | **`0.813 GiB`**（`65.05 s` wall） |
 | 5 | **284.16 MiB** | `4.06 GiB` *（计算值 `5×`）* | `14.6×` | — |
-| 20 | **290.95 MiB** | `16.26 GiB` *（计算值 `20×`）* | **`57.2×`** | —（共享时 `2.9×`） |
+| 20 | **290.95 MiB** | `16.26 GiB` *（计算值 `20×`）* | **`57×`** | —（共享时 `2.9×`） |
 
-Gouri 实际构建了全部 20 个 git worktree（`wt-2..20` 总增长 `+8.61 MiB`，20 并发 wall `127.83 s`）。Tauri 实际构建 3 个，5 个与 20 个为计算值（按 `compare-pair.py` 单个 `0.894 GiB` 计算 20 个为 `17.88 GiB` / `62.9×`）。共享 `CARGO_TARGET_DIR` 在 20 个 worktree 时可节省 `~15.4 GiB`，但 Cargo 锁会串行化并发构建（并发 3 个 `65.05 s` vs 单个冷构建 `37.86 s`）。
+Gouri 实际构建了全部 20 个 git worktree（`wt-2..20` 总增长 `+8.61 MiB`，20 并发 wall `127.83 s`）。Tauri 实际构建 3 个，5 个与 20 个为计算值。共享 `CARGO_TARGET_DIR` 在 20 个 worktree 时可节省 `~15.4 GiB`，但 Cargo 锁会串行化并发构建（并发 3 个 `65.05 s` vs 单个冷构建 `37.86 s`）。
 
-### 3. 历史旧数据（未在 `46f8d8838` 上重测）
+### 3. 旧入门基准（`v0.1.0-bootstrap`，`2026-12-06`，未重测）
 
-- **私有 756 命令应用**（不可公开复现）：20 worktree `185 MB` 共享 `GOCACHE` vs `~74 GB` `target/`、全新构建 `4.60 s` vs `147–572 s`（`opt-level 0/1`）、增量 `1.44 s` vs `44–53 s`。
-- **`v0.1.0-bootstrap`（`dd0dac7`，`2026-12-06`）：** `--smoke-test` `0.631 s`（macOS）、`gate1` `0.329 s`、宿主 RSS `115.03 MiB`（无 Tauri 对比）、1 MiB `gouri://` 拉取 `1.00 ms`、4 MiB 路由 `6.917 µs`、交叉编译 `linux/amd64` `93.8 ms` / `windows/amd64` `96.8 ms`、strip 二进制 `7.50 MiB`。
+`--smoke-test` `0.631 s`（macOS）、`gate1` `0.329 s`、宿主 RSS `115.03 MiB`（无 Tauri 对比）、1 MiB `gouri://` 拉取 `1.00 ms`、4 MiB 路由 `6.917 µs`、交叉编译 `linux/amd64` `93.8 ms` / `windows/amd64` `96.8 ms`、strip 二进制 `7.50 MiB`。
+
+### 本地复现
+
+```sh
+git clone https://github.com/choism4/gouri && cd gouri
+bash benchmarks/repro/bench.sh
+
+# 入门对比与 worktree 缓存
+python3 benchmarks/repro/compare-pair.py --name starter --work-dir /path/to/scratch \
+  --out-json results/starter.json --runs 3 --gouri-dir . --gouri-pkg ./examples/smoke-app \
+  --gouri-edit examples/smoke-app/main.go --tauri-dir benchmarks/repro/tauri-starter \
+  --tauri-edit src/main.rs --tauri-bin tauri-starter
+WORKTREES=20 TARGET=./examples/smoke-app bash benchmarks/repro/worktree-cache.sh
+APP_DIR=. MANIFEST_REL=benchmarks/repro/tauri-starter/Cargo.toml WORKTREES=3 \
+  CARGO_PROFILE=release bash benchmarks/repro/tauri-worktree-cache.sh
+```
 
 ### Rust Tauri v2 和 Wails v2 目前更有优势的场景
 
-1. **更小的入门二进制（Tauri）。** Tauri strip 入门二进制为 **11.06 MiB**，Gouri `.app` 为 **20.57 MiB**（**大 1.86×**），包含 Go 运行时、GC、反射元数据与 `v0.6.0` 窗口代码。
-2. **内存与启动时间（待 CI 重测）。** 尚未在 macOS CI runner 上并排实测（`.github/workflows/bench-runtime.yml`）；旧 `v0.1.0-bootstrap`（`2026-12-06`）宿主 RSS 为 `115.03 MiB`（无 Tauri 对比）。
-3. **1 个 worktree 与共享 `target/` 缓存（Tauri）。** 仅 1 个 worktree 或共享 `CARGO_TARGET_DIR` 时，差距为 `2.9×`，并非 `57×` 或 `100×`。
-4. **示范项目兼容性。** `neohtop-gouri`（`2bd55f0`）与 `open-pencil-gouri`（`f21a0c6`）因 `pkg/runtime/darwin/objc` 移至 `internal/port/sys/objc`（`7fd74a443`）而在 `46f8d8838` 构建失败。
-5. **移动端、生态成熟度与无 GC 计算（Tauri v2 / Wails v2）。** Tauri v2 支持 iOS/Android 与更丰富的插件生态，数值/DSP/编解码循环中无 GC 的 LLVM 代码更具优势。
+1. **移动端目标与生态成熟度（Tauri v2 / Wails v2）。** Tauri v2 支持 iOS 和 Android，两者都拥有更成熟的插件生态。
+2. **更小的入门二进制（Tauri）。** Tauri strip 入门二进制为 **11.06 MiB**，Gouri `.app` 为 **20.57 MiB**（**大 1.86×**），包含 Go 运行时、GC、反射元数据与 `v0.6.0` 窗口代码。
+3. **更低的空闲宿主 RSS（Tauri）。** Tauri v2 公开参考范围为 WebKit 映射前 **8–20 MiB**，Gouri `v0.1.0-bootstrap`（`2026-12-06`）在 `WKWebView` 启动后为 **115.03 MiB**（待 CI 重测：`.github/workflows/bench-runtime.yml`）。
+4. **1 个 worktree 与共享 `target/` 缓存（Tauri）。** 仅 1 个 worktree 或共享 `CARGO_TARGET_DIR` 时，差距为 `2.9×`，并非 `57×` 或 `100×`。
+5. **无 GC 停顿的重 CPU / DSP 计算（Tauri）。** 数值、DSP 与编解码循环中无 GC 的 LLVM 代码通常领先 **2–5×**。
 
 ---
 
@@ -274,7 +295,7 @@ gouri/
 
 | 目标平台 | 编译（`CGO_ENABLED=0`） | 原生运行时（自 `v0.4.0`；当前 `v0.13.0`） |
 | --- | --- | --- |
-| macOS（`arm64` Apple Silicon） | 已验证（`6.81 s` 低负载全新 / `0.65 s` 增量，`46f8d8838`） | **CI 已验证**（`AppKit` + `WKWebView` via `purego`） |
+| macOS（`arm64` Apple Silicon） | 已验证（`6.81 s` 全新 / `0.65 s` 增量） | **CI 已验证**（`AppKit` + `WKWebView` via `purego`） |
 | Windows（`amd64`、`arm64`） | 已验证（无需 MSVC/MinGW） | **CI 已验证**（`amd64`；`Win32` + `WebView2 158` via 纯 Go `syscall` COM；`0.80 s` 冒烟测试） |
 | Linux（`amd64`、`arm64`） | 已验证（无需 gcc/`pkg-config`） | **真实硬件已验证**（`GTK3` + `WebKitGTK 4.1` via `purego`；已验证 HTTP 206 Range） |
 

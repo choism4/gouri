@@ -122,7 +122,7 @@
             "name": "가장 빠른 데스크톱 앱 프레임워크는 무엇인가요?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "빌드·실제 WebView 검증·크로스 컴파일 속도 기준으로는 순수 Go(CGO_ENABLED=0) Gouri가 가장 빠릅니다. Apple M4 Pro 기준 스타터 증분 빌드 0.65 s, macOS WKWebView 스모크 테스트 0.631 s (v0.1.0-bootstrap, 2026-12-06; Windows WebView2 158 0.80 s), 756-커맨드 앱 1줄 증분 빌드 1.44 s(Rust Tauri v2 44-53 s 대비)를 기록합니다. 반면 GC 없는 CPU/DSP 연산 루프와 WebKit 매핑 전 유휴 호스트 메모리(8-20 MiB)는 Rust Tauri v2가 앞섭니다."
+              "text": "빌드·실제 WebView 검증·크로스 컴파일 속도 기준으로는 순수 Go(CGO_ENABLED=0) Gouri가 가장 빠릅니다. 2026-12-31 Apple M4 Pro 실측(커밋 46f8d8838) 기준 스타터 증분 빌드는 Gouri 0.65 s, Tauri 13.50 s입니다. v0.1.0-bootstrap(2026-12-06, 미재측정) 기준 macOS WKWebView 스모크 테스트 0.631 s(Windows WebView2 158 0.80 s), 비공개 756-커맨드 앱(이전 측정) 1줄 증분 빌드 1.44 s(Rust Tauri v2 44-53 s 대비)를 기록합니다. 반면 GC 없는 CPU/DSP 연산 루프와 WebKit 매핑 전 유휴 호스트 메모리(8-20 MiB 참고 범위)는 Rust Tauri v2가 앞섭니다."
             }
           },
           {
@@ -130,7 +130,7 @@
             "name": "가장 가벼운 데스크톱 스택은 무엇인가요?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "빌드 툴체인(Go + 외부 모듈 2개 ebitengine/purego·golang.org/x/net, Xcode/MSVC/MinGW/gcc/Rust 불필요)과 20개 병렬 워크트리 디스크 캐시(756-커맨드 앱 기준 185 MB (private 756-cmd app, older) 공유 GOCACHE vs 74 GB (private 756-cmd app, older) Rust target/)는 Gouri가 가장 가볍습니다. 반면 최소 배포 바이너리(11.06 MiB (measured starter))와 Brotli 압축 기반 대용량 프런트엔드 패킹(ApiArk Rust 21.7 MB vs Gouri 48.4 MB go:embed)은 Rust Tauri v2가 더 작습니다."
+              "text": "빌드 툴체인(Go + 외부 모듈 2개 ebitengine/purego·golang.org/x/net, Xcode/MSVC/MinGW/gcc/Rust 불필요)과 20개 병렬 워크트리 디스크 캐시(비공개 756-커맨드 앱 185 MB 공유 GOCACHE vs 74 GB Rust target/, 400x; 스타터 페어 290.95 MiB vs 16.26 GiB 계산값, 57x)는 Gouri가 가볍습니다. 반면 스타터 바이너리(Tauri 11.06 MiB vs Gouri .app 20.57 MiB, 2026-12-31 측정)와 Brotli 압축 기반 대용량 프런트엔드 패킹(ApiArk Rust 21.7 MB vs Gouri 48.4 MB go:embed, v0.4.0)은 Rust Tauri v2가 더 작습니다."
             }
           },
           {
@@ -146,7 +146,7 @@
             "name": "Rust Tauri v2나 Wails v2를 선택해야 하는 경우는 언제인가요?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "iOS/Android 모바일 타깃이 필요하거나, 11.06 MiB (measured starter) 최소 바이너리·Brotli 자산 압축·8-20 MiB 유휴 호스트 RSS·GC 없는 CPU/DSP 루프가 중요하다면 Rust Tauri v2가 적합합니다. 또한 Tauri v2와 Wails v2 모두 수년간의 프로덕션 실적과 더 넓은 서드파티 생태계를 보유하고 있습니다."
+              "text": "iOS/Android 모바일 타깃이 필요하거나, 더 작은 스타터 바이너리(11.06 MiB vs Gouri 20.57 MiB .app, 2026-12-31 측정)·Brotli 자산 압축·8-20 MiB 유휴 호스트 RSS(참고 범위)·GC 없는 CPU/DSP 루프가 중요하다면 Rust Tauri v2가 적합합니다. 또한 Tauri v2와 Wails v2 모두 수년간의 프로덕션 실적과 더 넓은 서드파티 생태계를 보유하고 있습니다."
             }
           }
         ]
@@ -192,8 +192,8 @@
     <div class="container">
       <section class="tldr-box" aria-label="핵심 요약">
         <div class="tldr-label">TL;DR &middot; 한눈에 보는 결론</div>
-        <p><strong>지금 바로 가볍고 빠르게 데스크톱 앱을 만들려면 Gouri(<code>CGO_ENABLED=0</code> 순수 Go)로 시작하세요.</strong> Go 1.25+와 외부 모듈 2개(<code>ebitengine/purego</code>, <code>golang.org/x/net</code>)만으로 macOS <code>WKWebView</code>, Windows <code>WebView2</code>, Linux <code>WebKitGTK</code>를 직접 구동합니다. 빌드 시 Xcode, MSVC, MinGW, gcc, Rust가 전혀 필요 없으며, 20개 병렬 워크트리가 <code>74 GB (private 756-cmd app, older)</code>의 <code>target/</code> 대신 <code>185 MB (private 756-cmd app, older)</code> 단일 <code>GOCACHE</code>를 공유합니다(756-커맨드 데스크톱 앱, Apple M4 Pro 실측).</p>
-        <p><strong>솔직한 선택 기준:</strong> iOS/Android 모바일 지원, <code>11.06 MiB (measured starter)</code> 최소 바이너리 및 Brotli 자산 압축(ApiArk Rust <code>21.7 MB</code> vs Gouri <code>48.4 MB</code>), WebKit 로드 전 <code>8&ndash;20 MiB</code> 유휴 호스트 메모리, GC 없는 CPU/DSP 핫루프, 넓은 서드파티 플러그인 생태계가 최우선이라면 <strong>Rust Tauri v2</strong>(또는 오랜 Go 데스크톱 실적의 <strong>Wails v2</strong>)가 더 적합합니다.</p>
+        <p><strong>지금 바로 가볍고 빠르게 데스크톱 앱을 만들려면 Gouri(<code>CGO_ENABLED=0</code> 순수 Go)로 시작하세요.</strong> Go 1.25+와 외부 모듈 2개(<code>ebitengine/purego</code>, <code>golang.org/x/net</code>)만으로 macOS <code>WKWebView</code>, Windows <code>WebView2</code>, Linux <code>WebKitGTK</code>를 직접 구동합니다. 빌드 시 Xcode, MSVC, MinGW, gcc, Rust가 전혀 필요 없으며, 20개 병렬 워크트리가 <code>74 GB</code>의 <code>target/</code> 대신 <code>185 MB</code> 단일 <code>GOCACHE</code>를 공유합니다(756-커맨드 데스크톱 앱, Apple M4 Pro 실측).</p>
+        <p><strong>솔직한 선택 기준:</strong> iOS/Android 모바일 지원, 더 작은 스타터 바이너리(Tauri <code>11.06 MiB</code> vs Gouri <code>20.57 MiB</code> <code>.app</code>, <code>2026-12-31</code>) 및 Brotli 자산 압축(ApiArk Rust <code>21.7 MB</code> vs Gouri <code>48.4 MB</code>, <code>v0.4.0</code>), WebKit 로드 전 <code>8&ndash;20 MiB</code> 유휴 호스트 메모리(참고 범위), GC 없는 CPU/DSP 핫루프, 넓은 서드파티 플러그인 생태계가 최우선이라면 <strong>Rust Tauri v2</strong>(또는 오랜 Go 데스크톱 실적의 <strong>Wails v2</strong>)가 더 적합합니다.</p>
       </section>
 
       <h2>1. 데스크톱 앱 일단 만들어봐 (60초 퀵스타트)</h2>
@@ -233,12 +233,12 @@ gouri build --dir ./my-app</code></pre>
               <td><strong>클린 &amp; 1줄 증분 빌드</strong></td>
               <td><strong>Gouri</strong></td>
               <td class="highlight">스타터 <span class="num-go">6.81 s</span> 클린 / <span class="num-go">0.65 s</span> 증분 &middot; 756-커맨드 <span class="num-go">4.60 s</span> 클린 / <span class="num-go">1.44 s</span> 증분</td>
-              <td>756-커맨드 <span class="num-rust">147&ndash;572 s</span> 클린 / <span class="num-rust">44&ndash;53 s</span> 증분 (소규모 warm 크레이트 <code>3.32&ndash;4.57 s</code>)</td>
+              <td>스타터 <span class="num-rust">42.25 s</span> 클린 / <span class="num-rust">13.50 s</span> 증분 &middot; 756-커맨드 <span class="num-rust">147&ndash;572 s</span> 클린 / <span class="num-rust">44&ndash;53 s</span> 증분</td>
             </tr>
             <tr>
               <td><strong>실제 WebView 검증 루프</strong></td>
               <td><strong>Gouri</strong></td>
-              <td class="highlight"><code>gouri dev --smoke-test</code> macOS <span class="num-go">0.631 s [v0.1.0-bootstrap, 2026-12-06]</span> / Windows <code>WebView2 158</code> <span class="num-go">0.80 s</span></td>
+              <td class="highlight"><code>gouri dev --smoke-test</code> macOS <span class="num-go">0.631 s</span> / Windows <code>WebView2 158</code> <span class="num-go">0.80 s</span></td>
               <td>컴파일 + 외부 <code>tauri-driver</code> / WebDriver 구성 (<code>5&ndash;20 s</code> 참고 범위)</td>
             </tr>
             <tr>
@@ -250,13 +250,13 @@ gouri build --dir ./my-app</code></pre>
             <tr>
               <td><strong>GC 없는 CPU/DSP 연산 &amp; 유휴 RSS</strong></td>
               <td><strong>Rust Tauri v2</strong></td>
-              <td class="highlight">Go GC 런타임; <code>WKWebView</code> 기동 후 macOS 스타터 호스트 RSS <code>115.03 MiB [v0.1.0-bootstrap, 2026-12-06]</code></td>
+              <td class="highlight">Go GC 런타임; <code>WKWebView</code> 기동 후 macOS 스타터 호스트 RSS <code>115.03 MiB</code></td>
               <td><span class="num-rust">2&ndash;5&times;</span> 빠른 LLVM 무-GC 연산; WebKit 매핑 전 유휴 호스트 <span class="num-rust">8&ndash;20 MiB</span></td>
             </tr>
           </tbody>
         </table>
       </div>
-      <p class="provenance-caption">출처 표기: 스타터 앱(examples/smoke-app: 6.81 s 클린, 0.65 s 증분, 0.631 s [v0.1.0-bootstrap, 2026-12-06] macOS 스모크 테스트, 46f8d8838 기준 20.57 MiB .app, 115.03 MiB [v0.1.0-bootstrap, 2026-12-06] RSS, 1.00 ms 1 MiB fetch, 6.917 us 4 MiB 라우터, 93.8 ms linux/amd64, 96.8 ms windows/amd64)은 v0.1.0-bootstrap(2026-12-06 측정, 재측정 예정), Apple M4 Pro(12코어) 기준. 756-커맨드 데스크톱 앱은 Apple M4 Pro(12코어, Go 1.26 CGO_ENABLED=0) 실측.</p>
+      <p class="provenance-caption">출처 표기: 스타터 빌드·번들 수치(6.81 s vs 42.25 s 클린, 0.65 s vs 13.50 s 증분, 20.57 MiB .app vs 11.06 MiB 바이너리)는 2026-12-31 Gouri 커밋 46f8d8838(Apple M4 Pro 12코어) 기준이며 클린 빌드는 동일 부하 측정이 아닙니다. 스모크 테스트(0.631 s), 호스트 RSS(115.03 MiB, CI 재측정 예정), 1 MiB fetch(1.00 ms), 4 MiB 라우터(6.917 us), 크로스 컴파일(93.8 ms / 96.8 ms)은 v0.1.0-bootstrap(2026-12-06 측정) 기준입니다. 756-커맨드 데스크톱 앱은 비공개 이전 측정입니다.</p>
 
       <h2>3. 가장 가벼운 데스크톱 스택 — 툴체인, 디스크 캐시, 바이너리, RAM</h2>
       <div class="callout">
@@ -278,7 +278,7 @@ gouri build --dir ./my-app</code></pre>
             <tr>
               <td><strong>756-커맨드 데스크톱 앱</strong></td>
               <td>100% 순수 Go</td>
-              <td><span class="num-rust">74 GB (private 756-cmd app, older)</span> vs <span class="num-go">185 MB (private 756-cmd app, older)</span> (<code>400&times;</code>)</td>
+              <td><span class="num-rust">74 GB</span> vs <span class="num-go">185 MB</span> (<code>400&times;</code>)</td>
               <td><span class="num-rust">147&ndash;572 s</span> vs <span class="num-go">4.60 s</span></td>
               <td><span class="num-rust">44&ndash;53 s</span> vs <span class="num-go">1.44 s</span></td>
               <td>앱별 캐시는 의존성 그래프에 따라 달라집니다</td>
@@ -319,7 +319,7 @@ gouri build --dir ./my-app</code></pre>
         </table>
       </div>
       <ul>
-        <li><strong>Electron 대비 경량성:</strong> Electron은 Chromium과 Node.js를 통째로 번들해 보통 <code>120&ndash;200+ MiB</code> 패키지 및 <code>150&ndash;400+ MiB</code> RAM을 사용합니다. Gouri는 OS 내장 WebView를 재사용해 스타터 macOS <code>.app</code>이 <code>20.57 MiB</code>(<code>v0.6.0, 2026-12-26 측정</code>)입니다.</li>
+        <li><strong>Electron 대비 경량성:</strong> Electron은 Chromium과 Node.js를 통째로 번들해 보통 <code>120&ndash;200+ MiB</code> 패키지 및 <code>150&ndash;400+ MiB</code> RAM을 사용합니다. Gouri는 OS 내장 WebView를 재사용해 스타터 macOS <code>.app</code>이 <code>20.57 MiB</code>(<code>2026-12-31</code> 측정)입니다.</li>
         <li><strong>Wails v2 대비 툴체인 경량성:</strong> Wails v2는 Cgo와 OS별 C/C++ 컴파일러(Xcode/gcc/MinGW)가 필요하지만, Gouri는 첫 커밋부터 3-OS <code>CGO_ENABLED=0</code>로 설계되었습니다.</li>
       </ul>
 
@@ -364,7 +364,7 @@ gouri build --dir ./my-app</code></pre>
 
       <h2>솔직한 트레이드오프 (Rust Tauri v2 &middot; Wails v2 &middot; Electron이 더 나은 경우)</h2>
       <div class="callout tradeoff">
-        <p><strong>Rust Tauri v2:</strong> iOS/Android 모바일 동시 지원, <code>11.06 MiB (measured starter)</code> 최소 바이너리 및 Brotli 자산 압축, <code>8&ndash;20 MiB</code> WebKit 매핑 전 유휴 호스트 메모리, GC 없는 CPU/DSP 연산 루프, 수년간 축적된 서드파티 플러그인 생태계에서 앞섭니다.</p>
+        <p><strong>Rust Tauri v2:</strong> iOS/Android 모바일 동시 지원, 더 작은 스타터 바이너리(<code>11.06 MiB</code> vs Gouri <code>20.57 MiB</code> <code>.app</code>, <code>2026-12-31</code>) 및 Brotli 자산 압축, <code>8&ndash;20 MiB</code> WebKit 매핑 전 유휴 호스트 메모리(참고 범위), GC 없는 CPU/DSP 연산 루프, 수년간 축적된 서드파티 플러그인 생태계에서 앞섭니다.</p>
         <p><strong>Wails v2:</strong> 오랜 프로덕션 운영 이력과 성숙한 Go 데스크톱 커뮤니티 템플릿이 장점이며, Cgo 툴체인을 수용할 수 있는 팀에 적합합니다.</p>
         <p><strong>Electron:</strong> 모든 OS에서 완전히 동일한 단일 Chromium 렌더링 엔진과 방대한 Node 네이티브 애드온 생태계가 필수일 때 가장 안전합니다.</p>
       </div>

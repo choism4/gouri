@@ -115,10 +115,10 @@
           },
           {
             "@type": "Question",
-            "name": "Why is Gouri's macOS host RSS 115.03 MiB [v0.1.0-bootstrap, 2026-12-06] compared to 8–20 MiB for a Rust backend?",
+            "name": "Why is Gouri's macOS host RSS 115.03 MiB compared to 8–20 MiB for a Rust backend?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Gouri's starter RSS measurement (115.03 MiB [v0.1.0-bootstrap, 2026-12-06] on examples/smoke-app, 46f8d8838, 2026-12-31) is taken after WKWebView boots and transfers a 1 MiB binary payload, when Cocoa, AppKit, and WebKit backing stores reside in-process alongside Go's heap. Rust's 8-20 MiB figure reflects a backend measured before WebKit maps windows."
+              "text": "Gouri's starter RSS measurement (115.03 MiB on examples/smoke-app, v0.1.0-bootstrap, measured 2026-12-06, pending re-measurement) is taken after WKWebView boots and transfers a 1 MiB binary payload, when Cocoa, AppKit, and WebKit backing stores reside in-process alongside Go's heap. Rust's 8-20 MiB figure reflects a backend measured before WebKit maps windows."
             }
           },
           {
@@ -126,7 +126,7 @@
             "name": "Why do 20-worktree cache numbers differ between the 756-command app and the 4 showcases?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Each app's Go and Rust dependency graph has a different compiled footprint. The headline 290.95 MiB shared GOCACHE vs 16.26 GiB calculated Tauri target/ (starter pair, 46f8d8838) target/ (400x smaller) is measured on the 756-command desktop app on Apple M4 Pro. Across the 4 public MIT showcases on Apple M4 Pro, Gouri's shared GOCACHE ranges from 137.5 MiB to 256.1 MiB versus 77.6 GiB to 148 GiB for 20 Rust target/ directories."
+              "text": "Each app's Go and Rust dependency graph has a different compiled footprint. The headline 185 MB shared GOCACHE vs 74 GB target/ (400x smaller) is measured on the 756-command desktop app on Apple M4 Pro. Across the 4 public MIT showcases on Apple M4 Pro, Gouri's shared GOCACHE ranges from 137.5 MiB to 256.1 MiB versus 77.6 GiB to 148 GiB for 20 Rust target/ directories."
             }
           },
           {
@@ -275,16 +275,16 @@
         </details>
 
         <details class="faq-item">
-          <summary>8. Why is Gouri's macOS host RSS <code>115.03 MiB [v0.1.0-bootstrap, 2026-12-06]</code> compared to <code>8&ndash;20 MiB</code> for a Rust backend?</summary>
+          <summary>8. Why is Gouri's macOS host RSS <code>115.03 MiB</code> compared to <code>8&ndash;20 MiB</code> for a Rust backend?</summary>
           <div class="faq-answer">
-            <p>Gouri's starter RSS measurement (<code>115.03 MiB [v0.1.0-bootstrap, 2026-12-06]</code> on <code>examples/smoke-app</code>, <code>46f8d8838, 2026-12-31</code>) is captured after <code>WKWebView</code> boots and transfers a 1 MiB binary payload, when Cocoa, AppKit, and WebKit framework backing stores reside in-process alongside Go's heap. Rust's <code>8&ndash;20 MiB</code> figure reflects a Rust backend measured before WebKit maps windows.</p>
+            <p>Gouri's starter RSS measurement (<code>115.03 MiB</code> on <code>examples/smoke-app</code>, <code>v0.1.0-bootstrap, measured 2026-12-06, pending re-measurement</code>) is captured after <code>WKWebView</code> boots and transfers a 1 MiB binary payload, when Cocoa, AppKit, and WebKit framework backing stores reside in-process alongside Go's heap. Rust's <code>8&ndash;20 MiB</code> figure reflects a Rust backend measured before WebKit maps windows.</p>
           </div>
         </details>
 
         <details class="faq-item">
           <summary>9. Why do 20-worktree cache numbers differ between the 756-command app and the 4 showcases?</summary>
           <div class="faq-answer">
-            <p>Each application's Go and Rust dependency graph has its own compiled cache footprint. The headline <code>290.95 MiB</code> shared <code>GOCACHE</code> (starter pair, 46f8d8838) vs <code>74 GB (private 756-cmd app, older)</code> <code>target/</code> (<code>400&times;</code> smaller) applies specifically to the <strong>756-command desktop app</strong> on Apple M4 Pro. Across the 4 public MIT showcases on Apple M4 Pro, Gouri's shared <code>GOCACHE</code> ranges from <code>137.5 MiB</code> (CC Switch) to <code>256.1 MiB</code> (OpenPencil), compared to <code>77.6 GiB</code>&ndash;<code>148 GiB</code> for 20 Rust <code>target/</code> directories.</p>
+            <p>Each application's Go and Rust dependency graph has its own compiled cache footprint. The headline <code>185 MB</code> shared <code>GOCACHE</code> vs <code>74 GB</code> <code>target/</code> (<code>400&times;</code> smaller) applies specifically to the <strong>756-command desktop app</strong> on Apple M4 Pro. Across the 4 public MIT showcases on Apple M4 Pro, Gouri's shared <code>GOCACHE</code> ranges from <code>137.5 MiB</code> (CC Switch) to <code>256.1 MiB</code> (OpenPencil), compared to <code>77.6 GiB</code>&ndash;<code>148 GiB</code> for 20 Rust <code>target/</code> directories.</p>
           </div>
         </details>
 

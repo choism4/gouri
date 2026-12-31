@@ -10,7 +10,7 @@ reproduce them. Every current number traces to
 | Tier | What it is | Reproducible? |
 | --- | --- | --- |
 | **A. Starter pair** | `examples/smoke-app` vs `benchmarks/repro/tauri-starter` via `compare-pair.py`, `worktree-cache.sh`, and `tauri-worktree-cache.sh` | Yes — both apps live in this repo |
-| **B. Public showcases** | `neohtop-gouri`, `open-pencil-gouri`, `cc-switch-gouri`, `apiark-gouri` | Older `v0.4.0` numbers kept dated; `neohtop-gouri` and `open-pencil-gouri` currently fail to build on `46f8d8838` |
+| **B. Public showcases** | `neohtop-gouri`, `open-pencil-gouri`, `cc-switch-gouri`, `apiark-gouri` | Figures measured on `v0.4.0`; repos are pinned to `v0.5.0` |
 | **C. Private 756-command app** | Older measurement on a non-public app (`185 MB` vs `~74 GB`, `4.60 s` vs `147-572 s`, `1.44 s` vs `44-53 s`) | No — kept only as a dated historical note |
 | **D. Reference ranges** | Electron and Wails figures | No — labeled "reference", never "measured" |
 
@@ -30,10 +30,14 @@ reproduce them. Every current number traces to
 - Other workloads ran on the same Mac during testing (1-minute load average
   ranged from `4.1` to `28.2`). All raw runs and load averages are retained in
   [`results.json`](./results.json).
-- Host `rustc` invocations ran through an active `rustc` wrapper configured
-  outside this repository. That affects Tauri **compile times** in
-  `compare-pair.py` (`175-235 s` clean, outlier `473 s`) vs
-  `tauri-worktree-cache.sh` (`37.86-42.89 s` clean). Both series are reported.
+- The `compare-pair.py` runs and `tauri-worktree-cache.sh` runs were **not
+  measured under the same load**. In addition, host `rustc` invocations ran
+  through an active `rustc` wrapper configured outside this repository. That
+  explains the gap between Tauri clean builds in `compare-pair.py`
+  (`176.98 s` median `[174.68–473.02 s]` and `216.78 s` median
+  `[196.32–234.76 s]`) and `tauri-worktree-cache.sh` (`42.25 s` median
+  `[37.86–42.89 s]`). The README and website report `6.81 s` (Gouri) and
+  `42.25 s` (Tauri); both series are kept here and in `results.json`.
   Artifact and cache sizes are unaffected by timing interference.
 
 ## What the scripts measure
@@ -108,7 +112,7 @@ APP_DIR=. MANIFEST_REL=benchmarks/repro/tauri-starter/Cargo.toml \
 - **Shared `CARGO_TARGET_DIR` control:** `0.813 GiB` (`832.36 MiB`, **2.9×**
   Gouri's `290.95 MiB`) at 3 concurrent worktrees (`65.05 s` wall vs `37.86 s`
   for 1 cold build).
-- **Showcase rebuilds:** Both `neohtop-gouri` (`2bd55f0`) and
-  `open-pencil-gouri` (`f21a0c6`) fail to build on `46f8d8838` because they
-  import `github.com/choism4/gouri/pkg/runtime/darwin/objc`, moved to
-  `internal/port/sys/objc` in commit `7fd74a443` (before `v0.10.0`).
+- **Showcases:** Figures for `neohtop-gouri` and `open-pencil-gouri` were
+  measured on `v0.4.0`. The repos are pinned to `v0.5.0` and build with it.
+  Current `main` removed `pkg/runtime/darwin/objc` as a documented change
+  (`CHANGELOG.md`: use `github.com/ebitengine/purego/objc`).

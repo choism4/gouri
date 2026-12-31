@@ -114,8 +114,8 @@
     <div class="container">
       <section class="tldr-box" aria-label="Direct Answer">
         <div class="tldr-label">TL;DR &middot; Direct Answer</div>
-        <p><code>gouri dev --smoke-test</code> compiles your app with <code>CGO_ENABLED=0</code>, boots a real OS WebView (<code>WKWebView</code>, <code>WebView2</code>, or <code>WebKitGTK</code> under <code>xvfb-run</code>), runs JSON IPC and raw <code>gouri://</code> binary + HTTP 206 checks, prints <code>{"event":"smoke.pass",...}</code> to stdout, and exits <code>0</code> in <strong>0.631 s [v0.1.0-bootstrap, 2026-12-06]</strong> on macOS (<code>examples/smoke-app</code>, <code>46f8d8838, 2026-12-31</code>) and <strong>0.80 s</strong> on Windows <code>WebView2</code>.</p>
-        <p>Because Go's <code>GOCACHE</code> is content-addressed and lock-free, 20 parallel agent worktrees share one <code>185 MB (private 756-cmd app, older)</code> cache instead of duplicating <code>16.26 GiB</code> (calc) of Rust <code>target/</code> folders (measured on the 756-command desktop app, Apple M4 Pro).</p>
+        <p><code>gouri dev --smoke-test</code> compiles your app with <code>CGO_ENABLED=0</code>, boots a real OS WebView (<code>WKWebView</code>, <code>WebView2</code>, or <code>WebKitGTK</code> under <code>xvfb-run</code>), runs JSON IPC and raw <code>gouri://</code> binary + HTTP 206 checks, prints <code>{"event":"smoke.pass",...}</code> to stdout, and exits <code>0</code> in <strong>0.631 s</strong> on macOS (<code>examples/smoke-app</code>, <code>v0.1.0-bootstrap, measured 2026-12-06, pending re-measurement</code>) and <strong>0.80 s</strong> on Windows <code>WebView2</code>.</p>
+        <p>Because Go's <code>GOCACHE</code> is content-addressed and lock-free, 20 parallel agent worktrees share one <code>185 MB</code> cache instead of duplicating <code>74 GB</code> of Rust <code>target/</code> folders (measured on the 756-command desktop app, Apple M4 Pro).</p>
       </section>
 
       <h2>How <code>gouri dev --smoke-test</code> Works</h2>
@@ -123,7 +123,7 @@
 <pre><code>$ gouri dev --dir ./my-app --smoke-test
 {"event":"smoke.pass","ipc":"pong: hello","binaryBytes":1048576}</code></pre>
       <ol>
-        <li><strong>Incremental Pure-Go compile:</strong> Compiles the app with <code>CGO_ENABLED=0</code> against the shared <code>GOCACHE</code> (<code>0.65 s</code> warm starter rebuild on Apple M4 Pro, <code>46f8d8838, 2026-12-31</code>; <code>1.44 s</code> on the 756-command desktop app).</li>
+        <li><strong>Incremental Pure-Go compile:</strong> Compiles the app with <code>CGO_ENABLED=0</code> against the shared <code>GOCACHE</code> (<code>0.65 s</code> warm starter rebuild on Apple M4 Pro, measured <code>2026-12-31</code>; <code>1.44 s</code> on the 756-command desktop app, older measurement).</li>
         <li><strong>Real OS WebView boot:</strong> Instantiates an actual <code>WKWebView</code> (macOS), Edge <code>WebView2</code> (Windows), or <code>WebKitGTK 4.1</code> (Linux) window and loads the application entry point over <code>gouri://</code>.</li>
         <li><strong>End-to-end IPC &amp; binary transfer check:</strong> Executes a JS-to-Go JSON round-trip and fetches a 1 MiB binary payload over <code>gouri://*/binary/*</code> (with RFC 7233 HTTP 206 Range verification).</li>
         <li><strong>Structured JSON telemetry &amp; clean exit:</strong> Emits a single machine-parseable JSON line containing <code>"event":"smoke.pass"</code>, the <code>ipc</code> response, and verified <code>binaryBytes</code>, then shuts down cleanly with exit code <code>0</code>.</li>
@@ -150,13 +150,13 @@
             <tr>
               <td><strong>Gate 2 (<code>--smoke-test</code>, macOS)</strong></td>
               <td>Compile + live <code>WKWebView</code> + JSON IPC + 1 MiB <code>gouri://</code> binary pass</td>
-              <td class="highlight"><span class="num-go">0.631 s [v0.1.0-bootstrap, 2026-12-06]</span></td>
+              <td class="highlight"><span class="num-go">0.631 s</span></td>
               <td><code>examples/smoke-app</code>, Apple M4 Pro, <code>v0.1.0-bootstrap, 2026-12-06</code> (pending re-measurement)</td>
             </tr>
             <tr>
               <td><strong>Gate 1 + Gate 2 Combined</strong></td>
               <td>Full static invariants + unit tests + live native WebView pass</td>
-              <td class="highlight"><span class="num-go">0.960 s [v0.1.0-bootstrap, 2026-12-06]</span></td>
+              <td class="highlight"><span class="num-go">0.960 s</span></td>
               <td><code>examples/smoke-app</code>, Apple M4 Pro, <code>v0.1.0-bootstrap, 2026-12-06</code> (pending re-measurement)</td>
             </tr>
             <tr>
@@ -190,8 +190,8 @@
           <tbody>
             <tr>
               <td><strong>756-command desktop app</strong></td>
-              <td><span class="num-rust">74 GB (private 756-cmd app, older)</span> (<code>~3.7 GB &times; 20</code>)</td>
-              <td class="highlight"><span class="num-go">185 MB (private 756-cmd app, older)</span></td>
+              <td><span class="num-rust">74 GB</span> (<code>~3.7 GB &times; 20</code>)</td>
+              <td class="highlight"><span class="num-go">185 MB</span></td>
               <td><code>400&times;</code> smaller</td>
             </tr>
             <tr>
@@ -221,7 +221,7 @@
           </tbody>
         </table>
       </div>
-      <p class="provenance-caption">Each app's shared GOCACHE footprint reflects its own Go package graph; 185 MB vs 74 GB (private 756-cmd app, older) specifically cites the 756-command desktop app on Apple M4 Pro.</p>
+      <p class="provenance-caption">Each app's shared GOCACHE footprint reflects its own Go package graph; 185 MB vs 74 GB specifically cites the 756-command desktop app on Apple M4 Pro.</p>
 
       <p>Go keeps what it compiles for each folder separately when you call <code>go test</code>, <code>go vet</code> or <code>go build</code> yourself, and it has no limit for the size of its cache. With many worktrees or agents, run this once on the computer, and they share it:</p>
 <pre><code>go env -w GOFLAGS=-trimpath</code></pre>

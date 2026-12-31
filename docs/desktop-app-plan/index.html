@@ -151,7 +151,7 @@
       <section class="tldr-box" aria-label="Direct Answer">
         <div class="tldr-label">TL;DR &middot; Build a Desktop App in 60 Seconds</div>
         <p><strong>Stack:</strong> Pure Go 1.25+ backend (<code>CGO_ENABLED=0</code>, <code>Go stdlib + ebitengine/purego + golang.org/x/net</code>) + any web frontend (React, Vue, Svelte, or vanilla HTML/JS) rendered inside native OS WebViews (macOS <code>WKWebView</code>, Windows <code>WebView2</code>, Linux <code>WebKitGTK</code>).</p>
-        <p><strong>Workflow:</strong> Install <code>gouri</code> &rarr; <code>gouri init my-app</code> &rarr; <code>gouri dev --dir ./my-app --smoke-test</code> (live WebView verification in <code>0.631 s [v0.1.0-bootstrap, 2026-12-06]</code> macOS [<code>46f8d8838, 2026-12-31</code>] / <code>0.80 s</code> Windows <code>WebView2 158</code>) &rarr; <code>gouri build --dir ./my-app</code>.</p>
+        <p><strong>Workflow:</strong> Install <code>gouri</code> &rarr; <code>gouri init my-app</code> &rarr; <code>gouri dev --dir ./my-app --smoke-test</code> (live WebView verification in <code>0.631 s</code> macOS [<code>v0.1.0-bootstrap, measured 2026-12-06, pending re-measurement</code>] / <code>0.80 s</code> Windows <code>WebView2 158</code>) &rarr; <code>gouri build --dir ./my-app</code>.</p>
       </section>
 
       <h2>Copy-Paste 60-Second Quickstart</h2>
@@ -182,7 +182,7 @@ gouri build --dir ./my-app</code></pre>
             <h3>Zero-Cgo Scaffold &amp; Platform Overlays</h3>
           </div>
           <p>Keep the entire Go module strictly <code>CGO_ENABLED=0</code> with <code>github.com/ebitengine/purego</code> and <code>golang.org/x/net</code> as the only external dependencies of the runtime core. Embed frontend assets via <code>//go:embed all:dist</code> and keep platform-specific window or bundle differences in RFC 7396 merge overlays (<code>gouri.macos.conf.json</code>, <code>gouri.windows.conf.json</code>, <code>gouri.linux.conf.json</code>) loaded automatically by <code>core.ParseConfigFS</code>.</p>
-          <p>Cross-compile check from any OS takes milliseconds with warm <code>GOCACHE</code> (<code>93.8 ms</code> <code>linux/amd64</code>, <code>96.8 ms</code> <code>windows/amd64</code> on <code>examples/smoke-app</code>, <code>46f8d8838, 2026-12-31</code>).</p>
+          <p>Cross-compile check from any OS takes milliseconds with warm <code>GOCACHE</code> (<code>93.8 ms</code> <code>linux/amd64</code>, <code>96.8 ms</code> <code>windows/amd64</code> on <code>examples/smoke-app</code>, <code>v0.1.0-bootstrap, measured 2026-12-06, pending re-measurement</code>).</p>
         </article>
 
         <article class="step-card">
@@ -191,7 +191,7 @@ gouri build --dir ./my-app</code></pre>
             <h3>Typed Go IPC (<code>BindStruct</code> + <code>ipc.Channel&lt;T&gt;</code>) &amp; <code>gouri://</code> Binary Streaming</h3>
           </div>
           <p>Expose structured backend services via <code>router.BindStruct(&amp;MyService{})</code> and push incremental backend-to-frontend streams via typed <code>ipc.Channel&lt;T&gt;</code>. Keep raw binary payloads off JSON/base64 completely: register byte buffers or file streams in <code>pkg/ipc.BinaryRegistry</code> and serve them over native <code>gouri://localhost/binary/&lt;id&gt;</code> with RFC 7233 HTTP 206 Range support across macOS, Windows, and Linux.</p>
-          <p>Starter fast-path benchmark (<code>examples/smoke-app</code>, <code>46f8d8838, 2026-12-31</code>, Apple M4 Pro): 1 MiB <code>WKWebView</code> <code>gouri://</code> fetch hits the <code>1.00 ms</code> <code>performance.now()</code> floor; 4 MiB in-process <code>pkg/protocol</code> routing runs in <code>6.917 &micro;s</code> median.</p>
+          <p>Starter fast-path benchmark (<code>examples/smoke-app</code>, <code>v0.1.0-bootstrap, measured 2026-12-06, pending re-measurement</code>, Apple M4 Pro): 1 MiB <code>WKWebView</code> <code>gouri://</code> fetch hits the <code>1.00 ms</code> <code>performance.now()</code> floor; 4 MiB in-process <code>pkg/protocol</code> routing runs in <code>6.917 &micro;s</code> median.</p>
         </article>
 
         <article class="step-card">
@@ -213,7 +213,7 @@ gouri build --dir ./my-app</code></pre>
             <span class="step-num">4</span>
             <h3>Sub-Second <code>--smoke-test</code> CI &amp; Lock-Free Parallel Worktrees</h3>
           </div>
-          <p>Wire every PR and coding-agent task to two fast gates: <code>CGO_ENABLED=0 go vet ./... &amp;&amp; CGO_ENABLED=0 go test ./...</code> plus <code>gouri dev --dir . --smoke-test</code> (runs under <code>xvfb-run</code> on Linux CI). Because Go's <code>GOCACHE</code> is content-addressed and lock-free, 20 parallel agent worktrees share one <code>185 MB (private 756-cmd app, older)</code> cache instead of <code>16.26 GiB</code> (calc) of Rust <code>target/</code> directories (756-command desktop app, Apple M4 Pro; per-app showcase caches range <code>137.5&ndash;256.1 MiB</code> vs <code>77.6&ndash;148 GiB</code>).</p>
+          <p>Wire every PR and coding-agent task to two fast gates: <code>CGO_ENABLED=0 go vet ./... &amp;&amp; CGO_ENABLED=0 go test ./...</code> plus <code>gouri dev --dir . --smoke-test</code> (runs under <code>xvfb-run</code> on Linux CI). Because Go's <code>GOCACHE</code> is content-addressed and lock-free, 20 parallel agent worktrees share one <code>185 MB</code> cache instead of <code>74 GB</code> of Rust <code>target/</code> directories (756-command desktop app, Apple M4 Pro; per-app showcase caches range <code>137.5&ndash;256.1 MiB</code> vs <code>77.6&ndash;148 GiB</code>).</p>
         </article>
 
         <article class="step-card">
@@ -249,7 +249,7 @@ gouri build --dir ./my-app</code></pre>
 
       <h2>When to Pick a Different Stack (Honest Decision Check)</h2>
       <div class="callout tradeoff">
-        <p><strong>Choose Rust Tauri v2 instead</strong> if you need iOS/Android mobile targets from the same codebase, require <code>11.06 MiB (measured starter)</code> minimal binaries or Brotli-compressed embedded frontends (e.g., ApiArk Rust <code>21.7 MB</code> vs Gouri <code>48.4 MB</code> uncompressed <code>go:embed</code>), depend on third-party Rust Tauri plugins, need <code>8&ndash;20 MiB</code> pre-WebKit idle host RSS, or run zero-GC CPU/DSP loops.</p>
+        <p><strong>Choose Rust Tauri v2 instead</strong> if you need iOS/Android mobile targets from the same codebase, require smaller starter binaries (<code>11.06 MiB</code> stripped binary vs Gouri <code>20.57 MiB</code> <code>.app</code>, measured <code>2026-12-31</code>) or Brotli-compressed embedded frontends (e.g., ApiArk Rust <code>21.7 MB</code> vs Gouri <code>48.4 MB</code> uncompressed <code>go:embed</code> on <code>v0.4.0</code>), depend on third-party Rust Tauri plugins, need <code>8&ndash;20 MiB</code> pre-WebKit idle host RSS (reference range), or run zero-GC CPU/DSP loops.</p>
         <p><strong>Choose Wails v2 instead</strong> if your Go team prefers years of Wails production history and community templates and does not mind Cgo/Xcode/gcc toolchains. <strong>Choose Electron instead</strong> if you need one pinned Chromium engine identical on every OS version regardless of bundle size (<code>120&ndash;200+ MiB</code>) or RAM.</p>
       </div>
     </div>

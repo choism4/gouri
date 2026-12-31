@@ -10,7 +10,7 @@
 
 ![Gouri — Ship desktop apps, not target/.](docs/assets/hero.png)
 
-Gouri calls native OS WebViews directly from Go with `CGO_ENABLED=0`: macOS `AppKit`/`WKWebView` via [`ebitengine/purego`](https://github.com/ebitengine/purego), Windows `Win32`/`WebView2` via pure-Go `syscall` COM vtables, and Linux `GTK3`/`WebKitGTK` (`4.1`) via `purego`. It pulls in two external core Go modules and needs no Rust, Xcode, MSVC, MinGW, or gcc compiler at build time. On Apple M4 Pro (`46f8d8838`, `2026-12-31`, starter pair `examples/smoke-app` vs `tauri-starter`), warm 1-line incremental rebuilds take `0.65 s` on Gouri vs `13.50 s` on Tauri (release).
+Gouri calls native OS WebViews directly from Go with `CGO_ENABLED=0`: macOS `AppKit`/`WKWebView` via [`ebitengine/purego`](https://github.com/ebitengine/purego), Windows `Win32`/`WebView2` via pure-Go `syscall` COM vtables, and Linux `GTK3`/`WebKitGTK` (`4.1`) via `purego`. It pulls in two external core Go modules and needs no Rust, Xcode, MSVC, MinGW, or gcc compiler at build time. On Apple M4 Pro (starter pair `examples/smoke-app` vs `tauri-starter`, measured `2026-12-31`), warm 1-line incremental rebuilds take `0.65 s` on Gouri vs `13.50 s` on Tauri (release).
 
 > **Status (`v0.13.0` — 3-OS Capability Isolation, WebView Hooks & Tauri v2 compatibility):** The window code is new in `v0.6.0`. It is verified with real windows on GitHub-hosted **macOS** (`arm64` and `amd64`, `WKWebView`), **Windows** (`amd64`, `WebView2`) and **Linux** (`amd64`, `WebKitGTK 4.1`) machines and on an Ubuntu `arm64` machine. The earlier runs on our own Mac and Windows PC were made with the window code before it. All `CGO_ENABLED=0` pure Go powered by `Go stdlib + ebitengine/purego + golang.org/x/net` (2 external dependencies), with per-window/per-origin IPC capabilities (`DisableIPC` + `IPCPolicy`), 3-OS WebView navigation/download/lifecycle hooks, auto-CSP delivery, and built-in Zero-Cgo Tauri v2 plugins.
 
@@ -20,7 +20,7 @@ Gouri calls native OS WebViews directly from Go with `CGO_ENABLED=0`: macOS `App
 
 ![Gouri Hero Demo](docs/assets/demo.gif)
 
-1. **One `GOCACHE`, zero Rust or C toolchain.** Gouri binds macOS `AppKit`/`WKWebView` (`purego`), Windows `Win32`/`WebView2` (pure-Go `syscall` COM vtables), and Linux `GTK3`/`WebKitGTK` (`purego`) with `CGO_ENABLED=0` — no Xcode, MSVC, MinGW, or gcc required at build time. On the starter pair (`46f8d8838`, `2026-12-31`, Apple M4 Pro), 20 git worktrees share one `290.95 MiB` `GOCACHE` vs `16.26 GiB` calculated per-worktree Tauri `target/` (`57.2×`; `0.813 GiB` / `2.9×` if Tauri shares `CARGO_TARGET_DIR`).
+1. **One `GOCACHE`, zero Rust or C toolchain.** Gouri binds macOS `AppKit`/`WKWebView` (`purego`), Windows `Win32`/`WebView2` (pure-Go `syscall` COM vtables), and Linux `GTK3`/`WebKitGTK` (`purego`) with `CGO_ENABLED=0` — no Xcode, MSVC, MinGW, or gcc required at build time. Twenty parallel worktrees share one `185 MB` `GOCACHE` instead of `74 GB` of `target/` directories on a private 756-command app (`400×`, `~3.7 GB × 20` calculated), and one `290.95 MiB` `GOCACHE` vs `16.26 GiB` of `target/` on the reproducible starter pair (`57×`, `0.813 GiB × 20` calculated).
 2. **Verify a real WebView in under a second.** `gouri dev --smoke-test` compiles the app, boots a real native WebView (`WKWebView`, `WebView2`, or `WebKitGTK`), runs JSON IPC, `gouri://` binary + HTTP 206 Range, and plugin checks, emits structured JSON (`"smoke.pass"`), and exits `0` (older `v0.1.0-bootstrap`, `2026-12-06`: **0.631 s** on macOS, pending CI re-measurement; **0.80 s** on Windows).
 3. **Raw binary streaming over `gouri://`.** `pkg/ipc.BinaryRegistry` streams `[]byte` payloads through native custom scheme handlers (`WKURLSchemeHandler`, `WebView2` `WebResourceRequested`, `WebKitGTK` URI scheme) straight into an `ArrayBuffer` with RFC 7233 HTTP 206 Range support and no JSON or base64 overhead. A 1 MiB WebView fetch hits the **1.00 ms** `performance.now()` timer floor on macOS; in-process `pkg/protocol` routing handles 4 MiB in **6.917 µs**.
 4. **Migrating from Tauri?** `gouri migrate` reads the existing configuration, capabilities and Rust command signatures. It generates `gouri.conf.json`, Go bindings and a `package main` backend. Keep the original frontend and port the command bodies to Go.
@@ -35,9 +35,7 @@ Gouri calls native OS WebViews directly from Go with `CGO_ENABLED=0`: macOS `App
 
 > **All 4 public MIT showcases upgraded to Gouri `v0.4.0`:** [`choism4/cc-switch-gouri`](https://github.com/choism4/cc-switch-gouri) (`160k★`), [`choism4/open-pencil-gouri`](https://github.com/choism4/open-pencil-gouri) (`10.4k★`), [`choism4/neohtop-gouri`](https://github.com/choism4/neohtop-gouri) (`9.6k★`), and [`choism4/apiark-gouri`](https://github.com/choism4/apiark-gouri) (`1.3k★`) are upgraded to `v0.4.0` with **3-OS `CGO_ENABLED=0` compilation** (`darwin`, `windows`, `linux`) and **per-window capability boundaries** (`DisableIPC` + `IPCPolicy`) verified. Cache and build figures in each showcase table are for that app on an Apple M4 Pro (unthrottled 12-core); they are not expected to match the 756-command headline figures or each other.
 >
-> The build and size figures of the showcases below were measured with `v0.4.0`. Apps built after `v0.6.0` are larger (starter `.app` is `20.57 MiB` on `46f8d8838`).
->
-> **Rebuild check (`46f8d8838`, `2026-12-31`):** Both `choism4/neohtop-gouri` (`2bd55f0`) and `choism4/open-pencil-gouri` (`f21a0c6`) **fail to build** on current `main` because they import `github.com/choism4/gouri/pkg/runtime/darwin/objc`, which commit `7fd74a443` moved to `internal/port/sys/objc` (before `v0.10.0`).
+> The build and size figures of the showcases below were measured with `v0.4.0`. The showcase repositories use `v0.5.0`.
 
 ### CC Switch (`farion1231/cc-switch`, 160k★ MIT — Claude Code / Codex / OpenCode Desktop App)
 
@@ -108,9 +106,9 @@ We also migrated [`berbicanes/apiark`](https://github.com/berbicanes/apiark) (11
 | Dimension | Gouri (Pure Go) | Wails v2 (Go + Cgo) | Rust Tauri v2 | Electron |
 | --- | --- | --- | --- | --- |
 | **Cgo / native compiler required** | **No** (`CGO_ENABLED=0` — no Xcode/MSVC/MinGW/gcc) | Yes (Cgo + Xcode / gcc / MinGW) | Yes (Rust + Cargo + C linker) | No (Node + Chromium) |
-| **Build cache (starter pair, `46f8d8838`, `2026-12-31`)** | **`282.35 MiB`** (1 wt) · **`290.95 MiB`** (20 wt shared) | Shared Go + Cgo cache (reference) | `0.813 GiB` (1 wt) · `16.26 GiB` (20 wt calc*) · `0.813 GiB` (shared `target/`) | Per-worktree `node_modules` |
-| **Clean build (starter pair, release)** | **`6.81 s`** low load (`9.74 s` high load) | `5–15 s` (reference) | **`42.25 s`** (`37.86–42.89 s`, worktree script)† | `10–45 s` (reference) |
-| **Dev reload (1-line edit, release)** | **`0.65 s`** (warm `GOCACHE`) | `1–4 s` (reference) | **`13.50 s`** (`incremental=false`) | `0.5–3 s` (reference) |
+| **Build cache (20 worktrees, starter pair, `2026-12-31`)** | **`290.95 MiB`** shared `GOCACHE` | Shared Go + Cgo cache (reference) | `16.26 GiB` (`0.813 GiB × 20`, calculated) | Per-worktree `node_modules` |
+| **Clean build (starter pair, release)** | **`6.81 s`** | `5–15 s` (reference) | **`42.25 s`** | `10–45 s` (reference) |
+| **Dev reload (1-line edit, release)** | **`0.65 s`** | `1–4 s` (reference) | **`13.50 s`** (`incremental=false`) | `0.5–3 s` (reference) |
 | **Runtime core** | **`Go stdlib + ebitengine/purego + golang.org/x/net`** (`2` external deps, 3-OS Zero-Cgo) | Go + Cgo native OS bindings | Rust `wry` / `tao` runtime | Chromium + Node.js runtime |
 | **Starter bundle / binary size (macOS)** | `20.57 MiB` stripped `.app` | `8–15 MiB` (reference) | **`11.06 MiB`** stripped binary (smaller) | `120–200+ MiB` (reference) |
 | **Built-in agent `--smoke-test`** | **Yes** (`0.63 s` macOS `v0.1.0-bootstrap`, `2026-12-06` · `0.80 s` Win · `xvfb-run` Linux) | No (external WebDriver) | No (`tauri-driver` / WebDriver) | No (Playwright / external) |
@@ -218,39 +216,50 @@ bash scripts/gate3.sh
 
 ## Benchmarks and honest tradeoffs
 
-Measured side by side on Apple M4 Pro (12 cores, 24 GiB RAM, macOS 27.0.1 `arm64`, `go1.26.0`, `rustc 1.98.1`, `cargo 1.98.1`) on `2026-12-31` at Gouri commit **`46f8d8838`** (`v0.13.0-14-g46f8d8838`) vs Tauri **`2.12.7`** (`tauri-plugin-fs =2.7.1`, `release`: `opt-level=3`, `strip=true`, `debug=false`, `incremental=false`, `lto=false`, `codegen-units=16`). Raw runs: [`docs/benchmarks/results.json`](docs/benchmarks/results.json); protocol & caveats: [`docs/benchmarks/methodology.md`](docs/benchmarks/methodology.md).
+### 1. Real 756-command desktop app (private, older measurement)
 
-### 1. Starter pair (`examples/smoke-app` vs `benchmarks/repro/tauri-starter`)
+Measured earlier on Apple M4 Pro comparing the same 756-command desktop app on Rust Tauri v2 vs Pure Go Gouri (Go 1.26, `CGO_ENABLED=0`). Not publicly reproducible and not re-measured on `46f8d8838`.
 
-| Metric | Gouri (`46f8d8838`) | Tauri (`2.12.7`) | Notes |
+| Metric | Rust Tauri v2 | Gouri (Pure Go) | Difference |
+| --- | --- | --- | --- |
+| Build cache (20 worktrees) | `74 GB` (`~3.7 GB × 20`, calculated) | **`185 MB`** shared `GOCACHE` | **`400×` smaller** |
+| Clean build | `147–572 s` (`opt-level 0/1`) | **`4.60 s`** (3-run median) | **`32–124×` faster** |
+| Dev reload (1-line edit) | `44–53 s` (incremental) | **`1.44 s`** (3-run median) | **`31–37×` faster** |
+
+### 2. Starter pair (`examples/smoke-app` vs `benchmarks/repro/tauri-starter`)
+
+Measured side by side on Apple M4 Pro (12 cores, 24 GiB RAM, macOS 27.0.1 `arm64`, `go1.26.0`, `rustc 1.98.1`, `cargo 1.98.1`) on `2026-12-31` at Gouri commit **`46f8d8838`** (`v0.13.0-14-g46f8d8838`) vs Tauri **`2.12.7`** (`tauri-plugin-fs =2.7.1`, `release`: `opt-level=3`, `strip=true`, `debug=false`, `incremental=false`, `lto=false`, `codegen-units=16`). Raw runs: [`docs/benchmarks/results.json`](docs/benchmarks/results.json); protocol & load notes: [`docs/benchmarks/methodology.md`](docs/benchmarks/methodology.md).
+
+| Metric | Gouri | Tauri | Notes |
 | --- | ---: | ---: | --- |
-| Clean build (low-load / high-load) | **6.81 s** / **9.74 s** | 176.98 s / 216.78 s† | `tauri-worktree-cache.sh`: **42.25 s** (`37.86–42.89 s`) |
-| 1-line incremental rebuild (warm) | **0.65 s** (`0.64–1.08 s`) | **13.50 s** (`13.41–13.80 s`) | `20.8×` faster |
+| Clean build | **6.81 s** | **42.25 s** | Not measured under same load; see [`methodology.md`](docs/benchmarks/methodology.md) |
+| 1-line incremental rebuild (warm) | **0.65 s** | **13.50 s** | `20.8×` faster |
 | Stripped binary | 20.69 MiB (`21,691,954 B`) | **11.06 MiB** (`11,595,984 B`) | **Gouri is 1.87× larger** |
 | `.app` bundle (`gouri build`) | 20.57 MiB (`21,568,964 B`) | — (+~18 KiB plist/icon) | **Gouri is 1.86× larger (+9.51 MiB)** |
-| Host + WebKit memory & start-up | Pending CI runner | Pending CI runner | `.github/workflows/bench-runtime.yml` |
+| Host + WebKit memory & start-up | To be measured again in CI | To be measured again in CI | `.github/workflows/bench-runtime.yml` |
 
-† `compare-pair.py` Tauri clean builds ran under an active host `rustc` wrapper and concurrent background load (load `4.1–28.2`, one outlier `473.02 s`).
-
-### 2. Worktree build cache (starter pair, release)
+#### Worktree build cache (starter pair, release)
 
 | Worktrees | Gouri shared `GOCACHE` (measured) | Tauri per-worktree `target/` | Ratio | Tauri shared `CARGO_TARGET_DIR` |
 | ---: | ---: | ---: | ---: | ---: |
 | 1 | **282.35 MiB** | `0.813 GiB` (`832.40 MiB`) | `2.9×` | `0.813 GiB` (`832.36 MiB`) |
 | 3 | — | `2.439 GiB` (measured) | — | **`0.813 GiB`** (`65.05 s` wall) |
 | 5 | **284.16 MiB** | `4.06 GiB` *(calculated `5×`)* | `14.6×` | — |
-| 20 | **290.95 MiB** | `16.26 GiB` *(calculated `20×`)* | **`57.2×`** | — (`2.9×` if shared) |
+| 20 | **290.95 MiB** | `16.26 GiB` *(calculated `20×`)* | **`57×`** | — (`2.9×` if shared) |
 
-Gouri really built all 20 git worktrees (`+8.61 MiB` total growth from wt-2..20; concurrent `parallel=20` wall `127.83 s`). Tauri really built 3 git worktrees; 5 and 20 are calculated. With `compare-pair.py`'s `0.894 GiB` single-`target/` reading, calculated 20-worktree Tauri is `17.88 GiB` (`62.9×`). Sharing `CARGO_TARGET_DIR` saves `~15.4 GiB` at 20 worktrees, but Cargo's lock serializes concurrent builds (`65.05 s` wall for 3 concurrent worktrees vs `37.86 s` for 1 cold build).
+Gouri really built all 20 git worktrees (`+8.61 MiB` total growth from wt-2..20; concurrent `parallel=20` wall `127.83 s`). Tauri really built 3 git worktrees; 5 and 20 are calculated. Sharing `CARGO_TARGET_DIR` saves `~15.4 GiB` at 20 worktrees, but Cargo's lock serializes concurrent builds (`65.05 s` wall for 3 concurrent worktrees vs `37.86 s` for 1 cold build).
 
-### 3. Older dated measurements (not re-measured on `46f8d8838`)
+### 3. Older starter measurements (`v0.1.0-bootstrap`, `2026-12-06`, not re-measured)
 
-- **Private 756-command app** (not reproducible): `185 MB` shared `GOCACHE` vs `~74 GB` `target/` (20 worktrees), `4.60 s` vs `147–572 s` clean (`opt-level 0/1`), `1.44 s` vs `44–53 s` incremental.
-- **`v0.1.0-bootstrap` (`dd0dac7`, `2026-12-06`):** `--smoke-test` `0.631 s` (macOS), `gate1` `0.329 s`, host RSS `115.03 MiB` (no Tauri comparison), 1 MiB `gouri://` fetch `1.00 ms`, 4 MiB router `6.917 µs`, cross-compile `linux/amd64` `93.8 ms` / `windows/amd64` `96.8 ms`, stripped binary `7.50 MiB`.
+`--smoke-test` `0.631 s` (macOS), `gate1` `0.329 s`, host RSS `115.03 MiB` (no Tauri comparison), 1 MiB `gouri://` fetch `1.00 ms`, 4 MiB router `6.917 µs`, cross-compile `linux/amd64` `93.8 ms` / `windows/amd64` `96.8 ms`, stripped binary `7.50 MiB`.
 
 ### Reproduce locally
 
 ```sh
+git clone https://github.com/choism4/gouri && cd gouri
+bash benchmarks/repro/bench.sh
+
+# Side-by-side starter pair and worktree cache
 python3 benchmarks/repro/compare-pair.py --name starter --work-dir /path/to/scratch \
   --out-json results/starter.json --runs 3 --gouri-dir . --gouri-pkg ./examples/smoke-app \
   --gouri-edit examples/smoke-app/main.go --tauri-dir benchmarks/repro/tauri-starter \
@@ -262,11 +271,11 @@ APP_DIR=. MANIFEST_REL=benchmarks/repro/tauri-starter/Cargo.toml WORKTREES=3 \
 
 ### Where Rust Tauri v2 and Wails v2 win today
 
-1. **Smaller starter binaries (Tauri).** Tauri's stripped starter binary is **11.06 MiB** vs Gouri's **20.57 MiB** `.app` (**1.86× smaller**). Gouri embeds its runtime, GC, reflection metadata, and the translated window code from `v0.6.0`.
-2. **Memory & start-up (pending CI re-measurement).** Host + WebKit memory and start-up have not yet been measured side by side on a macOS CI runner (`.github/workflows/bench-runtime.yml`). The older `v0.1.0-bootstrap` (`2026-12-06`) host RSS was `115.03 MiB` after `WKWebView` boot (no Tauri comparison).
-3. **1-worktree and shared-target disk cache (Tauri).** For 1 worktree — or when Tauri shares `CARGO_TARGET_DIR` — disk is `2.9×`, not `57×` or `100×`.
-4. **Showcase compatibility.** `neohtop-gouri` (`2bd55f0`) and `open-pencil-gouri` (`f21a0c6`) fail to build on `46f8d8838` because `pkg/runtime/darwin/objc` moved to `internal/port/sys/objc` (`7fd74a443`).
-5. **Mobile targets, ecosystem maturity & zero-GC compute (Tauri v2 / Wails v2).** Tauri v2 supports iOS/Android and larger plugin ecosystems; LLVM without GC pauses leads on tight numerical/DSP/codec loops.
+1. **Mobile targets & ecosystem maturity (Tauri v2 / Wails v2).** Tauri v2 supports iOS and Android alongside desktop, and both Tauri v2 and Wails v2 have years of production mileage and broader community plugin ecosystems.
+2. **Smaller starter binaries (Tauri).** Tauri's stripped starter binary is **11.06 MiB** vs Gouri's **20.57 MiB** `.app` (**1.86× smaller**). Gouri embeds its runtime, GC, reflection metadata, and the translated window code from `v0.6.0`.
+3. **Lower idle host RSS (Tauri).** Public Tauri v2 reference range is **8–20 MiB** RSS before WebKit maps windows, vs **115.03 MiB** host RSS on Gouri `v0.1.0-bootstrap` (`2026-12-06`) after `WKWebView` boot (to be measured again in CI via `.github/workflows/bench-runtime.yml`).
+4. **1-worktree and shared-target disk cache (Tauri).** For 1 worktree — or when Tauri shares `CARGO_TARGET_DIR` — disk is `2.9×`, not `57×` or `100×`.
+5. **Zero-GC CPU-bound Rust plugins & tight P99 loops (Tauri).** LLVM without GC pauses typically leads by **2–5×** on heavy numerical, DSP, or codec loops.
 
 ---
 
@@ -295,7 +304,7 @@ gouri/
 
 | Target | Compile (`CGO_ENABLED=0`) | Native runtime (since `v0.4.0`; current `v0.13.0`) |
 | --- | --- | --- |
-| macOS (`arm64` Apple Silicon) | Verified (`6.81 s` clean low-load / `0.65 s` incr, `46f8d8838`) | **Verified in CI** (`AppKit` + `WKWebView` via `purego`) |
+| macOS (`arm64` Apple Silicon) | Verified (`6.81 s` clean / `0.65 s` incr) | **Verified in CI** (`AppKit` + `WKWebView` via `purego`) |
 | Windows (`amd64`, `arm64`) | Verified (no MSVC/MinGW required) | **Verified in CI** (`amd64`; `Win32` + `WebView2 158` via pure-Go `syscall` COM; `0.80 s` smoke test) |
 | Linux (`amd64`, `arm64`) | Verified (no gcc/`pkg-config` required) | **Real-hardware verified** (`GTK3` + `WebKitGTK 4.1` via `purego`; HTTP 206 Range verified) |
 

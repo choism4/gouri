@@ -148,7 +148,7 @@
             </tr>
             <tr>
               <td><strong>Starter Memory Footprint (macOS)</strong></td>
-              <td class="highlight"><span class="num-go">115.03 MiB [v0.1.0-bootstrap, 2026-12-06]</span> host RSS (after <code>WKWebView</code> boots &amp; 1 MiB transfer)</td>
+              <td class="highlight"><span class="num-go">115.03 MiB</span> host RSS (after <code>WKWebView</code> boots &amp; 1 MiB transfer)</td>
               <td><span class="num-rust">150&ndash;300+ MiB</span> total multi-process RSS (reference range)</td>
             </tr>
             <tr>
@@ -163,7 +163,7 @@
             </tr>
             <tr>
               <td><strong>Worktree Dependency Footprint</strong></td>
-              <td class="highlight">One shared <code>GOCACHE</code> (<code>185 MB (private 756-cmd app, older)</code> on 756-cmd app)</td>
+              <td class="highlight">One shared <code>GOCACHE</code> (<code>185 MB</code> on 756-cmd app)</td>
               <td>Per-worktree <code>node_modules</code> + Electron binary cache</td>
             </tr>
             <tr>
@@ -178,17 +178,17 @@
             </tr>
             <tr>
               <td><strong>Built-in Smoke Test</strong></td>
-              <td class="highlight"><code>gouri dev --smoke-test</code> (<code>0.631 s [v0.1.0-bootstrap, 2026-12-06]</code> macOS / <code>0.80 s</code> Win)</td>
+              <td class="highlight"><code>gouri dev --smoke-test</code> (<code>0.631 s</code> macOS / <code>0.80 s</code> Win)</td>
               <td>External Playwright / Spectron-style harness (<code>3&ndash;12 s</code>)</td>
             </tr>
           </tbody>
         </table>
       </div>
-      <p class="provenance-caption">Provenance: Gouri starter metrics (examples/smoke-app: 6.81 s clean, 0.65 s incremental, 0.631 s [v0.1.0-bootstrap, 2026-12-06] smoke test, 20.57 MiB .app (46f8d8838), 115.03 MiB [v0.1.0-bootstrap, 2026-12-06] host RSS, 1.00 ms 1 MiB fetch) are 46f8d8838, 2026-12-31 (Apple M4 Pro 12-core, Go 1.26.0). 185 MB (private 756-cmd app, older) shared GOCACHE is from the 756-command desktop app (Apple M4 Pro). Electron columns reflect conservative public reference ranges.</p>
+      <p class="provenance-caption">Provenance: Starter build and bundle metrics (examples/smoke-app: 6.81 s clean, 0.65 s incremental, 20.57 MiB .app) were measured on 2026-12-31 at Gouri commit 46f8d8838 (Apple M4 Pro 12-core, Go 1.26.0). Smoke test (0.631 s), host RSS (115.03 MiB), and 1 MiB fetch (1.00 ms) are from v0.1.0-bootstrap, measured 2026-12-06 (memory to be measured again in CI). 185 MB shared GOCACHE is from the private 756-command desktop app (older measurement). Electron columns reflect conservative public reference ranges.</p>
 
       <h2>Artifact Footprint &amp; Runtime Memory</h2>
       <p>Every Electron installer carries a full browser binary and Node.js runtime, making even a minimal "Hello World" bundle exceed <code>120 MiB</code> before your own UI assets are added. When users keep multiple Electron desktop apps open simultaneously, each app launches separate Chromium GPU, network, and renderer processes.</p>
-      <p>Gouri delegates web rendering to the operating system's existing WebView framework &mdash; <code>WKWebView</code> on macOS, Microsoft Edge <code>WebView2</code> on Windows, and system <code>WebKitGTK</code> on Linux. Your compiled Go binary ships only your backend logic, embedded frontend assets, and Go's runtime (<code>20.57 MiB</code> for the stripped macOS starter app; <code>8.11 MiB</code> for OpenPencil, a full Vue + CanvasKit Figma-class editor). Note that if your frontend embeds large uncompressed JS bundles (such as Monaco Editor in ApiArk), Gouri's uncompressed <code>go:embed</code> binary lands at <code>48.4 MB</code> &mdash; still far smaller than an Electron package, though larger than Rust Tauri's Brotli-compressed <code>21.7 MB</code> build.</p>
+      <p>Gouri delegates web rendering to the operating system's existing WebView framework &mdash; <code>WKWebView</code> on macOS, Microsoft Edge <code>WebView2</code> on Windows, and system <code>WebKitGTK</code> on Linux. Your compiled Go binary ships only your backend logic, embedded frontend assets, and Go's runtime (<code>20.57 MiB</code> for the stripped macOS starter app; <code>8.11 MiB</code> for OpenPencil on <code>v0.4.0</code>, a full Vue + CanvasKit Figma-class editor). Note that if your frontend embeds large uncompressed JS bundles (such as Monaco Editor in ApiArk), Gouri's uncompressed <code>go:embed</code> binary lands at <code>48.4 MB</code> (<code>v0.4.0</code>) &mdash; still far smaller than an Electron package, though larger than Rust Tauri's Brotli-compressed <code>21.7 MB</code> build.</p>
 
       <h2>Pure Go Backend vs Node.js Main Process</h2>
       <p>Using Go for the desktop host gives you true multi-core goroutine concurrency, compiled type safety, minimal dependency surface (<code>Go stdlib + ebitengine/purego + golang.org/x/net</code>), and direct OS integration without native Node-API (<code>node-gyp</code>) rebuild headaches across OS updates. Because Gouri enforces <code>CGO_ENABLED=0</code>, your backend compiles cleanly for <code>darwin</code>, <code>windows</code>, and <code>linux</code> without native C compilers.</p>

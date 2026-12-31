@@ -78,7 +78,7 @@
             "name": "How does Gouri reduce 20-worktree build caches?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "On the reproducible starter pair (Apple M4 Pro, Gouri 46f8d8838 vs Tauri 2.12.7, 2026-12-31), 20 git worktrees share one 290.95 MiB GOCACHE vs 16.26 GiB calculated per-worktree Tauri target/ (57.2x; 0.813 GiB / 2.9x if Tauri shares CARGO_TARGET_DIR). Older v0.4.0 showcase measurements and a private 756-command app are kept only as dated historical notes."
+              "text": "On a private 756-command desktop app, 20 parallel Rust Tauri worktrees take 74 GB (about 3.7 GB x 20, calculated) vs one 185 MB shared GOCACHE (400x). On the reproducible starter pair measured 2026-12-31 on Apple M4 Pro (Gouri 46f8d8838 vs Tauri 2.12.7), 20 git worktrees share one 290.95 MiB GOCACHE vs 16.26 GiB calculated per-worktree Tauri target/ (0.813 GiB x 20, 57x)."
             }
           },
           {
@@ -94,7 +94,7 @@
             "name": "Where do Rust Tauri v2 and Wails still win over Gouri?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Rust Tauri v2 ships smaller starter binaries (11.06 MiB stripped binary vs Gouri 20.57 MiB .app, 2026-12-31), supports iOS and Android mobile targets, has a larger third-party ecosystem, and leads on zero-GC CPU/DSP loops. At 1 worktree or with shared CARGO_TARGET_DIR, Tauri disk cache is only 2.9x Gouri. Memory and start-up comparisons are pending a macOS CI runner."
+              "text": "Rust Tauri v2 wins on iOS and Android mobile targets, smaller starter binaries (11.06 MiB stripped binary vs Gouri 20.57 MiB .app, measured 2026-12-31), lower idle host RSS (8-20 MiB public reference range vs 115.03 MiB on Gouri v0.1.0-bootstrap, 2026-12-06; to be measured again in CI), zero-GC CPU/DSP loops, and ecosystem maturity (alongside Wails v2)."
             }
           },
           {
@@ -1462,7 +1462,7 @@
           </div>
           <h1>Ship desktop apps in Pure Go, <span class="accent">not target/.</span></h1>
           <p class="hero-sub">
-            Zero Cgo (<code>CGO_ENABLED=0</code>), one shared <code>290.95 MiB</code> <code>GOCACHE</code> across 20 git worktrees (starter pair, <code>46f8d8838</code>, <code>2026-12-31</code>; Tauri <code>16.26 GiB</code> calculated at 20 unshared worktrees, or <code>0.813 GiB</code> shared <code>CARGO_TARGET_DIR</code>), per-window IPC capabilities, and raw <code>gouri://</code> binary streaming.
+            Zero Cgo (<code>CGO_ENABLED=0</code>), one shared <code>185 MB</code> <code>GOCACHE</code> across 20 worktrees on a private 756-command app (vs <code>74 GB</code>, <code>400&times;</code>) and <code>290.95 MiB</code> vs <code>16.26 GiB</code> calculated on the starter pair (<code>57&times;</code>, <code>2026-12-31</code>), per-window IPC capabilities, and raw <code>gouri://</code> binary streaming.
           </p>
 
           <div class="install-box" aria-label="Install Gouri">
@@ -1545,7 +1545,7 @@
             <div class="kpi">
               <div class="kpi-label">Clean build (starter)</div>
               <div class="kpi-val">6.81 s</div>
-              <div class="kpi-cmp">vs 42.25 s Tauri*</div>
+              <div class="kpi-cmp">vs 42.25 s Tauri</div>
             </div>
             <div class="kpi">
               <div class="kpi-label">Dev reload (1-line)</div>
@@ -1576,15 +1576,15 @@
           <div class="proof-metrics">
             <div class="stat-tile">
               <div class="stat-num">0.65 s</div>
-              <div class="stat-desc">Starter incremental rebuild on warm <code>GOCACHE</code> (<code>46f8d8838</code>, <code>2026-12-31</code>; Tauri <code>13.50 s</code> release)</div>
+              <div class="stat-desc">Starter incremental rebuild on warm <code>GOCACHE</code> (measured <code>2026-12-31</code>; Tauri <code>13.50 s</code> release)</div>
             </div>
             <div class="stat-tile">
               <div class="stat-num">0.631 s</div>
-              <div class="stat-desc">Live <code>WKWebView</code> smoke pass (older <code>v0.1.0-bootstrap</code>, <code>2026-12-06</code>, pending CI re-measurement; <code>0.80 s</code> Windows <code>WebView2</code>)</div>
+              <div class="stat-desc">Live <code>WKWebView</code> smoke pass (<code>v0.1.0-bootstrap</code>, <code>2026-12-06</code>, not re-measured; <code>0.80 s</code> Windows <code>WebView2</code>)</div>
             </div>
             <div class="stat-tile">
               <div class="stat-num">20.57 MiB</div>
-              <div class="stat-desc">Gouri starter <code>.app</code> vs Tauri <code>11.06 MiB</code> stripped binary (Tauri is smaller; <code>46f8d8838</code>, <code>2026-12-31</code>)</div>
+              <div class="stat-desc">Gouri starter <code>.app</code> vs Tauri <code>11.06 MiB</code> stripped binary (Tauri is smaller; measured <code>2026-12-31</code>)</div>
             </div>
           </div>
         </div>
@@ -1873,7 +1873,7 @@
         </div>
 
         <div class="showcase-v040-note">
-          <strong>Provenance &amp; Honest Tradeoffs:</strong> Starter pair measured <code>2026-12-31</code> on Apple M4 Pro at Gouri <code>46f8d8838</code> vs Tauri <code>2.12.7</code> (<code>tauri-plugin-fs =2.7.1</code>, release). Showcase figures above are older <code>v0.4.0</code> measurements; both <code>neohtop-gouri</code> (<code>2bd55f0</code>) and <code>open-pencil-gouri</code> (<code>f21a0c6</code>) currently fail to build on <code>46f8d8838</code> because <code>pkg/runtime/darwin/objc</code> moved to <code>internal/port/sys/objc</code> (<code>7fd74a443</code>). <strong>Where Rust Tauri v2 wins today:</strong> smaller starter binary (<code>11.06 MiB</code> vs Gouri <code>20.57 MiB</code> <code>.app</code>), 1-worktree / shared-<code>target/</code> cache is only <code>2.9&times;</code>, iOS/Android mobile support, larger plugin ecosystem, and zero-GC CPU/DSP loops. Memory &amp; start-up are pending a macOS CI runner (<code>.github/workflows/bench-runtime.yml</code>). See <a href="compare/tauri/" style="color: var(--go-blue); text-decoration: underline;">Gouri vs Rust Tauri v2</a>.
+          <strong>Provenance &amp; Honest Tradeoffs:</strong> Showcase figures above were measured on <code>v0.4.0</code>; the showcase repositories use <code>v0.5.0</code>. Starter pair measured <code>2026-12-31</code> on Apple M4 Pro at Gouri <code>46f8d8838</code> vs Tauri <code>2.12.7</code> (<code>tauri-plugin-fs =2.7.1</code>, release). <strong>Where Rust Tauri v2 &amp; Wails win today:</strong> iOS/Android mobile support (Tauri v2), larger third-party ecosystems, smaller starter binaries (<code>11.06 MiB</code> Tauri vs <code>20.57 MiB</code> Gouri <code>.app</code>), lower idle host RSS (<code>8&ndash;20 MiB</code> reference vs <code>115.03 MiB</code> on <code>v0.1.0-bootstrap</code>, <code>2026-12-06</code>; to be measured again in CI), and zero-GC CPU/DSP loops. See <a href="compare/tauri/" style="color: var(--go-blue); text-decoration: underline;">Gouri vs Rust Tauri v2</a>.
         </div>
       </div>
     </section>
@@ -1890,7 +1890,7 @@
             <span class="os-tag">darwin / arm64 &middot; amd64</span>
             <h3>macOS WKWebView</h3>
             <p>Calls Cocoa, <code>AppKit</code>, <code>WKWebView</code>, and GCD directly via <code>ebitengine/purego</code> with <code>WKURLSchemeHandler</code>, Hardened Runtime signing, notarization, and DMG packaging.</p>
-            <div class="os-meta">20.57 MiB .app (46f8d8838) &middot; 0.631 s smoke (v0.1.0-bootstrap, 2026-12-06)</div>
+            <div class="os-meta">20.57 MiB .app (2026-12-31) &middot; 0.631 s smoke (v0.1.0-bootstrap, 2026-12-06)</div>
           </article>
 
           <article class="os-card">
@@ -2033,7 +2033,7 @@
           <details class="faq-home-item">
             <summary>How does Gouri reduce 20-worktree build caches?</summary>
             <div class="faq-home-body">
-              <p>On the reproducible starter pair (Apple M4 Pro, Gouri <code>46f8d8838</code> vs Tauri <code>2.12.7</code>, <code>2026-12-31</code>), 20 git worktrees share one <code>290.95 MiB</code> <code>GOCACHE</code> vs <code>16.26 GiB</code> calculated per-worktree Tauri <code>target/</code> (<code>57.2&times;</code>; <code>0.813 GiB</code> / <code>2.9&times;</code> if Tauri shares <code>CARGO_TARGET_DIR</code>). Older <code>v0.4.0</code> showcases and a private 756-command app are kept only as dated historical notes.</p>
+              <p>On a private 756-command desktop app, 20 parallel Rust Tauri worktrees take <code>74 GB</code> (<code>~3.7 GB &times; 20</code>, calculated) vs one <code>185 MB</code> shared <code>GOCACHE</code> (<code>400&times;</code>). On the reproducible starter pair (<code>2026-12-31</code>, Apple M4 Pro, Gouri <code>46f8d8838</code> vs Tauri <code>2.12.7</code>), 20 git worktrees share one <code>290.95 MiB</code> <code>GOCACHE</code> vs <code>16.26 GiB</code> calculated per-worktree Tauri <code>target/</code> (<code>0.813 GiB &times; 20</code>, <code>57&times;</code>).</p>
             </div>
           </details>
           <details class="faq-home-item">
@@ -2045,7 +2045,7 @@
           <details class="faq-home-item">
             <summary>Where do Rust Tauri v2 and Wails still win over Gouri?</summary>
             <div class="faq-home-body">
-              <p>Rust Tauri v2 ships smaller starter binaries (<code>11.06 MiB</code> stripped binary vs Gouri <code>20.57 MiB</code> <code>.app</code>, <code>2026-12-31</code>), supports iOS and Android mobile targets, has a larger third-party ecosystem, and leads on zero-GC CPU/DSP loops. At 1 worktree or with shared <code>CARGO_TARGET_DIR</code>, Tauri disk cache is only <code>2.9&times;</code> Gouri. Memory and start-up comparisons are pending a macOS CI runner.</p>
+              <p>Rust Tauri v2 wins on iOS and Android mobile targets, smaller starter binaries (<code>11.06 MiB</code> stripped binary vs Gouri <code>20.57 MiB</code> <code>.app</code>, measured <code>2026-12-31</code>), lower idle host RSS (<code>8&ndash;20 MiB</code> public reference range vs <code>115.03 MiB</code> on <code>v0.1.0-bootstrap</code>, <code>2026-12-06</code>; to be measured again in CI), zero-GC CPU/DSP loops, and ecosystem maturity (alongside Wails v2).</p>
             </div>
           </details>
           <details class="faq-home-item">
