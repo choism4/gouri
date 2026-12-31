@@ -2,7 +2,7 @@
 
 [English](README.md) · [한국어](README.ko.md) · [日本語](README.ja.md) · **简体中文** · [官网与计算器](https://choism4.github.io/gouri/)
 
-[![Release](https://img.shields.io/github/v/release/choism4/gouri?style=flat-square&color=10b981)](https://github.com/choism4/gouri/releases) [![v0.13.0](https://img.shields.io/badge/version-v0.13.0-0284C7?style=flat-square)](https://github.com/choism4/gouri/releases) [![Go Reference](https://pkg.go.dev/badge/github.com/choism4/gouri.svg)](https://pkg.go.dev/github.com/choism4/gouri) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](LICENSE) [![CGO_ENABLED=0](https://img.shields.io/badge/CGO__ENABLED-0-10b981?style=flat-square)](CONTRIBUTING.md) [![Platforms](https://img.shields.io/badge/OS-macOS%20%7C%20Windows%20%7C%20Linux-zinc?style=flat-square)](#架构设计) [![GitHub Stars](https://img.shields.io/github/stars/choism4/gouri?style=flat-square)](https://github.com/choism4/gouri/stargazers) [![Live Site](https://img.shields.io/badge/Site-choism4.github.io%2Fgouri-10b981?style=flat-square)](https://choism4.github.io/gouri/)
+[![Release](https://img.shields.io/github/v/release/choism4/gouri?style=flat-square&color=10b981)](https://github.com/choism4/gouri/releases) [![v0.13.1](https://img.shields.io/badge/version-v0.13.1-0284C7?style=flat-square)](https://github.com/choism4/gouri/releases) [![Go Reference](https://pkg.go.dev/badge/github.com/choism4/gouri.svg)](https://pkg.go.dev/github.com/choism4/gouri) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](LICENSE) [![CGO_ENABLED=0](https://img.shields.io/badge/CGO__ENABLED-0-10b981?style=flat-square)](CONTRIBUTING.md) [![Platforms](https://img.shields.io/badge/OS-macOS%20%7C%20Windows%20%7C%20Linux-zinc?style=flat-square)](#架构设计) [![GitHub Stars](https://img.shields.io/github/stars/choism4/gouri?style=flat-square)](https://github.com/choism4/gouri/stargazers) [![Live Site](https://img.shields.io/badge/Site-choism4.github.io%2Fgouri-10b981?style=flat-square)](https://choism4.github.io/gouri/)
 
 > 桌面端不使用 cgo。仅[移动端实验](mobile/README.md)使用 cgo 桥接。
 
@@ -12,7 +12,7 @@
 
 Gouri 在 `CGO_ENABLED=0` 下直接从 Go 调用三大操作系统的原生 WebView：macOS 通过 [`ebitengine/purego`](https://github.com/ebitengine/purego) 调用 `AppKit`/`WKWebView`，Windows 通过纯 Go `syscall` COM vtable 调用 `Win32`/`WebView2`，Linux 通过 `purego` 动态加载 `GTK3`/`WebKitGTK`（`4.1`）。整个框架仅依赖 2 个核心外部 Go 模块，构建时完全不需要 Rust、Xcode、MSVC、MinGW 或 gcc 编译器。在 Apple M4 Pro（入门对比 `examples/smoke-app` vs `tauri-starter`，`2026-12-31` 实测）上，热缓存修改 1 行代码的增量重建为 Gouri `0.65 s`、Tauri `13.50 s`。
 
-> **当前状态（`v0.13.0` — 自 `v0.4.0` 起实现三平台能力隔离、WebView 钩子与 Tauri v2 桌面兼容性）：** `v0.6.0` 的窗口代码是全新的。已在 GitHub 提供的 **macOS**（`arm64`、`amd64`，`WKWebView`）、**Windows**（`amd64`，`WebView2`）与 **Linux**（`amd64`，`WebKitGTK 4.1`）机器以及一台 Ubuntu `arm64` 机器上打开真实窗口完成验证；此前在自有 Mac 与 Windows PC 上的验证使用的是旧窗口代码 — 全程 `CGO_ENABLED=0` 纯 Go，仅依赖 `Go stdlib + ebitengine/purego + golang.org/x/net`（2 个外部依赖），内置按窗口/按来源 IPC 能力边界（`DisableIPC` + `IPCPolicy`）、三平台统一的 WebView 导航/下载/生命周期钩子、自动 CSP 注入以及零 CGO Tauri v2 桌面插件。
+> **当前状态（`v0.13.1` — 自 `v0.4.0` 起实现三平台能力隔离、WebView 钩子与 Tauri v2 桌面兼容性）：** `v0.6.0` 的窗口代码是全新的。已在 GitHub 提供的 **macOS**（`arm64`、`amd64`，`WKWebView`）、**Windows**（`amd64`，`WebView2`）与 **Linux**（`amd64`，`WebKitGTK 4.1`）机器以及一台 Ubuntu `arm64` 机器上打开真实窗口完成验证；此前在自有 Mac 与 Windows PC 上的验证使用的是旧窗口代码 — 全程 `CGO_ENABLED=0` 纯 Go，仅依赖 `Go stdlib + ebitengine/purego + golang.org/x/net`（2 个外部依赖），内置按窗口/按来源 IPC 能力边界（`DisableIPC` + `IPCPolicy`）、三平台统一的 WebView 导航/下载/生命周期钩子、自动 CSP 注入以及零 CGO Tauri v2 桌面插件。
 
 ---
 
@@ -116,16 +116,16 @@ Gouri 在 `CGO_ENABLED=0` 下直接从 Go 调用三大操作系统的原生 WebV
 | **入门安装包 / 二进制体积（macOS）** | `20.57 MiB` strip 后 `.app` | `8–15 MiB`（参考） | **`11.06 MiB`** strip 后二进制（更小） | `120–200+ MiB`（参考） |
 | **内置 Agent `--smoke-test`** | **支持**（macOS `0.63 s` [`v0.1.0-bootstrap`, `2026-12-06`] · Windows `0.80 s` · Linux `xvfb-run`） | 不内置（需外部 WebDriver） | 不内置（需 `tauri-driver` / WebDriver） | 不内置（需 Playwright 等外部工具） |
 | **Tauri v2 前端兼容性** | **支持**（`@tauri-apps/api` + 官方插件兼容层，`src/` 零改动） | 否（Wails JS 运行时） | 原生（`@tauri-apps/api`） | 否（Electron preload/IPC） |
-| **桌面端与插件兼容度（自 `v0.4.0`；当前 `v0.13.0`）** | **桌面功能**（按窗口/来源 `IPCPolicy` + `DisableIPC`、自动 CSP、三平台 `OnNavigation`/`UserAgent`/`OnPageLoad`/`OnDownload`、跨窗口 `event.emit()`、`opener`、`tray`、`menu` 勾选状态、`vibrancy`、全局快捷键、`autostart`、`window-state`、`deep-link`、`updater`、`fs` 文件监听、`sql`、`os`、真实三平台 `clipboard`/`shell`/`notification`、`single-instance`、`ipc.Channel`、Hardened Runtime/公证/DMG） | 核心桌面功能 + 菜单/对话框 | 完整官方 + 社区插件生态 | 完整桌面能力 + Node 生态 |
-| **跨平台运行时（自 `v0.4.0`；当前 `v0.13.0`）** | **macOS、Windows、Linux**（三平台均在 CI 中以真实窗口验证，`CGO_ENABLED=0`） | 成熟（macOS、Windows、Linux） | 成熟（macOS、Windows、Linux、iOS、Android） | 成熟（macOS、Windows、Linux） |
+| **桌面端与插件兼容度（自 `v0.4.0`；当前 `v0.13.1`）** | **桌面功能**（按窗口/来源 `IPCPolicy` + `DisableIPC`、自动 CSP、三平台 `OnNavigation`/`UserAgent`/`OnPageLoad`/`OnDownload`、跨窗口 `event.emit()`、`opener`、`tray`、`menu` 勾选状态、`vibrancy`、全局快捷键、`autostart`、`window-state`、`deep-link`、`updater`、`fs` 文件监听、`sql`、`os`、真实三平台 `clipboard`/`shell`/`notification`、`single-instance`、`ipc.Channel`、Hardened Runtime/公证/DMG） | 核心桌面功能 + 菜单/对话框 | 完整官方 + 社区插件生态 | 完整桌面能力 + Node 生态 |
+| **跨平台运行时（自 `v0.4.0`；当前 `v0.13.1`）** | **macOS、Windows、Linux**（三平台均在 CI 中以真实窗口验证，`CGO_ENABLED=0`） | 成熟（macOS、Windows、Linux） | 成熟（macOS、Windows、Linux、iOS、Android） | 成熟（macOS、Windows、Linux） |
 
-> **坦诚的权衡：** Rust Tauri v2 与 Wails v2 拥有多年的生产环境验证、更庞大的第三方插件生态，且 Tauri v2 原生支持 iOS 与 Android 移动端。Gouri `v0.13.0`（自 `v0.4.0` 起实现桌面功能对等）提供经 CI 验证的 macOS（`WKWebView`）、Windows（`WebView2`）与 Linux（`WebKitGTK 4.1`）`CGO_ENABLED=0` 后端，内置按窗口/按来源 IPC 能力隔离、三平台 WebView 钩子、Tauri v2 桌面插件，且构建期无需任何 C/C++ 工具链。如果你追求零 CGO 编译、亚秒级编译/验证反馈、多并行 Agent worktree 共享同一份 `GOCACHE`，或希望以纯 Go 平滑替代 Rust Tauri v2 桌面后端，Gouri 会是理想选择。
+> **坦诚的权衡：** Rust Tauri v2 与 Wails v2 拥有多年的生产环境验证、更庞大的第三方插件生态，且 Tauri v2 原生支持 iOS 与 Android 移动端。Gouri `v0.13.1`（自 `v0.4.0` 起实现桌面功能对等）提供经 CI 验证的 macOS（`WKWebView`）、Windows（`WebView2`）与 Linux（`WebKitGTK 4.1`）`CGO_ENABLED=0` 后端，内置按窗口/按来源 IPC 能力隔离、三平台 WebView 钩子、Tauri v2 桌面插件，且构建期无需任何 C/C++ 工具链。如果你追求零 CGO 编译、亚秒级编译/验证反馈、多并行 Agent worktree 共享同一份 `GOCACHE`，或希望以纯 Go 平滑替代 Rust Tauri v2 桌面后端，Gouri 会是理想选择。
 
-### 新特性与 Tauri v2 桌面兼容性（自 `v0.4.0`；当前发布 `v0.13.0`，全部 `CGO_ENABLED=0`）
+### 新特性与 Tauri v2 桌面兼容性（自 `v0.4.0`；当前发布 `v0.13.1`，全部 `CGO_ENABLED=0`）
 
 所有内置桌面原语均以 `CGO_ENABLED=0` 编译，并提供匹配的 `@gouri-apps/tauri-compat` JS/TS 绑定（迁移项目 `src/` 0 改动）：
 
-- **`v0.13.0` 的 Tauri 迁移**保留原有前端，默认引用源项目的配置。将命令实现移植到 Go 时，可以保留已支持的启动、窗口、托盘和插件行为。详见[兼容范围](docs/tauri-compatibility.md)。
+- **`v0.13.1` 的 Tauri 迁移**保留原有前端，默认引用源项目的配置。将命令实现移植到 Go 时，可以保留已支持的启动、窗口、托盘和插件行为。详见[兼容范围](docs/tauri-compatibility.md)。
 - **`v0.8.0` 安装包** — `gouri build` 支持 RPM，使用 Tauri 的 NSIS 和 WiX 模板，并在 AppImage 中打包 GTK 3 和 WebKitGTK。
 - **从 Rust 代码移植到 Go 的 24 个 Tauri 官方插件（自 `v0.7.0`）：** autostart, cli, clipboard-manager, deep-link, dialog, fs, global-shortcut, http, localhost, log, notification, opener, os, persisted-scope, positioner, process, shell, single-instance, sql, store, updater, upload, websocket, window-state。页面继续使用原来的 `@tauri-apps/plugin-*` 包；应用通过 `gourirt.WithTauriPlugins` 逐个添加插件，`gouri migrate` 会自动写入这一行。暂不支持 Stronghold。开发分支在 SQLite 的基础上增加了可选的 MySQL 和 PostgreSQL 驱动。参见 [`docs/tauri-compatibility.md`](docs/tauri-compatibility.md)。
 - **按窗口 / 按来源 IPC 能力边界（`DisableIPC` + `IPCPolicy`）与自动 CSP：** 通过 `WindowOptions.DisableIPC` 与默认拒绝的 `IPCPolicy`（`DisableIPCWindows`、`CapabilityRule` 匹配 `Windows`、`AllowedOrigins`、`AllowedCommands`、`DeniedCommands`、`DefaultDeny`）隔离外部或不受信任的窗口，在 WebView 桥接脚本注入与 `Router` 分发两层同时强制校验；并在 `gouri://` 资源响应上依据 `app.security.csp` 自动下发 `Content-Security-Policy` 响应头。
@@ -151,7 +151,7 @@ brew install choism4/tap/gouri
 curl -fsSL https://raw.githubusercontent.com/choism4/gouri/main/scripts/install.sh | sh
 
 # 或在 macOS、Windows、Linux 上通过 Go 直接零 CGO 安装
-CGO_ENABLED=0 go install github.com/choism4/gouri/cmd/gouri@v0.13.0
+CGO_ENABLED=0 go install github.com/choism4/gouri/cmd/gouri@v0.13.1
 ```
 
 也可以直接克隆仓库本地运行：
@@ -296,7 +296,7 @@ gouri/
 └── scripts/                      # gate1.sh、gate2.sh、gate3.sh、install.sh、benchmark/run.sh
 ```
 
-| 目标平台 | 编译（`CGO_ENABLED=0`） | 原生运行时（自 `v0.4.0`；当前 `v0.13.0`） |
+| 目标平台 | 编译（`CGO_ENABLED=0`） | 原生运行时（自 `v0.4.0`；当前 `v0.13.1`） |
 | --- | --- | --- |
 | macOS（`arm64` Apple Silicon） | 已验证（`6.81 s` 全新 / `0.65 s` 增量） | **CI 已验证**（`AppKit` + `WKWebView` via `purego`） |
 | Windows（`amd64`、`arm64`） | 已验证（无需 MSVC/MinGW） | **CI 已验证**（`amd64`；`Win32` + `WebView2 158` via 纯 Go `syscall` COM；`0.80 s` 冒烟测试） |
