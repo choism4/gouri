@@ -89,7 +89,7 @@
             "name": "Which desktop framework ships the smallest minimal binary?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Rust Tauri v2 ships the smallest minimal starter binaries (3-6 MiB) and Brotli-compresses large embedded frontends (for example, ApiArk Rust is 21.7 MB vs Gouri 48.4 MB with uncompressed go:embed). Gouri's stripped starter macOS .app is 18.57 MiB (examples/smoke-app, v0.6.0, measured 2026-12-26), and on heavy Rust crate graphs like OpenPencil Gouri is smaller (8.11 MiB vs 12.65 MiB)."
+              "text": "Rust Tauri v2 ships smaller starter binaries (11.06 MiB stripped binary vs Gouri 20.57 MiB .app, measured 2026-12-31 at commit 46f8d8838) and Brotli-compresses large embedded frontends (for example, ApiArk Rust is 21.7 MB vs Gouri 48.4 MB with uncompressed go:embed on v0.4.0). On heavy Rust crate graphs like OpenPencil (v0.4.0), Gouri is smaller (8.11 MiB vs 12.65 MiB)."
             }
           },
           {
@@ -152,7 +152,7 @@
       <section class="tldr-box" aria-label="Direct Answer">
         <div class="tldr-label">TL;DR &middot; Direct Answer Across 4 Footprint Layers</div>
         <p><strong>Lightest build toolchain &amp; multi-branch disk cache: Gouri (Pure Go, <code>CGO_ENABLED=0</code>).</strong> Requires only Go 1.25+ and <code>1</code> external core dependency (<code>ebitengine/purego</code>)&mdash;zero Xcode, MSVC, MinGW, gcc, or Rust. Twenty parallel git worktrees share one lock-free <code>185 MB</code> <code>GOCACHE</code> instead of <code>74 GB</code> of Rust <code>target/</code> directories (756-command desktop app, Apple M4 Pro; public showcases range <code>137.5&ndash;256.1 MiB</code> vs <code>77.6&ndash;148 GiB</code>).</p>
-        <p><strong>Smallest minimal binary &amp; idle host RSS: Rust Tauri v2.</strong> Minimal Tauri v2 apps ship at <code>3&ndash;6 MiB</code> (vs Gouri's <code>18.57 MiB</code> starter <code>.app</code>, <code>v0.6.0, measured 2026-12-26</code>), compress heavy embedded UIs with Brotli (ApiArk Rust <code>21.7 MB</code> vs Gouri <code>48.4 MB</code> uncompressed <code>go:embed</code>), and idle at <code>8&ndash;20 MiB</code> host RSS before WebKit maps windows.</p>
+        <p><strong>Smallest starter binary &amp; idle host RSS: Rust Tauri v2.</strong> Measured side by side on <code>2026-12-31</code> (commit <code>46f8d8838</code>), the stripped Tauri v2 starter binary is <code>11.06 MiB</code> vs Gouri's <code>20.57 MiB</code> starter <code>.app</code>. Tauri also compresses heavy embedded UIs with Brotli (ApiArk Rust <code>21.7 MB</code> vs Gouri <code>48.4 MB</code> uncompressed <code>go:embed</code>, <code>v0.4.0</code>) and idles at <code>8&ndash;20 MiB</code> host RSS before WebKit maps windows (public reference range).</p>
       </section>
 
       <h2>Four Weight Dimensions Compared Honestly</h2>
@@ -188,8 +188,8 @@
             <tr>
               <td><strong>3. Shipped starter binary</strong></td>
               <td><strong>Rust Tauri v2</strong></td>
-              <td class="highlight"><code>18.57 MiB</code> stripped macOS <code>.app</code> (uncompressed <code>go:embed</code>)</td>
-              <td><span class="num-rust">3&ndash;6 MiB</span> minimal (Brotli asset compression)</td>
+              <td class="highlight"><code>20.57 MiB</code> stripped macOS <code>.app</code> (uncompressed <code>go:embed</code>)</td>
+              <td><span class="num-rust">11.06 MiB</span> stripped binary (<code>tauri-plugin-fs</code>)</td>
               <td><code>8&ndash;15 MiB</code> (ref. range)</td>
               <td><code>120&ndash;200+ MiB</code> (bundled Chromium + Node.js)</td>
             </tr>
@@ -204,7 +204,7 @@
           </tbody>
         </table>
       </div>
-      <p class="provenance-caption">Provenance: 756-command desktop app cache (185 MB vs 74 GB) measured on Apple M4 Pro (12-core). Starter metrics (examples/smoke-app: 18.57 MiB stripped macOS .app with v0.6.0, 115.03 MiB host RSS after WKWebView boots &amp; transfers 1 MiB) are v0.1.0-bootstrap, measured 2026-12-06, pending re-measurement. Wails and Electron rows use public reference ranges.</p>
+      <p class="provenance-caption">Provenance: Private 756-command desktop app cache (185 MB vs 74 GB, calculated ~3.7 GB x 20) is an older measurement on Apple M4 Pro (12-core). Starter binary sizes (Gouri 20.57 MiB .app vs Tauri 11.06 MiB stripped binary) and starter cache (290.95 MiB vs 16.26 GiB calculated, 57x) were measured on 2026-12-31 at Gouri commit 46f8d8838. Starter host RSS (115.03 MiB after WKWebView boots &amp; transfers 1 MiB) is from v0.1.0-bootstrap, measured 2026-12-06 (to be measured again in CI). Wails and Electron rows use public reference ranges.</p>
 
       <h2>Layer 1: Zero-Cgo Build Toolchain Weight</h2>
       <p>Most &ldquo;lightweight&rdquo; desktop frameworks shrink the end-user download while imposing multi-gigabyte build toolchains on every developer laptop and CI runner. Rust Tauri v2 needs Cargo, <code>rustc</code>, platform C linkers, and hundreds of crates; Wails v2 needs Cgo plus Xcode on macOS, <code>libwebkit2gtk-dev</code> and <code>gcc</code> on Linux, or MinGW/MSVC on Windows.</p>
@@ -275,7 +275,7 @@
       <h2>Layer 3: Shipped Binary Size (Honest Tradeoffs)</h2>
       <p>Binary size depends on the balance between compiled backend code and embedded frontend assets:</p>
       <ul>
-        <li><strong>Minimal starter apps:</strong> Rust Tauri v2 ships around <strong>3&ndash;6 MiB</strong>, whereas Gouri's stripped macOS starter <code>.app</code> (<code>examples/smoke-app</code>, <code>v0.6.0, measured 2026-12-26</code>) is <strong>18.57 MiB</strong> because Go bundles its runtime, GC, reflection tables, and the translated window code of Tauri. Wails v2 lands around <code>8&ndash;15 MiB</code> (reference), and Electron starts at <code>120&ndash;200+ MiB</code> (reference).</li>
+        <li><strong>Starter apps:</strong> Measured side by side on <code>2026-12-31</code> (commit <code>46f8d8838</code>), the stripped Tauri v2 starter binary is <strong>11.06 MiB</strong>, whereas Gouri's stripped macOS starter <code>.app</code> (<code>examples/smoke-app</code>) is <strong>20.57 MiB</strong> (<code>1.86&times;</code> larger) because Go bundles its runtime, GC, reflection tables, and the translated window code from <code>v0.6.0</code>. Wails v2 lands around <code>8&ndash;15 MiB</code> (reference), and Electron starts at <code>120&ndash;200+ MiB</code> (reference).</li>
         <li><strong>Heavy embedded JS bundles (Brotli vs <code>go:embed</code>):</strong> On <strong>ApiArk</strong> (React 19 + Monaco Editor), Rust Tauri v2 Brotli-compresses embedded assets to ship a <strong>21.7 MB</strong> executable, whereas Gouri currently embeds assets uncompressed via <code>go:embed</code>, yielding a <strong>48.4 MB</strong> executable.</li>
         <li><strong>Heavy Rust crate graphs:</strong> On <strong>OpenPencil</strong> (small frontend assets, large Rust dependency graph), Gouri's stripped binary is <strong>8.11 MiB</strong> versus Rust Tauri's <strong>12.65 MiB</strong> (<code>1.56&times;</code> smaller). On <strong>CC Switch</strong> (Rung 2 Hybrid), combined release artifacts are <strong>44 MB</strong> (<code>17 MB</code> Go + <code>27 MB</code> <code>cdylib</code>) versus <strong>49 MB</strong> Rust.</li>
       </ul>

@@ -75,10 +75,10 @@
           },
           {
             "@type": "Question",
-            "name": "How does Gouri reduce 20-worktree build caches from 74 GB to 185 MB?",
+            "name": "How does Gouri reduce 20-worktree build caches?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "On a 756-command desktop app measured on Apple M4 Pro, 20 parallel Rust Tauri git worktrees duplicate ~3.7 GB target/ directories (74 GB total), whereas Go's content-addressed GOCACHE is shared lock-free across all 20 worktrees (185 MB). Per-app showcase footprints vary by dependency graph, ranging from 137.5 MiB to 256.1 MiB on Gouri vs 77.6 GiB to 148 GiB on Rust Tauri."
+              "text": "On a private 756-command desktop app, 20 parallel Rust Tauri worktrees take 74 GB (about 3.7 GB x 20, calculated) vs one 185 MB shared GOCACHE (400x). On the reproducible starter pair measured 2026-12-31 on Apple M4 Pro (Gouri 46f8d8838 vs Tauri 2.12.7), 20 git worktrees share one 290.95 MiB GOCACHE vs 16.26 GiB calculated per-worktree Tauri target/ (0.813 GiB x 20, 57x)."
             }
           },
           {
@@ -94,7 +94,7 @@
             "name": "Where do Rust Tauri v2 and Wails still win over Gouri?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Rust Tauri v2 wins on iOS and Android mobile targets, 3-6 MiB minimal binaries and Brotli-compressed embedded assets (for example, ApiArk Rust is 21.7 MB vs Gouri 48.4 MB with uncompressed go:embed), lower pre-WebKit idle host RSS (8-20 MiB vs 115.03 MiB macOS starter host RSS after WKWebView boots), and zero-GC CPU or DSP loops. Both Tauri v2 and Wails v2 also have years of production mileage and larger third-party ecosystems."
+              "text": "Rust Tauri v2 wins on iOS and Android mobile targets, smaller starter binaries (11.06 MiB stripped binary vs Gouri 20.57 MiB .app, measured 2026-12-31), lower idle host RSS (8-20 MiB public reference range vs 115.03 MiB on Gouri v0.1.0-bootstrap, 2026-12-06; to be measured again in CI), zero-GC CPU/DSP loops, and ecosystem maturity (alongside Wails v2)."
             }
           },
           {
@@ -1462,7 +1462,7 @@
           </div>
           <h1>Ship desktop apps in Pure Go, <span class="accent">not target/.</span></h1>
           <p class="hero-sub">
-            Zero Cgo (<code>CGO_ENABLED=0</code>), one shared 185 MB <code>GOCACHE</code> across 20 parallel worktrees (756-command desktop app, Apple M4 Pro), per-window IPC capabilities, raw <code>gouri://</code> binary streaming, and sub-second WebView <code>--smoke-test</code>.
+            Zero Cgo (<code>CGO_ENABLED=0</code>), one shared <code>185 MB</code> <code>GOCACHE</code> across 20 worktrees on a private 756-command app (vs <code>74 GB</code>, <code>400&times;</code>) and <code>290.95 MiB</code> vs <code>16.26 GiB</code> calculated on the starter pair (<code>57&times;</code>, <code>2026-12-31</code>), per-window IPC capabilities, and raw <code>gouri://</code> binary streaming.
           </p>
 
           <div class="install-box" aria-label="Install Gouri">
@@ -1515,7 +1515,7 @@
               <line x1="16" y1="174" x2="404" y2="174" stroke="#D4D4D8" stroke-width="1.5"/>
 
               <!-- Rust Tauri bar (animated height) -->
-              <text id="rust-bar-val" x="96" y="30" text-anchor="middle" font-family="'SF Mono', monospace" font-size="16" font-weight="800" fill="#52525B">74.0 GB</text>
+              <text id="rust-bar-val" x="96" y="30" text-anchor="middle" font-family="'SF Mono', monospace" font-size="16" font-weight="800" fill="#52525B">16.3 GiB</text>
               <rect id="rust-bar-rect" x="56" y="42" width="80" height="132" rx="7" fill="#D97757"/>
 
               <!-- Curved plunge arrow (tracks top of Rust bar) -->
@@ -1523,11 +1523,11 @@
               <polygon id="plunge-head" points="266,141 251,134 265,125" fill="#111113"/>
 
               <!-- Live Multiplier Callout -->
-              <text id="cache-mult" x="324" y="64" text-anchor="middle" font-family="'SF Mono', monospace" font-size="28" font-weight="800" fill="#111113" letter-spacing="-1">400&times;</text>
-              <text x="324" y="84" text-anchor="middle" font-family="-apple-system, sans-serif" font-size="14" font-weight="700" fill="#0284C7">smaller</text>
+              <text id="cache-mult" x="324" y="64" text-anchor="middle" font-family="'SF Mono', monospace" font-size="28" font-weight="800" fill="#111113" letter-spacing="-1">57&times;</text>
+              <text id="mult-sub" x="324" y="84" text-anchor="middle" font-family="-apple-system, sans-serif" font-size="14" font-weight="700" fill="#0284C7">smaller (calc)</text>
 
               <!-- Gouri flat bar -->
-              <text x="324" y="154" text-anchor="middle" font-family="'SF Mono', monospace" font-size="18" font-weight="800" fill="#0284C7">185 MB</text>
+              <text x="324" y="154" text-anchor="middle" font-family="'SF Mono', monospace" font-size="18" font-weight="800" fill="#0284C7">291 MiB</text>
               <rect x="284" y="166" width="80" height="8" rx="4" fill="#0284C7"/>
 
               <!-- X Labels -->
@@ -1539,18 +1539,18 @@
           <div class="calc-kpis">
             <div class="kpi">
               <div class="kpi-label">Disk saved</div>
-              <div class="kpi-val" id="disk-saved-val">73.8 GB</div>
-              <div class="kpi-cmp" id="disk-saved-sub">at 20 worktrees</div>
+              <div class="kpi-val" id="disk-saved-val">16.0 GiB</div>
+              <div class="kpi-cmp" id="disk-saved-sub">at 20 worktrees (calc)</div>
             </div>
             <div class="kpi">
-              <div class="kpi-label">Clean build (756-cmd)</div>
-              <div class="kpi-val">4.60 s</div>
-              <div class="kpi-cmp">vs 147–572 s Tauri</div>
+              <div class="kpi-label">Clean build (starter)</div>
+              <div class="kpi-val">6.81 s</div>
+              <div class="kpi-cmp">vs 42.25 s Tauri</div>
             </div>
             <div class="kpi">
               <div class="kpi-label">Dev reload (1-line)</div>
-              <div class="kpi-val">0.24s &middot; 1.44s</div>
-              <div class="kpi-cmp">starter / 756-cmd</div>
+              <div class="kpi-val">0.65 s</div>
+              <div class="kpi-cmp">vs 13.50 s Tauri</div>
             </div>
           </div>
         </aside>
@@ -1575,16 +1575,16 @@
           </div>
           <div class="proof-metrics">
             <div class="stat-tile">
-              <div class="stat-num">0.240 s</div>
-              <div class="stat-desc">Starter incremental rebuild on warm <code>GOCACHE</code> (<code>examples/smoke-app</code>, <code>v0.1.0-bootstrap</code>, measured 2026-12-06, pending re-measurement; <code>1.44 s</code> on 756-cmd app)</div>
+              <div class="stat-num">0.65 s</div>
+              <div class="stat-desc">Starter incremental rebuild on warm <code>GOCACHE</code> (measured <code>2026-12-31</code>; Tauri <code>13.50 s</code> release)</div>
             </div>
             <div class="stat-tile">
               <div class="stat-num">0.631 s</div>
-              <div class="stat-desc">Live <code>WKWebView</code> compile + JSON + 1 MiB binary <code>gouri://</code> smoke pass (<code>examples/smoke-app</code>, <code>v0.1.0-bootstrap</code>, measured 2026-12-06, pending re-measurement; <code>0.80 s</code> Windows <code>WebView2</code>)</div>
+              <div class="stat-desc">Live <code>WKWebView</code> smoke pass (<code>v0.1.0-bootstrap</code>, <code>2026-12-06</code>, not re-measured; <code>0.80 s</code> Windows <code>WebView2</code>)</div>
             </div>
             <div class="stat-tile">
-              <div class="stat-num">1 module</div>
-              <div class="stat-desc">Gouri runtime core: Go stdlib + <code>ebitengine/purego</code> — zero Xcode, MSVC, MinGW, or gcc</div>
+              <div class="stat-num">20.57 MiB</div>
+              <div class="stat-desc">Gouri starter <code>.app</code> vs Tauri <code>11.06 MiB</code> stripped binary (Tauri is smaller; measured <code>2026-12-31</code>)</div>
             </div>
           </div>
         </div>
@@ -1873,7 +1873,7 @@
         </div>
 
         <div class="showcase-v040-note">
-          <strong>Provenance &amp; Honest Tradeoffs:</strong> All 4 showcases above are upgraded to Gouri <code>v0.4.0</code> with 3-OS <code>CGO_ENABLED=0</code> compilation and per-window capability boundaries verified on Apple M4 Pro (12-core). Per-app shared <code>GOCACHE</code> footprints vary by codebase (<code>137.5&ndash;256.1 MiB</code> vs <code>185 MB</code> on the 756-command desktop app). <strong>Where Rust Tauri v2 &amp; Wails win today:</strong> iOS/Android mobile support (Tauri v2), years of third-party plugin ecosystem maturity, <code>3&ndash;6 MiB</code> minimal binaries and Brotli-compressed embedded assets (e.g., ApiArk Rust <code>21.7 MB</code> vs Gouri <code>48.4 MB</code>), lower pre-WebKit idle host RSS (<code>8&ndash;20 MiB</code> vs <code>115.03 MiB</code> macOS starter host RSS after <code>WKWebView</code> boots), and zero-GC CPU/DSP loops. See <a href="compare/tauri/" style="color: var(--go-blue); text-decoration: underline;">Gouri vs Rust Tauri v2</a> for the full comparison.
+          <strong>Provenance &amp; Honest Tradeoffs:</strong> Showcase figures above were measured on <code>v0.4.0</code>; the showcase repositories use <code>v0.5.0</code>. Starter pair measured <code>2026-12-31</code> on Apple M4 Pro at Gouri <code>46f8d8838</code> vs Tauri <code>2.12.7</code> (<code>tauri-plugin-fs =2.7.1</code>, release). <strong>Where Rust Tauri v2 &amp; Wails win today:</strong> iOS/Android mobile support (Tauri v2), larger third-party ecosystems, smaller starter binaries (<code>11.06 MiB</code> Tauri vs <code>20.57 MiB</code> Gouri <code>.app</code>), lower idle host RSS (<code>8&ndash;20 MiB</code> reference vs <code>115.03 MiB</code> on <code>v0.1.0-bootstrap</code>, <code>2026-12-06</code>; to be measured again in CI), and zero-GC CPU/DSP loops. See <a href="compare/tauri/" style="color: var(--go-blue); text-decoration: underline;">Gouri vs Rust Tauri v2</a>.
         </div>
       </div>
     </section>
@@ -1890,7 +1890,7 @@
             <span class="os-tag">darwin / arm64 &middot; amd64</span>
             <h3>macOS WKWebView</h3>
             <p>Calls Cocoa, <code>AppKit</code>, <code>WKWebView</code>, and GCD directly via <code>ebitengine/purego</code> with <code>WKURLSchemeHandler</code>, Hardened Runtime signing, notarization, and DMG packaging.</p>
-            <div class="os-meta">18.57 MiB .app (v0.6.0) &middot; 0.631 s smoke (v0.1.0-bootstrap, 2026-12-06)</div>
+            <div class="os-meta">20.57 MiB .app (2026-12-31) &middot; 0.631 s smoke (v0.1.0-bootstrap, 2026-12-06)</div>
           </article>
 
           <article class="os-card">
@@ -1986,7 +1986,7 @@
           <a class="hub-card" href="compare/electron/">
             <span class="hub-tag">Compare</span>
             <h3>Gouri vs Electron</h3>
-            <p>OS native WebViews vs bundled Chromium + Node.js, <code>18.57 MiB</code> vs <code>120&ndash;200+ MiB</code> bundles, and browser parity.</p>
+            <p>OS native WebViews vs bundled Chromium + Node.js, <code>20.57 MiB</code> vs <code>120&ndash;200+ MiB</code> bundles, and browser parity.</p>
           </a>
           <a class="hub-card" href="migrate-from-tauri/">
             <span class="hub-tag">How-To Guide</span>
@@ -2031,9 +2031,9 @@
             </div>
           </details>
           <details class="faq-home-item">
-            <summary>How does Gouri reduce 20-worktree build caches from 74 GB to 185 MB?</summary>
+            <summary>How does Gouri reduce 20-worktree build caches?</summary>
             <div class="faq-home-body">
-              <p>On a 756-command desktop app measured on Apple M4 Pro, 20 parallel Rust Tauri git worktrees duplicate <code>~3.7 GB</code> <code>target/</code> directories (<code>74 GB</code> total), whereas Go's content-addressed <code>GOCACHE</code> is shared lock-free across all 20 worktrees (<code>185 MB</code>). Per-app showcase footprints vary by dependency graph, ranging from <code>137.5 MiB</code> to <code>256.1 MiB</code> on Gouri vs <code>77.6 GiB</code> to <code>148 GiB</code> on Rust Tauri.</p>
+              <p>On a private 756-command desktop app, 20 parallel Rust Tauri worktrees take <code>74 GB</code> (<code>~3.7 GB &times; 20</code>, calculated) vs one <code>185 MB</code> shared <code>GOCACHE</code> (<code>400&times;</code>). On the reproducible starter pair (<code>2026-12-31</code>, Apple M4 Pro, Gouri <code>46f8d8838</code> vs Tauri <code>2.12.7</code>), 20 git worktrees share one <code>290.95 MiB</code> <code>GOCACHE</code> vs <code>16.26 GiB</code> calculated per-worktree Tauri <code>target/</code> (<code>0.813 GiB &times; 20</code>, <code>57&times;</code>).</p>
             </div>
           </details>
           <details class="faq-home-item">
@@ -2045,7 +2045,7 @@
           <details class="faq-home-item">
             <summary>Where do Rust Tauri v2 and Wails still win over Gouri?</summary>
             <div class="faq-home-body">
-              <p>Rust Tauri v2 wins on iOS and Android mobile targets, <code>3&ndash;6 MiB</code> minimal binaries and Brotli-compressed embedded assets (for example, ApiArk Rust is <code>21.7 MB</code> vs Gouri <code>48.4 MB</code> with uncompressed <code>go:embed</code>), lower pre-WebKit idle host RSS (<code>8&ndash;20 MiB</code> vs <code>115.03 MiB</code> macOS starter host RSS after <code>WKWebView</code> boots), and zero-GC CPU or DSP loops. Both Tauri v2 and Wails v2 also have years of production mileage and larger third-party ecosystems.</p>
+              <p>Rust Tauri v2 wins on iOS and Android mobile targets, smaller starter binaries (<code>11.06 MiB</code> stripped binary vs Gouri <code>20.57 MiB</code> <code>.app</code>, measured <code>2026-12-31</code>), lower idle host RSS (<code>8&ndash;20 MiB</code> public reference range vs <code>115.03 MiB</code> on <code>v0.1.0-bootstrap</code>, <code>2026-12-06</code>; to be measured again in CI), zero-GC CPU/DSP loops, and ecosystem maturity (alongside Wails v2).</p>
             </div>
           </details>
           <details class="faq-home-item">
@@ -2155,17 +2155,17 @@
 
       function updateCalc(n) {
         var count = Math.max(1, Math.min(20, parseInt(n, 10) || 1));
-        var rustGB = count * 3.7;
-        var gouriGB = 0.185;
-        var ratio = Math.round(rustGB / gouriGB);
-        var savedGB = Math.max(0, rustGB - gouriGB);
+        var rustGiB = count * 0.812889;
+        var gouriGiB = 0.284134;
+        var ratio = (rustGiB / gouriGiB);
+        var savedGiB = Math.max(0, rustGiB - gouriGiB);
 
         badge.textContent = count + (count === 1 ? " worktree" : " worktrees");
-        rustBarVal.textContent = rustGB.toFixed(1) + " GB";
+        rustBarVal.textContent = rustGiB.toFixed(1) + " GiB";
         rustXLabel.textContent = "Rust Tauri (" + count + "\u00d7 target/)";
-        multEl.textContent = ratio + "\u00d7";
-        savedEl.textContent = savedGB.toFixed(1) + " GB";
-        savedSub.textContent = "at " + count + (count === 1 ? " worktree" : " worktrees");
+        multEl.textContent = (ratio < 10 ? ratio.toFixed(1) : Math.round(ratio)) + "\u00d7";
+        savedEl.textContent = savedGiB.toFixed(1) + " GiB";
+        savedSub.textContent = "at " + count + (count === 1 ? " worktree" : " worktrees (calc)");
 
         var baseLineY = 174;
         var maxH = 132;

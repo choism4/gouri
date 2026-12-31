@@ -1,0 +1,52 @@
+name: Benchmark runtime (memory and startup)
+
+on:
+  workflow_dispatch:
+    inputs:
+      runs:
+        description: 'Alternating runs per runtime'
+        type: string
+        default: '3'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bench-runtime-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  measure-macos:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+          cache: false
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build Gouri starter (release, CGO_ENABLED=0)
+        env:
+          CGO_ENABLED: '0'
+        run: |
+          go build -trimpath -ldflags="-s -w" -o "$RUNNER_TEMP/gouri-smoke" ./examples/smoke-app
+      - name: Build Tauri starter (release)
+        working-directory: benchmarks/repro/tauri-starter
+        run: |
+          cargo build --release --locked
+          cp target/release/tauri-starter "$RUNNER_TEMP/tauri-starter"
+      - name: Measure startup and host + WebKit memory
+        run: |
+          python3 benchmarks/repro/runtime-mem-startup.py \
+            --gouri-bin "$RUNNER_TEMP/gouri-smoke" \
+            --tauri-bin "$RUNNER_TEMP/tauri-starter" \
+            --runs "${{ inputs.runs || '3' }}" \
+            --settle-s 3 \
+            --out-json "$RUNNER_TEMP/runtime_mem_startup.json"
+          cat "$RUNNER_TEMP/runtime_mem_startup.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bench-runtime-macos
+          path: ${{ runner.temp }}/runtime_mem_startup.json
