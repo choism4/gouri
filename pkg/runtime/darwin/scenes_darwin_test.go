@@ -19,7 +19,7 @@ import (
 )
 
 func TestMain(m *testing.M) {
-	scenes.Main(m, map[string]func() error{"Terminate": terminate, "ReservedScheme": reservedScheme, "MediaPrompt": mediaPrompt})
+	scenes.Main(m, map[string]func() error{"Terminate": terminate, "ReservedScheme": reservedScheme, "MediaPrompt": mediaPrompt, "IsolatedChild": isolatedChild})
 }
 
 // The workflows look for the next two by name.
@@ -138,3 +138,5 @@ func mediaPrompt() error {
 		return nil
 	})
 }
+
+func TestIsolatedChild(t *testing.T) { scenes.Run(t, "IsolatedChild") }
