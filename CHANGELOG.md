@@ -4,7 +4,7 @@ All notable changes to Gouri are documented in this file.
 
 ## [Unreleased]
 
-## [v0.13.2] - 2027-01-01
+## [v0.13.2] - 2026-12-31
 
 ### Added
 
