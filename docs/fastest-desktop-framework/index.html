@@ -81,7 +81,7 @@
             "name": "What is the fastest desktop app framework for edit-compile-test loops?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "For build, live WebView verification, and cross-compile loops, Gouri (Pure Go with CGO_ENABLED=0) is fastest in measured Apple M4 Pro benchmarks: 0.65 s starter incremental rebuild vs 13.50 s Tauri (measured 2026-12-31, commit 46f8d8838), 1.44 s vs 44-53 s incremental rebuild on a private 756-command desktop app (older measurement), and from v0.1.0-bootstrap (2026-12-06, not re-measured): 0.631 s live WKWebView --smoke-test (0.80 s on Windows WebView2 158) and 93.8 ms linux/amd64 or 96.8 ms windows/amd64 cross-compiles."
+              "text": "For build, live WebView verification, and cross-compile loops, Gouri (Pure Go with CGO_ENABLED=0) is fastest in measured GitHub Actions macos-15 benchmarks (run 52966929181, Apple M1 VM, 3 cores, 7 GiB RAM, clean CARGO_HOME, 2026-12-31): 1.31 s starter incremental rebuild vs 37.52 s Tauri, 1.44 s vs 44-53 s incremental rebuild on a private 756-command desktop app (older measurement), and from v0.1.0-bootstrap (2026-12-06, not re-measured): 0.631 s live WKWebView --smoke-test (0.80 s on Windows WebView2 158) and 93.8 ms linux/amd64 or 96.8 ms windows/amd64 cross-compiles."
             }
           },
           {
@@ -151,7 +151,7 @@
     <div class="container">
       <section class="tldr-box" aria-label="Direct Answer">
         <div class="tldr-label">TL;DR &middot; Direct Answer Across 4 Axes</div>
-        <p><strong>Fastest build, test, and cross-compile loop: Gouri (Pure Go, <code>CGO_ENABLED=0</code>).</strong> On Apple M4 Pro (12-core, measured <code>2026-12-31</code> at commit <code>46f8d8838</code>), Gouri compiles a starter 1-line edit in <code>0.65 s</code> vs <code>13.50 s</code> for Tauri. From <code>v0.1.0-bootstrap</code> (<code>2026-12-06</code>, not re-measured), a live <code>WKWebView</code> <code>--smoke-test</code> runs in <code>0.631 s</code> (<code>0.80 s</code> on Windows <code>WebView2 158</code>), and cross-compiles run in <code>93.8 ms</code> (<code>linux/amd64</code>) and <code>96.8 ms</code> (<code>windows/amd64</code>). On a private 756-command desktop app (older measurement), 1-line incremental rebuilds drop from <code>44&ndash;53 s</code> in Rust Tauri v2 to <code>1.44 s</code>.</p>
+        <p><strong>Fastest build, test, and cross-compile loop: Gouri (Pure Go, <code>CGO_ENABLED=0</code>).</strong> On GitHub Actions <code>macos-15</code> (Apple M1 VM, 3 cores, 7 GiB RAM, run <code>52966929181</code>, clean <code>CARGO_HOME</code>, <code>2026-12-31</code>), Gouri compiles a starter 1-line edit in <code>1.31 s</code> vs <code>37.52 s</code> for Tauri. From <code>v0.1.0-bootstrap</code> (<code>2026-12-06</code>, not re-measured), a live <code>WKWebView</code> <code>--smoke-test</code> runs in <code>0.631 s</code> (<code>0.80 s</code> on Windows <code>WebView2 158</code>), and cross-compiles run in <code>93.8 ms</code> (<code>linux/amd64</code>) and <code>96.8 ms</code> (<code>windows/amd64</code>). On a private 756-command desktop app (older measurement), 1-line incremental rebuilds drop from <code>44&ndash;53 s</code> in Rust Tauri v2 to <code>1.44 s</code>.</p>
         <p><strong>Fastest zero-GC compute &amp; lower memory: Rust Tauri v2.</strong> When your desktop backend runs tight CPU, DSP, or codec hot loops without GC pauses, Rust/LLVM typically leads Go by <code>2&ndash;5&times;</code>. Tauri also uses less memory (<code>macos-15</code> CI run <code>52911817012</code>, <code>2026-12-31</code>, <code>gouri-starter</code> vs <code>tauri-starter</code>: <code>55.0 MiB</code> vs <code>65.98 MiB</code> app + WebKit footprint; <code>17.0 MiB</code> vs <code>26.5 MiB</code> app only; RSS <code>136.75 MiB</code> vs <code>158.58 MiB</code>) and supports iOS/Android mobile targets. Start-up to first ping on that VM is about the same, Gouri slightly slower on this machine (position 1: <code>1.28 s</code> vs <code>1.23 s</code>; position 2: <code>1.40 s</code> vs <code>1.35 s</code>).</p>
       </section>
 
@@ -171,8 +171,8 @@
             <tr>
               <td><strong>1. Clean &amp; 1-line incremental build</strong></td>
               <td><strong>Gouri</strong></td>
-              <td class="highlight"><span class="num-go">0.65 s</span> starter incr / <span class="num-go">1.44 s</span> 756-cmd incr; <span class="num-go">6.81 s</span> starter clean / <span class="num-go">4.60 s</span> 756-cmd clean</td>
-              <td><span class="num-rust">13.50 s</span> starter incr / <span class="num-rust">44&ndash;53 s</span> 756-cmd incr; <span class="num-rust">42.25 s</span> starter clean / <span class="num-rust">147&ndash;572 s</span> 756-cmd clean</td>
+              <td class="highlight"><span class="num-go">1.31 s</span> starter incr / <span class="num-go">1.44 s</span> 756-cmd incr; <span class="num-go">27.20 s</span> starter clean / <span class="num-go">4.60 s</span> 756-cmd clean</td>
+              <td><span class="num-rust">37.52 s</span> starter incr / <span class="num-rust">44&ndash;53 s</span> 756-cmd incr; <span class="num-rust">154.26 s</span> starter clean / <span class="num-rust">147&ndash;572 s</span> 756-cmd clean</td>
               <td>Wails: <code>1&ndash;4 s</code> Cgo relink; Electron: <code>0.5&ndash;3 s</code> JS rebuild</td>
             </tr>
             <tr>
@@ -199,7 +199,7 @@
           </tbody>
         </table>
       </div>
-      <p class="provenance-caption">Provenance: Starter clean and incremental builds (examples/smoke-app vs tauri-starter: 6.81 s vs 42.25 s clean, 0.65 s vs 13.50 s incr) were measured on 2026-12-31 at Gouri commit 46f8d8838 (Apple M4 Pro 12-core, Go 1.26.0 CGO_ENABLED=0; clean builds were not measured under the same host load, see docs/benchmarks/methodology.md). Memory and start-up (benchmarks/repro/gouri-starter vs tauri-starter 2.12.7) were measured on GitHub Actions macos-15 (run 52911817012, 2026-12-31, v0.13.0 plus 26 later commits, Apple M1 VM, 3 cores, 7 GiB RAM, 10 valid alternating runs per side; memory footprint is what Activity Monitor shows; do not compare VM start-up times with another computer). Older starter metrics (0.631 s macOS --smoke-test, 93.8 ms linux/amd64, 96.8 ms windows/amd64) are from v0.1.0-bootstrap, measured 2026-12-06. Private 756-command desktop app (4.60 s clean, 1.44 s incr vs 147-572 s / 44-53 s) is an older measurement on Apple M4 Pro. Windows 0.80 s smoke test measured on real hardware (WebView2 158.0.4370.61).</p>
+      <p class="provenance-caption">Provenance: Starter clean and incremental builds (examples/smoke-app vs tauri-starter: 27.20 s vs 154.26 s clean, 1.31 s vs 37.52 s incr) were measured on GitHub Actions macos-15 (run 52966929181, 2026-12-31, Apple M1 VM, 3 cores, 7 GiB RAM, clean CARGO_HOME, 5 alternating runs, no wrapper or jobs limit; see docs/benchmarks/methodology.md). Memory and start-up (benchmarks/repro/gouri-starter vs tauri-starter 2.12.7) were measured on GitHub Actions macos-15 (run 52911817012, 2026-12-31, v0.13.0 plus 26 later commits, Apple M1 VM, 3 cores, 7 GiB RAM, 10 valid alternating runs per side; memory footprint is what Activity Monitor shows; do not compare VM start-up times with another computer). Older starter metrics (0.631 s macOS --smoke-test, 93.8 ms linux/amd64, 96.8 ms windows/amd64) are from v0.1.0-bootstrap, measured 2026-12-06. Private 756-command desktop app (4.60 s clean, 1.44 s incr vs 147-572 s / 44-53 s) is an older measurement on Apple M4 Pro. Windows 0.80 s smoke test measured on real hardware (WebView2 158.0.4370.61).</p>
 
       <h2>Axis 1: Clean &amp; 1-Line Incremental Build Speed</h2>
       <p>Developer velocity and AI coding-agent throughput live or die on how quickly a 1-line backend edit compiles and links. Rust's LLVM monomorphization pipeline excels at runtime optimization, but on real desktop apps with tens or hundreds of commands, clean releases regularly take <code>99&ndash;572 s</code> and large workspace incremental rebuilds reach <code>20&ndash;53 s</code>.</p>
@@ -226,9 +226,9 @@
               <td><strong>Starter (<code>examples/smoke-app</code>)</strong></td>
               <td><code>2026-12-31</code></td>
               <td>100% Pure Go</td>
-              <td><span class="num-rust">42.25 s</span> vs <span class="num-go">6.81 s</span></td>
-              <td><span class="num-rust">13.50 s</span> vs <span class="num-go">0.65 s</span></td>
-              <td><code>20.8&times;</code> incr; <code>.app</code> <code>20.57 MiB</code> vs <code>11.06 MiB</code> bin</td>
+              <td><span class="num-rust">154.26 s</span> vs <span class="num-go">27.20 s</span></td>
+              <td><span class="num-rust">37.52 s</span> vs <span class="num-go">1.31 s</span></td>
+              <td><code>28.7&times;</code> incr (<code>macos-15</code> CI); <code>.app</code> <code>20.57 MiB</code> vs <code>11.06 MiB</code> bin</td>
             </tr>
             <tr>
               <td><strong>OpenPencil</strong> (<code>10.4k&#9733;</code>, 57 cmds)</td>
@@ -304,7 +304,7 @@ CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build ./cmd/... ./pkg/...</code></pre
         <details class="faq-item" open>
           <summary>What is the fastest desktop app framework for edit-compile-test loops?</summary>
           <div class="faq-answer">
-            <p>In measured Apple M4 Pro benchmarks, Gouri (Pure Go, <code>CGO_ENABLED=0</code>) compiles a starter 1-line edit in <code>0.65 s</code> vs <code>13.50 s</code> for Tauri (<code>2026-12-31</code>, commit <code>46f8d8838</code>), and in <code>1.44 s</code> vs <code>44&ndash;53 s</code> on a private 756-command desktop app (older measurement). From <code>v0.1.0-bootstrap</code> (<code>2026-12-06</code>), live <code>WKWebView</code> <code>--smoke-test</code> runs in <code>0.631 s</code> (<code>0.80 s</code> on Windows <code>WebView2 158</code>).</p>
+            <p>In measured GitHub Actions <code>macos-15</code> benchmarks (run <code>52966929181</code>, Apple M1 VM, 3 cores, 7 GiB RAM, clean <code>CARGO_HOME</code>, <code>2026-12-31</code>), Gouri (Pure Go, <code>CGO_ENABLED=0</code>) compiles a starter 1-line edit in <code>1.31 s</code> vs <code>37.52 s</code> for Tauri, and in <code>1.44 s</code> vs <code>44&ndash;53 s</code> on a private 756-command desktop app (older measurement). From <code>v0.1.0-bootstrap</code> (<code>2026-12-06</code>), live <code>WKWebView</code> <code>--smoke-test</code> runs in <code>0.631 s</code> (<code>0.80 s</code> on Windows <code>WebView2 158</code>).</p>
           </div>
         </details>
         <details class="faq-item">

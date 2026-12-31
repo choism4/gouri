@@ -1,0 +1,282 @@
+name: Benchmark swarm worktrees and starter pair
+
+on:
+  workflow_dispatch:
+    inputs:
+      n:
+        description: 'Part 1 disk worktree count'
+        type: string
+        default: '40'
+      part2_n:
+        description: 'Part 2 large-N concurrent worktree count'
+        type: string
+        default: '20'
+      rounds:
+        description: 'Part 2 concurrent rounds per setup'
+        type: string
+        default: '3'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bench-swarm-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  single-and-time-5-10:
+    runs-on: macos-15
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+          cache: false
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Free unused simulators and older Xcode versions on runner
+        run: |
+          echo "=== Disk before cleanup ==="
+          df -h
+          if [ "${RUNNER_ENVIRONMENT:-}" = "github-hosted" ]; then
+            xcrun simctl runtime delete all || true
+            ACTIVE_DEV="$(xcode-select -p)"
+            echo "Active developer dir: $ACTIVE_DEV"
+            for xapp in /Applications/Xcode*.app; do
+              [ -d "$xapp" ] || continue
+              case "$ACTIVE_DEV" in
+                "$xapp"*) echo "Keeping active $xapp" ;;
+                *) echo "Removing unused $xapp"; sudo rm -rf "$xapp" || true ;;
+              esac
+            done
+          fi
+          echo "=== Disk after cleanup ==="
+          df -h
+      - name: Print host, toolchains, and Cargo/Go environment
+        run: |
+          echo "=== Host ==="
+          sw_vers
+          uname -a
+          echo "cores=$(sysctl -n hw.ncpu)"
+          echo "mem_bytes=$(sysctl -n hw.memsize)"
+          df -h
+          echo "=== Toolchains ==="
+          go version
+          cargo --version
+          rustc --version
+          git --version
+          command -v sccache && sccache --version || echo "sccache: not installed"
+          echo "=== Active env (RUSTC/CARGO/GO) ==="
+          env | grep -E '^(RUSTC|CARGO|GO)' | sort || true
+          echo "=== Existing Cargo config files ==="
+          ls -la "$HOME/.cargo/" 2>/dev/null || true
+          cat "$HOME/.cargo/config.toml" 2>/dev/null || true
+          cat "$HOME/.cargo/config" 2>/dev/null || true
+          ls -la .cargo/ 2>/dev/null || echo "no repo .cargo/"
+      - name: Run starter pair single-build (5 alternating runs) and Part 2 (N=5, N=10)
+        run: |
+          OUT="$RUNNER_TEMP/bench-out"
+          WORK="$RUNNER_TEMP/swarm-work"
+          CLEAN_CARGO="$RUNNER_TEMP/cargo-home-clean"
+          mkdir -p "$OUT" "$WORK" "$CLEAN_CARGO"
+          # Ensure clean CARGO_HOME reusing only registry/git if present.
+          for sub in registry git; do
+            if [ -e "$HOME/.cargo/$sub" ]; then
+              ln -s "$HOME/.cargo/$sub" "$CLEAN_CARGO/$sub"
+            fi
+          done
+          unset RUSTC_WRAPPER RUSTC_WORKSPACE_WRAPPER CARGO_BUILD_RUSTC_WRAPPER CARGO_BUILD_JOBS CARGO_TARGET_DIR CARGO_INCREMENTAL GOMAXPROCS
+
+          echo "=== Single-build starter pair (5 alternating runs) ==="
+          CARGO_HOME="$CLEAN_CARGO" CGO_ENABLED=0 python3 benchmarks/repro/compare-pair.py \
+            --name starter-ci \
+            --work-dir "$RUNNER_TEMP/pair-work" \
+            --out-json "$OUT/starter_pair_5.json" \
+            --runs 5 \
+            --min-free-gib 5 \
+            --gouri-dir . \
+            --gouri-pkg ./examples/smoke-app \
+            --gouri-edit examples/smoke-app/main.go \
+            --tauri-dir benchmarks/repro/tauri-starter \
+            --tauri-edit src/main.rs \
+            --tauri-bin tauri-starter \
+            --cargo-home "$CLEAN_CARGO"
+
+          ROUNDS="${{ inputs.rounds || '3' }}"
+
+          echo "=== Part 2 time (N=5, rounds=$ROUNDS, a/c/b) ==="
+          python3 benchmarks/repro/swarm-bench.py 5 \
+            --part time \
+            --sides a,c,b \
+            --part2-n 5 \
+            --part2-rounds "$ROUNDS" \
+            --min-free-gib 5 \
+            --nice-part1 0 \
+            --nice-part2 0 \
+            --work-dir "$WORK/n5" \
+            --jsonl "$OUT/swarm_time_n5.jsonl" \
+            --summary-json "$OUT/swarm_time_n5_summary.json"
+
+          echo "=== Part 2 time (N=10, rounds=$ROUNDS, a/c/b) ==="
+          python3 benchmarks/repro/swarm-bench.py 10 \
+            --part time \
+            --sides a,c,b \
+            --part2-n 10 \
+            --part2-rounds "$ROUNDS" \
+            --min-free-gib 5 \
+            --nice-part1 0 \
+            --nice-part2 0 \
+            --work-dir "$WORK/n10" \
+            --jsonl "$OUT/swarm_time_n10.jsonl" \
+            --summary-json "$OUT/swarm_time_n10_summary.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bench-swarm-single-time-5-10
+          path: ${{ runner.temp }}/bench-out
+
+  time-20:
+    runs-on: macos-15
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+          cache: false
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Free unused simulators and older Xcode versions on runner
+        run: |
+          echo "=== Disk before cleanup ==="
+          df -h
+          if [ "${RUNNER_ENVIRONMENT:-}" = "github-hosted" ]; then
+            xcrun simctl runtime delete all || true
+            ACTIVE_DEV="$(xcode-select -p)"
+            echo "Active developer dir: $ACTIVE_DEV"
+            for xapp in /Applications/Xcode*.app; do
+              [ -d "$xapp" ] || continue
+              case "$ACTIVE_DEV" in
+                "$xapp"*) echo "Keeping active $xapp" ;;
+                *) echo "Removing unused $xapp"; sudo rm -rf "$xapp" || true ;;
+              esac
+            done
+          fi
+          echo "=== Disk after cleanup ==="
+          df -h
+      - name: Print host, toolchains, and Cargo/Go environment
+        run: |
+          echo "=== Host ==="
+          sw_vers
+          uname -a
+          echo "cores=$(sysctl -n hw.ncpu)"
+          echo "mem_bytes=$(sysctl -n hw.memsize)"
+          df -h
+          echo "=== Toolchains ==="
+          go version
+          cargo --version
+          rustc --version
+          git --version
+          command -v sccache && sccache --version || echo "sccache: not installed"
+          echo "=== Active env (RUSTC/CARGO/GO) ==="
+          env | grep -E '^(RUSTC|CARGO|GO)' | sort || true
+          echo "=== Existing Cargo config files ==="
+          ls -la "$HOME/.cargo/" 2>/dev/null || true
+          cat "$HOME/.cargo/config.toml" 2>/dev/null || true
+          cat "$HOME/.cargo/config" 2>/dev/null || true
+          ls -la .cargo/ 2>/dev/null || echo "no repo .cargo/"
+      - name: Run Part 2 time (N=part2_n, a/c/b)
+        run: |
+          OUT="$RUNNER_TEMP/bench-out"
+          WORK="$RUNNER_TEMP/swarm-work"
+          mkdir -p "$OUT" "$WORK"
+          unset RUSTC_WRAPPER RUSTC_WORKSPACE_WRAPPER CARGO_BUILD_RUSTC_WRAPPER CARGO_BUILD_JOBS CARGO_TARGET_DIR CARGO_INCREMENTAL GOMAXPROCS
+          PART2_N="${{ inputs.part2_n || '20' }}"
+          ROUNDS="${{ inputs.rounds || '3' }}"
+          python3 benchmarks/repro/swarm-bench.py "$PART2_N" \
+            --part time \
+            --sides a,c,b \
+            --part2-n "$PART2_N" \
+            --part2-rounds "$ROUNDS" \
+            --min-free-gib 5 \
+            --nice-part1 0 \
+            --nice-part2 0 \
+            --work-dir "$WORK/n20" \
+            --jsonl "$OUT/swarm_time_n20.jsonl" \
+            --summary-json "$OUT/swarm_time_n20_summary.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bench-swarm-time-20
+          path: ${{ runner.temp }}/bench-out
+
+  disk-40:
+    runs-on: macos-15
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+          cache: false
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Free unused simulators and older Xcode versions on runner
+        run: |
+          echo "=== Disk before cleanup ==="
+          df -h
+          if [ "${RUNNER_ENVIRONMENT:-}" = "github-hosted" ]; then
+            xcrun simctl runtime delete all || true
+            ACTIVE_DEV="$(xcode-select -p)"
+            echo "Active developer dir: $ACTIVE_DEV"
+            for xapp in /Applications/Xcode*.app; do
+              [ -d "$xapp" ] || continue
+              case "$ACTIVE_DEV" in
+                "$xapp"*) echo "Keeping active $xapp" ;;
+                *) echo "Removing unused $xapp"; sudo rm -rf "$xapp" || true ;;
+              esac
+            done
+          fi
+          echo "=== Disk after cleanup ==="
+          df -h
+      - name: Print host, toolchains, and Cargo/Go environment
+        run: |
+          echo "=== Host ==="
+          sw_vers
+          uname -a
+          echo "cores=$(sysctl -n hw.ncpu)"
+          echo "mem_bytes=$(sysctl -n hw.memsize)"
+          df -h
+          echo "=== Toolchains ==="
+          go version
+          cargo --version
+          rustc --version
+          git --version
+          command -v sccache && sccache --version || echo "sccache: not installed"
+          echo "=== Active env (RUSTC/CARGO/GO) ==="
+          env | grep -E '^(RUSTC|CARGO|GO)' | sort || true
+          echo "=== Existing Cargo config files ==="
+          ls -la "$HOME/.cargo/" 2>/dev/null || true
+          cat "$HOME/.cargo/config.toml" 2>/dev/null || true
+          cat "$HOME/.cargo/config" 2>/dev/null || true
+          ls -la .cargo/ 2>/dev/null || echo "no repo .cargo/"
+      - name: Run Part 1 disk (N=n, a/c/b)
+        run: |
+          OUT="$RUNNER_TEMP/bench-out"
+          WORK="$RUNNER_TEMP/swarm-work"
+          mkdir -p "$OUT" "$WORK"
+          unset RUSTC_WRAPPER RUSTC_WORKSPACE_WRAPPER CARGO_BUILD_RUSTC_WRAPPER CARGO_BUILD_JOBS CARGO_TARGET_DIR CARGO_INCREMENTAL GOMAXPROCS
+          PART1_N="${{ inputs.n || '40' }}"
+          python3 benchmarks/repro/swarm-bench.py "$PART1_N" \
+            --part disk \
+            --sides a,c,b \
+            --part1-n "$PART1_N" \
+            --min-free-gib 5 \
+            --nice-part1 0 \
+            --nice-part2 0 \
+            --work-dir "$WORK/n40" \
+            --jsonl "$OUT/swarm_disk_n40.jsonl" \
+            --summary-json "$OUT/swarm_disk_n40_summary.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bench-swarm-disk-40
+          path: ${{ runner.temp }}/bench-out

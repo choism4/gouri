@@ -22,9 +22,14 @@ set -euo pipefail
 # before quoting a ratio; see the protocol in the methodology doc.
 #
 # Env:
-#   WORKTREES  number of worktrees (default 20)
-#   TARGET     package to build in each worktree (default ./cmd/gouri)
-#   PARALLEL   max concurrent builds in phase 2 (default: all worktrees)
+#   WORKTREES     number of worktrees (default 20)
+#   TARGET        package to build in each worktree (default ./cmd/gouri)
+#   PARALLEL      max concurrent builds in phase 2 (default: all worktrees)
+#   EDIT_FILE     optional file relative to worktree root to inject a unique
+#                 one-line ping() marker per worktree
+#   JSONL_OUT     optional path to append one JSONL record per worktree
+#   MIN_FREE_GIB  optional free-space floor (stops before a worktree if below)
+#   NICE_LEVEL    optional nice -n level for go build (e.g. 15)
 #   TMPDIR / GOCACHE / GOTMPDIR are honoured as base locations when set:
 #   temp worktrees go under TMPDIR, the fresh shared caches are created
 #   under GOCACHE if set (never the cache itself, so an existing cache is
@@ -58,6 +63,10 @@ fi
 WORKTREES="${WORKTREES:-20}"
 TARGET="${TARGET:-./cmd/gouri}"
 PARALLEL="${PARALLEL:-$WORKTREES}"
+EDIT_FILE="${EDIT_FILE:-}"
+JSONL_OUT="${JSONL_OUT:-}"
+MIN_FREE_GIB="${MIN_FREE_GIB:-0}"
+NICE_LEVEL="${NICE_LEVEL:-0}"
 for v in "$WORKTREES" "$PARALLEL"; do
   case "$v" in
     ''|*[!0-9]*)
@@ -116,6 +125,51 @@ print(total)
 ' "$1"
 }
 
+du_bytes() {
+  du -sk "$1" | awk '{print $1 * 1024}'
+}
+
+free_bytes() {
+  python3 -c 'import shutil, sys; print(shutil.disk_usage(sys.argv[1]).free)' "$1"
+}
+
+apply_edit() {
+  # $1 = worktree dir, $2 = marker
+  [ -n "$EDIT_FILE" ] || return 0
+  python3 - "$1/$EDIT_FILE" "$2" <<'PY'
+import re, sys
+path, marker = sys.argv[1], sys.argv[2]
+text = open(path, encoding="utf-8").read()
+new_text, count = re.subn(r'return\s+"pong(?:-[^"]*)?:\s*"\s*\+\s*args\.Msg', f'return "pong-{marker}: " + args.Msg', text)
+if count != 1:
+    raise SystemExit(f"FAIL: expected 1 ping return match in {path}, got {count}")
+open(path, "w", encoding="utf-8").write(new_text)
+PY
+}
+
+append_jsonl() {
+  [ -n "$JSONL_OUT" ] || return 0
+  mkdir -p "$(dirname "$JSONL_OUT")"
+  python3 - "$JSONL_OUT" "$@" <<'PY'
+import json, os, sys
+from datetime import datetime, timezone
+out, wt, b, elapsed_s, free_b, marker = sys.argv[1:7]
+rec = {
+    "time_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    "side": "a",
+    "setup": "gouri_shared_gocache",
+    "worktree": int(wt),
+    "bytes": int(b),
+    "seconds": round(float(elapsed_s), 3),
+    "free_bytes": int(free_b),
+    "load_avg": [round(x, 2) for x in os.getloadavg()],
+    "marker": marker or None,
+}
+with open(out, "a", encoding="utf-8") as f:
+    f.write(json.dumps(rec, separators=(",", ":")) + "\n")
+PY
+}
+
 OS_NAME="$(uname -s)"
 ARCH_NAME="$(uname -m)"
 GO_VERSION="$(go version)"
@@ -162,19 +216,41 @@ CGO_ENABLED=0 go mod download
 
 build_one() {
   # $1 = worktree dir, $2 = GOCACHE, $3 = output binary
-  (cd "$1" && GOCACHE="$2" CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o "$3" "$TARGET")
+  if [ "$NICE_LEVEL" -gt 0 ] 2>/dev/null && command -v nice >/dev/null 2>&1; then
+    (cd "$1" && GOCACHE="$2" CGO_ENABLED=0 nice -n "$NICE_LEVEL" go build -trimpath -ldflags="-s -w" -o "$3" "$TARGET")
+  else
+    (cd "$1" && GOCACHE="$2" CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o "$3" "$TARGET")
+  fi
 }
 
 echo "==> [1/2] Sequential builds, one shared fresh GOCACHE..."
 SEQ_MS_LIST=""
 SEQ_CACHE_LIST=""
+ACTUAL_SEQ=0
 i=1
 while [ "$i" -le "$WORKTREES" ]; do
+  if [ "$MIN_FREE_GIB" != "0" ]; then
+    FREE_NOW="$(free_bytes "$TMP_BASE")"
+    if ! python3 -c "import sys; sys.exit(0 if int(sys.argv[1]) / (1024**3) >= float(sys.argv[2]) else 1)" "$FREE_NOW" "$MIN_FREE_GIB"; then
+      echo "STOP before wt-$i: free space below MIN_FREE_GIB=$MIN_FREE_GIB" >&2
+      break
+    fi
+  fi
+  MARKER=""
+  if [ -n "$EDIT_FILE" ]; then
+    MARKER="GOURI_WT_SEQ_${i}"
+    apply_edit "$TMP_DIR/wt-$i" "$MARKER"
+  fi
   t0="$(now_ns)"
   build_one "$TMP_DIR/wt-$i" "$SEQ_CACHE" "$TMP_DIR/bin-seq-$i"
   t1="$(now_ns)"
-  SEQ_MS_LIST="$SEQ_MS_LIST $(elapsed_ms "$t0" "$t1")"
-  SEQ_CACHE_LIST="$SEQ_CACHE_LIST $(dir_bytes "$SEQ_CACHE")"
+  MS="$(elapsed_ms "$t0" "$t1")"
+  SEC="$(python3 -c "print($MS / 1000.0)")"
+  CB="$(dir_bytes "$SEQ_CACHE")"
+  SEQ_MS_LIST="$SEQ_MS_LIST $MS"
+  SEQ_CACHE_LIST="$SEQ_CACHE_LIST $CB"
+  append_jsonl "$i" "$(du_bytes "$SEQ_CACHE")" "$SEC" "$(free_bytes "$TMP_BASE")" "$MARKER"
+  ACTUAL_SEQ="$i"
   i=$((i + 1))
 done
 

@@ -8,8 +8,8 @@
   <rect x="0.5" y="0.5" width="1119" height="439" rx="16" fill="#FFFFFF" stroke="#E4E4E7" stroke-width="1"/>
 
   <g transform="translate(32, 26)">
-    <text x="0" y="18" class="f-sans" font-size="20" font-weight="700" fill="#111113" letter-spacing="-0.4">Starter Pair Build Speed (Gouri 46f8d8838 vs Tauri 2.12.7)</text>
-    <text x="0" y="38" class="f-mono" font-size="12" fill="#71717A">Apple M4 Pro (12 cores) · Go 1.26.0 CGO_ENABLED=0 · rustc 1.98.1 · 2026-12-31 · Median of 3 · Lower is faster</text>
+    <text x="0" y="18" class="f-sans" font-size="20" font-weight="700" fill="#111113" letter-spacing="-0.4">Starter Pair Build Speed (macos-15 CI, run 52966929181)</text>
+    <text x="0" y="38" class="f-mono" font-size="12" fill="#71717A">Apple M1 VM (3 cores, 7 GiB) · Go 1.26.12 CGO_ENABLED=0 · rustc 1.101.0 · Median of 5 alternating · Lower is faster</text>
   </g>
 
   <g transform="translate(860, 34)">
@@ -19,41 +19,41 @@
     <text x="130" y="12" class="f-sans" font-size="12.5" font-weight="600" fill="#111113">Gouri (Go)</text>
   </g>
 
-  <!-- Card 1: Clean Build (scale 0..45s -> 150px) -->
+  <!-- Card 1: Clean Build (scale 0..155s -> 150px) -->
   <rect x="32" y="84" width="516" height="304" rx="12" fill="#FAFAFA" stroke="#E4E4E7" stroke-width="1"/>
   <text x="52" y="114" class="f-sans" font-size="15" font-weight="700" fill="#111113">Clean Release Build (cold cache)</text>
-  <text x="52" y="132" class="f-mono" font-size="11" fill="#71717A">smoke-app vs tauri-starter (worktree script*)</text>
+  <text x="52" y="132" class="f-mono" font-size="11" fill="#71717A">smoke-app vs tauri-starter (clean CARGO_HOME)</text>
 
   <line x1="68" y1="322" x2="512" y2="322" stroke="#D4D4D8" stroke-width="1.5"/>
-  <!-- Tauri 42.25s -> 150px -->
-  <text x="180" y="160" text-anchor="middle" class="f-mono" font-size="16" font-weight="700" fill="#52525B">42.25 s</text>
+  <!-- Tauri 154.26s -> 150px -->
+  <text x="180" y="160" text-anchor="middle" class="f-mono" font-size="16" font-weight="700" fill="#52525B">154.26 s</text>
   <rect x="128" y="172" width="104" height="150" rx="6" fill="#D97757"/>
   <text x="180" y="346" text-anchor="middle" class="f-sans" font-size="13" font-weight="600" fill="#52525B">Tauri (release)</text>
-  <text x="180" y="364" text-anchor="middle" class="f-mono" font-size="10.5" fill="#71717A">range 37.86–42.89 s</text>
+  <text x="180" y="364" text-anchor="middle" class="f-mono" font-size="10.5" fill="#71717A">range 145.83–187.05 s</text>
 
-  <!-- Gouri 6.81s -> 24px -->
-  <text x="380" y="286" text-anchor="middle" class="f-mono" font-size="18" font-weight="800" fill="#0284C7">6.81 s</text>
-  <rect x="328" y="298" width="104" height="24" rx="5" fill="#0284C7"/>
+  <!-- Gouri 27.20s -> 26px -->
+  <text x="380" y="284" text-anchor="middle" class="f-mono" font-size="18" font-weight="800" fill="#0284C7">27.20 s</text>
+  <rect x="328" y="296" width="104" height="26" rx="5" fill="#0284C7"/>
   <text x="380" y="346" text-anchor="middle" class="f-sans" font-size="13" font-weight="700" fill="#111113">Gouri (release)</text>
-  <text x="380" y="364" text-anchor="middle" class="f-mono" font-size="10.5" fill="#71717A">range 6.64–7.10 s</text>
+  <text x="380" y="364" text-anchor="middle" class="f-mono" font-size="10.5" fill="#71717A">range 23.50–28.77 s</text>
 
-  <!-- Card 2: 1-line Warm Incremental (scale 0..15s -> 150px) -->
+  <!-- Card 2: 1-line Warm Incremental (scale 0..40s -> 150px) -->
   <rect x="572" y="84" width="516" height="304" rx="12" fill="#FAFAFA" stroke="#E4E4E7" stroke-width="1"/>
   <text x="592" y="114" class="f-sans" font-size="15" font-weight="700" fill="#111113">1-Line Incremental Rebuild (warm cache)</text>
   <text x="592" y="132" class="f-mono" font-size="11" fill="#71717A">Tauri profile: incremental=false, strip=true</text>
 
   <line x1="608" y1="322" x2="1052" y2="322" stroke="#D4D4D8" stroke-width="1.5"/>
-  <!-- Tauri 13.50s -> 135px -->
-  <text x="720" y="175" text-anchor="middle" class="f-mono" font-size="16" font-weight="700" fill="#52525B">13.50 s</text>
-  <rect x="668" y="187" width="104" height="135" rx="6" fill="#D97757"/>
+  <!-- Tauri 37.52s -> 141px -->
+  <text x="720" y="169" text-anchor="middle" class="f-mono" font-size="16" font-weight="700" fill="#52525B">37.52 s</text>
+  <rect x="668" y="181" width="104" height="141" rx="6" fill="#D97757"/>
   <text x="720" y="346" text-anchor="middle" class="f-sans" font-size="13" font-weight="600" fill="#52525B">Tauri release</text>
-  <text x="720" y="364" text-anchor="middle" class="f-mono" font-size="10.5" fill="#71717A">range 13.41–13.80 s</text>
+  <text x="720" y="364" text-anchor="middle" class="f-mono" font-size="10.5" fill="#71717A">range 30.11–46.28 s</text>
 
-  <!-- Gouri 0.65s -> 7px -->
-  <text x="920" y="303" text-anchor="middle" class="f-mono" font-size="18" font-weight="800" fill="#0284C7">0.65 s</text>
-  <rect x="868" y="315" width="104" height="7" rx="3" fill="#0284C7"/>
+  <!-- Gouri 1.31s -> 5px -->
+  <text x="920" y="305" text-anchor="middle" class="f-mono" font-size="18" font-weight="800" fill="#0284C7">1.31 s</text>
+  <rect x="868" y="317" width="104" height="5" rx="3" fill="#0284C7"/>
   <text x="920" y="346" text-anchor="middle" class="f-sans" font-size="13" font-weight="700" fill="#111113">Gouri (warm)</text>
-  <text x="920" y="364" text-anchor="middle" class="f-mono" font-size="10.5" fill="#71717A">range 0.64–1.08 s</text>
+  <text x="920" y="364" text-anchor="middle" class="f-mono" font-size="10.5" fill="#71717A">range 0.94–1.77 s</text>
 
-  <text x="32" y="416" class="f-mono" font-size="11" fill="#71717A">*Gouri and Tauri clean builds were not measured under the same host load. Raw runs &amp; notes: docs/benchmarks/methodology.md.</text>
+  <text x="32" y="416" class="f-mono" font-size="11" fill="#71717A">GitHub Actions macos-15 (run 52966929181), no wrapper or jobs limit. Raw runs: docs/benchmarks/starter_pair_5.json.</text>
 </svg>

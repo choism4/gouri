@@ -20,6 +20,13 @@ reproduce them. Every current number traces to
 - **Go:** `go1.26.0 darwin/arm64`, `CGO_ENABLED=0`, flags `-trimpath -ldflags="-s -w"`
 - **Rust / Cargo:** `rustc 1.98.1`, `cargo 1.98.1`
 - **Gouri commit:** `46f8d8838` (`v0.13.0-14-g46f8d8838`)
+- **Single-build starter pair (replaced by CI run `52966929181`, `2026-12-31`):**
+  The earlier local M4 Pro single-build times (`6.81 s` vs `42.25 s` clean,
+  `0.65 s` vs `13.50 s` incremental) ran under this Mac's host Cargo config
+  (`jobs = 2` and a `rustc` wrapper). They are replaced in the READMEs and
+  website by the clean `macos-15` CI 5-run alternating measurement below
+  (`27.20 s` vs `154.26 s` clean; `1.31 s` vs `37.52 s` incremental, `28.7×`
+  faster). The historical local series remain in `results.json` for audit.
 - **Tauri starter pins** (matching `e2e/parity/app/src-tauri/Cargo.toml`):
   `tauri =2.12.7`, `tauri-build =2.7.6`, `tauri-plugin-fs =2.7.1`
 - **Tauri release profile:** `opt-level=3`, `debug=false`, `incremental=false`,
@@ -36,8 +43,10 @@ reproduce them. Every current number traces to
   explains the gap between Tauri clean builds in `compare-pair.py`
   (`176.98 s` median `[174.68–473.02 s]` and `216.78 s` median
   `[196.32–234.76 s]`) and `tauri-worktree-cache.sh` (`42.25 s` median
-  `[37.86–42.89 s]`). The README and website report `6.81 s` (Gouri) and
-  `42.25 s` (Tauri); both series are kept here and in `results.json`.
+  `[37.86–42.89 s]`). Previously the README and website reported `6.81 s`
+  (Gouri) and `42.25 s` (Tauri); both historical local series are kept here
+  and in `results.json` for audit, while the READMEs and website now report
+  the clean `macos-15` CI 5-run alternating figures below.
   Artifact and cache sizes are unaffected by timing interference.
 
 ## What the scripts measure
@@ -149,3 +158,163 @@ gh workflow run bench-runtime.yml --repo choism4/gouri --ref main -f runs=10
   (`18.06` vs `12.65 MiB` on OpenPencil, `17.98` vs `5.75 MiB` on NeoHtop).
   `cc-switch-gouri` and `apiark-gouri` keep their `v0.4.0` figures (repos use
   `v0.5.0`).
+
+## Swarm worktree and starter-pair measurement (`2026-12-31`, CI run `52966929181`)
+
+Main reproducible evidence measured on GitHub Actions
+[run `52966929181`](https://github.com/choism4/gouri/actions/runs/52966929181)
+via `.github/workflows/bench-swarm.yml` (standard free `macos-15` runner:
+Apple M1 VM, 3 cores, 7 GiB RAM, `macOS 15.8.3` `24H241`, `arm64`,
+`go1.26.12`, `cargo 1.101.0`, `rustc 1.101.0`, commit `f97599d`). No `nice`,
+no `rustc` wrapper, no `jobs` limit, and no `sccache` (`sccache` is not
+installed on the runner). `swarm-bench.py` isolated `CARGO_HOME` to a fresh
+empty directory containing only symlinks to `registry` and `git` (zero Cargo
+config files in `CARGO_HOME` or repo), cleared `RUSTC_WRAPPER`,
+`RUSTC_WORKSPACE_WRAPPER`, `CARGO_BUILD_JOBS`, `CARGO_TARGET_DIR`,
+`CARGO_INCREMENTAL`, and `GOMAXPROCS`, and kept `CGO_ENABLED=0`.
+
+Artifacts committed under `docs/benchmarks/`:
+- [`starter_pair_5.json`](./starter_pair_5.json) — 5 alternating single-build runs (`examples/smoke-app` vs `benchmarks/repro/tauri-starter`)
+- [`swarm_disk_n40.jsonl`](./swarm_disk_n40.jsonl) / [`swarm_disk_n40_summary.json`](./swarm_disk_n40_summary.json) — Part 1 disk (`N=40`, all three setups completed)
+- [`swarm_time_n5.jsonl`](./swarm_time_n5.jsonl) / [`swarm_time_n5_summary.json`](./swarm_time_n5_summary.json) — Part 2 time (`N=5`, 3 rounds each)
+- [`swarm_time_n10.jsonl`](./swarm_time_n10.jsonl) / [`swarm_time_n10_summary.json`](./swarm_time_n10_summary.json) — Part 2 time (`N=10`, 3 rounds each)
+- [`swarm_time_n20.jsonl`](./swarm_time_n20.jsonl) / [`swarm_time_n20_summary.json`](./swarm_time_n20_summary.json) — Part 2 time (`N=20`, 3 rounds each)
+
+Three parallel `macos-15` jobs ran (`disk-40`: `2h24m`, `single-and-time-5-10`:
+`2h31m`, `time-20`: `4h50m`). Unused preinstalled simulators and older Xcode
+versions were removed on the runner before measuring (`44 GiB` → `196 GiB`
+free). No GUI window was opened.
+
+### Single-build starter pair (5 alternating runs on `macos-15`, `f97599d`)
+
+`examples/smoke-app` (`CGO_ENABLED=0 -trimpath -ldflags="-s -w"`, all built-in
+plugins) vs `benchmarks/repro/tauri-starter` (`release`, `tauri-plugin-fs`
+only) via `benchmarks/repro/compare-pair.py` (`--runs 5`, clean `CARGO_HOME`,
+no wrapper, no `jobs` limit).
+
+| Metric — median (min–max) | Gouri (`examples/smoke-app`) | Tauri (`tauri-starter`, `release`) | Ratio |
+| --- | ---: | ---: | ---: |
+| Clean release build (fresh cache) | **`27.20 s`** (`23.50–28.77 s`) | **`154.26 s`** (`145.83–187.05 s`) | **`5.7×` faster** |
+| 1-line incremental rebuild (warm) | **`1.31 s`** (`0.94–1.77 s`) | **`37.52 s`** (`30.11–46.28 s`) | **`28.7×` faster** |
+| Stripped binary | `20.78 MiB` (`21,792,978 B`) | **`7.15 MiB`** (`7,499,744 B`) | **Gouri `2.91×` larger** |
+| Clean `GOCACHE` / `target/` | `283.00 MiB` (`296,744,638 B`) | `705.54 MiB` (`739,813,249 B`) | `2.5×` |
+
+These absolute times belong to a 3-core, 7 GiB Apple M1 VM (`1m` load
+`9.47–28.36` during the alternating runs); do not compare them directly with
+times from another computer.
+
+### Part 1: Disk usage (`du -sk`, `N=40` measured on `macos-15`, no extrapolation)
+
+Every worktree received a unique one-line edit inside `ping()`. Setup `a`
+really kept all built Gouri binaries on disk and measured both `GOCACHE` only
+(`a1`) and `GOCACHE` plus all built binaries (`a2`, equal weight with `b` and
+`c`, because Cargo's `target/` holds the built Tauri binary too). Module caches
+were filled beforehand and excluded from both sides: Go `GOMODCACHE`
+`171.3 MiB` (`179,625,984 B`), Cargo `registry` `676.1 MiB` (`708,960,256 B`,
+`git = 0 B`).
+
+| N | a1. Gouri `GOCACHE` | a2. Gouri `GOCACHE` + bins | b. Tauri per-wt `target/` | b/a1 | b/a2 | c. Tauri shared `target/` | c/a1 | c/a2 |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | `288.1 MiB` | `308.6 MiB` | `717.7 MiB` (`0.70 GiB`) | `2.5×` | `2.3×` | `718.0 MiB` | `2.5×` | `2.3×` |
+| 5 | `302.3 MiB` | `404.6 MiB` | `3.50 GiB` | `11.9×` | `8.9×` | `718.0 MiB` | `2.4×` | `1.8×` |
+| 10 | `320.0 MiB` | `524.7 MiB` | `7.01 GiB` | `22.4×` | `13.7×` | `718.0 MiB` | `2.2×` | `1.4×` |
+| 20 | `355.4 MiB` | `764.9 MiB` | `14.03 GiB` | `40.4×` | `18.8×` | `718.0 MiB` | `2.0×` | `0.9×` |
+| 30 | `390.8 MiB` | `1,005.1 MiB` | `21.05 GiB` | `55.1×` | `21.4×` | `718.0 MiB` | `1.8×` | `0.7×` |
+| 40 | `426.3 MiB` | `1,245.3 MiB` | `28.06 GiB` | **`67.4×`** | **`23.1×`** | `718.0 MiB` | **`1.7×`** | **`0.6×`** |
+
+- All `40` worktrees completed on `a`, `b`, and `c` (`161.11 GiB` free at the
+  end of `b`). Every marker verified in its compiled binary (`40` Gouri
+  binaries of `21,467,186 B` each; `80` Tauri binaries of `7,499,744 B` each).
+- `du -skc` cross-checks for `b` matched the running sum closely (`0 B` diff
+  at `N=1` and `N=5`, `0.01%` at `N=10`, `0.15%` at `N=20`, `0.19%` at `N=30`,
+  `0.21%` / `60 MiB` at `N=40`).
+- **Key honest result:** At `N=40`, `b/a1` is **`67.4×`** (below `100×`), and
+  counting all 40 kept Gouri binaries (`a2`), `b/a2` is **`23.1×`**. Because
+  Cargo overwrites the single binary in a shared `CARGO_TARGET_DIR` while
+  Gouri keeps every worktree's `main` object and output binary, `c` is smaller
+  than `a2` from `N=20` onward (`0.9×` at `20`, `0.7×` at `30`, **`0.6×`** at
+  `40`).
+
+### Part 2: Concurrent warm 1-line rebuild time (`macos-15`, same `N` for `a`, `b`, `c`)
+
+All three setups ran in the **same job** for each `N` (`5` and `10` in
+`single-and-time-5-10`; `20` in `time-20`), 3 rounds each, barrier-released
+simultaneously, no `nice`, no Cargo wrapper or `jobs` limit.
+
+| N | Setup | First (median of 3) | Median (median of 3) | Last (median of 3) | vs `a` (last) | Own binary after all | Load avg (1 m range) |
+| ---: | --- | ---: | ---: | ---: | ---: | --- | --- |
+| 5 | a. `gouri_shared_gocache` | `3.12 s` | `3.34 s` | `3.42 s` | `1.0×` | `5/5, 5/5, 5/5` | `8.59–14.84` |
+| 5 | b. `tauri_per_worktree_target` | `210.93 s` | `211.05 s` | `211.61 s` | `61.9×` | `5/5, 5/5, 5/5` | `23.02–42.56` |
+| 5 | c. `tauri_shared_target` | `38.88 s` | `123.47 s` | `196.20 s` | `57.4×` | `1/5, 1/5, 1/5` | `13.38–28.55` |
+| 10 | a. `gouri_shared_gocache` | `4.65 s` | `5.08 s` | `5.35 s` | `1.0×` | `10/10, 10/10, 10/10` | `23.46–25.40` |
+| 10 | b. `tauri_per_worktree_target` | `519.51 s` | `520.42 s` | `522.45 s` | `97.6×` | `10/10, 10/10, 10/10` | `22.94–50.51` |
+| 10 | c. `tauri_shared_target` | `42.05 s` | `237.91 s` | `447.80 s` | `83.7×` | `1/10, 1/10, 1/10` | `6.73–32.50` |
+| 20 | a. `gouri_shared_gocache` | `14.79 s` | `15.30 s` | `16.37 s` | `1.0×` | `20/20, 20/20, 20/20` | `22.93–38.39` |
+| 20 | b. `tauri_per_worktree_target` | `3,639.55 s` | `3,671.42 s` | `3,674.49 s` | `224.5×` | `20/20, 20/20, 20/20` | `25.31–75.10` |
+| 20 | c. `tauri_shared_target` | `41.37 s` | `393.86 s` | `741.45 s` | `45.3×` | `1/20, 1/20, 1/20` | `4.95–19.63` |
+
+- Zero build failures across all 315 concurrent builds.
+- **How to read `N=20`, setup `b`:** The `224.5×` figure (`3,674.49 s` vs
+  `16.37 s`) is mostly the small memory of the runner (7 GiB RAM, 3 cores):
+  launching 20 unthrottled Rust builds at once drove 1-minute load to `75.10`
+  and thrashed CPU and memory. The same 20 builds one after another (setup `c`)
+  needed `741.45 s`, so the best Tauri way here is **`45.3×`** (`741.45 s` vs
+  `16.37 s`), and that is the number to quote.
+- **Serialization and lock-wait detection in `c`:** Per-worktree finish times
+  in `c` stepped linearly by ~`40–45 s` (for example `N=20` round 1: `54.5 s`,
+  `105.6 s`, `151.7 s`, ..., `852.4 s`), confirming builds ran one at a time.
+  The literal substring `"Blocking waiting for file lock"` matched `0` times in
+  the captured output because the GitHub Actions runner image sets
+  `CARGO_TERM_COLOR=always`, which inserts ANSI color codes inside Cargo's
+  status line. `swarm-bench.py` now sets `CARGO_TERM_COLOR=never` and strips
+  ANSI escapes before matching.
+- **Overwritten binary proof in `c` (and the simple way out):** At every `N`
+  (`5`, `10`, `20`), all builds shared `1` output binary path. Every build saw
+  its own marker immediately upon exit (before the next waiting build finished
+  linking), but after all builds settled only **`1/N`** kept its own marker
+  and **`(N-1)/N`** had their binary overwritten by another worktree (`4/5`,
+  `9/10`, `19/20`). The simple way out is either to **copy the binary away
+  before the next build finishes** or to **use one `target/` directory per
+  worktree** (setup `b`).
+
+### Second machine — local Part 1 disk only (Apple M4 Pro, `9cea8c1e0`)
+
+Measured earlier on a different computer (Apple M4 Pro, 12 cores, 24 GiB RAM,
+macOS 27.0.1, `go1.26.0`, `cargo 1.98.1`, `rustc 1.98.1`, `nice -n 15`, host
+shared module caches `GOMODCACHE` `3.69 GiB` / Cargo `3.31 GiB` excluded;
+`sccache 0.15.0` installed and not measured). Local Part 2 times were removed
+because host Cargo config (`jobs = 2` and a `rustc` wrapper) made timings
+unfair. Raw log: [`swarm_runs.jsonl`](./swarm_runs.jsonl); summary:
+[`swarm_summary.json`](./swarm_summary.json).
+
+| N | a1. Gouri `GOCACHE` | b. Tauri per-wt `target/` | b/a1 | c. Tauri shared `target/` | c/a1 |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | `287.6 MiB` | `925.2 MiB` | `3.2×` | `924.0 MiB` | `3.2×` |
+| 5 | `301.9 MiB` | `4.52 GiB` | `15.3×` | `924.0 MiB` | `3.1×` |
+| 10 | `320.2 MiB` | `9.03 GiB` | `28.9×` | `924.0 MiB` | `2.9×` |
+| 12 | `327.7 MiB` | `10.83 GiB` | `33.9×` | `924.0 MiB` | `2.8×` |
+| 20 | `358.2 MiB` | — | — | `924.0 MiB` | `2.6×` |
+| 30 | `395.9 MiB` | — | — | `924.0 MiB` | `2.3×` |
+| 40 | `432.4 MiB` | — | — | `924.0 MiB` | `2.1×` |
+
+Setup `b` stopped cleanly before worktree #13 at `19.51 GiB` free (`< 20.00 GiB`
+floor). Output binaries were not kept in that earlier run (`20.41 MiB` each
+for Gouri; `11.06 MiB` each inside `target/` for Tauri). Calculated (not
+measured, text only): using the `N=12` mean of `924.54 MiB`/worktree, `b`
+would be `36.11 GiB` at `N=40` (`85.5×` `a1`, below `100×`).
+
+### Reproducing swarm benchmark
+
+```sh
+# Quick local default (N=5, clean CARGO_HOME, prints tables, cleans up)
+python3 benchmarks/repro/swarm-bench.py 5
+
+# Manual CI run on GitHub Actions standard macos-15 runners
+gh workflow run bench-swarm.yml --repo choism4/gouri --ref main -f n=40 -f part2_n=20 -f rounds=3
+```
+
+`benchmarks/repro/worktree-cache.sh` and
+`benchmarks/repro/tauri-worktree-cache.sh` also support `EDIT_FILE`,
+`JSONL_OUT`, `MIN_FREE_GIB`, and `NICE_LEVEL`, and `tauri-worktree-cache.sh`
+passes `CARGO_TARGET_DIR` explicitly for baseline runs so a host Cargo
+`target-dir` setting cannot silently merge per-worktree builds.
