@@ -1309,6 +1309,131 @@ func TestAdapterSmokeTest(t *testing.T) {
 			t.Error(d.log.String())
 		}
 	})
+	const hangLimit = 5 * time.Second
+	waitPending := func(d *desk) bool {
+		limit := time.Now().Add(hangLimit)
+		for {
+			if d.logged("smoke_test_shutdown_pending") > 0 {
+				return true
+			}
+			if d.logged("smoke_test_timeout") > 0 || time.Now().After(limit) {
+				return false
+			}
+			time.Sleep(2 * time.Millisecond)
+		}
+	}
+	// Quit called before timeout must not fail as timed out if shutdown runs past the deadline,
+	// and the deadline must still log a truthful pending-shutdown line.
+	for _, tc := range []struct {
+		name string
+		wait func(tauri.RunEvent) bool
+	}{
+		{"during ExitRequested", func(e tauri.RunEvent) bool {
+			_, ok := e.Runtime.(tauriruntime.RunEventExitRequested)
+			return ok
+		}},
+		{"during Exit", func(e tauri.RunEvent) bool {
+			_, ok := e.Runtime.(tauriruntime.RunEventExit)
+			return ok
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			const timeout = 500 * time.Millisecond
+			onEach(t, func(d *desk, o *desktopadapter.Options) {
+				o.Settings.SmokeTest, o.SmokeTimeout = true, timeout
+				o.OnRunEvent = func(e tauri.RunEvent) {
+					if _, ok := e.Runtime.(tauriruntime.RunEventReady); ok {
+						d.Quit()
+					}
+					if tc.wait(e) && !waitPending(d) {
+						d.t.Errorf("did not log smoke_test_shutdown_pending: %s", d.log.String())
+					}
+				}
+			}, func(d *desk) {
+				d.configure("main")
+				if err := d.Run(); err != nil {
+					d.t.Errorf("Quit before timeout returned %v, want nil", err)
+				}
+				if d.logged("smoke_test_timeout") != 0 {
+					d.t.Errorf("logged smoke_test_timeout after Quit: %s", d.log.String())
+				}
+				if d.logged("smoke_test_shutdown_pending") != 1 {
+					d.t.Errorf("expected one smoke_test_shutdown_pending line at deadline: %s", d.log.String())
+				}
+			})
+		})
+	}
+	// ExitRequested accepted before the deadline moves the deadline by one timeout, so a gap
+	// between ExitRequested and RunEventExit past the original deadline must not time out.
+	t.Run("gap between ExitRequested and Exit", func(t *testing.T) {
+		const timeout = time.Second
+		onEach(t, func(d *desk, o *desktopadapter.Options) {
+			o.Settings.SmokeTest, o.SmokeTimeout = true, timeout
+			var started time.Time
+			o.OnRunEvent = func(e tauri.RunEvent) {
+				switch e.Runtime.(type) {
+				case tauriruntime.RunEventReady:
+					started = time.Now()
+					d.Quit()
+				case tauriruntime.RunEventExitRequested:
+					time.Sleep(time.Until(started.Add(timeout / 2)))
+				}
+			}
+			d.system.onExit = func() {
+				time.Sleep(time.Until(started.Add(timeout + 100*time.Millisecond)))
+			}
+		}, func(d *desk) {
+			d.configure("main")
+			if err := d.Run(); err != nil {
+				d.t.Errorf("gap between ExitRequested and Exit returned %v, want nil", err)
+			}
+			if d.logged("smoke_test_timeout") != 0 {
+				d.t.Errorf("logged smoke_test_timeout in shutdown gap: %s", d.log.String())
+			}
+		})
+	})
+	// If Quit is prevented and nobody quits again, the smoke test must still time out one timeout later.
+	t.Run("prevented after Quit", func(t *testing.T) {
+		const timeout = 500 * time.Millisecond
+		var preventedAt atomic.Pointer[time.Time]
+		onEach(t, func(d *desk, o *desktopadapter.Options) {
+			o.Settings.SmokeTest, o.SmokeTimeout = true, timeout
+			preventedAt.Store(nil)
+			prevented := false
+			o.OnRunEvent = func(e tauri.RunEvent) {
+				switch e.Runtime.(type) {
+				case tauriruntime.RunEventReady:
+					d.Quit()
+				case tauriruntime.RunEventExitRequested:
+					if !prevented {
+						prevented = true
+						now := time.Now()
+						preventedAt.Store(&now)
+						_ = e.PreventExit()
+					}
+				}
+			}
+		}, func(d *desk) {
+			d.configure("main")
+			var hung atomic.Bool
+			safety := time.AfterFunc(hangLimit, func() {
+				hung.Store(true)
+				d.Quit()
+			})
+			defer safety.Stop()
+			err := d.Run()
+			endedAt := time.Now()
+			if hung.Load() {
+				d.t.Errorf("smoke test hung after prevented Quit (err=%v)", err)
+			} else if err == nil || err.Error() != "smoke test timed out after 500ms" {
+				d.t.Errorf("err = %v, want smoke test timed out after 500ms", err)
+			} else if at := preventedAt.Load(); at == nil {
+				d.t.Errorf("did not record prevented event")
+			} else if elapsed := endedAt.Sub(*at); elapsed < timeout {
+				d.t.Errorf("timed out too soon after prevented Quit: %v < %v", elapsed, timeout)
+			}
+		})
+	})
 }
 
 // The first page can ask for something while its window is still being made.
