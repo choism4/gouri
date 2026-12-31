@@ -145,8 +145,15 @@ Manual check (not part of CI):
   stapling the `.app`. `gouri build` now notarizes and staples the `.app`
   before building the `.dmg`, then signs, notarizes, and staples the `.dmg`.
   This ordering fix is covered by fake-runner tests
-  (`TestDMGAndNotarizeCommandFlow` in `cmd/gouri/bundle_release_test.go`) and
-  has **not yet been run again against Apple**.
+  (`TestDMGAndNotarizeCommandFlow` in `cmd/gouri/bundle_release_test.go`).
+- **2026-12-31 (PR #395, commit `efd3a4cf1`, manual check):** re-run against
+  Apple's real notarization service with the test app using `APPLE_API_KEY`
+  and `APPLE_API_ISSUER` only (no `APPLE_API_KEY_PATH`), so the `.p8` key was
+  found via the search in `~/.appstoreconnect/private_keys`. The run took 54 s;
+  both the `.app` and the `.dmg` were accepted; `stapler validate` passed on
+  the `.app`, the `.dmg`, and the `.app` inside the mounted `.dmg`; `spctl`
+  reported `Notarized Developer ID` for both the `.dmg` and the `.app` inside
+  it; neither the key ID nor the issuer appeared in the output.
 - **Credential variables:** Gouri runs notarization only when `--notarize` is
   passed (unlike Tauri, which notarizes automatically when signing is enabled
   and credentials are set). Precedence matches Tauri after Gouri's keychain
@@ -160,9 +167,11 @@ Manual check (not part of CI):
      `APPLE_API_KEY_PATH` is unset, searches `AuthKey_<APPLE_API_KEY>.p8` in
      `./private_keys`, `~/private_keys`, `~/.private_keys`, and
      `~/.appstoreconnect/private_keys`, in that order)
-  Direct `APPLE_ID`/`APPLE_PASSWORD` and `APPLE_API_KEY` invocations are
-  covered by fake-runner tests (`TestNotarizeCredentialsAndPrecedence`); the
-  real Apple run above used a keychain profile.
+  The API key form with the `~/.appstoreconnect/private_keys` search path is
+  verified against Apple above; `APPLE_ID` with `APPLE_PASSWORD` is still
+  covered by fake-runner tests only (`TestNotarizeCredentialsAndPrecedence`).
+- **Not checked:** opening the downloaded `.dmg` on a Mac without a network
+  connection.
 
 ## Not yet verified
 
