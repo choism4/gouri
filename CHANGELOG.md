@@ -4,6 +4,11 @@ All notable changes to Gouri are documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- Notarize and staple the macOS `.app` before building a `.dmg` so the app inside the disk image carries its notarization ticket. Zip the app with `--sequesterRsrc` and sign the zip before submitting, and sign DMGs when using a non-ad-hoc signing identity.
+- Accept Tauri's macOS notarization variables (`APPLE_PASSWORD`, `APPLE_API_KEY`, `APPLE_API_ISSUER`, and `APPLE_API_KEY_PATH`, searching `./private_keys`, `~/private_keys`, `~/.private_keys`, and `~/.appstoreconnect/private_keys` when the path is unset) while keeping `--notary-profile`, `GOURI_*`, and `APPLE_APP_SPECIFIC_PASSWORD`, and redact notarization secrets from errors.
+
 ## [v0.13.1] - 2026-12-31
 
 ### Added

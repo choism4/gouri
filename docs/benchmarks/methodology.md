@@ -63,11 +63,21 @@ reproduce them. Every current number traces to
    - Frontend build and `node_modules` are excluded on both sides.
 4. **`benchmarks/repro/runtime-mem-startup.py`** +
    **`.github/workflows/bench-runtime.yml`** — manual `workflow_dispatch`
-   macOS runner job (runs sparingly to avoid backing up CI). Opens both apps
-   in the same job, waits for each app's ready marker on stderr (`smoke.pass`
-   for Gouri; `bench.ready` for Tauri with `BENCH_PRINT_READY=1`), waits 3 s,
-   and counts the host PID plus all newly spawned `com.apple.WebKit.*` PIDs
-   via `ps -o rss=` and `footprint`. Not run on developer Macs.
+   macOS CI job (`macos-15`, Apple M1 virtual machine, 3 cores, 7 GiB RAM).
+   Builds `benchmarks/repro/gouri-starter` (`CGO_ENABLED=0 -trimpath -ldflags="-s -w"`)
+   and `benchmarks/repro/tauri-starter` (`cargo build --release --locked`) in
+   the same job. Runs one uncounted warm-up per side (recorded in JSON), then
+   10 valid alternating rounds (`round 1: gouri, tauri; round 2: tauri, gouri; ...`).
+   Both apps open the same page and print `bench.ready` to stderr when the
+   first `ping` reaches the backend (`BENCH_PRINT_READY=1`). After a 3 s
+   settle wait, the script records the host PID plus newly spawned
+   `com.apple.WebKit.*` helper PIDs via `ps -ax -o pid=,rss=,comm=` (RSS) and
+   macOS `footprint` (physical footprint — what Activity Monitor shows, used
+   as the main memory number). Runs are valid only when WebKit spawns exactly
+   1 `WebContent`, at most 1 `Networking`, at most 1 `GPU`, and 0 other helper
+   processes; invalid runs are kept in `invalid_runs` and retried up to
+   `--max-retries 10`. Termination uses `SIGTERM` (5 s grace), then `SIGKILL`.
+   Not run on developer Macs.
 
 ## Reproducing locally
 
@@ -91,6 +101,10 @@ APP_DIR=. MANIFEST_REL=benchmarks/repro/tauri-starter/Cargo.toml \
 APP_DIR=. MANIFEST_REL=benchmarks/repro/tauri-starter/Cargo.toml \
   WORKTREES=3 PHASE=concurrent PARALLEL=3 SHARED_TARGET=1 CARGO_PROFILE=release \
   bash benchmarks/repro/tauri-worktree-cache.sh
+
+# Memory & start-up (CI only — opens real windows; never run on a developer Mac)
+gh workflow run bench-runtime.yml --repo choism4/gouri --ref main -f runs=10
+# Artifact uploaded as bench-runtime-macos (runtime_mem_startup.json)
 ```
 
 ## Reporting rules
@@ -98,7 +112,7 @@ APP_DIR=. MANIFEST_REL=benchmarks/repro/tauri-starter/Cargo.toml \
 - State the app, machine, commit/version, toolchain, release profile, and date.
 - Label calculated/extrapolated values (`5×`, `20×` Tauri) explicitly.
 - Keep binary units (`MiB`/`GiB`) with raw bytes in `results.json`.
-- Report where Gouri is worse (binary/bundle size, and pending CI memory)
+- Report where Gouri is worse (binary/bundle size and runtime memory)
   without adjusting ratios or wording to fit a headline.
 
 ## Findings from `2026-12-31`
@@ -112,6 +126,21 @@ APP_DIR=. MANIFEST_REL=benchmarks/repro/tauri-starter/Cargo.toml \
 - **Shared `CARGO_TARGET_DIR` control:** `0.813 GiB` (`832.36 MiB`, **2.9×**
   Gouri's `290.95 MiB`) at 3 concurrent worktrees (`65.05 s` wall vs `37.86 s`
   for 1 cold build).
+- **Runtime memory & start-up (CI run [`52911817012`](https://github.com/choism4/gouri/actions/runs/52911817012), `2026-12-31`, `v0.13.0` plus 26 later commits, `14bc389`):**
+  Measured `benchmarks/repro/gouri-starter` vs `benchmarks/repro/tauri-starter`
+  (`Tauri 2.12.7`) on GitHub Actions `macos-15` (Apple M1 VM, 3 cores, 7 GiB
+  RAM, 10 valid alternating runs per side, 0 invalid). Activity Monitor memory
+  footprint: Gouri `65.98 MiB` (`65.02` to `67.06`) vs Tauri `55.0 MiB`
+  (`54.09` to `55.06`) app + WebKit (`1.20×` more); app process only
+  `26.5 MiB` (`26` to `27`) vs `17.0 MiB` (`17` to `17`) (`1.56×` more). RSS
+  app + WebKit: `158.58 MiB` (`149.05` to `159.36`) vs `136.75 MiB` (`131.75`
+  to `141.78`) (`1.16×` more). Tauri uses less memory. Start-up to first ping:
+  overall `1.39 s` (`1.27` to `1.48`) vs `1.29 s` (`1.23` to `1.37`), with two
+  groups (~`0.12 s` faster right after itself than after the other app). By
+  position (`order_in_round=1`: `1.28 s` vs `1.23 s`, `+0.045 s`;
+  `order_in_round=2`: `1.40 s` vs `1.35 s`, `+0.046 s`), start-up is about the
+  same, Gouri slightly slower on this machine. Do not compare these VM times
+  with times from another computer.
 - **Showcases:** `neohtop-gouri` and `open-pencil-gouri` now use `v0.13.0` and
   were re-measured on `2026-12-31` (3 serialized runs, median reported, fresh
   `GOCACHE`, `CGO_ENABLED=0`, under background load: OpenPencil

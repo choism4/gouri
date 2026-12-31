@@ -239,7 +239,20 @@ Measured side by side on Apple M4 Pro (12 cores, 24 GiB RAM, macOS 27.0.1 `arm64
 | 1-line incremental rebuild (warm) | **0.65 s** | **13.50 s** | `20.8×` faster |
 | Stripped binary | 20.69 MiB (`21,691,954 B`) | **11.06 MiB** (`11,595,984 B`) | **Gouri is 1.87× larger** |
 | `.app` bundle (`gouri build`) | 20.57 MiB (`21,568,964 B`) | — (+~18 KiB plist/icon) | **Gouri is 1.86× larger (+9.51 MiB)** |
-| Host + WebKit memory & start-up | To be measured again in CI | To be measured again in CI | `.github/workflows/bench-runtime.yml` |
+| Host + WebKit memory & start-up | See below (`benchmarks/repro/gouri-starter`) | See below (`benchmarks/repro/tauri-starter`) | Measured in CI (`2026-12-31`, run `52911817012`) |
+
+#### Memory & start-up (`benchmarks/repro/gouri-starter` vs `benchmarks/repro/tauri-starter`, CI run `52911817012`)
+
+Measured on `2026-12-31` in [GitHub Actions `macos-15`](https://github.com/choism4/gouri/actions/runs/52911817012) (Apple M1 virtual machine, 3 cores, 7 GiB RAM, 10 valid runs per side in alternating order, same page, ready when the first ping reaches the backend, memory read 3 s later) at Gouri **`14bc389`** (`v0.13.0` plus 26 later commits) vs Tauri **`2.12.7`**. **Memory footprint** is what Activity Monitor shows and is used as the main number. **Tauri uses less memory.**
+
+| Metric — median (min to max) | Gouri (`gouri-starter`) | Tauri (`tauri-starter`) | Difference |
+| --- | ---: | ---: | --- |
+| Memory footprint, app + WebKit | 65.98 MiB (65.02 to 67.06) | **55.0 MiB** (54.09 to 55.06) | **Gouri 1.20× more** |
+| Memory footprint, app process only | 26.5 MiB (26 to 27) | **17.0 MiB** (17 to 17) | **Gouri 1.56× more** |
+| RSS, app + WebKit | 158.58 MiB (149.05 to 159.36) | **136.75 MiB** (131.75 to 141.78) | **Gouri 1.16× more** |
+| Start-up to first ping | 1.39 s (1.27 to 1.48) | **1.29 s** (1.23 to 1.37) | Position medians below |
+
+Start-up has two groups on both sides (starting right after itself is ~0.12 s faster than starting after the other app, so medians fall between groups). Compared in the same position (`order_in_round`), Gouri is `1.28 s` vs `1.23 s` (`+0.045 s`) in position 1 and `1.40 s` vs `1.35 s` (`+0.046 s`) in position 2: **about the same, Gouri slightly slower on this machine**. These absolute times belong to a small virtual machine; do not compare them with times from another computer. (The build and `20.57 MiB` size table above used `examples/smoke-app`.)
 
 #### Worktree build cache (starter pair, release)
 
@@ -254,7 +267,7 @@ Gouri really built all 20 git worktrees (`+8.61 MiB` total growth from wt-2..20;
 
 ### 3. Older starter measurements (`v0.1.0-bootstrap`, `2026-12-06`, not re-measured)
 
-`--smoke-test` `0.631 s` (macOS), `gate1` `0.329 s`, host RSS `115.03 MiB` (no Tauri comparison), 1 MiB `gouri://` fetch `1.00 ms`, 4 MiB router `6.917 µs`, cross-compile `linux/amd64` `93.8 ms` / `windows/amd64` `96.8 ms`, stripped binary `7.50 MiB`.
+`--smoke-test` `0.631 s` (macOS), `gate1` `0.329 s`, 1 MiB `gouri://` fetch `1.00 ms`, 4 MiB router `6.917 µs`, cross-compile `linux/amd64` `93.8 ms` / `windows/amd64` `96.8 ms`, stripped binary `7.50 MiB`. (Older single-process RSS is kept only in `docs/benchmarks/results.json` history.)
 
 ### Reproduce locally
 
@@ -276,7 +289,7 @@ APP_DIR=. MANIFEST_REL=benchmarks/repro/tauri-starter/Cargo.toml WORKTREES=3 \
 
 1. **Mobile targets & ecosystem maturity (Tauri v2 / Wails v2).** Tauri v2 supports iOS and Android alongside desktop, and both Tauri v2 and Wails v2 have years of production mileage and broader community plugin ecosystems.
 2. **Smaller starter binaries (Tauri).** Tauri's stripped starter binary is **11.06 MiB** vs Gouri's **20.57 MiB** `.app` (**1.86× smaller**). Gouri embeds its runtime, GC, reflection metadata, and the translated window code from `v0.6.0`.
-3. **Lower idle host RSS (Tauri).** Public Tauri v2 reference range is **8–20 MiB** RSS before WebKit maps windows, vs **115.03 MiB** host RSS on Gouri `v0.1.0-bootstrap` (`2026-12-06`) after `WKWebView` boot (to be measured again in CI via `.github/workflows/bench-runtime.yml`).
+3. **Lower memory usage (Tauri).** Tauri uses less memory in `macos-15` CI ([run `52911817012`](https://github.com/choism4/gouri/actions/runs/52911817012), `2026-12-31`, `v0.13.0` plus 26 later commits, `gouri-starter` vs `tauri-starter`): Activity Monitor memory footprint is **65.98 MiB** vs **55.0 MiB** app + WebKit (**1.20× more**) and **26.5 MiB** vs **17.0 MiB** app process only (**1.56× more**); RSS is **158.58 MiB** vs **136.75 MiB** (**1.16× more**). Start-up is about the same, Gouri slightly slower on this machine.
 4. **1-worktree and shared-target disk cache (Tauri).** For 1 worktree — or when Tauri shares `CARGO_TARGET_DIR` — disk is `2.9×`, not `57×` or `100×`.
 5. **Zero-GC CPU-bound Rust plugins & tight P99 loops (Tauri).** LLVM without GC pauses typically leads by **2–5×** on heavy numerical, DSP, or codec loops.
 

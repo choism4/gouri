@@ -229,7 +229,20 @@ Apple M4 Pro（12 コア、24 GiB RAM、macOS 27.0.1 `arm64`、`go1.26.0`、`rus
 | 1 行編集の差分ビルド（ウォーム） | **0.65 s** | **13.50 s** | `20.8×` 高速 |
 | strip 済みバイナリ | 20.69 MiB（`21,691,954 B`） | **11.06 MiB**（`11,595,984 B`） | **Gouri が 1.87× 大きい** |
 | `.app` バンドル（`gouri build`） | 20.57 MiB（`21,568,964 B`） | —（+~18 KiB plist/icon） | **Gouri が 1.86× 大きい（+9.51 MiB）** |
-| ホスト + WebKit メモリ・起動時間 | CI で再計測予定 | CI で再計測予定 | `.github/workflows/bench-runtime.yml` |
+| ホスト + WebKit メモリ・起動時間 | 下表参照（`benchmarks/repro/gouri-starter`） | 下表参照（`benchmarks/repro/tauri-starter`） | CI 実測（`2026-12-31`、run `52911817012`） |
+
+#### メモリ・起動時間（`benchmarks/repro/gouri-starter` vs `benchmarks/repro/tauri-starter`、CI run `52911817012`）
+
+`2026-12-31` に [GitHub Actions `macos-15`](https://github.com/choism4/gouri/actions/runs/52911817012)（Apple M1 VM、3 コア、7 GiB RAM、交互順で各 10 回有効計測、同一ページ、最初の ping がバックエンドに到達した時点で計測、3 秒後にメモリ記録）で Gouri **`14bc389`**（`v0.13.0` + 以降 26 コミット）と Tauri **`2.12.7`** を計測しました。**メモリフットプリント（memory footprint）**は macOS アクティビティモニタが表示する値で、主指標として使用します。**Tauri の方がメモリ使用量は少ないです。**
+
+| 指標 — 中央値（最小〜最大） | Gouri（`gouri-starter`） | Tauri（`tauri-starter`） | 差 |
+| --- | ---: | ---: | --- |
+| メモリフットプリント（アプリ + WebKit） | 65.98 MiB（65.02〜67.06） | **55.0 MiB**（54.09〜55.06） | **Gouri が 1.20× 多い** |
+| メモリフットプリント（アプリ本体のみ） | 26.5 MiB（26〜27） | **17.0 MiB**（17〜17） | **Gouri が 1.56× 多い** |
+| RSS（アプリ + WebKit） | 158.58 MiB（149.05〜159.36） | **136.75 MiB**（131.75〜141.78） | **Gouri が 1.16× 多い** |
+| 最初の ping までの起動時間 | 1.39 s（1.27〜1.48） | **1.29 s**（1.23〜1.37） | 下の位置別中央値参照 |
+
+起動時間は双方とも 2 群に分かれます（自身の直後に起動すると他アプリの直後より約 0.12 s 速い）。同一位置（`order_in_round`）で比べると 1 番手 `1.28 s` vs `1.23 s`（`+0.045 s`）、2 番手 `1.40 s` vs `1.35 s`（`+0.046 s`）で、**ほぼ同じだがこのマシンでは Gouri がわずかに遅い**という結果です。絶対時間は小型 VM のものなので他マシンの時間とは比較しないでください。（上のビルド・`20.57 MiB` サイズ表は `examples/smoke-app` を使用。）
 
 #### worktree ビルドキャッシュ（スターターペア、release）
 
@@ -244,7 +257,7 @@ Gouri は 20 個の git worktree をすべて実ビルド済み（`wt-2..20` 増
 
 ### 3. 旧スターター計測値（`v0.1.0-bootstrap`、`2026-12-06`、未再計測）
 
-`--smoke-test` `0.631 s`（macOS）、`gate1` `0.329 s`、ホスト RSS `115.03 MiB`（Tauri 比較なし）、1 MiB `gouri://` fetch `1.00 ms`、4 MiB ルータ `6.917 µs`、クロスコンパイル `linux/amd64` `93.8 ms` / `windows/amd64` `96.8 ms`、strip 済みバイナリ `7.50 MiB`。
+`--smoke-test` `0.631 s`（macOS）、`gate1` `0.329 s`、1 MiB `gouri://` fetch `1.00 ms`、4 MiB ルータ `6.917 µs`、クロスコンパイル `linux/amd64` `93.8 ms` / `windows/amd64` `96.8 ms`、strip 済みバイナリ `7.50 MiB`。（旧単一プロセス RSS は `docs/benchmarks/results.json` の履歴のみ保持。）
 
 ### ローカルでの再現
 
@@ -266,7 +279,7 @@ APP_DIR=. MANIFEST_REL=benchmarks/repro/tauri-starter/Cargo.toml WORKTREES=3 \
 
 1. **モバイル対応とエコシステムの成熟度（Tauri v2 / Wails v2）。** Tauri v2 は iOS・Android に対応し、双方ともより広いプラグインエコシステムを持っています。
 2. **より小さいスターターバイナリ（Tauri）。** Tauri の strip 済みバイナリは **11.06 MiB**、Gouri `.app` は **20.57 MiB**（**1.86× 大きい**）。Go ランタイム・GC・リフレクションと `v0.6.0` のウィンドウコードのためです。
-3. **より低いアイドル時ホスト RSS（Tauri）。** 公開 Tauri v2 参考レンジは WebKit マップ前 **8–20 MiB**、Gouri `v0.1.0-bootstrap`（`2026-12-06`）は `WKWebView` 起動後 **115.03 MiB**（CI で再計測予定：`.github/workflows/bench-runtime.yml`）。
+3. **より少ないメモリ使用量（Tauri）。** `macos-15` CI（[run `52911817012`](https://github.com/choism4/gouri/actions/runs/52911817012)、`2026-12-31`、`v0.13.0` + 以降 26 コミット、`gouri-starter` vs `tauri-starter`）では Tauri の方がメモリ使用量が少ないです。アクティビティモニタのメモリフットプリントはアプリ + WebKit **65.98 MiB** vs **55.0 MiB**（**1.20× 多い**）、アプリ本体のみ **26.5 MiB** vs **17.0 MiB**（**1.56× 多い**）、RSS は **158.58 MiB** vs **136.75 MiB**（**1.16× 多い**）。起動時間はほぼ同じで、このマシンでは Gouri がわずかに遅いです。
 4. **1 worktree・共有 `target/` キャッシュ（Tauri）。** 1 worktree または `CARGO_TARGET_DIR` 共有時の差は `57×` や `100×` ではなく `2.9×` です。
 5. **ゼロ GC の CPU バウンド演算（Tauri）。** 数値・DSP・コーデック処理では GC のない LLVM が一般に **2–5×** 優位です。
 

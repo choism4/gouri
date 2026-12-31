@@ -117,7 +117,7 @@
       <section class="tldr-box" aria-label="Direct Answer">
         <div class="tldr-label">TL;DR &middot; Direct Answer</div>
         <p><strong>Choose Gouri</strong> when you target desktop only (macOS, Windows, Linux) and prioritize <code>CGO_ENABLED=0</code> zero-C-toolchain builds, lock-free shared <code>GOCACHE</code> across parallel git worktrees (<code>185 MB</code> vs <code>74 GB</code> on a 756-command desktop app, Apple M4 Pro), sub-second compile/<code>--smoke-test</code> verification loops, and drop-in Tauri v2 frontend migration via <code>@gouri-apps/tauri-compat</code>.</p>
-        <p><strong>Choose Rust Tauri v2</strong> when you need iOS/Android mobile targets, smaller starter binaries (<code>11.06 MiB</code> stripped binary vs Gouri <code>20.57 MiB</code> <code>.app</code>) or Brotli-compressed embedded frontends, lower pre-WebKit idle host RSS (<code>8&ndash;20 MiB</code> reference range), years of third-party plugin ecosystem maturity, or zero-GC CPU/DSP/codec loops.</p>
+        <p><strong>Choose Rust Tauri v2</strong> when you need iOS/Android mobile targets, smaller starter binaries (<code>11.06 MiB</code> stripped binary vs Gouri <code>20.57 MiB</code> <code>.app</code>, <code>examples/smoke-app</code>) or Brotli-compressed embedded frontends, lower memory usage (Tauri uses less memory: <code>55.0 MiB</code> vs <code>65.98 MiB</code> app + WebKit footprint, <code>macos-15</code> CI run <code>52911817012</code>), years of third-party plugin ecosystem maturity, or zero-GC CPU/DSP/codec loops.</p>
       </section>
 
       <h2>Side-by-Side Architecture &amp; Developer Loop</h2>
@@ -172,9 +172,14 @@
               <td>Brotli-compressed embedded assets</td>
             </tr>
             <tr>
-              <td><strong>Host Process RSS (macOS)</strong></td>
-              <td class="highlight"><code>115.03 MiB</code> (after <code>WKWebView</code> boots &amp; transfers 1 MiB)</td>
-              <td><code>8&ndash;20 MiB</code> (Rust backend before WebKit maps windows)</td>
+              <td><strong>Memory Footprint, app + WebKit (Activity Monitor)</strong></td>
+              <td class="highlight"><code>65.98 MiB</code> (<code>65.02&ndash;67.06</code>; app only <code>26.5 MiB</code>; RSS <code>158.58 MiB</code>)</td>
+              <td><span class="num-rust">55.0 MiB</span> (<code>54.09&ndash;55.06</code>; app only <code>17.0 MiB</code>; RSS <code>136.75 MiB</code>)</td>
+            </tr>
+            <tr>
+              <td><strong>Start-up to First Ping (<code>macos-15</code> VM)</strong></td>
+              <td class="highlight"><code>1.39 s</code> (pos 1: <code>1.28 s</code>, pos 2: <code>1.40 s</code>)</td>
+              <td><code>1.29 s</code> (pos 1: <code>1.23 s</code>, pos 2: <code>1.35 s</code>)</td>
             </tr>
             <tr>
               <td><strong>Built-in WebView Verification</strong></td>
@@ -189,7 +194,7 @@
           </tbody>
         </table>
       </div>
-      <p class="provenance-caption">Provenance: 756-command desktop app (185 MB vs 74 GB, calculated ~3.7 GB x 20) is an older measurement on Apple M4 Pro (12-core, Go 1.26 CGO_ENABLED=0). Starter bundle sizes (Gouri 20.57 MiB .app vs Tauri 11.06 MiB stripped binary) were measured side by side on 2026-12-31 at Gouri commit 46f8d8838. Starter host RSS (115.03 MiB) and macOS smoke test (0.631 s) are from v0.1.0-bootstrap, measured 2026-12-06 (memory to be measured again in CI). Tauri idle RSS (8-20 MiB) is a public reference range.</p>
+      <p class="provenance-caption">Provenance: 756-command desktop app (185 MB vs 74 GB, calculated ~3.7 GB x 20) is an older measurement on Apple M4 Pro (12-core, Go 1.26 CGO_ENABLED=0). Starter bundle sizes (examples/smoke-app: Gouri 20.57 MiB .app vs Tauri 11.06 MiB stripped binary) were measured side by side on 2026-12-31 at Gouri commit 46f8d8838. Memory and start-up (benchmarks/repro/gouri-starter vs tauri-starter 2.12.7) were measured in GitHub Actions macos-15 (run 52911817012, 2026-12-31, v0.13.0 plus 26 later commits, Apple M1 VM, 3 cores, 7 GiB RAM, 10 valid alternating runs per side); memory footprint is what Activity Monitor shows, and Tauri uses less memory (1.20x more app + WebKit footprint, 1.56x more app process only, 1.16x more RSS). Start-up is about the same, Gouri slightly slower on this machine (do not compare VM times with another computer). Smoke test (0.631 s) is from v0.1.0-bootstrap, measured 2026-12-06.</p>
 
       <h2>Why Parallel Git Worktrees Expose Cargo's <code>target/</code> Bottleneck</h2>
       <p>Modern teams and AI coding agents routinely run 5 to 20 isolated git worktrees simultaneously to build, review, and test features in parallel. Under Cargo, each worktree defaults to its own <code>target/</code> directory. On the 756-command desktop app measured on Apple M4 Pro, 20 worktrees consume <strong>74 GB</strong> (<code>~3.7 GB &times; 20</code>). Pointing all worktrees at one shared <code>CARGO_TARGET_DIR</code> trades disk bloat for Cargo's global build-directory lock, serializing concurrent agents.</p>
@@ -268,7 +273,7 @@
         <p><strong>1. Mobile targets (iOS &amp; Android):</strong> Tauri v2 ships first-class mobile targets. Gouri targets desktop operating systems (macOS, Windows, Linux) only.</p>
         <p><strong>2. Production mileage &amp; plugin ecosystem:</strong> Tauri v2 has years of community adoption and a wide third-party plugin ecosystem. Gouri includes built-in Zero-Cgo desktop plugins (<code>opener</code>, <code>fs</code> + watch, <code>sql</code>, <code>dialog</code>, <code>clipboard</code>, <code>shell</code>, <code>tray</code>, <code>menu</code>, <code>updater</code>, <code>notification</code>, <code>global-shortcut</code>, <code>autostart</code>, <code>deep-link</code>, <code>window-state</code>, <code>single-instance</code>) and is younger.</p>
         <p><strong>3. Smaller starter binary size &amp; Brotli asset packing:</strong> Tauri's stripped starter binary is <code>11.06 MiB</code> vs Gouri's <code>20.57 MiB</code> <code>.app</code> (measured <code>2026-12-31</code>), and Tauri compresses embedded assets with Brotli.</p>
-        <p><strong>4. Idle host RSS &amp; zero-GC compute:</strong> A Rust host backend uses <code>8&ndash;20 MiB</code> RSS before WebKit maps windows (public reference range, vs <code>115.03 MiB</code> Gouri host RSS on <code>v0.1.0-bootstrap</code>, <code>2026-12-06</code>; to be measured again in CI), and LLVM without GC pauses leads by <code>2&ndash;5&times;</code> in tight CPU, DSP, or codec loops.</p>
+        <p><strong>4. Lower memory usage &amp; zero-GC compute:</strong> Tauri uses less memory on <code>macos-15</code> CI (<a href="https://github.com/choism4/gouri/actions/runs/52911817012" target="_blank" rel="noopener">run <code>52911817012</code></a>, <code>2026-12-31</code>, <code>v0.13.0</code> plus 26 later commits, <code>gouri-starter</code> vs <code>tauri-starter</code>): Activity Monitor memory footprint is <code>55.0 MiB</code> vs <code>65.98 MiB</code> app + WebKit (<code>1.20&times;</code> more) and <code>17.0 MiB</code> vs <code>26.5 MiB</code> app process only (<code>1.56&times;</code> more); RSS is <code>136.75 MiB</code> vs <code>158.58 MiB</code> (<code>1.16&times;</code> more). LLVM without GC pauses also leads by <code>2&ndash;5&times;</code> in tight CPU, DSP, or codec loops.</p>
         <p><strong>5. 1-worktree &amp; shared-<code>target/</code> disk cache:</strong> On the starter pair (<code>2026-12-31</code>), Tauri is <code>2.9&times;</code> Gouri at 1 worktree or when sharing <code>CARGO_TARGET_DIR</code> (<code>0.813 GiB</code> vs <code>290.95 MiB</code>, not <code>57&times;</code> or <code>100&times;</code>).</p>
       </div>
 

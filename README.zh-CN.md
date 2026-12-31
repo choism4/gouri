@@ -229,7 +229,20 @@ bash scripts/gate3.sh
 | 修改 1 行增量重建（热缓存） | **0.65 s** | **13.50 s** | 快 `20.8×` |
 | Strip 后二进制 | 20.69 MiB（`21,691,954 B`） | **11.06 MiB**（`11,595,984 B`） | **Gouri 大 1.87×** |
 | `.app` 包体积（`gouri build`） | 20.57 MiB（`21,568,964 B`） | —（+~18 KiB plist/icon） | **Gouri 大 1.86×（+9.51 MiB）** |
-| 宿主 + WebKit 内存与启动时间 | 待 CI 重测 | 待 CI 重测 | `.github/workflows/bench-runtime.yml` |
+| 宿主 + WebKit 内存与启动时间 | 见下表（`benchmarks/repro/gouri-starter`） | 见下表（`benchmarks/repro/tauri-starter`） | CI 实测（`2026-12-31`，run `52911817012`） |
+
+#### 内存与启动时间（`benchmarks/repro/gouri-starter` vs `benchmarks/repro/tauri-starter`，CI run `52911817012`）
+
+于 `2026-12-31` 在 [GitHub Actions `macos-15`](https://github.com/choism4/gouri/actions/runs/52911817012)（Apple M1 虚拟机，3 核，7 GiB RAM，交替顺序各 10 次有效运行，同一页面，首次 ping 到达后端记为就绪，3 秒后采样内存）实测 Gouri **`14bc389`**（`v0.13.0` + 后续 26 个提交）与 Tauri **`2.12.7`**。**内存占用（memory footprint）**是 macOS 活动监视器显示的数值，用作主要内存指标。**Tauri 占用更少内存。**
+
+| 指标 — 中位数（最小至最大） | Gouri（`gouri-starter`） | Tauri（`tauri-starter`） | 差异 |
+| --- | ---: | ---: | --- |
+| 内存占用（应用 + WebKit） | 65.98 MiB（65.02 至 67.06） | **55.0 MiB**（54.09 至 55.06） | **Gouri 多 1.20×** |
+| 内存占用（仅应用进程） | 26.5 MiB（26 至 27） | **17.0 MiB**（17 至 17） | **Gouri 多 1.56×** |
+| RSS（应用 + WebKit） | 158.58 MiB（149.05 至 159.36） | **136.75 MiB**（131.75 至 141.78） | **Gouri 多 1.16×** |
+| 启动至首次 ping | 1.39 s（1.27 至 1.48） | **1.29 s**（1.23 至 1.37） | 见下方按位置中位数 |
+
+启动时间在两侧都分成两组（紧接自身启动比紧接另一应用快约 0.12 s）。按相同位置（`order_in_round`）比较：位置 1 为 `1.28 s` vs `1.23 s`（`+0.045 s`），位置 2 为 `1.40 s` vs `1.35 s`（`+0.046 s`），结果是**基本相近，Gouri 在这台机器上略慢**。这些绝对时间属于小型虚拟机，请勿与其他电脑的时间比较。（上方构建与 `20.57 MiB` 体积表使用的是 `examples/smoke-app`。）
 
 #### worktree 构建缓存（入门对比，release）
 
@@ -244,7 +257,7 @@ Gouri 实际构建了全部 20 个 git worktree（`wt-2..20` 总增长 `+8.61 Mi
 
 ### 3. 旧入门基准（`v0.1.0-bootstrap`，`2026-12-06`，未重测）
 
-`--smoke-test` `0.631 s`（macOS）、`gate1` `0.329 s`、宿主 RSS `115.03 MiB`（无 Tauri 对比）、1 MiB `gouri://` 拉取 `1.00 ms`、4 MiB 路由 `6.917 µs`、交叉编译 `linux/amd64` `93.8 ms` / `windows/amd64` `96.8 ms`、strip 二进制 `7.50 MiB`。
+`--smoke-test` `0.631 s`（macOS）、`gate1` `0.329 s`、1 MiB `gouri://` 拉取 `1.00 ms`、4 MiB 路由 `6.917 µs`、交叉编译 `linux/amd64` `93.8 ms` / `windows/amd64` `96.8 ms`、strip 二进制 `7.50 MiB`。（旧单进程 RSS 仅保留在 `docs/benchmarks/results.json` 历史记录中。）
 
 ### 本地复现
 
@@ -266,7 +279,7 @@ APP_DIR=. MANIFEST_REL=benchmarks/repro/tauri-starter/Cargo.toml WORKTREES=3 \
 
 1. **移动端目标与生态成熟度（Tauri v2 / Wails v2）。** Tauri v2 支持 iOS 和 Android，两者都拥有更成熟的插件生态。
 2. **更小的入门二进制（Tauri）。** Tauri strip 入门二进制为 **11.06 MiB**，Gouri `.app` 为 **20.57 MiB**（**大 1.86×**），包含 Go 运行时、GC、反射元数据与 `v0.6.0` 窗口代码。
-3. **更低的空闲宿主 RSS（Tauri）。** Tauri v2 公开参考范围为 WebKit 映射前 **8–20 MiB**，Gouri `v0.1.0-bootstrap`（`2026-12-06`）在 `WKWebView` 启动后为 **115.03 MiB**（待 CI 重测：`.github/workflows/bench-runtime.yml`）。
+3. **更低的内存占用（Tauri）。** 在 `macos-15` CI（[run `52911817012`](https://github.com/choism4/gouri/actions/runs/52911817012)，`2026-12-31`，`v0.13.0` + 后续 26 个提交，`gouri-starter` vs `tauri-starter`）中 Tauri 占用更少内存。活动监视器内存占用：应用 + WebKit **65.98 MiB** vs **55.0 MiB**（**多 1.20×**），仅应用进程 **26.5 MiB** vs **17.0 MiB**（**多 1.56×**）；RSS 为 **158.58 MiB** vs **136.75 MiB**（**多 1.16×**）。启动时间基本相近，Gouri 在这台机器上略慢。
 4. **1 个 worktree 与共享 `target/` 缓存（Tauri）。** 仅 1 个 worktree 或共享 `CARGO_TARGET_DIR` 时，差距为 `2.9×`，并非 `57×` 或 `100×`。
 5. **无 GC 停顿的重 CPU / DSP 计算（Tauri）。** 数值、DSP 与编解码循环中无 GC 的 LLVM 代码通常领先 **2–5×**。
 
