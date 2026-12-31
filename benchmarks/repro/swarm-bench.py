@@ -129,25 +129,31 @@ def cmd_output(cmd: list[str], timeout: int = 15) -> str:
         return ""
 
 
-def detect_cargo_config() -> dict[str, Any]:
-    """Summarize host Cargo settings without recording private paths."""
+def detect_cargo_config(env: dict[str, str]) -> dict[str, Any]:
+    """Summarize effective Cargo settings without recording private paths."""
     cfg_info: dict[str, Any] = {
         "rustc_wrapper_configured": False,
         "rustc_wrapper_is_sccache": False,
+        "rustc_wrapper_env_set": bool(env.get("RUSTC_WRAPPER", "").strip()),
+        "rustc_workspace_wrapper_env_set": bool(env.get("RUSTC_WORKSPACE_WRAPPER", "").strip()),
         "cargo_build_jobs": None,
-        "cargo_incremental_env": os.environ.get("CARGO_INCREMENTAL"),
+        "cargo_build_jobs_env": env.get("CARGO_BUILD_JOBS"),
+        "cargo_incremental_env": env.get("CARGO_INCREMENTAL"),
         "cargo_target_dir_config_set": False,
-        "cargo_target_dir_env_set": bool(os.environ.get("CARGO_TARGET_DIR")),
+        "cargo_target_dir_env_set": bool(env.get("CARGO_TARGET_DIR")),
+        "cargo_config_files_in_cargo_home": [],
+        "cargo_config_files_in_repo": [],
     }
-    env_wrapper = os.environ.get("RUSTC_WRAPPER", "").strip()
+    env_wrapper = env.get("RUSTC_WRAPPER", "").strip()
     if env_wrapper:
         cfg_info["rustc_wrapper_configured"] = True
         cfg_info["rustc_wrapper_is_sccache"] = "sccache" in Path(env_wrapper).name.lower()
 
-    cargo_home = Path(os.environ.get("CARGO_HOME", str(Path.home() / ".cargo")))
+    cargo_home = Path(env.get("CARGO_HOME", str(Path.home() / ".cargo")))
     for candidate in (cargo_home / "config.toml", cargo_home / "config"):
         if not candidate.is_file():
             continue
+        cfg_info["cargo_config_files_in_cargo_home"].append(candidate.name)
         section = ""
         for raw_line in candidate.read_text(encoding="utf-8", errors="replace").splitlines():
             line = raw_line.split("#", 1)[0].strip()
@@ -175,10 +181,69 @@ def detect_cargo_config() -> dict[str, Any]:
                 if cfg_info["cargo_incremental_env"] is None:
                     cfg_info["cargo_incremental_env"] = val_unquoted
         break
+
+    for rel in (".cargo/config.toml", ".cargo/config"):
+        if (REPO_ROOT / rel).is_file():
+            cfg_info["cargo_config_files_in_repo"].append(rel)
     return cfg_info
 
 
-def collect_host_meta(cargo_profile: str, gouri_pkg: str, tauri_manifest: str) -> dict[str, Any]:
+def prepare_clean_cargo_env(base_env: dict[str, str], work_dir: Path) -> tuple[dict[str, str], Path]:
+    """Create an isolated CARGO_HOME reusing only registry and git caches.
+
+    Strips wrapper, jobs, target-dir, and incremental overrides so both Go and
+    Cargo use all CPU cores with Cargo defaults.
+    """
+    env = dict(base_env)
+    orig_cargo_home = Path(env.get("CARGO_HOME") or (Path.home() / ".cargo"))
+    clean_home = work_dir / "cargo-home-clean"
+    if clean_home.exists():
+        for entry in list(clean_home.iterdir()):
+            if entry.is_symlink() or entry.is_file():
+                entry.unlink()
+            else:
+                shutil.rmtree(entry, ignore_errors=True)
+    clean_home.mkdir(parents=True, exist_ok=True)
+
+    for sub in ("registry", "git"):
+        src = orig_cargo_home / sub
+        dst = clean_home / sub
+        if src.exists() or src.is_symlink():
+            os.symlink(src.resolve() if src.is_symlink() else src, dst)
+
+    for var in (
+        "RUSTC_WRAPPER",
+        "RUSTC_WORKSPACE_WRAPPER",
+        "CARGO_BUILD_RUSTC_WRAPPER",
+        "CARGO_BUILD_JOBS",
+        "CARGO_TARGET_DIR",
+        "CARGO_INCREMENTAL",
+        "GOMAXPROCS",
+    ):
+        env.pop(var, None)
+    env["CARGO_HOME"] = str(clean_home)
+    env["CGO_ENABLED"] = "0"
+    return env, clean_home
+
+
+def cleanup_clean_cargo_home(clean_home: Path) -> None:
+    if not clean_home.exists():
+        return
+    for entry in list(clean_home.iterdir()):
+        if entry.is_symlink() or entry.is_file():
+            entry.unlink()
+        else:
+            shutil.rmtree(entry, ignore_errors=True)
+    shutil.rmtree(clean_home, ignore_errors=True)
+
+
+def collect_host_meta(
+    cargo_profile: str,
+    gouri_pkg: str,
+    tauri_manifest: str,
+    effective_env: dict[str, str],
+    cargo_home_isolated: bool,
+) -> dict[str, Any]:
     os_name = platform.system()
     meta: dict[str, Any] = {
         "timestamp_utc": utc_now(),
@@ -188,6 +253,10 @@ def collect_host_meta(cargo_profile: str, gouri_pkg: str, tauri_manifest: str) -
             "os": os_name,
             "arch": platform.machine(),
             "cpu_cores": os.cpu_count() or 0,
+            "runner_os": os.environ.get("RUNNER_OS"),
+            "runner_arch": os.environ.get("RUNNER_ARCH"),
+            "runner_environment": os.environ.get("RUNNER_ENVIRONMENT"),
+            "github_run_id": os.environ.get("GITHUB_RUN_ID"),
         },
         "toolchain": {
             "go_version": cmd_output(["go", "version"]) or "unknown",
@@ -205,7 +274,10 @@ def collect_host_meta(cargo_profile: str, gouri_pkg: str, tauri_manifest: str) -
             "version": cmd_output(["sccache", "--version"]) if shutil.which("sccache") else None,
             "measured": False,
         },
-        "cargo_config": detect_cargo_config(),
+        "cargo_home_isolated": cargo_home_isolated,
+        "gomaxprocs_effective": effective_env.get("GOMAXPROCS"),
+        "cgo_enabled_effective": effective_env.get("CGO_ENABLED"),
+        "cargo_config": detect_cargo_config(effective_env),
     }
     if os_name == "Darwin":
         meta["host"]["os_version"] = cmd_output(["sw_vers", "-productVersion"])
@@ -466,8 +538,12 @@ def run_part1_side(
             marker_ok = marker in found_markers
 
             wt_target_bytes: int | None = None
+            binaries_du_bytes: int | None = None
+            total_with_binaries_bytes: int | None = None
             if side == "a":
                 total_bytes = du_bytes(gocache_dir)
+                binaries_du_bytes = du_bytes(out_dir)
+                total_with_binaries_bytes = total_bytes + binaries_du_bytes
             elif side == "b":
                 wt_target_bytes = du_bytes(tdir)
                 running_total_target_bytes += wt_target_bytes
@@ -484,6 +560,8 @@ def run_part1_side(
                 "worktree": i,
                 "target_n": target_n,
                 "bytes": total_bytes,
+                "binaries_du_bytes": binaries_du_bytes,
+                "total_with_binaries_bytes": total_with_binaries_bytes,
                 "worktree_target_bytes": wt_target_bytes,
                 "binary_bytes": bin_bytes,
                 "seconds": elapsed_s,
@@ -772,8 +850,10 @@ def run_part2_side(
                     other_at_finish += 1
 
             disk_bytes = 0
+            binaries_du_bytes: int | None = None
             if side == "a":
                 disk_bytes = du_bytes(gocache_dir)
+                binaries_du_bytes = du_bytes(out_dir)
             elif side == "c":
                 disk_bytes = du_bytes(shared_target)
             else:
@@ -810,6 +890,7 @@ def run_part2_side(
                 "free_bytes_after": free_after,
                 "free_gib_after": round(free_after / (1024 ** 3), 2),
                 "disk_bytes_after_round": disk_bytes,
+                "binaries_du_bytes_after_round": binaries_du_bytes,
                 "lock_wait_worktrees": lock_wait_worktrees,
                 "lock_wait_total_events": lock_wait_total,
                 "lock_wait_type_counts": lock_type_counts,
@@ -881,13 +962,24 @@ def build_summary(jsonl_path: Path, checkpoints: tuple[int, ...] = DEFAULT_CHECK
         a = p1_rows["a"].get(n)
         b = p1_rows["b"].get(n)
         c = p1_rows["c"].get(n)
+        a_cache = a["bytes"] if a else None
+        a_bins = a.get("binaries_du_bytes") if a else None
+        a_with_bins = a.get("total_with_binaries_bytes") if a else None
+        if a_with_bins is None and a_cache is not None and a_bins is not None:
+            a_with_bins = a_cache + a_bins
+        b_bytes = b["bytes"] if b else None
+        c_bytes = c["bytes"] if c else None
         row: dict[str, Any] = {
             "n": n,
-            "a_gouri_shared_bytes": a["bytes"] if a else None,
-            "b_tauri_per_wt_bytes": b["bytes"] if b else None,
-            "c_tauri_shared_bytes": c["bytes"] if c else None,
-            "ratio_b_over_a": round(b["bytes"] / a["bytes"], 2) if (a and b and a["bytes"] > 0) else None,
-            "ratio_c_over_a": round(c["bytes"] / a["bytes"], 2) if (a and c and a["bytes"] > 0) else None,
+            "a_gouri_cache_bytes": a_cache,
+            "a_gouri_binaries_du_bytes": a_bins,
+            "a_gouri_cache_plus_bins_bytes": a_with_bins,
+            "b_tauri_per_wt_bytes": b_bytes,
+            "c_tauri_shared_bytes": c_bytes,
+            "ratio_b_over_a_cache": round(b_bytes / a_cache, 2) if (a_cache and b_bytes) else None,
+            "ratio_b_over_a_with_bins": round(b_bytes / a_with_bins, 2) if (a_with_bins and b_bytes) else None,
+            "ratio_c_over_a_cache": round(c_bytes / a_cache, 2) if (a_cache and c_bytes) else None,
+            "ratio_c_over_a_with_bins": round(c_bytes / a_with_bins, 2) if (a_with_bins and c_bytes) else None,
         }
         disk_table.append(row)
 
@@ -981,17 +1073,27 @@ def print_tables(summary: dict[str, Any]) -> None:
     if disk:
         print("#### Part 1: Disk usage (`du`, real measured worktrees)")
         print()
-        print("| N | a. Gouri shared `GOCACHE` | b. Tauri per-worktree `target/` | b/a | c. Tauri shared `CARGO_TARGET_DIR` | c/a |")
-        print("| ---: | ---: | ---: | ---: | ---: | ---: |")
+        print(
+            "| N | a1. Gouri `GOCACHE` | a2. Gouri `GOCACHE` + bins | b. Tauri per-wt `target/` "
+            "| b/a1 | b/a2 | c. Tauri shared `target/` | c/a1 | c/a2 |"
+        )
+        print("| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
         for r in disk:
-            b_over_a = f"{r['ratio_b_over_a']:.1f}×" if r["ratio_b_over_a"] is not None else "—"
-            c_over_a = f"{r['ratio_c_over_a']:.1f}×" if r["ratio_c_over_a"] is not None else "—"
+            a1 = r.get("a_gouri_cache_bytes")
+            a2 = r.get("a_gouri_cache_plus_bins_bytes")
+            bb = r.get("b_tauri_per_wt_bytes")
+            cb = r.get("c_tauri_shared_bytes")
+            b_a1 = f"{r['ratio_b_over_a_cache']:.1f}×" if r.get("ratio_b_over_a_cache") is not None else "—"
+            b_a2 = f"{r['ratio_b_over_a_with_bins']:.1f}×" if r.get("ratio_b_over_a_with_bins") is not None else "—"
+            c_a1 = f"{r['ratio_c_over_a_cache']:.1f}×" if r.get("ratio_c_over_a_cache") is not None else "—"
+            c_a2 = f"{r['ratio_c_over_a_with_bins']:.1f}×" if r.get("ratio_c_over_a_with_bins") is not None else "—"
             print(
-                f"| {r['n']} | {fmt_bytes(r['a_gouri_shared_bytes']) if r['a_gouri_shared_bytes'] is not None else '—'} "
-                f"| {fmt_bytes(r['b_tauri_per_wt_bytes']) if r['b_tauri_per_wt_bytes'] is not None else '—'} "
-                f"| {b_over_a} "
-                f"| {fmt_bytes(r['c_tauri_shared_bytes']) if r['c_tauri_shared_bytes'] is not None else '—'} "
-                f"| {c_over_a} |"
+                f"| {r['n']} | {fmt_bytes(a1) if a1 is not None else '—'} "
+                f"| {fmt_bytes(a2) if a2 is not None else '—'} "
+                f"| {fmt_bytes(bb) if bb is not None else '—'} "
+                f"| {b_a1} | {b_a2} "
+                f"| {fmt_bytes(cb) if cb is not None else '—'} "
+                f"| {c_a1} | {c_a2} |"
             )
         print()
 
@@ -1025,9 +1127,9 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--part2-rounds", type=int, default=None, help="Concurrent rounds in Part 2 (default: 1 if n<20 else 3)")
     p.add_argument("--checkpoints", default=",".join(str(x) for x in DEFAULT_CHECKPOINTS))
     p.add_argument("--work-dir", default=None, help="Scratch root for worktrees and target/GOCACHE dirs")
-    p.add_argument("--min-free-gib", type=float, default=20.0, help="Stop before a worktree if free space drops below this")
-    p.add_argument("--nice-part1", type=int, default=15)
-    p.add_argument("--nice-part2", type=int, default=5)
+    p.add_argument("--min-free-gib", type=float, default=5.0, help="Stop before a worktree if free space drops below this")
+    p.add_argument("--nice-part1", type=int, default=0)
+    p.add_argument("--nice-part2", type=int, default=0)
     p.add_argument("--jsonl", default=None, help="Output JSONL log path")
     p.add_argument("--summary-json", default=None, help="Output summary JSON path")
     p.add_argument("--append", action="store_true", help="Append to existing JSONL instead of overwriting")
@@ -1101,11 +1203,18 @@ def main() -> int:
     summary_path.parent.mkdir(parents=True, exist_ok=True)
 
     base_env = ensure_modcache_env(os.environ.copy())
+    base_env, clean_cargo_home = prepare_clean_cargo_env(base_env, work_dir)
 
     try:
         if not args.append or not jsonl_path.exists():
             jsonl_path.write_text("", encoding="utf-8")
-            meta = collect_host_meta(args.cargo_profile, args.gouri_pkg, args.tauri_manifest)
+            meta = collect_host_meta(
+                args.cargo_profile,
+                args.gouri_pkg,
+                args.tauri_manifest,
+                effective_env=base_env,
+                cargo_home_isolated=True,
+            )
             append_jsonl(jsonl_path, {"kind": "meta", **meta})
 
             if not args.skip_mod_download:
@@ -1150,6 +1259,7 @@ def main() -> int:
         print(f"Summary JSON: {redact(str(summary_path), work_dir)}")
         return 0
     finally:
+        cleanup_clean_cargo_home(clean_cargo_home)
         if created_temp_root and not args.keep and work_dir.exists():
             shutil.rmtree(work_dir, ignore_errors=True)
 
