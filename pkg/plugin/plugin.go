@@ -28,6 +28,12 @@ type RouterPlugin interface {
 	RegisterOnRouter(r *ipc.Router) error
 }
 
+// routerRegistrar registers a plugin directly on an *ipc.Router without referencing core.App.
+type routerRegistrar interface {
+	Name() string
+	RegisterOnRouter(r *ipc.Router) error
+}
+
 // CommandBinder is the minimal registration interface satisfied by both core.App and *ipc.Router.
 type CommandBinder interface {
 	Bind(command string, handler core.InvokeHandler)
@@ -185,8 +191,17 @@ func buildConfig(opts []Option) config {
 	return cfg
 }
 
-// BuiltinPlugins constructs all 9 core built-in plugins (dialog, clipboard, fs, shell, process, app, path, window, os).
+// BuiltinPlugins constructs all 11 core built-in plugins.
 func BuiltinPlugins(opts ...Option) []Plugin {
+	regs := builtinRouterPlugins(opts...)
+	out := make([]Plugin, len(regs))
+	for i, p := range regs {
+		out[i] = p.(Plugin)
+	}
+	return out
+}
+
+func builtinRouterPlugins(opts ...Option) []routerRegistrar {
 	cfg := buildConfig(opts)
 
 	var dialogOpts []DialogOption
@@ -272,7 +287,7 @@ func BuiltinPlugins(opts ...Option) []Plugin {
 		eventOpts = append(eventOpts, withEventController(cfg.windowController))
 	}
 
-	return []Plugin{
+	return []routerRegistrar{
 		NewDialogPlugin(dialogOpts...),
 		NewClipboardPlugin(clipboardOpts...),
 		NewFSPlugin(fsOpts...),
@@ -305,8 +320,8 @@ func RegisterAllOnRouter(r *ipc.Router, opts ...Option) error {
 	if r == nil {
 		return codedErr(ErrCodeInvalidArgs, "router must not be nil")
 	}
-	for _, p := range BuiltinPlugins(opts...) {
-		if err := RegisterOnRouter(r, p); err != nil {
+	for _, p := range builtinRouterPlugins(opts...) {
+		if err := p.RegisterOnRouter(r); err != nil {
 			return fmt.Errorf("register plugin %q: %w", p.Name(), err)
 		}
 	}

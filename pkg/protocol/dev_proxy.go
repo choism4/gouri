@@ -11,13 +11,9 @@ import (
 	"path"
 	"strings"
 	"time"
-
-	"github.com/choism4/gouri/pkg/core"
 )
 
 const defaultProxyTimeout = 10 * time.Second
-
-var _ core.AssetProvider = (*DevProxyProvider)(nil)
 
 // ProxyOption configures a DevProxyProvider.
 type ProxyOption func(*DevProxyProvider)
@@ -120,6 +116,16 @@ func (p *DevProxyProvider) ServeAsset(assetPath string) ([]byte, string, error) 
 		return nil, "", fmt.Errorf("protocol: upstream dev server returned HTTP %d for %q", resp.StatusCode, assetPath)
 	}
 	return resp.Data, resp.MimeType, nil
+}
+
+func (p *DevProxyProvider) isDevProxySelf(self any) bool {
+	// Comparing the pointer against the interface value distinguishes a direct
+	// *DevProxyProvider from a foreign struct that embeds *DevProxyProvider.
+	return p == self
+}
+
+func (p *DevProxyProvider) serveDevRequest(ctx context.Context, method, rawURL string, reqHeaders map[string]string, reqBody []byte) (*SchemeResponse, error) {
+	return p.ServeRequest(ctx, method, rawURL, reqHeaders, reqBody)
 }
 
 // ServeRequest proxies an HTTP-like scheme request to the upstream dev server,

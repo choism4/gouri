@@ -13,6 +13,22 @@ import (
 
 // newPlatformApp makes the App of pkg/runtime/darwin, linux or windows, which are the same type.
 func newPlatformApp(opts func() AppOptions) (core.App, error) {
+	app, err := newDesktopApp(opts)
+	if err != nil {
+		return nil, err
+	}
+	return app, nil
+}
+
+func newPlatformSlimApp(opts func() AppOptions) (SlimApp, error) {
+	app, err := newDesktopApp(opts)
+	if err != nil {
+		return nil, err
+	}
+	return app, nil
+}
+
+func newDesktopApp(opts func() AppOptions) (*desktopapp.App, error) {
 	app, err := desktopapp.New(publicassets.Serve, func(a *desktopapp.App) {
 		// Here, because the options must see that the process is taken.
 		for _, o := range platformOptions(opts()) {
@@ -25,7 +41,7 @@ func newPlatformApp(opts func() AppOptions) (core.App, error) {
 	return app, nil
 }
 
-func windowByLabel(app core.App, label string) core.Window {
+func windowByLabel(app SlimApp, label string) core.Window {
 	if a, ok := app.(*desktopapp.App); ok {
 		if w, ok := a.WindowByLabel(label); ok {
 			return w
@@ -209,7 +225,7 @@ func schemeAdapter(handlerFn ProtocolHandlerFunc, asyncMode bool) desktopapp.Sch
 	}
 }
 
-func onMenuEvent(app core.App, fn MenuEventHandler) error {
+func onMenuEvent(app SlimApp, fn MenuEventHandler) error {
 	if a, ok := app.(*desktopapp.App); ok && a != nil {
 		if h, _ := a.TauriHandle().(*tauri.AppHandle); h != nil {
 			h.OnMenuEvent(nativeMenuHandler(fn))

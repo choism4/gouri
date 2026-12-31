@@ -75,28 +75,15 @@ func NewRouter(opts ...RouterOption) *Router {
 	return r
 }
 
-// NewFromConfig builds a Router from core.Config, routing non-binary requests to
-// DevProxyProvider when devMode is true or FSAssetProvider when devMode is false.
-// A program made by gouri build ignores devMode.
-func NewFromConfig(cfg core.Config, devMode bool, binaries *ipc.BinaryRegistry, opts ...RouterOption) (*Router, error) {
+// NewStaticFromConfig builds a Router for static assets without linking the development proxy.
+func NewStaticFromConfig(cfg core.Config, binaries *ipc.BinaryRegistry, opts ...RouterOption) (*Router, error) {
 	if binaries == nil {
 		binaries = ipc.NewBinaryRegistry()
 	}
 
 	var assets core.AssetProvider
 	policy := strings.TrimSpace(cfg.App.Security.CSP)
-	if buildmode.DevMode(devMode) {
-		// Keep proxy responses unchanged unless the project supplied a development policy.
-		policy = strings.TrimSpace(cfg.App.Security.DevCSP)
-		if strings.TrimSpace(cfg.Build.DevURL) == "" {
-			return nil, fmt.Errorf("%w: devMode enabled but build.devUrl is empty", ErrInvalidDevURL)
-		}
-		proxy, err := NewDevProxyProvider(cfg.Build.DevURL)
-		if err != nil {
-			return nil, err
-		}
-		assets = proxy
-	} else if cfg.Assets != nil {
+	if cfg.Assets != nil {
 		var fsOpts []FSOption
 		if policy != "" {
 			fsOpts = append(fsOpts, WithHeaders(map[string]string{
@@ -114,6 +101,37 @@ func NewFromConfig(cfg core.Config, devMode bool, binaries *ipc.BinaryRegistry, 
 	if assets != nil {
 		baseOpts = append(baseOpts, WithAssetProvider(assets))
 	}
+	baseOpts = append(baseOpts, opts...)
+	return NewRouter(baseOpts...), nil
+}
+
+// NewFromConfig builds a Router from core.Config, routing non-binary requests to
+// DevProxyProvider when devMode is true or FSAssetProvider when devMode is false.
+// A program made by gouri build ignores devMode.
+func NewFromConfig(cfg core.Config, devMode bool, binaries *ipc.BinaryRegistry, opts ...RouterOption) (*Router, error) {
+	if !buildmode.DevMode(devMode) {
+		return NewStaticFromConfig(cfg, binaries, opts...)
+	}
+	if binaries == nil {
+		binaries = ipc.NewBinaryRegistry()
+	}
+
+	// Keep proxy responses unchanged unless the project supplied a development policy.
+	policy := strings.TrimSpace(cfg.App.Security.DevCSP)
+	if strings.TrimSpace(cfg.Build.DevURL) == "" {
+		return nil, fmt.Errorf("%w: devMode enabled but build.devUrl is empty", ErrInvalidDevURL)
+	}
+	proxy, err := NewDevProxyProvider(cfg.Build.DevURL)
+	if err != nil {
+		return nil, err
+	}
+
+	baseOpts := make([]RouterOption, 0, 3+len(opts))
+	baseOpts = append(baseOpts, WithBinaryRegistry(binaries))
+	if policy != "" {
+		baseOpts = append(baseOpts, WithCSP(policy))
+	}
+	baseOpts = append(baseOpts, WithAssetProvider(proxy))
 	baseOpts = append(baseOpts, opts...)
 	return NewRouter(baseOpts...), nil
 }
@@ -415,7 +433,7 @@ func (r *Router) Handle(ctx context.Context, method, rawURL string, reqHeaders m
 	if resp == nil {
 		return nil
 	}
-	if _, isProxy := r.assets.(*DevProxyProvider); !isProxy {
+	if r.devProxy() == nil {
 		for name, v := range resp.Headers {
 			if strings.EqualFold(name, "Access-Control-Allow-Origin") && v != "" {
 				// The application set it with WithExtraHeaders.
@@ -425,6 +443,18 @@ func (r *Router) Handle(ctx context.Context, method, rawURL string, reqHeaders m
 	}
 	resp.Headers = ipc.AllowAppReader(ctx, reqHeaders, resp.Headers)
 	return resp
+}
+
+type devProxy interface {
+	isDevProxySelf(self any) bool
+	serveDevRequest(ctx context.Context, method, rawURL string, reqHeaders map[string]string, reqBody []byte) (*SchemeResponse, error)
+}
+
+func (r *Router) devProxy() devProxy {
+	if p, ok := r.assets.(devProxy); ok && p != nil && p.isDevProxySelf(r.assets) {
+		return p
+	}
+	return nil
 }
 
 // handleContent answers everything but commands. Handle adds who may read it.
@@ -469,9 +499,8 @@ func (r *Router) handleContent(ctx context.Context, method, rawURL string, reqHe
 		return resp
 	}
 
-	switch p := r.assets.(type) {
-	case *DevProxyProvider:
-		resp, err := p.ServeRequest(ctx, method, rawURL, reqHeaders, reqBody)
+	if p := r.devProxy(); p != nil {
+		resp, err := p.serveDevRequest(ctx, method, rawURL, reqHeaders, reqBody)
 		if err != nil {
 			resp = errorResponse(err)
 		}
@@ -480,6 +509,8 @@ func (r *Router) handleContent(ctx context.Context, method, rawURL string, reqHe
 		}
 		attachCSPHeader(resp, r.csp)
 		return resp
+	}
+	switch p := r.assets.(type) {
 	case *FSAssetProvider:
 		resp, err := p.ServeResponse(rawURL)
 		if err != nil {
@@ -825,8 +856,7 @@ func (r *Router) isAsyncAsset(rawURL string) bool {
 	if _, _, isBinary, err := r.binaryRoute(rawURL); err == nil && isBinary {
 		return false
 	}
-	_, isProxy := r.assets.(*DevProxyProvider)
-	return isProxy
+	return r.devProxy() != nil
 }
 
 // parseBinaryRoute recognizes both "gouri://binary/<name>?..." and

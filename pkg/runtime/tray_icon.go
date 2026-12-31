@@ -9,7 +9,6 @@ import (
 	"github.com/choism4/gouri/internal/desktopadapter"
 	"github.com/choism4/gouri/internal/port/tauri"
 	"github.com/choism4/gouri/internal/port/tauri/image"
-	"github.com/choism4/gouri/pkg/core"
 )
 
 // TrayIconOptions describes a Tauri tray created by the backend. A nil ID
@@ -56,7 +55,7 @@ const (
 // returned handle. The application still owns the resource. A page can
 // find it with TrayIcon.getById and remove it with TrayIcon.removeById.
 // Call it from WithSetup to run after configured icons and windows.
-func AddTrayIcon(app core.App, opts TrayIconOptions) error {
+func AddTrayIcon(app SlimApp, opts TrayIconOptions) error {
 	h, err := trayAppHandle(app)
 	if err != nil {
 		return err
@@ -156,7 +155,7 @@ func buildTrayIcon(h *tauri.AppHandle, opts TrayIconOptions) (*TrayIcon, error) 
 	return &TrayIcon{t}, nil
 }
 
-func trayAppHandle(app core.App) (*tauri.AppHandle, error) {
+func trayAppHandle(app SlimApp) (*tauri.AppHandle, error) {
 	a, ok := app.(interface{ TauriHandle() any })
 	if !ok || a == nil {
 		return nil, errors.New("tray icon: expected a desktop application")
@@ -174,7 +173,7 @@ func nativeTrayHandler(fn TrayIconEventHandler) func(*tauri.AppHandle, tauri.Tra
 
 // OnTrayIconEvent registers a global tray listener at the point of the
 // call. Listeners added in setup follow the builder's listeners.
-func OnTrayIconEvent(app core.App, fn TrayIconEventHandler) error {
+func OnTrayIconEvent(app SlimApp, fn TrayIconEventHandler) error {
 	if fn == nil {
 		return errors.New("tray event: missing handler")
 	}

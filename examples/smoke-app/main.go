@@ -66,7 +66,7 @@ type SmokeRangeResult struct {
 }
 
 type SmokeBackend struct {
-	app              core.App
+	app              gourirt.SlimApp
 	logger           *slog.Logger
 	probePath        string
 	expectedBytes    int
@@ -250,7 +250,7 @@ func main() {
 		opts = append(opts, gourirt.WithDevMode(true))
 	}
 
-	app, err := gourirt.NewApp(opts...)
+	app, err := gourirt.NewSlimApp(opts...)
 	if err != nil {
 		logger.Error("new_app_failed", "error", err.Error())
 		os.Exit(1)
@@ -271,10 +271,9 @@ func main() {
 		startedAt:        time.Now(),
 		doneCh:           make(chan struct{}),
 	}
-	if err := router.BindStruct(backend); err != nil {
-		logger.Error("bind_struct_failed", "error", err.Error())
-		os.Exit(1)
-	}
+	ipc.HandleValue(router, "ping", backend.Ping)
+	ipc.HandleNoArgsValue(router, "smokeProbeConfig", backend.SmokeProbeConfig)
+	ipc.HandleValue(router, "reportSmokeResult", backend.ReportSmokeResult)
 
 	var holdWatchdog *time.Timer
 	if !smokeMode && *holdFlag > 0 {
