@@ -6,6 +6,7 @@ All notable changes to Gouri are documented in this file.
 
 ### Fixed
 
+- Run the command of a `__GOURI_INVOKE__` call once when the page sends the call again before its first request has been let in. The late request ends without running the command.
 - Notarize and staple the macOS `.app` before building a `.dmg` so the app inside the disk image carries its notarization ticket. Zip the app with `--sequesterRsrc` and sign the zip before submitting, and sign DMGs when using a non-ad-hoc signing identity.
 - Accept Tauri's macOS notarization variables (`APPLE_PASSWORD`, `APPLE_API_KEY`, `APPLE_API_ISSUER`, and `APPLE_API_KEY_PATH`, searching `./private_keys`, `~/private_keys`, `~/.private_keys`, and `~/.appstoreconnect/private_keys` when the path is unset) while keeping `--notary-profile`, `GOURI_*`, and `APPLE_APP_SPECIFIC_PASSWORD`, and redact notarization secrets from errors.
 

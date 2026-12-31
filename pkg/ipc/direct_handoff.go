@@ -32,9 +32,10 @@ const DefaultDirectInflightGrace = 500 * time.Millisecond
 const maxKeptAnswers = 64 << 20
 
 // maxStartedNames limits the calls of one window that are remembered by name
-// alone, after their grace period or after Claim. One more pushes out the oldest, whose repeat would run the command
-// again. A page sends a repeat as soon as it hears of the failure, so it would
-// have to finish that many other calls before.
+// alone: after their grace period, after Claim, or because [DirectInflightTracker.Repeat]
+// has let a fallback run them. One more pushes out the oldest, whose repeat would run the command
+// again, or whose request would if it still waits. A page sends a repeat as soon
+// as it hears of the failure, so it would have to finish that many other calls before.
 const maxStartedNames = 1 << 12
 
 // DirectInflightTracker coordinates in-flight single-hop /__ipc__/<cmd> calls
@@ -52,14 +53,21 @@ type DirectInflightTracker struct {
 	started atomic.Int64             // how many windows are in names
 }
 
-// startedNames are the calls of a window that were claimed, or whose grace
-// period is over.
+// startedNames are the calls of a window that were claimed, whose grace period is
+// over, or which a fallback has run.
 type startedNames struct {
 	calls map[string]*startedName // by the key of the call
 	order []*startedName          // the oldest first
 }
 
-type startedName struct{ key, cmd, origin string }
+type startedName struct {
+	key, cmd, origin string
+	fallback         bool // the command runs for a fallback, and no direct call has begun
+}
+
+func (n *startedName) is(cmd, origin string) bool {
+	return n != nil && n.cmd == cmd && n.origin == origin
+}
 
 // DirectInflightCall represents a single tracked direct-scheme IPC execution.
 type DirectInflightCall struct {
@@ -70,6 +78,7 @@ type DirectInflightCall struct {
 	kept        int
 	cancel      context.CancelFunc
 	done        chan struct{}
+	overtaken   bool
 
 	mu         sync.Mutex
 	stopped    bool
@@ -125,6 +134,8 @@ func (t *DirectInflightTracker) removeLocked(call *DirectInflightCall) {
 // Begin registers an in-flight direct IPC call for (windowLabel, reqID, cmd)
 // from a page of origin.
 // Returns nil when tracking is not applicable (nil tracker, empty reqID or cmd).
+// If Repeat has let a fallback run the call already, the result is not tracked and
+// Overtaken reports true.
 func (t *DirectInflightTracker) Begin(windowLabel, reqID, cmd, origin string, cancel context.CancelFunc) *DirectInflightCall {
 	if t == nil || reqID == "" || cmd == "" {
 		return nil
@@ -149,6 +160,11 @@ func (t *DirectInflightTracker) Begin(windowLabel, reqID, cmd, origin string, ca
 		t.removeLocked(prev)
 	}
 	if names := t.names[windowLabel]; names != nil {
+		if name := names.calls[key]; name.is(cmd, origin) && name.fallback {
+			t.mu.Unlock()
+			call.overtaken = true
+			return call
+		}
 		delete(names.calls, key) // the number belongs to this call now
 	}
 	t.active.Add(1)
@@ -156,6 +172,10 @@ func (t *DirectInflightTracker) Begin(windowLabel, reqID, cmd, origin string, ca
 	t.mu.Unlock()
 	return call
 }
+
+// Overtaken reports whether a fallback has run the command before this call
+// began. The caller must then not run it, and must not call Complete.
+func (c *DirectInflightCall) Overtaken() bool { return c != nil && c.overtaken }
 
 // Complete records the execution's ResponseEntry and signals any waiting
 // postMessage claimer. It returns deliverDirect=true when the direct scheme
@@ -239,7 +259,7 @@ func (t *DirectInflightTracker) expire(call *DirectInflightCall) {
 	}
 	call.graceTimer = nil
 	if t.calls[call.key] == call {
-		t.rememberLocked(call) // before HasActive can say that there is nothing
+		t.rememberLocked(call, false) // before HasActive can say that there is nothing
 	}
 	t.removeLocked(call)
 	cancelNow = call.cancel
@@ -251,8 +271,8 @@ func (t *DirectInflightTracker) expire(call *DirectInflightCall) {
 	}
 }
 
-// rememberLocked keeps the name of a call that can no longer be claimed. t.mu is held.
-func (t *DirectInflightTracker) rememberLocked(call *DirectInflightCall) {
+// rememberLocked keeps the name of a call that can no longer be claimed, or that a fallback runs. t.mu is held.
+func (t *DirectInflightTracker) rememberLocked(call *DirectInflightCall, fallback bool) {
 	names := t.names[call.windowLabel]
 	if names == nil {
 		names = &startedNames{calls: make(map[string]*startedName)}
@@ -270,7 +290,7 @@ func (t *DirectInflightTracker) rememberLocked(call *DirectInflightCall) {
 			delete(names.calls, oldest.key)
 		}
 	}
-	name := &startedName{call.key, call.cmd, call.origin}
+	name := &startedName{call.key, call.cmd, call.origin, fallback}
 	names.calls[name.key] = name
 	names.order = append(names.order, name)
 }
@@ -294,7 +314,35 @@ func (t *DirectInflightTracker) Started(windowLabel, reqID, cmd, origin string) 
 		return false
 	}
 	name := names.calls[directInflightKey(windowLabel, reqID)]
-	return name != nil && name.cmd == cmd && name.origin == origin
+	return name.is(cmd, origin) && !name.fallback
+}
+
+// Repeat is Claim and Started in one step for a postMessage fallback that is about
+// to run its command, and it also covers a fallback that overtakes its direct
+// request. If started is false, the fallback runs the command, and a later Begin
+// for the same call returns one that is Overtaken. If started is true, the
+// fallback must not run it: it waits for call, or is rejected if call is nil.
+// Fallbacks do not stop each other. The remark about windowLabel at Started
+// applies here too.
+func (t *DirectInflightTracker) Repeat(windowLabel, reqID, cmd, origin string) (call *DirectInflightCall, started bool) {
+	if t == nil || reqID == "" || cmd == "" {
+		return nil, false
+	}
+	key := directInflightKey(windowLabel, reqID)
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if call := t.claimLocked(key, cmd, origin); call != nil {
+		return call, true
+	}
+	if t.calls[key] != nil {
+		return nil, false // the number belongs to another call
+	}
+	if names := t.names[windowLabel]; names != nil && names.calls[key] != nil {
+		name := names.calls[key]
+		return nil, name.is(cmd, origin) && !name.fallback
+	}
+	t.rememberLocked(&DirectInflightCall{key: key, windowLabel: windowLabel, cmd: cmd, origin: origin}, true)
+	return nil, false
 }
 
 // Claim hands off an in-flight, recently aborted or recently finished direct IPC
@@ -304,29 +352,31 @@ func (t *DirectInflightTracker) Claim(windowLabel, reqID, cmd, origin string) (*
 	if t == nil || reqID == "" || cmd == "" {
 		return nil, false
 	}
-	key := directInflightKey(windowLabel, reqID)
 	t.mu.Lock()
+	defer t.mu.Unlock()
+	call := t.claimLocked(directInflightKey(windowLabel, reqID), cmd, origin)
+	return call, call != nil
+}
+
+// claimLocked returns nil if there is no such call. t.mu is held.
+func (t *DirectInflightTracker) claimLocked(key, cmd, origin string) *DirectInflightCall {
 	call := t.calls[key]
 	if call == nil {
-		t.mu.Unlock()
-		return nil, false
+		return nil
 	}
 	call.mu.Lock()
+	defer call.mu.Unlock()
 	if call.cmd != cmd || call.origin != origin || call.claimed {
-		call.mu.Unlock()
-		t.mu.Unlock()
-		return nil, false
+		return nil
 	}
 	call.claimed = true
 	if call.graceTimer != nil {
 		call.graceTimer.Stop()
 		call.graceTimer = nil
 	}
-	t.rememberLocked(call) // one repeat gets the answer, and no other one may run the command
+	t.rememberLocked(call, false) // one repeat gets the answer, and no other one may run the command
 	t.removeLocked(call)
-	call.mu.Unlock()
-	t.mu.Unlock()
-	return call, true
+	return call
 }
 
 // CancelWindow immediately cancels and removes all tracked direct IPC calls
