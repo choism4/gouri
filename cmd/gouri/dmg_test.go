@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"encoding/base64"
 	"errors"
 	"html"
@@ -815,24 +814,51 @@ func TestDMGCreateRetriesBusyOnce(t *testing.T) {
 			return nil, nil
 		}
 	}
-	err := createTauriDMG(context.Background(), dir, bundle, output, "", core.Config{ProductName: "Demo"}, run)
+	err := createTauriDMG(dir, bundle, output, "", core.Config{ProductName: "Demo"}, run)
 	if !errors.Is(err, stopAfterCreate) || createCalls != 2 {
 		t.Fatalf("createCalls=%d, err=%v; want 2 create calls reaching attach", createCalls, err)
+	}
+}
+
+func TestCreateDMGRetriesBusyOnce(t *testing.T) {
+	dir := t.TempDir()
+	bundle := filepath.Join(dir, "Demo.app")
+	writeTestFile(t, filepath.Join(bundle, "Contents", "MacOS", "Demo"), "bin")
+	dmgPath := filepath.Join(dir, "Demo.dmg")
+	calls := 0
+	run := func(name string, args ...string) ([]byte, error) {
+		if name != "hdiutil" {
+			t.Fatalf("unexpected command: %s %v", name, args)
+		}
+		if !slices.Contains(args, "-ov") {
+			t.Errorf("missing -ov in createDMG args: %v", args)
+		}
+		calls++
+		if calls == 1 {
+			return []byte("hdiutil: create failed - Resource busy"), exitCodeError{code: 1, err: errors.New("exit status 1")}
+		}
+		return nil, nil
+	}
+	if err := createDMG(bundle, dmgPath, "Demo", run); err != nil {
+		t.Fatalf("createDMG() error: %v", err)
+	}
+	if calls != 2 {
+		t.Fatalf("calls=%d, want 2", calls)
 	}
 }
 
 func TestDMGCreateBusyExhausted(t *testing.T) {
 	dir := t.TempDir()
 	raw := filepath.Join(dir, "writable.dmg")
+	args := []string{"create", "-volname", "Demo", "-fs", "HFS+", "-srcfolder", filepath.Join(dir, "src"), "-format", "UDRW", raw}
 	var waits []time.Duration
 	calls := 0
 	run := func(name string, args ...string) ([]byte, error) {
 		calls++
 		return []byte("hdiutil: create failed - Resource busy"), exitCodeError{code: 1, err: errors.New("exit status 1")}
 	}
-	err := createDMGImage(context.Background(), raw, "Demo", filepath.Join(dir, "src"), run, func(_ context.Context, d time.Duration) error {
+	err := createDMGImage(raw, args, run, func(d time.Duration) {
 		waits = append(waits, d)
-		return nil
 	})
 	if err == nil {
 		t.Fatal("expected error when create stays busy")
@@ -854,6 +880,7 @@ func TestDMGCreateBusyExhausted(t *testing.T) {
 func TestDMGCreateNonBusyFailsImmediately(t *testing.T) {
 	dir := t.TempDir()
 	raw := filepath.Join(dir, "writable.dmg")
+	args := []string{"create", "-volname", "Demo", "-fs", "HFS+", "-srcfolder", filepath.Join(dir, "src"), "-format", "UDRW", raw}
 	for _, tc := range []struct {
 		name string
 		code int
@@ -868,9 +895,8 @@ func TestDMGCreateNonBusyFailsImmediately(t *testing.T) {
 				calls++
 				return []byte(tc.out), exitCodeError{code: tc.code, err: errors.New("exit")}
 			}
-			err := createDMGImage(context.Background(), raw, "Demo", filepath.Join(dir, "src"), run, func(_ context.Context, d time.Duration) error {
+			err := createDMGImage(raw, args, run, func(d time.Duration) {
 				t.Fatalf("unexpected wait of %s", d)
-				return nil
 			})
 			if err == nil || calls != 1 || !strings.Contains(err.Error(), tc.out) {
 				t.Fatalf("calls=%d, err=%v; want 1 call with %q", calls, err, tc.out)
@@ -885,6 +911,7 @@ func TestDMGCreateNonBusyFailsImmediately(t *testing.T) {
 func TestDMGCreateRemovesPartialFile(t *testing.T) {
 	dir := t.TempDir()
 	raw := filepath.Join(dir, "writable.dmg")
+	args := []string{"create", "-volname", "Demo", "-fs", "HFS+", "-srcfolder", filepath.Join(dir, "src"), "-format", "UDRW", raw}
 	keep := filepath.Join(dir, "keep.txt")
 	writeTestFile(t, keep, "untouched")
 	calls := 0
@@ -899,48 +926,11 @@ func TestDMGCreateRemovesPartialFile(t *testing.T) {
 		}
 		return nil, nil
 	}
-	err := createDMGImage(context.Background(), raw, "Demo", filepath.Join(dir, "src"), run, func(_ context.Context, _ time.Duration) error {
-		return nil
-	})
+	err := createDMGImage(raw, args, run, func(time.Duration) {})
 	if err != nil || calls != 2 {
 		t.Fatalf("calls=%d, err=%v; want 2 calls with nil error", calls, err)
 	}
 	if data, err := os.ReadFile(keep); err != nil || string(data) != "untouched" {
 		t.Errorf("sibling file modified: data=%q err=%v", data, err)
-	}
-}
-
-func TestDMGCreateCancelDuringWait(t *testing.T) {
-	dir := t.TempDir()
-	raw := filepath.Join(dir, "writable.dmg")
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	calls := 0
-	waiting := make(chan struct{})
-	run := func(name string, args ...string) ([]byte, error) {
-		calls++
-		if calls == 1 {
-			close(waiting)
-			return []byte("hdiutil: create failed - Resource busy"), exitCodeError{code: 1, err: errors.New("exit status 1")}
-		}
-		t.Fatal("must not retry after context cancellation")
-		return nil, nil
-	}
-	go func() {
-		<-waiting
-		time.Sleep(25 * time.Millisecond)
-		cancel()
-	}()
-	start := time.Now()
-	err := createDMGImage(ctx, raw, "Demo", filepath.Join(dir, "src"), run, waitWithContext)
-	elapsed := time.Since(start)
-	if !errors.Is(err, context.Canceled) {
-		t.Fatalf("err=%v, want context.Canceled", err)
-	}
-	if calls != 1 {
-		t.Errorf("calls=%d, want 1", calls)
-	}
-	if elapsed >= 500*time.Millisecond {
-		t.Errorf("wait took %s after cancel, expected immediate stop", elapsed)
 	}
 }

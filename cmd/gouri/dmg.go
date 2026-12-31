@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"context"
 	_ "embed"
 	"encoding/base64"
 	"errors"
@@ -87,7 +86,7 @@ func renderDMGLicense(data []byte) string {
 	return strings.NewReplacer("{{format}}", kind, "{{data}}", base64.StdEncoding.EncodeToString(data)).Replace(dmgLicense)
 }
 
-func createTauriDMG(ctx context.Context, appDir, bundle, output, icon string, cfg core.Config, run releaseCommandRunner) error {
+func createTauriDMG(appDir, bundle, output, icon string, cfg core.Config, run releaseCommandRunner) error {
 	layout := tauriutils.DefaultDmgConfig()
 	if mac := cfg.Bundle.MacOS; mac != nil && len(mac.DMG) != 0 {
 		var err error
@@ -123,7 +122,8 @@ func createTauriDMG(ctx context.Context, appDir, bundle, output, icon string, cf
 		}
 	}
 	raw := filepath.Join(work, "writable.dmg")
-	if err := createDMGImage(ctx, raw, cfg.ProductName, src, run, waitWithContext); err != nil {
+	args := []string{"create", "-volname", cfg.ProductName, "-fs", "HFS+", "-srcfolder", src, "-format", "UDRW", raw}
+	if err := createDMGImage(raw, args, run, time.Sleep); err != nil {
 		return err
 	}
 	volume := dmgVolume{work: work, raw: raw, app: app, background: bg, icon: icon != "", layout: layout}
@@ -187,35 +187,18 @@ func dmgDetachTarget(output []byte, mount string) string {
 	return device
 }
 
-func waitWithContext(ctx context.Context, d time.Duration) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	timer := time.NewTimer(d)
-	defer timer.Stop()
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-timer.C:
-		return nil
-	}
-}
-
 func dmgBusyMessage(err error) bool {
 	return err != nil && strings.Contains(strings.ToLower(err.Error()), "resource busy")
 }
 
 // hdiutil create can fail transiently with "Resource busy" (exit status 1).
-// Share detach's 30s retry schedule, remove any partial file left at the
-// build-owned output path before retrying, and stop waiting on cancellation.
-func createDMGImage(ctx context.Context, raw, volName, src string, run releaseCommandRunner, wait func(context.Context, time.Duration) error) error {
+// Share detach's 30s retry schedule and remove any partial file left at the
+// build-owned output path before retrying.
+func createDMGImage(output string, args []string, run releaseCommandRunner, wait func(time.Duration)) error {
 	var tried []string
 	var waited time.Duration
 	for attempt := 0; ; attempt++ {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		err := dmgCommand(run, "hdiutil", "create", "-volname", volName, "-fs", "HFS+", "-srcfolder", src, "-format", "UDRW", raw)
+		err := dmgCommand(run, "hdiutil", args...)
 		if err == nil {
 			if attempt > 0 {
 				fmt.Fprintf(os.Stderr, "gouri: hdiutil create was busy; succeeded on attempt %d after waiting %s\n", attempt+1, waited)
@@ -238,12 +221,10 @@ func createDMGImage(ctx context.Context, raw, volName, src string, run releaseCo
 			return errors.Join(err, fmt.Errorf("tried: %s", strings.Join(tried, "; ")))
 		}
 		d := dmgBusyWaits[attempt]
-		if waitErr := wait(ctx, d); waitErr != nil {
-			return errors.Join(err, waitErr, fmt.Errorf("tried: %s", strings.Join(tried, "; ")))
-		}
+		wait(d)
 		waited += d
-		if rmErr := os.Remove(raw); rmErr != nil && !errors.Is(rmErr, os.ErrNotExist) {
-			return errors.Join(err, fmt.Errorf("remove partial disk image %s: %w", raw, rmErr), fmt.Errorf("tried: %s", strings.Join(tried, "; ")))
+		if rmErr := os.Remove(output); rmErr != nil && !errors.Is(rmErr, os.ErrNotExist) {
+			return errors.Join(err, fmt.Errorf("remove partial disk image %s: %w", output, rmErr), fmt.Errorf("tried: %s", strings.Join(tried, "; ")))
 		}
 	}
 }

@@ -377,10 +377,7 @@ func runMacOSBuild(absDir, resolvedOut string, cfg core.Config, flags macOSBuild
 					return err
 				}
 				dmgPath = filepath.Join(resolvedOut, name)
-				dmgCtx, stopDMG := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-				err = createTauriDMG(dmgCtx, absDir, bundlePath, dmgPath, iconFile, cfg, defaultReleaseCommandRunner)
-				stopDMG()
-				if err != nil {
+				if err := createTauriDMG(absDir, bundlePath, dmgPath, iconFile, cfg, defaultReleaseCommandRunner); err != nil {
 					return err
 				}
 			} else if err := createDMG(bundlePath, dmgPath, cfg.ProductName, defaultReleaseCommandRunner); err != nil {
