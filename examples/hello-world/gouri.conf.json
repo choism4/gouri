@@ -1,0 +1,15 @@
+{
+  "productName": "Hello Gouri",
+  "version": "0.1.0",
+  "identifier": "io.github.choism4.gouri.helloworld",
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Hello Gouri",
+        "width": 640,
+        "height": 420
+      }
+    ]
+  }
+}

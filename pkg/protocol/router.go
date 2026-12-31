@@ -75,28 +75,16 @@ func NewRouter(opts ...RouterOption) *Router {
 	return r
 }
 
-// NewFromConfig builds a Router from core.Config, routing non-binary requests to
-// DevProxyProvider when devMode is true or FSAssetProvider when devMode is false.
-// A program made by gouri build ignores devMode.
-func NewFromConfig(cfg core.Config, devMode bool, binaries *ipc.BinaryRegistry, opts ...RouterOption) (*Router, error) {
+// NewStaticFromConfig builds a Router serving embedded/static assets from cfg
+// without linking the development-server HTTP proxy (net/http.Client, crypto/tls).
+func NewStaticFromConfig(cfg core.Config, binaries *ipc.BinaryRegistry, opts ...RouterOption) (*Router, error) {
 	if binaries == nil {
 		binaries = ipc.NewBinaryRegistry()
 	}
 
 	var assets core.AssetProvider
 	policy := strings.TrimSpace(cfg.App.Security.CSP)
-	if buildmode.DevMode(devMode) {
-		// Keep proxy responses unchanged unless the project supplied a development policy.
-		policy = strings.TrimSpace(cfg.App.Security.DevCSP)
-		if strings.TrimSpace(cfg.Build.DevURL) == "" {
-			return nil, fmt.Errorf("%w: devMode enabled but build.devUrl is empty", ErrInvalidDevURL)
-		}
-		proxy, err := NewDevProxyProvider(cfg.Build.DevURL)
-		if err != nil {
-			return nil, err
-		}
-		assets = proxy
-	} else if cfg.Assets != nil {
+	if cfg.Assets != nil {
 		var fsOpts []FSOption
 		if policy != "" {
 			fsOpts = append(fsOpts, WithHeaders(map[string]string{
@@ -114,6 +102,37 @@ func NewFromConfig(cfg core.Config, devMode bool, binaries *ipc.BinaryRegistry, 
 	if assets != nil {
 		baseOpts = append(baseOpts, WithAssetProvider(assets))
 	}
+	baseOpts = append(baseOpts, opts...)
+	return NewRouter(baseOpts...), nil
+}
+
+// NewFromConfig builds a Router from core.Config, routing non-binary requests to
+// DevProxyProvider when devMode is true or FSAssetProvider when devMode is false.
+// A program made by gouri build ignores devMode.
+func NewFromConfig(cfg core.Config, devMode bool, binaries *ipc.BinaryRegistry, opts ...RouterOption) (*Router, error) {
+	if !buildmode.DevMode(devMode) {
+		return NewStaticFromConfig(cfg, binaries, opts...)
+	}
+	if binaries == nil {
+		binaries = ipc.NewBinaryRegistry()
+	}
+
+	// Keep proxy responses unchanged unless the project supplied a development policy.
+	policy := strings.TrimSpace(cfg.App.Security.DevCSP)
+	if strings.TrimSpace(cfg.Build.DevURL) == "" {
+		return nil, fmt.Errorf("%w: devMode enabled but build.devUrl is empty", ErrInvalidDevURL)
+	}
+	proxy, err := NewDevProxyProvider(cfg.Build.DevURL)
+	if err != nil {
+		return nil, err
+	}
+
+	baseOpts := make([]RouterOption, 0, 3+len(opts))
+	baseOpts = append(baseOpts, WithBinaryRegistry(binaries))
+	if policy != "" {
+		baseOpts = append(baseOpts, WithCSP(policy))
+	}
+	baseOpts = append(baseOpts, WithAssetProvider(proxy))
 	baseOpts = append(baseOpts, opts...)
 	return NewRouter(baseOpts...), nil
 }

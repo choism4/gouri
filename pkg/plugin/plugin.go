@@ -28,6 +28,13 @@ type RouterPlugin interface {
 	RegisterOnRouter(r *ipc.Router) error
 }
 
+// RouterRegistrar is the minimal interface for registering a plugin onto an *ipc.Router
+// without referencing core.App (preserving Go linker dead-code elimination).
+type RouterRegistrar interface {
+	Name() string
+	RegisterOnRouter(r *ipc.Router) error
+}
+
 // CommandBinder is the minimal registration interface satisfied by both core.App and *ipc.Router.
 type CommandBinder interface {
 	Bind(command string, handler core.InvokeHandler)
@@ -185,8 +192,19 @@ func buildConfig(opts []Option) config {
 	return cfg
 }
 
-// BuiltinPlugins constructs all 9 core built-in plugins (dialog, clipboard, fs, shell, process, app, path, window, os).
+// BuiltinPlugins constructs all 11 core built-in plugins (dialog, clipboard, fs, shell, opener, process, app, path, window, event, os).
 func BuiltinPlugins(opts ...Option) []Plugin {
+	regs := BuiltinRouterPlugins(opts...)
+	out := make([]Plugin, len(regs))
+	for i, p := range regs {
+		out[i] = p.(Plugin)
+	}
+	return out
+}
+
+// BuiltinRouterPlugins constructs all 11 built-in desktop plugins as RouterRegistrar values
+// so callers can pass them to pkg/gouri.Options.Plugins without pulling in core.App.
+func BuiltinRouterPlugins(opts ...Option) []RouterRegistrar {
 	cfg := buildConfig(opts)
 
 	var dialogOpts []DialogOption
@@ -272,7 +290,7 @@ func BuiltinPlugins(opts ...Option) []Plugin {
 		eventOpts = append(eventOpts, withEventController(cfg.windowController))
 	}
 
-	return []Plugin{
+	return []RouterRegistrar{
 		NewDialogPlugin(dialogOpts...),
 		NewClipboardPlugin(clipboardOpts...),
 		NewFSPlugin(fsOpts...),
@@ -300,17 +318,30 @@ func RegisterAll(app core.App, opts ...Option) error {
 	return nil
 }
 
-// RegisterAllOnRouter registers all built-in plugins on an *ipc.Router.
+// RegisterAllOnRouter registers all built-in plugins on an *ipc.Router without
+// constructing a core.App adapter.
 func RegisterAllOnRouter(r *ipc.Router, opts ...Option) error {
 	if r == nil {
 		return codedErr(ErrCodeInvalidArgs, "router must not be nil")
 	}
-	for _, p := range BuiltinPlugins(opts...) {
-		if err := RegisterOnRouter(r, p); err != nil {
+	for _, p := range BuiltinRouterPlugins(opts...) {
+		if err := p.RegisterOnRouter(r); err != nil {
 			return fmt.Errorf("register plugin %q: %w", p.Name(), err)
 		}
 	}
 	return nil
+}
+
+// RegisterRouterPlugin registers a RouterRegistrar directly on r without
+// constructing a core.App adapter, preserving Go linker dead-code elimination.
+func RegisterRouterPlugin(r *ipc.Router, p RouterRegistrar) error {
+	if r == nil {
+		return codedErr(ErrCodeInvalidArgs, "router must not be nil")
+	}
+	if p == nil {
+		return codedErr(ErrCodeInvalidArgs, "plugin must not be nil")
+	}
+	return p.RegisterOnRouter(r)
 }
 
 // RegisterOnRouter registers a single Plugin onto an *ipc.Router.

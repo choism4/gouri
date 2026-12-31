@@ -13,6 +13,14 @@ import (
 
 // newPlatformApp makes the App of pkg/runtime/darwin, linux or windows, which are the same type.
 func newPlatformApp(opts func() AppOptions) (core.App, error) {
+	return newDesktopApp(opts)
+}
+
+func newPlatformSlimApp(opts func() AppOptions) (SlimApp, error) {
+	return newDesktopApp(opts)
+}
+
+func newDesktopApp(opts func() AppOptions) (*desktopapp.App, error) {
 	app, err := desktopapp.New(publicassets.Serve, func(a *desktopapp.App) {
 		// Here, because the options must see that the process is taken.
 		for _, o := range platformOptions(opts()) {

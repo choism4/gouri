@@ -494,9 +494,9 @@ func (m *AppManager) prepareBoundProtocols(p *rt.PendingWebview, u *url.URL, id 
 	if _, ok := custom["tauri"]; !ok {
 		handler := p.WebResourceRequestHandler
 		p.WebResourceRequestHandler = nil
-		proxy := m.context.Dev && mobileOS
+		proxy := mobileOS && m.context.Dev
 		var provider protocol.TauriAssetProvider = m
-		if proxy {
+		if mobileOS && m.context.Dev {
 			server, err := newDevServer(m, origin)
 			if err != nil {
 				return err

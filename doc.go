@@ -22,10 +22,11 @@
 //
 // Application code imports subpackages under pkg/ rather than this root package:
 //
-//   - [github.com/choism4/gouri/cmd/gouri]: CLI (init, dev --smoke-test, build, migrate, signer, skill)
+//   - [github.com/choism4/gouri/cmd/gouri]: CLI (init, dev --smoke-test, verify, generate bindings, doctor, build, migrate, signer, skill)
+//   - [github.com/choism4/gouri/pkg/gouri]: High-level 20-line Go-first API (New, Handle/HandleValue, Stream, built-in `gouri verify` probe)
 //   - [github.com/choism4/gouri/pkg/core]: Locked application, window, WebView hook, menu, and gouri.conf.json contracts
-//   - [github.com/choism4/gouri/pkg/runtime]: Platform-neutral App factory (NewApp) and main-thread dispatcher
-//   - [github.com/choism4/gouri/pkg/ipc]: Command Router, BindStruct reflection, IPCPolicy ACLs, Channel[T], BinaryRegistry, and .d.ts generation
+//   - [github.com/choism4/gouri/pkg/runtime]: Platform-neutral App factory (NewApp, NewSlimApp) and main-thread dispatcher
+//   - [github.com/choism4/gouri/pkg/ipc]: Command Router, generic Handle[Args, Resp] binding, BindStruct reflection, IPCPolicy ACLs, Channel[T], BinaryRegistry, and .d.ts generation
 //   - [github.com/choism4/gouri/pkg/protocol]: gouri:// custom scheme router, FSAssetProvider, DevProxyProvider, auto-CSP, and HTTP 206 Range streaming
 //   - [github.com/choism4/gouri/pkg/plugin]: Built-in Zero-Cgo desktop plugins and Tauri v2 plugin subpackages
 //   - [github.com/choism4/gouri/pkg/migrate]: Tauri v2 config, capability, and Rust #[tauri::command] scanner and Go codegen

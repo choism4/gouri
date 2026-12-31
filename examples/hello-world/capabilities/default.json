@@ -1,0 +1,6 @@
+{
+  "identifier": "default",
+  "description": "Allow core desktop commands in the main window",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

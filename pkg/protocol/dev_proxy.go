@@ -11,13 +11,9 @@ import (
 	"path"
 	"strings"
 	"time"
-
-	"github.com/choism4/gouri/pkg/core"
 )
 
 const defaultProxyTimeout = 10 * time.Second
-
-var _ core.AssetProvider = (*DevProxyProvider)(nil)
 
 // ProxyOption configures a DevProxyProvider.
 type ProxyOption func(*DevProxyProvider)

@@ -57,7 +57,7 @@ func main() {
 	}
 	cfg.Assets = distFS
 
-	protoRouter, err := protocol.NewFromConfig(cfg, false, nil)
+	protoRouter, err := protocol.NewStaticFromConfig(cfg, nil)
 	if err != nil {
 		logger.Error("protocol_router_failed", "error", err.Error())
 		os.Exit(1)
@@ -71,14 +71,12 @@ func main() {
 
 	router := ipc.NewRouter()
 	router.SetPolicy(ipcPolicy)
-	if err := plugin.RegisterOnRouter(router, plugin.NewFSPlugin()); err != nil {
+	if err := plugin.RegisterRouterPlugin(router, plugin.NewFSPlugin()); err != nil {
 		logger.Error("register_fs_plugin_failed", "error", err.Error())
 		os.Exit(1)
 	}
-	if err := router.BindStruct(&StarterBackend{}); err != nil {
-		logger.Error("bind_struct_failed", "error", err.Error())
-		os.Exit(1)
-	}
+	backend := &StarterBackend{}
+	ipc.HandleValue(router, "ping", backend.Ping)
 
 	opts := []gourirt.AppOption{
 		gourirt.WithLogger(logger),
@@ -94,7 +92,7 @@ func main() {
 		}),
 	}
 
-	app, err := gourirt.NewApp(opts...)
+	app, err := gourirt.NewSlimApp(opts...)
 	if err != nil {
 		logger.Error("new_app_failed", "error", err.Error())
 		os.Exit(1)

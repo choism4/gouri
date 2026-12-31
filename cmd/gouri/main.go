@@ -40,13 +40,16 @@ var defaultGouriRepo string
 type subcommandHandler func(args []string, stdout, stderr io.Writer) error
 
 var subcommands = map[string]subcommandHandler{
-	"migrate": RunMigrate,
-	"init":    RunInit,
-	"dev":     RunDev,
-	"build":   RunBuild,
-	"signer":  RunSigner,
-	"skill":   RunSkill,
-	"version": RunVersion,
+	"migrate":  RunMigrate,
+	"init":     RunInit,
+	"dev":      RunDev,
+	"build":    RunBuild,
+	"verify":   RunVerify,
+	"generate": RunGenerate,
+	"doctor":   RunDoctor,
+	"signer":   RunSigner,
+	"skill":    RunSkill,
+	"version":  RunVersion,
 }
 
 func main() {
@@ -95,6 +98,9 @@ func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "  init       Scaffold a new buildable Gouri desktop application")
 	fmt.Fprintln(w, "  dev        Build and run a Gouri application with watch reload or --smoke-test")
 	fmt.Fprintln(w, "  build      Compile a Zero-Cgo binary and package a native desktop bundle")
+	fmt.Fprintln(w, "  verify     Build and self-verify a real WebView (DOM, media, JS errors, IPC)")
+	fmt.Fprintln(w, "  generate   Generate TypeScript bindings from Go gouri.Handle commands")
+	fmt.Fprintln(w, "  doctor     Diagnose Go, Zero-Cgo, WebView, and packaging tool readiness")
 	fmt.Fprintln(w, "  signer     Generate updater signing keys and sign files (tauri signer compatible)")
 	fmt.Fprintln(w, "  skill      Install or print the built-in tauri-to-gouri coding-agent skill")
 	fmt.Fprintln(w, "  version    Print Gouri CLI version and built-in repository path")
