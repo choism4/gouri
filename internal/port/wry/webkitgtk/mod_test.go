@@ -698,6 +698,33 @@ func TestNewWindow(t *testing.T) {
 	f.Unref(last)
 }
 
+func TestNewWindowOpenerReleasedDuringConstruction(t *testing.T) {
+	f := newFake(t)
+	window := f.toplevel("GtkApplicationWindow")
+	f.objects[window].named["app"] = f.own("app")
+	a, platform := wry.DefaultWebViewAttributes(), wry.DefaultPlatformSpecificWebViewAttributes()
+	a.NewWindowReqHandler = func(string, wry.NewWindowFeatures) wry.NewWindowResponse {
+		return wry.NewWindowResponseAllow{}
+	}
+	opener, err := NewGTK(window, &a, &platform)
+	ok(t, err)
+	f.hook = func(op string) {
+		if op == "window" {
+			f.hook = nil
+			f.dispose(window)
+			f.Unref(window)
+		}
+	}
+	popup := f.open(opener.webview, "popup")
+	eq(t, "opener window released", f.objects[window].refs, 0)
+	ok(t, opener.Close())
+	if popup == 0 {
+		t.Fatal("missing popup")
+	}
+	f.dispose(f.WidgetToplevel(popup))
+	f.Unref(popup)
+}
+
 // The application destroys the new window while openWindow is still at work. Nothing of the popup may stay; the fake
 // counts the references, and looks for entries that are left.
 func TestNewWindowDestroyedMeanwhile(t *testing.T) {
@@ -706,7 +733,7 @@ func TestNewWindowDestroyedMeanwhile(t *testing.T) {
 		views int    // web views that were made for it
 		old   bool   // there is an earlier popup, and it happens as that is closed
 	}{
-		{op: "show"}, {op: "new", views: 1}, {op: "pack", views: 1}, {op: "webgl", views: 1}, {op: "focus", views: 1},
+		{op: "add"}, {op: "show"}, {op: "new", views: 1}, {op: "pack", views: 1}, {op: "webgl", views: 1}, {op: "focus", views: 1},
 		{op: "close", views: 1, old: true},
 	} {
 		t.Run(c.op, func(t *testing.T) {
