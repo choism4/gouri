@@ -334,10 +334,77 @@ func TestBuiltinDevServerReloadsNestedChanges(t *testing.T) {
 		t.Fatal(err)
 	}
 	expectReload(t, br)
+	// tauri-cli 2 broadcasts once per non-access batch from
+	// notify-debouncer-full 0.6.0, which expires each event individually on
+	// a 250ms ticker. A temp-file save can therefore emit one reload for
+	// creating the temp file and a second for renaming it, then go quiet.
 	if err := conn.SetReadDeadline(time.Now().Add(600 * time.Millisecond)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := br.Peek(1); !os.IsTimeout(err) {
-		t.Fatalf("another notification for the same burst: %v", err)
+	if _, err := br.Peek(1); err == nil {
+		expectReload(t, br)
+		if err := conn.SetReadDeadline(time.Now().Add(600 * time.Millisecond)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := br.Peek(1); !os.IsTimeout(err) {
+			t.Fatalf("reloads continued without a change: %v", err)
+		}
+	} else if !os.IsTimeout(err) {
+		t.Fatalf("lost connection or unexpected error after reload: %v", err)
 	}
+	resp, err = http.Get(srv.URL() + "/scripts/src/app.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err = io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if err != nil || resp.StatusCode != http.StatusOK || string(body) != "third" {
+		t.Fatalf("serve updated nested asset: status %d, body %q, error %v", resp.StatusCode, body, err)
+	}
+}
+
+// Regression test for debouncer.go:247 folding a later write into a waiting
+// create event while keeping the create event's older timestamp. A reload for
+// another file sent in between must not cause the updated file's reload to be
+// dropped.
+func TestBuiltinDevServerReloadsFileCreatedThenModifiedAcrossReload(t *testing.T) {
+	dist := t.TempDir()
+	fileA := filepath.Join(dist, "a.js")
+	fileB := filepath.Join(dist, "b.js")
+	var zero uint16
+	srv, err := StartBuiltinDevServer(dist, net.IPv4(127, 0, 0, 1), &zero)
+	if err != nil {
+		t.Fatalf("StartBuiltinDevServer: %v", err)
+	}
+	defer srv.Close()
+
+	conn, br := connectReload(t, srv)
+	if err := conn.SetReadDeadline(time.Now().Add(4 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+
+	// Create A at ~0s, then B at ~0.7s (before A's 1s debounced reload fires).
+	tStart := time.Now()
+	if err := os.WriteFile(fileA, []byte("a1"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(time.Until(tStart.Add(700 * time.Millisecond)))
+	if err := os.WriteFile(fileB, []byte("b1"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// Reload #1 fires for A at ~1.0s-1.25s while B's create event (~0.7s) is still waiting.
+	expectReload(t, br)
+
+	// Modify B immediately after reload #1. The debouncer folds this modify into
+	// B's waiting create event, keeping its ~0.7s timestamp.
+	if err := os.WriteFile(fileB, []byte("b2"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// Reload #2 must still fire so the page receives b2 instead of keeping b1.
+	if err := conn.SetReadDeadline(time.Now().Add(3 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	expectReload(t, br)
 }

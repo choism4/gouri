@@ -831,66 +831,78 @@ type handoff struct {
 	current func() bool
 }
 
-func (b *Bindings) beginHandoff(d document, id string, cancel context.CancelFunc) *ipc.DirectInflightCall {
-	next := &handoff{strconv.FormatUint(b.generation.Add(1), 10), d.current}
-	var h *handoff
-	for {
-		actual, _ := b.handoffs.LoadOrStore(d.view, next)
-		h = actual.(*handoff)
+// openHandoff returns the handoff of d, or nil if d is no longer live.
+func (b *Bindings) openHandoff(d document) *handoff {
+	for d.live() {
+		actual, ok := b.handoffs.Load(d.view)
+		if !ok {
+			actual, _ = b.handoffs.LoadOrStore(d.view, &handoff{strconv.FormatUint(b.generation.Add(1), 10), d.current})
+		}
+		h := actual.(*handoff)
 		// An old request may have reached LoadOrStore after DocumentEnd.
 		if h.current == nil || h.current() {
+			if d.live() {
+				return h
+			}
 			break
 		}
 		if b.handoffs.CompareAndDelete(d.view, h) {
 			b.inflight.CancelWindow(h.key)
 		}
-		if !d.live() {
-			return nil
-		}
 	}
-	if !d.live() {
-		return nil
-	}
-	call := b.inflight.Begin(h.key, d.window+"\x00"+id, d.command, d.origin, cancel)
-	// DocumentEnd may have run between the check and Begin.
+	return nil
+}
+
+// checkHandoff is for the time after a call was stored for h: DocumentEnd may have run before that.
+func (b *Bindings) checkHandoff(d document, h *handoff) {
 	if now, _ := b.handoffs.Load(d.view); now != h {
 		b.inflight.CancelWindow(h.key)
 	}
+}
+
+// beginHandoff tracks a direct request. The result is Overtaken if a message has run the command already.
+func (b *Bindings) beginHandoff(d document, id string, cancel context.CancelFunc) *ipc.DirectInflightCall {
+	h := b.openHandoff(d)
+	if h == nil {
+		return nil
+	}
+	call := b.inflight.Begin(h.key, d.window+"\x00"+id, d.command, d.origin, cancel)
+	b.checkHandoff(d, h)
 	return call
 }
 
+// claimHandoff says whether a direct request has started the command of a message. The call is nil if its answer cannot
+// be given any more. If there was none, the message runs the command, and its request does not when it comes later.
 func (b *Bindings) claimHandoff(d document, id string) (*ipc.DirectInflightCall, bool) {
-	if !b.inflight.HasActive() {
+	if d.current == nil { // perhaps of an earlier document, so it must not stop a request of this one
+		h, _ := b.handoffs.Load(d.view)
+		if h, ok := h.(*handoff); ok && (h.current == nil || h.current()) && d.live() {
+			call, ok := b.inflight.Claim(h.key, d.window+"\x00"+id, d.command, d.origin)
+			return call, ok || b.inflight.Started(h.key, d.window+"\x00"+id, d.command, d.origin)
+		}
 		return nil, false
 	}
-	key, ok := b.handoffKey(d)
-	if !ok {
+	h := b.openHandoff(d)
+	if h == nil {
 		return nil, false
 	}
-	return b.inflight.Claim(key, d.window+"\x00"+id, d.command, d.origin)
-}
-
-// handoffKey names the document in b.inflight, if it has sent a direct request.
-func (b *Bindings) handoffKey(d document) (string, bool) {
-	actual, ok := b.handoffs.Load(d.view)
-	if !ok {
-		return "", false
-	}
-	h := actual.(*handoff)
-	return h.key, (h.current == nil || h.current()) && d.live()
+	call, started := b.inflight.Repeat(h.key, d.window+"\x00"+id, d.command, d.origin)
+	b.checkHandoff(d, h)
+	return call, started
 }
 
 // secondRoad answers a message that repeats a direct request which still runs, with the result of that. The engine
 // breaks off the requests of a page when a navigation begins, also one that becomes a download, and the bridge then
 // sends the message. The command can take any time, and this is the main thread, so nothing waits here. A message that
 // comes when the result is no longer kept, or went to another message, gets an error, because the command must not
-// run again.
+// run again. The message can also overtake its request, which may wait for its document while a command turns the event
+// loop. Then the message runs the command and the request does not.
 func (b *Bindings) secondRoad(d document, id string, done func(ipc.ResponseEntry), gone func()) bool {
-	call, claimed := b.claimHandoff(d, id)
-	if !claimed {
-		if key, ok := b.handoffKey(d); !ok || !b.inflight.Started(key, d.window+"\x00"+id, d.command, d.origin) {
-			return false
-		}
+	call, started := b.claimHandoff(d, id)
+	if !started {
+		return false
+	}
+	if call == nil {
 		done(entryError(ipc.ErrCodeInternal + ": this call has started its command already, and the answer cannot be given again"))
 		return true
 	}

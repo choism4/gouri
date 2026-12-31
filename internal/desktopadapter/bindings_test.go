@@ -991,6 +991,100 @@ func TestHandoffEndsWithDocument(t *testing.T) {
 	}
 }
 
+// The message comes first, and then its request. After that the next document sends calls with the same numbers.
+func TestAnOvertakenRequestDoesNotRun(t *testing.T) {
+	f := fixture8(t, BindingOptions{})
+	f.inflight = ipc.NewDirectInflightTracker(time.Minute)
+	runs := 0
+	f.Bind("read", func(context.Context, json.RawMessage) (any, error) { runs++; return runs, nil })
+	request := func(status uint16) {
+		t.Helper()
+		if got := f.request(t, "POST", "__ipc__/read?id=req_1"); got.Status.Uint16() != status {
+			t.Fatalf("status %d, body %s", got.Status.Uint16(), got.Body)
+		}
+	}
+	message := func(d document) bool {
+		return f.secondRoad(d, "req_1", func(ipc.ResponseEntry) {}, func() {})
+	}
+	live := func() document {
+		t.Helper()
+		d := f.d
+		f.docs.Sender(f.value, func(s port.CommittedSender) { d.current = s.IsCurrent })
+		if d.current == nil || !d.live() {
+			t.Fatal("document missing")
+		}
+		return d
+	}
+	next := func(value string) document {
+		t.Helper()
+		sender := f.req.Sender
+		sender.IsCurrent = nil
+		u, err := url.Parse(sender.URL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.docs.Commit(u)
+		f.docs.Announce(sender, f.docs.Prefix()+value+":"+sender.URL)
+		f.value = value
+		return live()
+	}
+
+	old := live()
+	if message(old) {
+		t.Fatal("the first message does not run the command")
+	}
+	if message(old) {
+		t.Fatal("one message stops another")
+	}
+	request(403)
+	if runs != 0 || f.inflight.HasActive() {
+		t.Fatal("the overtaken request ran the command, or is kept")
+	}
+
+	// Late messages of the first document, which the system can tell from the next one or not.
+	next(strings.Repeat("b", 32))
+	lost := old
+	lost.current = nil
+	for _, d := range []document{old, lost} {
+		if message(d) {
+			t.Fatal("a call of the next document has started already")
+		}
+	}
+	request(200)
+	if message(next(strings.Repeat("c", 32))) {
+		t.Fatal("a new message is taken for a repeat")
+	}
+}
+
+// Requests and messages of the same calls race. Whoever wins, the command runs once.
+func TestARepeatRacesWithItsRequest(t *testing.T) {
+	f := fixture8(t, BindingOptions{})
+	f.inflight = ipc.NewDirectInflightTracker(time.Minute)
+	const calls = 500
+	var runs [calls]atomic.Int32
+	var wait sync.WaitGroup
+	for i := range calls {
+		id := strconv.Itoa(i)
+		wait.Go(func() {
+			if call := f.beginHandoff(f.d, id, func() {}); !call.Overtaken() {
+				runs[i].Add(1)
+				f.inflight.Complete(call, ipc.ResponseEntry{OK: true})
+			}
+		})
+		wait.Go(func() {
+			if !f.secondRoad(f.d, id, func(ipc.ResponseEntry) {}, func() {}) {
+				runs[i].Add(1)
+			}
+		})
+	}
+	wait.Wait()
+	for i := range runs {
+		if n := runs[i].Load(); n != 1 {
+			t.Errorf("call %d ran %d times", i, n)
+		}
+	}
+}
+
 func TestDirectPreflightAllowsDocumentHeader(t *testing.T) {
 	f := fixture8(t, BindingOptions{})
 	for _, path := range []string{"__ipc__/read", "__ipc_res__/ticket"} {
@@ -1076,6 +1170,14 @@ func BenchmarkDirectHandoff(b *testing.B) {
 		b.ReportAllocs()
 		for b.Loop() {
 			if f.secondRoad(f.d, "req_new", nil, nil) {
+				b.Fatal("found")
+			}
+		}
+	})
+	b.Run("new message", func(b *testing.B) {
+		b.ReportAllocs()
+		for i := 0; b.Loop(); i++ {
+			if f.secondRoad(f.d, "req_m"+strconv.Itoa(i), nil, nil) {
 				b.Fatal("found")
 			}
 		}

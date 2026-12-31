@@ -254,10 +254,12 @@ simultaneously, no `nice`, no Cargo wrapper or `jobs` limit.
 | 20 | c. `tauri_shared_target` | `41.37 s` | `393.86 s` | `741.45 s` | `45.3×` | `1/20, 1/20, 1/20` | `4.95–19.63` |
 
 - Zero build failures across all 315 concurrent builds.
-- **Why `b` slowed sharply at `N=20`:** Launching 20 unthrottled Rust builds
-  at once on a 3-core, 7 GiB RAM VM saturated CPU and memory (1-minute load
-  reached `75.10` before round 3 ended), taking `61.2 min` median to last
-  completion vs `16.37 s` for Gouri (`224.5×`).
+- **How to read `N=20`, setup `b`:** The `224.5×` figure (`3,674.49 s` vs
+  `16.37 s`) is mostly the small memory of the runner (7 GiB RAM, 3 cores):
+  launching 20 unthrottled Rust builds at once drove 1-minute load to `75.10`
+  and thrashed CPU and memory. The same 20 builds one after another (setup `c`)
+  needed `741.45 s`, so the best Tauri way here is **`45.3×`** (`741.45 s` vs
+  `16.37 s`), and that is the number to quote.
 - **Serialization and lock-wait detection in `c`:** Per-worktree finish times
   in `c` stepped linearly by ~`40–45 s` (for example `N=20` round 1: `54.5 s`,
   `105.6 s`, `151.7 s`, ..., `852.4 s`), confirming builds ran one at a time.

@@ -440,6 +440,7 @@ func TestMenuAccelerator(t *testing.T) {
 func TestFileInputDialogCancel(t *testing.T) {
 	guitest.Require(t)
 	a := Launch(t)
+	prepareFileChooserForCancel(t, a)
 	since := a.Mark()
 	a.Click("main", "#file-input", osinput.Left, 1)
 	waitClick := func() {
@@ -467,9 +468,9 @@ func TestFileInputDialogCancel(t *testing.T) {
 		}
 		return ready
 	})
-	// Give the focused panel time to finish its presentation animation.
-	// Send exactly one Escape, then require both focus and the cancel event.
-	time.Sleep(700 * time.Millisecond)
+	// Wait until the panel acts on keys (macOS) or settles (other OSes), then
+	// send exactly one Escape and require both focus and the cancel event.
+	waitFileChooserAcceptsKeys(t, a)
 	if err := a.In.Press(osinput.KeyEscape, 0); err != nil {
 		t.Fatal(err)
 	}
@@ -479,7 +480,10 @@ func TestFileInputDialogCancel(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		waitClick()
 	}
-	a.WaitObsSince(since, "main", "file.cancel", nil, 5*time.Second)
+	cancel := a.WaitObsSince(since, "main", "file.cancel", nil, 5*time.Second)
+	if n := numField(cancel, "files"); n != 0 {
+		t.Fatalf("file.cancel reported %v files, want 0: %s", n, cancel)
+	}
 	if _, changed := a.ObsSeen(since, "main", "file.change", 300*time.Millisecond); changed {
 		t.Fatal("file input reported a selection after cancel")
 	}

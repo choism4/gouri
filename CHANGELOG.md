@@ -4,10 +4,35 @@ All notable changes to Gouri are documented in this file.
 
 ## [Unreleased]
 
+## [v0.13.2] - 2026-12-31
+
+### Added
+
+- Add `DirectInflightTracker.Repeat` and `DirectInflightCall.Overtaken` in `pkg/ipc` so a direct IPC fallback atomically claims, rejects, or reserves a call name before a late request registers it.
+
 ### Fixed
 
+- Run the command of a `__GOURI_INVOKE__` call once when the page sends the call again before its first request has been let in. The late request ends without running the command. The 4096-name limit per document is now shared by direct requests and messages.
 - Notarize and staple the macOS `.app` before building a `.dmg` so the app inside the disk image carries its notarization ticket. Zip the app with `--sequesterRsrc` and sign the zip before submitting, and sign DMGs when using a non-ad-hoc signing identity.
 - Accept Tauri's macOS notarization variables (`APPLE_PASSWORD`, `APPLE_API_KEY`, `APPLE_API_ISSUER`, and `APPLE_API_KEY_PATH`, searching `./private_keys`, `~/private_keys`, `~/.private_keys`, and `~/.appstoreconnect/private_keys` when the path is unset) while keeping `--notary-profile`, `GOURI_*`, and `APPLE_APP_SPECIFIC_PASSWORD`, and redact notarization secrets from errors.
+- Do not report a smoke-test timeout after `Quit()` has already been called when shutdown finishes past the deadline; log `smoke_test_shutdown_pending` once instead so a hanging shutdown stays visible, and keep the timeout active if exit is prevented.
+
+## [v0.13.1] - 2026-12-31
+
+### Added
+
+- Add `DirectInflightTracker.Started` in `pkg/ipc` to report whether a direct IPC call whose grace period ended or that was already claimed has started its command. Up to 4096 call names are kept per window until `CancelWindow` is called.
+
+### Fixed
+
+- Run a Tauri IPC call once when a page loses the answer to a custom-scheme request and repeats it as a message. Whichever path passes its checks first claims the call; the repeat waits for or receives the kept answer (500 ms to 1 s, 64 MiB per document), or returns an error if the answer is no longer kept or another repeat is already waiting.
+- Remember `__GOURI_INVOKE__` call names until their document ends (up to 4096 per document) and reject late or duplicate repeats with an error instead of running the command again after the 500 ms grace period. A repeat that arrives before its request is registered can still run the command twice.
+- On macOS, open `window.open()` popups without a URL like `about:blank`, and let `window.close()` close an allowed popup's window. A web view supplied by the application in `NewWindowCreate` keeps its own delegate.
+- On Windows, keep the WebView2 parent subclass on the actual native parent window when a handler moves the web view again during reparenting, so the web view continues to follow its parent's size and focus.
+- On Windows, always report a page-load failure event when WebView2 commits an error page, even after WebView2 retries the load with a status that previously prevented the event.
+- On Linux, claim WebKitGTK custom-protocol scheme requests before answering them so reentrant close or responder calls cannot drop or reuse an in-flight request. Read a popup opener's ID before creating the popup window, and attach the destroy handler before adding the box.
+- Recover when a macOS disk image stays busy after `hdiutil detach`: confirm ownership through `hdiutil info`, keep retrying for up to 24 more seconds (30 seconds total), and force-detach only an image proven to belong to the build with nothing mounted.
+- Retry `hdiutil create` for up to 30 seconds when macOS reports `Resource busy`, removing any partial disk image at the output path before each retry. Other errors still fail immediately.
 
 ## [v0.13.0] - 2026-12-30
 
