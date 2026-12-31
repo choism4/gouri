@@ -37,6 +37,7 @@ var (
 	procMapWindowPoints          = win32.User32DLL.NewProc("MapWindowPoints")
 	procSetFocus                 = win32.User32DLL.NewProc("SetFocus")
 	procIsChild                  = win32.User32DLL.NewProc("IsChild")
+	procGetParent                = win32.User32DLL.NewProc("GetParent")
 	procGetWindow                = win32.User32DLL.NewProc("GetWindow")
 	procGetMessageA              = win32.User32DLL.NewProc("GetMessageA")
 	procDispatchMessageA         = win32.User32DLL.NewProc("DispatchMessageA")
@@ -217,6 +218,11 @@ func (s NativeSys) SetFocus(hwnd HWND) (HWND, error) {
 
 func (s NativeSys) GetWindow(hwnd HWND, cmd uint32) (HWND, error) {
 	return s.checkHandle(procGetWindow.Call(hwnd, uintptr(cmd)))
+}
+
+func (NativeSys) GetParent(child HWND) HWND {
+	parent, _, _ := procGetParent.Call(child)
+	return parent
 }
 
 func (s NativeSys) SetParent(child, newParent HWND) (HWND, error) {

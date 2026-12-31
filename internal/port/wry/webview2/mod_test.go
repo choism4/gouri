@@ -1632,3 +1632,103 @@ func TestDefaultWindowProcSetFocus(t *testing.T) {
 		equal(t, "calls", s.calls, []string{"GetWindow"})
 	})
 }
+
+// SetParent can deliver messages after changing the native parent. A failed
+// nested move must leave the successful move in charge of the subclass.
+func TestFailedNestedReparent(t *testing.T) {
+	for _, op := range []string{"SetParent", "SendMessageW"} {
+		t.Run(op, func(t *testing.T) {
+			s := newScene(false)
+			w := s.mustOpen(t)
+			second, third := s.sys.addParent(2, 2), s.sys.addParent(3, 3)
+			s.sys.on[op] = func() {
+				s.sys.fail["SetParent"] = WindowsError{Code: -1}
+				defer delete(s.sys.fail, "SetParent")
+				if err := w.Reparent(third); err == nil {
+					t.Fatal("nested SetParent succeeded")
+				}
+			}
+			equal(t, "outer move", w.Reparent(second), nil)
+			equal(t, "native parent", s.sys.windows[w.HWND()].parent, second)
+			equal(t, "subclasses", []int{
+				s.sys.slots(s.parent), s.sys.slots(second), s.sys.slots(third),
+			}, []int{0, 1, 0})
+			s.sys.resize(second, 30, 20)
+			equal(t, "bounds", s.controller().bounds, RECT{Right: 30, Bottom: 20})
+			_ = w.Close()
+			s.sys.checkReleased(t)
+		})
+	}
+}
+
+func TestReparentBeforeNativeMove(t *testing.T) {
+	eachKind(t, func(t *testing.T, child bool) {
+		for _, back := range []bool{false, true} {
+			s := newScene(child)
+			w := s.mustOpen(t)
+			second, third := s.sys.addParent(2, 2), s.sys.addParent(3, 3)
+			nested := third
+			if back {
+				nested = s.parent
+			}
+			s.sys.on["SetParentBefore"] = func() {
+				equal(t, "nested move", w.Reparent(nested), nil)
+				equal(t, "intermediate parent", s.sys.windows[w.HWND()].parent, nested)
+			}
+			equal(t, "outer move", w.Reparent(second), nil)
+			equal(t, "native parent", s.sys.windows[w.HWND()].parent, second)
+			equal(t, "recorded parent", w.parent.hwnd, second)
+			if !child {
+				equal(t, "subclasses", []int{
+					s.sys.slots(s.parent), s.sys.slots(second), s.sys.slots(third),
+				}, []int{0, 1, 0})
+				s.sys.resize(second, 30, 20)
+				s.sys.resize(nested, 5, 5)
+				equal(t, "bounds", s.controller().bounds, RECT{Right: 30, Bottom: 20})
+			}
+			_ = w.Close()
+			s.sys.checkReleased(t)
+		}
+	})
+}
+
+// A callback can run before our subclass sees the detach message or
+// after it has forwarded the message to the rest of the chain.
+func TestReparentBackDuringDetach(t *testing.T) {
+	for _, op := range []string{"SendMessageW", "SendAfter"} {
+		t.Run(op, func(t *testing.T) {
+			s := newScene(false)
+			w := s.mustOpen(t)
+			second := s.sys.addParent(2, 2)
+			s.sys.on[op] = func() {
+				equal(t, "move back", w.Reparent(s.parent), nil)
+			}
+			equal(t, "outer move", w.Reparent(second), nil)
+			equal(t, "native parent", s.sys.windows[w.HWND()].parent, s.parent)
+			equal(t, "recorded parent", w.parent.hwnd, s.parent)
+			equal(t, "subclasses", []int{s.sys.slots(s.parent), s.sys.slots(second)}, []int{1, 0})
+			s.sys.resize(s.parent, 30, 20)
+			equal(t, "bounds", s.controller().bounds, RECT{Right: 30, Bottom: 20})
+			_ = w.Close()
+			s.sys.checkReleased(t)
+		})
+	}
+}
+
+// During the transfer a resize can move the view again. The previous
+// parent can then be destroyed by the detach message itself.
+func TestReparentDestroyDuringSecondDetach(t *testing.T) {
+	s := newScene(false)
+	w := s.mustOpen(t)
+	second, third := s.sys.addParent(2, 2), s.sys.addParent(3, 3)
+	s.sys.on["Controller.SetBounds"] = func() {
+		s.sys.on["SendAfter"] = func() { s.sys.destroy(second) }
+		equal(t, "nested move", w.Reparent(third), nil)
+	}
+	equal(t, "outer move", w.Reparent(second), nil)
+	equal(t, "second destroyed", s.sys.windows[second] == nil, true)
+	equal(t, "recorded parent", w.parent.hwnd, third)
+	equal(t, "subclass", s.sys.slots(third), 1)
+	_ = w.Close()
+	s.sys.checkReleased(t)
+}
