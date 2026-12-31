@@ -79,7 +79,12 @@ func (h handlers) AttachHandlers(hwnd HWND, webview WebView2, attributes *wry.We
 			}
 		}
 		started := report(wry.PageLoadStarted)
+		var failed failedLoad
+		gone := func() bool { return dispatcher.life.gone }
 		if err := webview.AddContentLoading(func(webview WebView2, args ContentLoadingEventArgs) error {
+			if attributes.Extension.PageLoadFailed != nil {
+				failed.contentLoading(webview, args, gone)
+			}
 			if tell := attributes.Extension.NavigationCommitted; tell != nil && args != nil {
 				id, _ := args.NavigationId()
 				tell(id)
@@ -90,7 +95,7 @@ func (h handlers) AttachHandlers(hwnd HWND, webview WebView2, attributes *wry.We
 		}
 		finished := report(wry.PageLoadFinished)
 		if err := webview.AddNavigationCompleted(func(webview WebView2, args NavigationCompletedEventArgs) error {
-			tellFailure(attributes.Extension.PageLoadFailed, webview, args)
+			failed.completed(attributes.Extension.PageLoadFailed, webview, args, gone)
 			return finished(webview)
 		}); err != nil {
 			return err

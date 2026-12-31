@@ -155,6 +155,7 @@ type NavigationStartingEventArgs interface {
 // ContentLoadingEventArgs is ICoreWebView2ContentLoadingEventArgs.
 type ContentLoadingEventArgs interface {
 	COMObject
+	IsErrorPage() (bool, error)
 	NavigationId() (uint64, error)
 }
 

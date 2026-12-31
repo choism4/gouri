@@ -490,6 +490,40 @@ func TestAdapterPageLoad(t *testing.T) {
 	})
 }
 
+func TestAdapterPageLoadErrorPageStatus14(t *testing.T) {
+	guitest.Headless(t, "tauriruntimewry on an event loop and windows in memory")
+	var port []string
+	onGlass(t, func(d *desk, o *desktopadapter.Options) {
+		port = nil
+		o.Connect = append(o.Connect, func(b *tauri.Builder, _ *tauri.Context, _ desktopadapter.Application) (*tauri.Builder, error) {
+			return b.OnPageLoad(func(w *tauri.Webview, p tauri.PageLoadPayload) {
+				kind := "started"
+				if p.Event == rt.PageLoadEventFinished {
+					kind = "finished"
+				}
+				port = append(port, kind+" "+w.Label()+" "+p.URL.String())
+			})
+		})
+		d.hooks.OnPageLoad = func(e core.PageLoadEvent) {
+			d.note("%s %s %s %q %d", e.WindowLabel, e.Event, e.URL, e.Error, e.ErrorCode)
+		}
+	}, func(d *desk, g *glass) {
+		d.create("a")
+		d.inLoop(func() {
+			p := g.pages[0]
+			d.on(func() {
+				p.attrs.OnPageLoadHandler(wry.PageLoadStarted, "https://gone/")
+				p.attrs.Extension.PageLoadFailed(wry.PageLoadFailure{URL: "https://gone/", Message: "webview2 error status 14", Code: 14})
+				p.attrs.OnPageLoadHandler(wry.PageLoadFinished, "https://gone/")
+			})
+			d.want(`a started https://gone/ "" 0`, `a failed https://gone/ "webview2 error status 14" 14`)
+			if want := []string{"started a https://gone/", "finished a https://gone/"}; !slices.Equal(port, want) {
+				t.Errorf("inner page load handler got %q, want %q", port, want)
+			}
+		})
+	})
+}
+
 func TestAdapterWebviewProcessTerminate(t *testing.T) {
 	guitest.Headless(t, "send WebKit's notification through the in-memory webview delegate")
 	onGlass(t, func(d *desk, o *desktopadapter.Options) {

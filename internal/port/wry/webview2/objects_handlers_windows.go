@@ -62,6 +62,7 @@ const (
 	slotNavigationStartingSetCancel = 8
 	slotNavigationStartingId        = 9
 
+	slotContentLoadingIsErrorPage  = 3
 	slotContentLoadingNavigationId = 4
 
 	slotNavigationCompletedIsSuccess      = 3
@@ -490,6 +491,9 @@ func (a navigationStartingEventArgs) NavigationId() (uint64, error) {
 
 type contentLoadingEventArgs struct{ comObject }
 
+func (a contentLoadingEventArgs) IsErrorPage() (bool, error) {
+	return a.bool(slotContentLoadingIsErrorPage)
+}
 func (a contentLoadingEventArgs) NavigationId() (uint64, error) {
 	return a.uint64(slotContentLoadingNavigationId)
 }
