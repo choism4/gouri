@@ -212,6 +212,7 @@ type appkit interface {
 	AllocWryNSWindowDelegate() ID
 	// NewWindow makes a buffered window that is not released when it is closed.
 	NewWindow(frame NSRect, styleMask uint) ID
+	WindowClose(window ID)
 	WindowSetDelegate(window, delegate ID) // weak
 	WindowMakeKeyAndOrderFront(window ID)
 	// WindowScreenFrame is false if the window is on no screen.

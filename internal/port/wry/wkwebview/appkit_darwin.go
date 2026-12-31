@@ -62,7 +62,13 @@ var windowDelegateClass = sync.OnceValue(func() pureobjc.Class {
 	if objc.LoadFrameworks() != nil {
 		return 0
 	}
-	cls, err := registerClass("WryNSWindowDelegate", "NSObject", []string{"NSWindowDelegate"},
+	cls, err := registerClass("WryNSWindowDelegate", "NSObject", []string{"NSWindowDelegate", "WKUIDelegate"},
+		method("webViewDidClose:", func(self objcID, _ selector, webview objcID) {
+			popupDidClose(ID(self), ID(webview))
+		}),
+		method("applicationWillTerminate:", func(self objcID, _ selector, _ objcID) {
+			enterObject(windowDelegates, ID(self), "applicationWillTerminate", func(d *wryNSWindowDelegateIvars) { d.entry.close() })
+		}),
 		method("windowWillClose:", func(self objcID, _ selector, notification objcID) {
 			popupWillClose(ID(self), ID(send(ID(notification), "object")))
 		}),
@@ -137,8 +143,15 @@ func (cocoa) NewWindow(frame NSRect, styleMask uint) ID {
 	send(window, "setReleasedWhenClosed:", false)
 	return window
 }
-func (cocoa) WindowSetDelegate(window, delegate ID) { send(window, "setDelegate:", obj(delegate)) }
-func (cocoa) WindowMakeKeyAndOrderFront(window ID)  { send(window, "makeKeyAndOrderFront:", objcID(0)) }
+func (cocoa) WindowClose(window ID) { send(window, "close") }
+func (cocoa) WindowSetDelegate(window, delegate ID) {
+	send(window, "setDelegate:", obj(delegate))
+	// AppKit can terminate without returning to the runtime. The notification
+	// center keeps a weak reference to this selector observer.
+	send(ID(send(class("NSNotificationCenter"), "defaultCenter")), "addObserver:selector:name:object:",
+		obj(delegate), objc.Sel("applicationWillTerminate:"), objc.NSString("NSApplicationWillTerminateNotification"), obj(0))
+}
+func (cocoa) WindowMakeKeyAndOrderFront(window ID) { send(window, "makeKeyAndOrderFront:", objcID(0)) }
 func (cocoa) WindowScreenFrame(window ID) (NSRect, bool) {
 	screen := send(window, "screen")
 	if screen == 0 {

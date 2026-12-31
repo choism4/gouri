@@ -115,7 +115,25 @@ An earlier response finishing at a reused address cannot remove the new entry.
 ## Windows that a page opens
 
 The list of windows is shared with the delegates of the windows in it, as upstream's `Rc`. So a popup stays open after
-the web view that opened it was closed, and goes away when the user closes it. Nothing else can close it.
+the web view that opened it was closed. Each entry owns one window, web view and delegate. Both the NSWindow
+delegate and the WKWebView UI delegate are weak references to that same object.
+
+Installing the UI delegate also changes two permission defaults for allowed popups. This is a reading of
+[WebKit main][setter], not a measurement on a shipping macOS version. For requests that reach the
+[default UI client][defaults], WebKit silently grants storage access and refuses device orientation and motion
+access. The popup delegate implements neither permission method, so the Cocoa UI client instead prompts for
+[storage access][storage] and, when enabled, [device orientation and motion][motion].
+
+[setter]: https://github.com/WebKit/WebKit/blob/717218dfd56d132a020e98f6e99066b0dfaec56e/Source/WebKit/UIProcess/API/Cocoa/WKWebView.mm#L1081-L1088
+[defaults]: https://github.com/WebKit/WebKit/blob/717218dfd56d132a020e98f6e99066b0dfaec56e/Source/WebKit/UIProcess/API/APIUIClient.h#L171-L214
+[storage]: https://github.com/WebKit/WebKit/blob/717218dfd56d132a020e98f6e99066b0dfaec56e/Source/WebKit/UIProcess/Cocoa/UIDelegate.mm#L574-L579
+[motion]: https://github.com/WebKit/WebKit/blob/717218dfd56d132a020e98f6e99066b0dfaec56e/Source/WebKit/UIProcess/Cocoa/UIDelegate.mm#L1309-L1320
+
+Unlike wry 0.57.4, the popup delegate handles `webViewDidClose:`. It asks AppKit to close only its own window
+and keeps the sending web view alive through WebKit’s call. AppKit termination and runtime shutdown also
+request a close. Repeated requests during a close do nothing. The title bar and all these paths converge on
+`windowWillClose:`, which removes the entry before releasing its objects. The application’s `NewWindowCreate`
+web view keeps its own delegate. Closing its page does not close the managed native window.
 
 `windowWillClose:` gives up what can be the last references to the window that is just closing. The window is kept until
 the autorelease pool of the caller ends.

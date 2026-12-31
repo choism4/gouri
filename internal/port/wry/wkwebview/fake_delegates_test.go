@@ -237,3 +237,12 @@ func (f *fake) ViewConvertPointFromWindow(v ID, p NSPoint) NSPoint {
 func (f *fake) ViewMouseDown(v, e ID)        { defer f.on("mouseDown:", v, e)() }
 func (f *fake) ViewMouseUp(v, e ID)          { defer f.on("mouseUp:", v, e)() }
 func (f *fake) WebViewPageZoom(w ID) float64 { return f.live(w, "zoom").zoom }
+
+func (f *fake) WindowClose(window ID) {
+	if f.live(window, "close").closed {
+		f.errorf("second native close")
+	}
+	// AppKit may run another callback before posting windowWillClose:.
+	f.on("WindowClose")()
+	f.closePopup(window)
+}
