@@ -534,7 +534,11 @@ func (b *Bindings) Scheme(p port.Protocol, next rt.UriSchemeProtocolHandler) rt.
 			d.ctx = ctx
 			var inflightCall *ipc.DirectInflightCall
 			if b.inflight != nil && parsed.ID != "" {
-				inflightCall = b.beginHandoff(d, parsed.ID, cancel)
+				if inflightCall = b.beginHandoff(d, parsed.ID, cancel); inflightCall.Overtaken() {
+					cancel()
+					reply(fail(403)) // the page has given up this request before it sent the message
+					return
+				}
 			}
 			b.dispatchOwned(d, core.InvokeRequest{ID: parsed.ID, Cmd: cmd, Args: slices.Clone(parsed.Args)}, func(entry ipc.ResponseEntry) {
 				defer cancel()

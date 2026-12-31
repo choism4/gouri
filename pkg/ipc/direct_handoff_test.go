@@ -310,6 +310,54 @@ func TestDirectInflightTracker_ClaimedCallIsRemembered(t *testing.T) {
 	}
 }
 
+// A fallback that comes before its direct call runs the command, and the direct call does not.
+func TestDirectInflightTracker_Repeat(t *testing.T) {
+	const own = "gouri://localhost"
+	tr := NewDirectInflightTracker(time.Minute)
+	for range 2 {
+		if call, started := tr.Repeat("main", "1", "save", own); call != nil || started {
+			t.Fatal("a fallback without a direct call must run")
+		}
+	}
+	if tr.Started("main", "1", "save", own) {
+		t.Fatal("Started is about direct calls")
+	}
+	if call := tr.Begin("main", "1", "save", own, nil); !call.Overtaken() || tr.HasActive() {
+		t.Fatal("the direct call was not overtaken, or is tracked")
+	}
+	// The same number for something else is another call.
+	other := tr.Begin("main", "1", "load", own, nil)
+	if other.Overtaken() || !tr.HasActive() {
+		t.Fatal("another call was overtaken")
+	}
+	if call, started := tr.Repeat("main", "1", "save", own); call != nil || started {
+		t.Fatal("a fallback got another call")
+	}
+	if call, started := tr.Repeat("main", "1", "load", own); call != other || !started {
+		t.Fatal("the repeat did not get its call")
+	}
+	if call, started := tr.Repeat("main", "1", "load", own); call != nil || !started {
+		t.Fatal("a second repeat was not rejected")
+	}
+	if (*DirectInflightCall)(nil).Overtaken() {
+		t.Fatal("no call was overtaken")
+	}
+
+	for i := range 2*maxStartedNames + 5 {
+		tr.Repeat("main", fmt.Sprint("m", i), "save", own)
+	}
+	if names := tr.names["main"]; len(names.order) != maxStartedNames || len(names.calls) > maxStartedNames {
+		t.Fatal(len(names.order), len(names.calls))
+	}
+	tr.CancelWindow("main")
+	if len(tr.names) != 0 || tr.started.Load() != 0 {
+		t.Fatal("names are kept after the end of the window")
+	}
+	if tr.Begin("main", fmt.Sprint("m", 2*maxStartedNames), "save", own, nil).Overtaken() {
+		t.Fatal("a call of the next document was overtaken")
+	}
+}
+
 func TestDirectInflightTracker_CancelWindow(t *testing.T) {
 	tr := NewDirectInflightTracker(5 * time.Second)
 	ctxMain, cancelMain := context.WithCancel(context.Background())
