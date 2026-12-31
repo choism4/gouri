@@ -50,6 +50,7 @@ SETUP_LABELS = {
     "c": "tauri_shared_target",
 }
 DEFAULT_CHECKPOINTS = (1, 5, 10, 20, 30, 40)
+ANSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 LOCK_RE = re.compile(r"Blocking waiting for file lock(?:\s+on\s+([^\n\r]+))?")
 GOURI_PONG_RE = re.compile(r'return\s+"pong(?:-[^"]*)?:\s*"\s*\+\s*args\.Msg')
 TAURI_PONG_RE = re.compile(r'format!\("pong(?:-[^"]*)?:\s*\{msg\}"\)')
@@ -222,6 +223,7 @@ def prepare_clean_cargo_env(base_env: dict[str, str], work_dir: Path) -> tuple[d
     ):
         env.pop(var, None)
     env["CARGO_HOME"] = str(clean_home)
+    env["CARGO_TERM_COLOR"] = "never"
     env["CGO_ENABLED"] = "0"
     return env, clean_home
 
@@ -745,7 +747,7 @@ def run_part2_side(
                 t_done = time.perf_counter_ns()
                 elapsed_s = round((t_done - t_start_holder[0]) / 1e9, 3)
 
-                combined = (proc.stderr or "") + "\n" + (proc.stdout or "")
+                combined = ANSI_RE.sub("", (proc.stderr or "") + "\n" + (proc.stdout or ""))
                 lock_matches = LOCK_RE.findall(combined)
                 lock_types = sorted({(m.strip() if m.strip() else "unspecified") for m in lock_matches})
                 lock_sample = None

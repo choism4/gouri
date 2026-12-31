@@ -122,7 +122,7 @@
             "name": "가장 빠른 데스크톱 앱 프레임워크는 무엇인가요?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "빌드·실제 WebView 검증·크로스 컴파일 속도 기준으로는 순수 Go(CGO_ENABLED=0) Gouri가 가장 빠릅니다. 2026-12-31 Apple M4 Pro 실측(커밋 46f8d8838, examples/smoke-app) 기준 스타터 증분 빌드는 Gouri 0.65 s, Tauri 13.50 s입니다. macos-15 CI 실측(run 52911817012, 2026-12-31, v0.13.0 + 이후 커밋 26개, gouri-starter vs tauri-starter)에서 첫 ping까지 시작 시간은 같은 순서 기준 1.28 s vs 1.23 s(1번 자리), 1.40 s vs 1.35 s(2번 자리)로 비슷하며 이 환경에서 Gouri가 약간 느립니다. 반면 메모리 사용량(앱 + WebKit 메모리 풋프린트 55.0 MiB vs 65.98 MiB)과 GC 없는 CPU/DSP 연산 루프는 Rust Tauri v2가 앞섭니다."
+              "text": "빌드·실제 WebView 검증·크로스 컴파일 속도 기준으로는 순수 Go(CGO_ENABLED=0) Gouri가 가장 빠릅니다. 2026-12-31 GitHub Actions macos-15 실측(run 52966929181, Apple M1 VM 3코어 7 GiB, 클린 CARGO_HOME, examples/smoke-app) 기준 스타터 증분 빌드는 Gouri 1.31 s, Tauri 37.52 s입니다. macos-15 CI 실측(run 52911817012, 2026-12-31, v0.13.0 + 이후 커밋 26개, gouri-starter vs tauri-starter)에서 첫 ping까지 시작 시간은 같은 순서 기준 1.28 s vs 1.23 s(1번 자리), 1.40 s vs 1.35 s(2번 자리)로 비슷하며 이 환경에서 Gouri가 약간 느립니다. 반면 메모리 사용량(앱 + WebKit 메모리 풋프린트 55.0 MiB vs 65.98 MiB)과 GC 없는 CPU/DSP 연산 루프는 Rust Tauri v2가 앞섭니다."
             }
           },
           {
@@ -232,8 +232,8 @@ gouri build --dir ./my-app</code></pre>
             <tr>
               <td><strong>클린 &amp; 1줄 증분 빌드</strong></td>
               <td><strong>Gouri</strong></td>
-              <td class="highlight">스타터 <span class="num-go">6.81 s</span> 클린 / <span class="num-go">0.65 s</span> 증분 &middot; 756-커맨드 <span class="num-go">4.60 s</span> 클린 / <span class="num-go">1.44 s</span> 증분</td>
-              <td>스타터 <span class="num-rust">42.25 s</span> 클린 / <span class="num-rust">13.50 s</span> 증분 &middot; 756-커맨드 <span class="num-rust">147&ndash;572 s</span> 클린 / <span class="num-rust">44&ndash;53 s</span> 증분</td>
+              <td class="highlight">스타터 <span class="num-go">27.20 s</span> 클린 / <span class="num-go">1.31 s</span> 증분 &middot; 756-커맨드 <span class="num-go">4.60 s</span> 클린 / <span class="num-go">1.44 s</span> 증분</td>
+              <td>스타터 <span class="num-rust">154.26 s</span> 클린 / <span class="num-rust">37.52 s</span> 증분 &middot; 756-커맨드 <span class="num-rust">147&ndash;572 s</span> 클린 / <span class="num-rust">44&ndash;53 s</span> 증분</td>
             </tr>
             <tr>
               <td><strong>실제 WebView 검증 루프</strong></td>
@@ -256,7 +256,7 @@ gouri build --dir ./my-app</code></pre>
           </tbody>
         </table>
       </div>
-      <p class="provenance-caption">출처 표기: 스타터 빌드·번들 수치(6.81 s vs 42.25 s 클린, 0.65 s vs 13.50 s 증분, 20.57 MiB .app vs 11.06 MiB 바이너리)는 2026-12-31 Gouri 커밋 46f8d8838(Apple M4 Pro 12코어, examples/smoke-app) 기준이며 클린 빌드는 동일 부하 측정이 아닙니다. 메모리·시작 시간은 GitHub Actions macos-15(run 52911817012, 2026-12-31, v0.13.0 + 이후 커밋 26개, gouri-starter vs tauri-starter 2.12.7, Apple M1 VM 3코어 7 GiB) 기준이며, 메모리 풋프린트는 macOS 활성 상태 보기가 표시하는 값입니다. 시작 시간은 같은 순서 기준 1.28 s vs 1.23 s(1번), 1.40 s vs 1.35 s(2번)로 비슷하며 이 환경에서 Gouri가 약간 느립니다(다른 컴퓨터 시간과 비교 불가). 스모크 테스트(0.631 s), 1 MiB fetch(1.00 ms), 4 MiB 라우터(6.917 us), 크로스 컴파일(93.8 ms / 96.8 ms)은 v0.1.0-bootstrap(2026-12-06 측정) 기준입니다. 756-커맨드 데스크톱 앱은 비공개 이전 측정입니다.</p>
+      <p class="provenance-caption">출처 표기: 스타터 빌드 시간(27.20 s vs 154.26 s 클린, 1.31 s vs 37.52 s 증분)은 GitHub Actions macos-15(run 52966929181, 2026-12-31, Apple M1 VM 3코어 7 GiB, 클린 CARGO_HOME, 교대 5회) 기준이며 번들 크기(20.57 MiB .app vs 11.06 MiB 바이너리)는 2026-12-31 커밋 46f8d8838(Apple M4 Pro 12코어) 기준입니다. 메모리·시작 시간은 GitHub Actions macos-15(run 52911817012, 2026-12-31, v0.13.0 + 이후 커밋 26개, gouri-starter vs tauri-starter 2.12.7, Apple M1 VM 3코어 7 GiB) 기준이며, 메모리 풋프린트는 macOS 활성 상태 보기가 표시하는 값입니다. 시작 시간은 같은 순서 기준 1.28 s vs 1.23 s(1번), 1.40 s vs 1.35 s(2번)로 비슷하며 이 환경에서 Gouri가 약간 느립니다(다른 컴퓨터 시간과 비교 불가). 스모크 테스트(0.631 s), 1 MiB fetch(1.00 ms), 4 MiB 라우터(6.917 us), 크로스 컴파일(93.8 ms / 96.8 ms)은 v0.1.0-bootstrap(2026-12-06 측정) 기준입니다. 756-커맨드 데스크톱 앱은 비공개 이전 측정입니다.</p>
 
       <h2>3. 가장 가벼운 데스크톱 스택 — 툴체인, 디스크 캐시, 바이너리, RAM</h2>
       <div class="callout">

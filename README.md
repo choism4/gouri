@@ -10,7 +10,7 @@
 
 ![Gouri — Ship desktop apps, not target/.](docs/assets/hero.png)
 
-Gouri calls native OS WebViews directly from Go with `CGO_ENABLED=0`: macOS `AppKit`/`WKWebView` via [`ebitengine/purego`](https://github.com/ebitengine/purego), Windows `Win32`/`WebView2` via pure-Go `syscall` COM vtables, and Linux `GTK3`/`WebKitGTK` (`4.1`) via `purego`. It pulls in two external core Go modules and needs no Rust, Xcode, MSVC, MinGW, or gcc compiler at build time. On Apple M4 Pro (starter pair `examples/smoke-app` vs `tauri-starter`, measured `2026-12-31`), warm 1-line incremental rebuilds take `0.65 s` on Gouri vs `13.50 s` on Tauri (release).
+Gouri calls native OS WebViews directly from Go with `CGO_ENABLED=0`: macOS `AppKit`/`WKWebView` via [`ebitengine/purego`](https://github.com/ebitengine/purego), Windows `Win32`/`WebView2` via pure-Go `syscall` COM vtables, and Linux `GTK3`/`WebKitGTK` (`4.1`) via `purego`. It pulls in two external core Go modules and needs no Rust, Xcode, MSVC, MinGW, or gcc compiler at build time. On GitHub Actions `macos-15` (Apple M1 VM, 3 cores, 7 GiB RAM, run `52966929181`, starter pair `examples/smoke-app` vs `tauri-starter`, clean `CARGO_HOME`, `2026-12-31`), warm 1-line incremental rebuilds take `1.31 s` on Gouri vs `37.52 s` on Tauri (release).
 
 > **Status (`v0.13.0` — 3-OS Capability Isolation, WebView Hooks & Tauri v2 compatibility):** The window code is new in `v0.6.0`. It is verified with real windows on GitHub-hosted **macOS** (`arm64` and `amd64`, `WKWebView`), **Windows** (`amd64`, `WebView2`) and **Linux** (`amd64`, `WebKitGTK 4.1`) machines and on an Ubuntu `arm64` machine. The earlier runs on our own Mac and Windows PC were made with the window code before it. All `CGO_ENABLED=0` pure Go powered by `Go stdlib + ebitengine/purego + golang.org/x/net` (2 external dependencies), with per-window/per-origin IPC capabilities (`DisableIPC` + `IPCPolicy`), 3-OS WebView navigation/download/lifecycle hooks, auto-CSP delivery, and built-in Zero-Cgo Tauri v2 plugins.
 
@@ -110,8 +110,8 @@ We also migrated [`berbicanes/apiark`](https://github.com/berbicanes/apiark) (11
 | --- | --- | --- | --- | --- |
 | **Cgo / native compiler required** | **No** (`CGO_ENABLED=0` — no Xcode/MSVC/MinGW/gcc) | Yes (Cgo + Xcode / gcc / MinGW) | Yes (Rust + Cargo + C linker) | No (Node + Chromium) |
 | **Build cache (20 worktrees, starter pair, `2026-12-31`)** | **`290.95 MiB`** shared `GOCACHE` | Shared Go + Cgo cache (reference) | `16.26 GiB` (`0.813 GiB × 20`, calculated) | Per-worktree `node_modules` |
-| **Clean build (starter pair, release)** | **`6.81 s`** | `5–15 s` (reference) | **`42.25 s`** | `10–45 s` (reference) |
-| **Dev reload (1-line edit, release)** | **`0.65 s`** | `1–4 s` (reference) | **`13.50 s`** (`incremental=false`) | `0.5–3 s` (reference) |
+| **Clean build (starter pair, release, `macos-15` CI)** | **`27.20 s`** | `5–15 s` (reference) | **`154.26 s`** | `10–45 s` (reference) |
+| **Dev reload (1-line edit, release, `macos-15` CI)** | **`1.31 s`** | `1–4 s` (reference) | **`37.52 s`** (`incremental=false`) | `0.5–3 s` (reference) |
 | **Runtime core** | **`Go stdlib + ebitengine/purego + golang.org/x/net`** (`2` external deps, 3-OS Zero-Cgo) | Go + Cgo native OS bindings | Rust `wry` / `tao` runtime | Chromium + Node.js runtime |
 | **Starter bundle / binary size (macOS)** | `20.57 MiB` stripped `.app` | `8–15 MiB` (reference) | **`11.06 MiB`** stripped binary (smaller) | `120–200+ MiB` (reference) |
 | **Built-in agent `--smoke-test`** | **Yes** (`0.63 s` macOS `v0.1.0-bootstrap`, `2026-12-06` · `0.80 s` Win · `xvfb-run` Linux) | No (external WebDriver) | No (`tauri-driver` / WebDriver) | No (Playwright / external) |
@@ -235,8 +235,8 @@ Measured side by side on Apple M4 Pro (12 cores, 24 GiB RAM, macOS 27.0.1 `arm64
 
 | Metric | Gouri | Tauri | Notes |
 | --- | ---: | ---: | --- |
-| Clean build | **6.81 s** | **42.25 s** | Not measured under same load; see [`methodology.md`](docs/benchmarks/methodology.md) |
-| 1-line incremental rebuild (warm) | **0.65 s** | **13.50 s** | `20.8×` faster |
+| Clean build (`macos-15` CI, run `52966929181`) | **27.20 s** | **154.26 s** | `5.7×` faster (5 alternating runs, clean `CARGO_HOME`) |
+| 1-line incremental rebuild (warm, `macos-15` CI) | **1.31 s** | **37.52 s** | `28.7×` faster (5 alternating runs) |
 | Stripped binary | 20.69 MiB (`21,691,954 B`) | **11.06 MiB** (`11,595,984 B`) | **Gouri is 1.87× larger** |
 | `.app` bundle (`gouri build`) | 20.57 MiB (`21,568,964 B`) | — (+~18 KiB plist/icon) | **Gouri is 1.86× larger (+9.51 MiB)** |
 | Host + WebKit memory & start-up | See below (`benchmarks/repro/gouri-starter`) | See below (`benchmarks/repro/tauri-starter`) | Measured in CI (`2026-12-31`, run `52911817012`) |
@@ -320,7 +320,7 @@ gouri/
 
 | Target | Compile (`CGO_ENABLED=0`) | Native runtime (since `v0.4.0`; current `v0.13.0`) |
 | --- | --- | --- |
-| macOS (`arm64` Apple Silicon) | Verified (`6.81 s` clean / `0.65 s` incr) | **Verified in CI** (`AppKit` + `WKWebView` via `purego`) |
+| macOS (`arm64` Apple Silicon) | Verified (`27.20 s` clean / `1.31 s` incr on `macos-15` CI) | **Verified in CI** (`AppKit` + `WKWebView` via `purego`) |
 | Windows (`amd64`, `arm64`) | Verified (no MSVC/MinGW required) | **Verified in CI** (`amd64`; `Win32` + `WebView2 158` via pure-Go `syscall` COM; `0.80 s` smoke test) |
 | Linux (`amd64`, `arm64`) | Verified (no gcc/`pkg-config` required) | **Real-hardware verified** (`GTK3` + `WebKitGTK 4.1` via `purego`; HTTP 206 Range verified) |
 

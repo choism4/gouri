@@ -1,0 +1,403 @@
+{
+  "name": "starter-ci",
+  "timestamp_utc": "2026-12-31T13:26:00Z",
+  "host": {
+    "os": "Darwin",
+    "arch": "arm64",
+    "cpu_cores": 3,
+    "os_version": "15.8.3",
+    "os_build": "24H241",
+    "cpu": "Apple M1 (Virtual)",
+    "memory_bytes": 7516192768,
+    "go_version": "go version go1.26.12 darwin/arm64",
+    "rustc_version": "rustc 1.101.0 (4fe83d837 2026-12-22)",
+    "cargo_version": "cargo 1.101.0 (6b5fa4792 2026-12-16)"
+  },
+  "gouri": {
+    "dir": "<REPO>",
+    "pkg": "./examples/smoke-app",
+    "flags": [
+      "-trimpath",
+      "-ldflags=-s -w"
+    ],
+    "clean_build_ms": {
+      "values": [
+        28769.65,
+        27203.42,
+        27643.02,
+        26804.17,
+        23499.87
+      ],
+      "median": 27203.42,
+      "min": 23499.87,
+      "max": 28769.65,
+      "count": 5
+    },
+    "incremental_build_ms": {
+      "values": [
+        1312.14,
+        1772.93,
+        1306.92,
+        937.58,
+        1042.94
+      ],
+      "median": 1306.92,
+      "min": 937.58,
+      "max": 1772.93,
+      "count": 5
+    },
+    "clean_runs": [
+      {
+        "run": 1,
+        "ms": 28769.65,
+        "load_before": [
+          10.41,
+          17.17,
+          12.75
+        ],
+        "load_after": [
+          20.16,
+          18.91,
+          13.53
+        ],
+        "free_gib_before": 194.74,
+        "cache_bytes": 296744638
+      },
+      {
+        "run": 2,
+        "ms": 27203.42,
+        "load_before": [
+          24.22,
+          18.89,
+          14.38
+        ],
+        "load_after": [
+          26.63,
+          19.92,
+          14.91
+        ],
+        "free_gib_before": 194.4,
+        "cache_bytes": 296744638
+      },
+      {
+        "run": 3,
+        "ms": 27643.02,
+        "load_before": [
+          21.36,
+          19.7,
+          15.64
+        ],
+        "load_after": [
+          27.21,
+          21.21,
+          16.3
+        ],
+        "free_gib_before": 194.28,
+        "cache_bytes": 296744638
+      },
+      {
+        "run": 4,
+        "ms": 26804.17,
+        "load_before": [
+          27.02,
+          24.65,
+          18.64
+        ],
+        "load_after": [
+          28.07,
+          25.12,
+          18.98
+        ],
+        "free_gib_before": 194.19,
+        "cache_bytes": 296744638
+      },
+      {
+        "run": 5,
+        "ms": 23499.87,
+        "load_before": [
+          20.74,
+          22.89,
+          19.08
+        ],
+        "load_after": [
+          21.69,
+          22.96,
+          19.21
+        ],
+        "free_gib_before": 194.1,
+        "cache_bytes": 296744638
+      }
+    ],
+    "incremental_runs": [
+      {
+        "run": 1,
+        "ms": 1312.14,
+        "load_before": [
+          21.4,
+          20.71,
+          18.87
+        ],
+        "load_after": [
+          21.61,
+          20.76,
+          18.9
+        ],
+        "free_gib_before": 193.02
+      },
+      {
+        "run": 2,
+        "ms": 1772.93,
+        "load_before": [
+          24.14,
+          21.64,
+          19.32
+        ],
+        "load_after": [
+          24.14,
+          21.64,
+          19.32
+        ],
+        "free_gib_before": 192.96
+      },
+      {
+        "run": 3,
+        "ms": 1306.92,
+        "load_before": [
+          28.36,
+          23.05,
+          19.95
+        ],
+        "load_after": [
+          27.69,
+          23.0,
+          19.95
+        ],
+        "free_gib_before": 192.96
+      },
+      {
+        "run": 4,
+        "ms": 937.58,
+        "load_before": [
+          18.72,
+          21.27,
+          19.43
+        ],
+        "load_after": [
+          18.72,
+          21.27,
+          19.43
+        ],
+        "free_gib_before": 192.9
+      },
+      {
+        "run": 5,
+        "ms": 1042.94,
+        "load_before": [
+          13.28,
+          19.72,
+          18.93
+        ],
+        "load_after": [
+          13.28,
+          19.72,
+          18.93
+        ],
+        "free_gib_before": 192.9
+      }
+    ],
+    "gocache_bytes": 296744638,
+    "stripped_binary_bytes": 21792978,
+    "app_bundle_bytes": null
+  },
+  "tauri": {
+    "dir": "<REPO>/benchmarks/repro/tauri-starter",
+    "profile": "release",
+    "clean_build_ms": {
+      "values": [
+        187051.52,
+        154255.92,
+        158186.74,
+        149581.1,
+        145825.59
+      ],
+      "median": 154255.92,
+      "min": 145825.59,
+      "max": 187051.52,
+      "count": 5
+    },
+    "incremental_build_ms": {
+      "values": [
+        46281.52,
+        45955.01,
+        30105.27,
+        31300.31,
+        37515.8
+      ],
+      "median": 37515.8,
+      "min": 30105.27,
+      "max": 46281.52,
+      "count": 5
+    },
+    "clean_runs": [
+      {
+        "run": 1,
+        "ms": 187051.52,
+        "load_before": [
+          20.16,
+          18.91,
+          13.53
+        ],
+        "load_after": [
+          24.22,
+          18.89,
+          14.38
+        ],
+        "free_gib_before": 194.43,
+        "target_bytes": 739813249
+      },
+      {
+        "run": 2,
+        "ms": 154255.92,
+        "load_before": [
+          26.63,
+          19.92,
+          14.91
+        ],
+        "load_after": [
+          21.13,
+          19.63,
+          15.6
+        ],
+        "free_gib_before": 194.38,
+        "target_bytes": 739813249
+      },
+      {
+        "run": 3,
+        "ms": 158186.74,
+        "load_before": [
+          27.21,
+          21.21,
+          16.3
+        ],
+        "load_after": [
+          27.02,
+          24.65,
+          18.64
+        ],
+        "free_gib_before": 194.25,
+        "target_bytes": 739813249
+      },
+      {
+        "run": 4,
+        "ms": 149581.1,
+        "load_before": [
+          28.07,
+          25.12,
+          18.98
+        ],
+        "load_after": [
+          20.74,
+          22.89,
+          19.08
+        ],
+        "free_gib_before": 194.17,
+        "target_bytes": 739813249
+      },
+      {
+        "run": 5,
+        "ms": 145825.59,
+        "load_before": [
+          21.69,
+          22.96,
+          19.21
+        ],
+        "load_after": [
+          19.16,
+          20.19,
+          18.59
+        ],
+        "free_gib_before": 194.08,
+        "target_bytes": 739813249
+      }
+    ],
+    "incremental_runs": [
+      {
+        "run": 1,
+        "ms": 46281.52,
+        "load_before": [
+          21.61,
+          20.76,
+          18.9
+        ],
+        "load_after": [
+          24.14,
+          21.64,
+          19.32
+        ],
+        "free_gib_before": 192.99
+      },
+      {
+        "run": 2,
+        "ms": 45955.01,
+        "load_before": [
+          24.14,
+          21.64,
+          19.32
+        ],
+        "load_after": [
+          28.36,
+          23.05,
+          19.95
+        ],
+        "free_gib_before": 192.95
+      },
+      {
+        "run": 3,
+        "ms": 30105.27,
+        "load_before": [
+          27.69,
+          23.0,
+          19.95
+        ],
+        "load_after": [
+          18.72,
+          21.27,
+          19.43
+        ],
+        "free_gib_before": 192.96
+      },
+      {
+        "run": 4,
+        "ms": 31300.31,
+        "load_before": [
+          18.72,
+          21.27,
+          19.43
+        ],
+        "load_after": [
+          13.28,
+          19.72,
+          18.93
+        ],
+        "free_gib_before": 192.9
+      },
+      {
+        "run": 5,
+        "ms": 37515.8,
+        "load_before": [
+          13.28,
+          19.72,
+          18.93
+        ],
+        "load_after": [
+          9.47,
+          17.92,
+          18.31
+        ],
+        "free_gib_before": 192.9
+      }
+    ],
+    "target_bytes": 739813249,
+    "stripped_binary_bytes": 7499744
+  }
+}

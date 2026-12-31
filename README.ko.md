@@ -10,7 +10,7 @@
 
 ![Gouri — Ship desktop apps, not target/.](docs/assets/hero.png)
 
-Gouri는 `CGO_ENABLED=0` 상태에서 Go 코드로 각 운영체제의 네이티브 WebView를 직접 호출합니다: macOS는 [`ebitengine/purego`](https://github.com/ebitengine/purego) 기반 `AppKit`/`WKWebView`, Windows는 순수 Go `syscall` COM vtable 기반 `Win32`/`WebView2`, Linux는 `purego` 기반 `GTK3`/`WebKitGTK`(`4.1`). 외부 핵심 Go 모듈 의존성은 단 2개뿐이며 빌드 시 Rust, Xcode, MSVC, MinGW, gcc 컴파일러가 전혀 필요하지 않습니다. Apple M4 Pro(스타터 페어 `examples/smoke-app` vs `tauri-starter`, `2026-12-31` 측정) 기준 warm 1줄 증분 리빌드는 Gouri `0.65 s`, Tauri `13.50 s`입니다.
+Gouri는 `CGO_ENABLED=0` 상태에서 Go 코드로 각 운영체제의 네이티브 WebView를 직접 호출합니다: macOS는 [`ebitengine/purego`](https://github.com/ebitengine/purego) 기반 `AppKit`/`WKWebView`, Windows는 순수 Go `syscall` COM vtable 기반 `Win32`/`WebView2`, Linux는 `purego` 기반 `GTK3`/`WebKitGTK`(`4.1`). 외부 핵심 Go 모듈 의존성은 단 2개뿐이며 빌드 시 Rust, Xcode, MSVC, MinGW, gcc 컴파일러가 전혀 필요하지 않습니다. GitHub Actions `macos-15`(Apple M1 VM, 3코어, 7 GiB RAM, run `52966929181`, 스타터 페어 `examples/smoke-app` vs `tauri-starter`, 클린 `CARGO_HOME`, `2026-12-31`) 기준 warm 1줄 증분 리빌드는 Gouri `1.31 s`, Tauri `37.52 s`입니다.
 
 > **현재 상태 (`v0.13.0` — `v0.4.0`부터 3-OS Capability 격리, WebView 훅 및 Tauri v2 데스크톱 호환성):** `v0.6.0`에서 창 코드가 새로 바뀌었습니다. GitHub의 **macOS**(`arm64`·`amd64`, `WKWebView`), **Windows**(`amd64`, `WebView2`), **Linux**(`amd64`, `WebKitGTK 4.1`) 머신과 Ubuntu `arm64` 머신에서 실제 창을 띄워 검증했습니다. 직접 보유한 Mac과 Windows PC에서의 이전 검증은 바뀌기 전 창 코드로 한 것입니다. 모두 `CGO_ENABLED=0` 순수 Go(`Go stdlib + ebitengine/purego + golang.org/x/net`, 외부 의존성 2개)로 구동되며, 창/오리진별 IPC 권한 격리(`DisableIPC` + `IPCPolicy`), 3-OS 공통 WebView 네비게이션/다운로드/라이프사이클 훅, 자동 CSP 전달, Zero-Cgo 내장 Tauri v2 플러그인을 제공합니다.
 
@@ -110,8 +110,8 @@ Gouri는 `CGO_ENABLED=0` 상태에서 Go 코드로 각 운영체제의 네이티
 | --- | --- | --- | --- | --- |
 | **Cgo / 네이티브 컴파일러 필요 여부** | **불필요** (`CGO_ENABLED=0` — Xcode/MSVC/MinGW/gcc 불필요) | 필요 (Cgo + Xcode / gcc / MinGW) | 필요 (Rust + Cargo + C 링커) | 불필요 (Node + Chromium) |
 | **빌드 캐시 (20 워크트리, 스타터 페어, `2026-12-31`)** | **`290.95 MiB`** 공유 `GOCACHE` | 공유 Go + Cgo 캐시 (참고) | `16.26 GiB` (`0.813 GiB × 20`, 계산값) | 워크트리별 `node_modules` |
-| **클린 빌드 (스타터 페어, release)** | **`6.81 s`** | `5–15 s` (참고) | **`42.25 s`** | `10–45 s` (참고) |
-| **개발 리로드 (1줄 수정, release)** | **`0.65 s`** | `1–4 s` (참고) | **`13.50 s`** (`incremental=false`) | `0.5–3 s` (참고) |
+| **클린 빌드 (스타터 페어, release, `macos-15` CI)** | **`27.20 s`** | `5–15 s` (참고) | **`154.26 s`** | `10–45 s` (참고) |
+| **개발 리로드 (1줄 수정, release, `macos-15` CI)** | **`1.31 s`** | `1–4 s` (참고) | **`37.52 s`** (`incremental=false`) | `0.5–3 s` (참고) |
 | **런타임 코어** | **`Go stdlib + ebitengine/purego + golang.org/x/net`** (외부 의존성 `2`개, 3-OS Zero-Cgo) | Go + Cgo 네이티브 OS 바인딩 | Rust `wry` / `tao` 런타임 | Chromium + Node.js 런타임 |
 | **스타터 번들 / 바이너리 크기 (macOS)** | `20.57 MiB` strip `.app` | `8–15 MiB` (참고) | **`11.06 MiB`** strip 바이너리 (더 작음) | `120–200+ MiB` (참고) |
 | **내장 에이전트 `--smoke-test`** | **지원** (macOS `0.63 s` [`v0.1.0-bootstrap`, `2026-12-06`] · Windows `0.80 s` · Linux `xvfb-run`) | 미내장 (외부 WebDriver) | 미내장 (`tauri-driver` / WebDriver) | 미내장 (Playwright 등 외부 도구) |
@@ -225,8 +225,8 @@ Apple M4 Pro(12코어, 24 GiB RAM, macOS 27.0.1 `arm64`, `go1.26.0`, `rustc 1.98
 
 | 지표 | Gouri | Tauri | 비고 |
 | --- | ---: | ---: | --- |
-| 클린 빌드 | **6.81 s** | **42.25 s** | 동일 부하 측정 아님; [`methodology.md`](docs/benchmarks/methodology.md) 참조 |
-| 1줄 증분 리빌드 (warm) | **0.65 s** | **13.50 s** | `20.8×` 빠름 |
+| 클린 빌드 (`macos-15` CI, run `52966929181`) | **27.20 s** | **154.26 s** | `5.7×` 빠름 (교대 5회, 클린 `CARGO_HOME`) |
+| 1줄 증분 리빌드 (warm, `macos-15` CI) | **1.31 s** | **37.52 s** | `28.7×` 빠름 (교대 5회) |
 | strip 바이너리 | 20.69 MiB (`21,691,954 B`) | **11.06 MiB** (`11,595,984 B`) | **Gouri가 1.87× 큼** |
 | `.app` 번들 (`gouri build`) | 20.57 MiB (`21,568,964 B`) | — (+~18 KiB plist/icon) | **Gouri가 1.86× 큼 (+9.51 MiB)** |
 | 호스트 + WebKit 메모리·시작 시간 | 아래 표 참조 (`benchmarks/repro/gouri-starter`) | 아래 표 참조 (`benchmarks/repro/tauri-starter`) | CI 실측 (`2026-12-31`, run `52911817012`) |
@@ -311,7 +311,7 @@ gouri/
 
 | 대상 플랫폼 | 컴파일 (`CGO_ENABLED=0`) | 네이티브 런타임 (`v0.4.0`부터; 현재 `v0.13.0`) |
 | --- | --- | --- |
-| macOS (`arm64` Apple Silicon) | 검증 완료 (`6.81 s` 클린 / `0.65 s` 증분) | **CI에서 검증 완료** (`AppKit` + `WKWebView` via `purego`) |
+| macOS (`arm64` Apple Silicon) | 검증 완료 (`macos-15` CI `27.20 s` 클린 / `1.31 s` 증분) | **CI에서 검증 완료** (`AppKit` + `WKWebView` via `purego`) |
 | Windows (`amd64`, `arm64`) | 검증 완료 (MSVC/MinGW 불필요) | **CI에서 검증 완료** (`amd64`; `Win32` + `WebView2 158` via 순수 Go `syscall` COM; `0.80 s` 스모크 테스트) |
 | Linux (`amd64`, `arm64`) | 검증 완료 (gcc/`pkg-config` 불필요) | **실제 하드웨어 검증 완료** (`GTK3` + `WebKitGTK 4.1` via `purego`; HTTP 206 Range 검증 완료) |
 

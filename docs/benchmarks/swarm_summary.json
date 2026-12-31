@@ -1,5 +1,5 @@
 {
-  "generated_utc": "2026-12-31T12:41:18Z",
+  "generated_utc": "2026-12-31T17:43:12Z",
   "meta": {
     "kind": "meta",
     "timestamp_utc": "2026-12-31T09:28:09Z",
@@ -83,376 +83,89 @@
   "part1_disk_table": [
     {
       "n": 1,
-      "a_gouri_shared_bytes": 301555712,
+      "a_gouri_cache_bytes": 301555712,
+      "a_gouri_binaries_du_bytes": null,
+      "a_gouri_cache_plus_bins_bytes": null,
       "b_tauri_per_wt_bytes": 970113024,
       "c_tauri_shared_bytes": 968855552,
-      "ratio_b_over_a": 3.22,
-      "ratio_c_over_a": 3.21
+      "ratio_b_over_a_cache": 3.22,
+      "ratio_b_over_a_with_bins": null,
+      "ratio_c_over_a_cache": 3.21,
+      "ratio_c_over_a_with_bins": null
     },
     {
       "n": 5,
-      "a_gouri_shared_bytes": 316579840,
+      "a_gouri_cache_bytes": 316579840,
+      "a_gouri_binaries_du_bytes": null,
+      "a_gouri_cache_plus_bins_bytes": null,
       "b_tauri_per_wt_bytes": 4851073024,
       "c_tauri_shared_bytes": 968855552,
-      "ratio_b_over_a": 15.32,
-      "ratio_c_over_a": 3.06
+      "ratio_b_over_a_cache": 15.32,
+      "ratio_b_over_a_with_bins": null,
+      "ratio_c_over_a_cache": 3.06,
+      "ratio_c_over_a_with_bins": null
     },
     {
       "n": 10,
-      "a_gouri_shared_bytes": 335806464,
+      "a_gouri_cache_bytes": 335806464,
+      "a_gouri_binaries_du_bytes": null,
+      "a_gouri_cache_plus_bins_bytes": null,
       "b_tauri_per_wt_bytes": 9695379456,
       "c_tauri_shared_bytes": 968855552,
-      "ratio_b_over_a": 28.87,
-      "ratio_c_over_a": 2.89
+      "ratio_b_over_a_cache": 28.87,
+      "ratio_b_over_a_with_bins": null,
+      "ratio_c_over_a_cache": 2.89,
+      "ratio_c_over_a_with_bins": null
     },
     {
       "n": 12,
-      "a_gouri_shared_bytes": 343658496,
+      "a_gouri_cache_bytes": 343658496,
+      "a_gouri_binaries_du_bytes": null,
+      "a_gouri_cache_plus_bins_bytes": null,
       "b_tauri_per_wt_bytes": 11633426432,
       "c_tauri_shared_bytes": 968855552,
-      "ratio_b_over_a": 33.85,
-      "ratio_c_over_a": 2.82
+      "ratio_b_over_a_cache": 33.85,
+      "ratio_b_over_a_with_bins": null,
+      "ratio_c_over_a_cache": 2.82,
+      "ratio_c_over_a_with_bins": null
     },
     {
       "n": 20,
-      "a_gouri_shared_bytes": 375578624,
+      "a_gouri_cache_bytes": 375578624,
+      "a_gouri_binaries_du_bytes": null,
+      "a_gouri_cache_plus_bins_bytes": null,
       "b_tauri_per_wt_bytes": null,
       "c_tauri_shared_bytes": 968855552,
-      "ratio_b_over_a": null,
-      "ratio_c_over_a": 2.58
+      "ratio_b_over_a_cache": null,
+      "ratio_b_over_a_with_bins": null,
+      "ratio_c_over_a_cache": 2.58,
+      "ratio_c_over_a_with_bins": null
     },
     {
       "n": 30,
-      "a_gouri_shared_bytes": 415150080,
+      "a_gouri_cache_bytes": 415150080,
+      "a_gouri_binaries_du_bytes": null,
+      "a_gouri_cache_plus_bins_bytes": null,
       "b_tauri_per_wt_bytes": null,
       "c_tauri_shared_bytes": 968855552,
-      "ratio_b_over_a": null,
-      "ratio_c_over_a": 2.33
+      "ratio_b_over_a_cache": null,
+      "ratio_b_over_a_with_bins": null,
+      "ratio_c_over_a_cache": 2.33,
+      "ratio_c_over_a_with_bins": null
     },
     {
       "n": 40,
-      "a_gouri_shared_bytes": 453365760,
+      "a_gouri_cache_bytes": 453365760,
+      "a_gouri_binaries_du_bytes": null,
+      "a_gouri_cache_plus_bins_bytes": null,
       "b_tauri_per_wt_bytes": null,
       "c_tauri_shared_bytes": 968855552,
-      "ratio_b_over_a": null,
-      "ratio_c_over_a": 2.14
+      "ratio_b_over_a_cache": null,
+      "ratio_b_over_a_with_bins": null,
+      "ratio_c_over_a_cache": 2.14,
+      "ratio_c_over_a_with_bins": null
     }
   ],
-  "part2_time_summary": {
-    "a": {
-      "setup": "gouri_shared_gocache",
-      "rounds": 3,
-      "worktrees": 20,
-      "first_s_values": [
-        3.16,
-        2.862,
-        12.152
-      ],
-      "first_s_median": 3.16,
-      "median_s_values": [
-        11.297,
-        10.818,
-        12.738
-      ],
-      "median_s_median": 11.297,
-      "last_s_values": [
-        11.843,
-        11.219,
-        13.198
-      ],
-      "last_s_median": 11.843,
-      "lock_wait_worktrees_per_round": [
-        0,
-        0,
-        0
-      ],
-      "lock_wait_type_counts_total": {},
-      "lock_wait_sample": null,
-      "unique_output_paths_after_all": [
-        20,
-        20,
-        20
-      ],
-      "own_marker_at_finish_per_round": [
-        20,
-        20,
-        20
-      ],
-      "other_marker_at_finish_per_round": [
-        0,
-        0,
-        0
-      ],
-      "own_marker_after_all_per_round": [
-        20,
-        20,
-        20
-      ],
-      "other_marker_after_all_per_round": [
-        0,
-        0,
-        0
-      ],
-      "missing_own_marker_after_all_per_round": [
-        0,
-        0,
-        0
-      ],
-      "failures_per_round": [
-        0,
-        0,
-        0
-      ],
-      "load_avg_before_per_round": [
-        [
-          9.22,
-          10.08,
-          15.38
-        ],
-        [
-          10.25,
-          10.28,
-          15.36
-        ],
-        [
-          8.92,
-          9.99,
-          15.17
-        ]
-      ],
-      "load_avg_after_per_round": [
-        [
-          10.25,
-          10.28,
-          15.36
-        ],
-        [
-          9.44,
-          10.11,
-          15.24
-        ],
-        [
-          8.25,
-          9.81,
-          15.04
-        ]
-      ]
-    },
-    "b": {
-      "setup": "tauri_per_worktree_target",
-      "rounds": 3,
-      "worktrees": 5,
-      "first_s_values": [
-        33.105,
-        30.304,
-        30.319
-      ],
-      "first_s_median": 30.319,
-      "median_s_values": [
-        64.347,
-        59.111,
-        58.435
-      ],
-      "median_s_median": 59.111,
-      "last_s_values": [
-        90.735,
-        85.311,
-        85.149
-      ],
-      "last_s_median": 85.311,
-      "lock_wait_worktrees_per_round": [
-        5,
-        5,
-        5
-      ],
-      "lock_wait_type_counts_total": {
-        "package cache": 15,
-        "shared package cache": 3
-      },
-      "lock_wait_sample": "Blocking waiting for file lock on package cache",
-      "unique_output_paths_after_all": [
-        5,
-        5,
-        5
-      ],
-      "own_marker_at_finish_per_round": [
-        5,
-        5,
-        5
-      ],
-      "other_marker_at_finish_per_round": [
-        0,
-        0,
-        0
-      ],
-      "own_marker_after_all_per_round": [
-        5,
-        5,
-        5
-      ],
-      "other_marker_after_all_per_round": [
-        0,
-        0,
-        0
-      ],
-      "missing_own_marker_after_all_per_round": [
-        0,
-        0,
-        0
-      ],
-      "failures_per_round": [
-        0,
-        0,
-        0
-      ],
-      "load_avg_before_per_round": [
-        [
-          6.7,
-          6.91,
-          9.62
-        ],
-        [
-          15.91,
-          10.28,
-          10.65
-        ],
-        [
-          8.77,
-          9.38,
-          10.27
-        ]
-      ],
-      "load_avg_after_per_round": [
-        [
-          15.91,
-          10.28,
-          10.65
-        ],
-        [
-          8.77,
-          9.38,
-          10.27
-        ],
-        [
-          6.37,
-          8.42,
-          9.81
-        ]
-      ]
-    },
-    "c": {
-      "setup": "tauri_shared_target",
-      "rounds": 3,
-      "worktrees": 20,
-      "first_s_values": [
-        30.886,
-        33.498,
-        36.133
-      ],
-      "first_s_median": 33.498,
-      "median_s_values": [
-        333.045,
-        314.443,
-        339.35
-      ],
-      "median_s_median": 333.045,
-      "last_s_values": [
-        593.526,
-        573.076,
-        628.32
-      ],
-      "last_s_median": 593.526,
-      "lock_wait_worktrees_per_round": [
-        20,
-        20,
-        20
-      ],
-      "lock_wait_type_counts_total": {
-        "build directory": 57,
-        "package cache": 60
-      },
-      "lock_wait_sample": "Blocking waiting for file lock on package cache",
-      "unique_output_paths_after_all": [
-        1,
-        1,
-        1
-      ],
-      "own_marker_at_finish_per_round": [
-        20,
-        20,
-        20
-      ],
-      "other_marker_at_finish_per_round": [
-        0,
-        0,
-        0
-      ],
-      "own_marker_after_all_per_round": [
-        1,
-        1,
-        1
-      ],
-      "other_marker_after_all_per_round": [
-        19,
-        19,
-        19
-      ],
-      "missing_own_marker_after_all_per_round": [
-        19,
-        19,
-        19
-      ],
-      "failures_per_round": [
-        0,
-        0,
-        0
-      ],
-      "load_avg_before_per_round": [
-        [
-          6.01,
-          6.5,
-          9.65
-        ],
-        [
-          6.99,
-          7.18,
-          8.48
-        ],
-        [
-          6.74,
-          7.38,
-          8.14
-        ]
-      ],
-      "load_avg_after_per_round": [
-        [
-          7.25,
-          7.24,
-          8.5
-        ],
-        [
-          7.07,
-          7.45,
-          8.17
-        ],
-        [
-          8.08,
-          8.75,
-          8.47
-        ]
-      ]
-    }
-  },
-  "part2_stopped": {
-    "b": {
-      "kind": "part2_side_stopped",
-      "time_utc": "2026-12-31T12:20:05Z",
-      "side": "b",
-      "setup": "tauri_per_worktree_target",
-      "stage": "round_1",
-      "worktrees_built": 10,
-      "target_n": 10,
-      "stopped_reason": "free_space_below_floor_round_1 (19.70 GiB < 20.00 GiB)"
-    }
-  }
+  "part2_time_summary": {},
+  "part2_stopped": {}
 }

@@ -15,10 +15,6 @@ on:
         description: 'Part 2 concurrent rounds per setup'
         type: string
         default: '3'
-  # Temporary trigger for PR #404 verification; remove before final commit.
-  push:
-    branches:
-      - bench/swarm-worktrees
 
 permissions:
   contents: read

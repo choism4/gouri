@@ -31,8 +31,8 @@ Rust Tauri v2 vs Pure Go Gouri (Go 1.26, `CGO_ENABLED=0`). Not re-measured on
 
 | Metric | Gouri | Tauri | Notes |
 | --- | ---: | ---: | --- |
-| Clean build | **6.81 s** (`6.64–7.10 s`) | **42.25 s** (`37.86–42.89 s`) | Not measured under same load; see [`methodology.md`](./methodology.md) |
-| 1-line incremental rebuild (warm) | **0.65 s** (`0.64–1.08 s`) | **13.50 s** (`13.41–13.80 s`) | `20.8×` faster |
+| Clean build (`macos-15` CI, run `52966929181`) | **27.20 s** (`23.50–28.77 s`) | **154.26 s** (`145.83–187.05 s`) | `5.7×` faster (5 alternating runs, clean `CARGO_HOME`) |
+| 1-line incremental rebuild (warm, `macos-15` CI) | **1.31 s** (`0.94–1.77 s`) | **37.52 s** (`30.11–46.28 s`) | `28.7×` faster (5 alternating runs, clean `CARGO_HOME`) |
 | Stripped binary | 20.69 MiB (`21,691,954 B`) | **11.06 MiB** (`11,595,984 B`) | **Gouri 1.87× larger** |
 | `.app` bundle (`gouri build`) | 20.57 MiB (`21,568,964 B`) | — (+~18 KiB plist/icon) | **Gouri 1.86× larger (+9.51 MiB)** |
 | Host + WebKit memory & start-up | See table below (`benchmarks/repro/gouri-starter`) | See table below (`benchmarks/repro/tauri-starter`) | Measured in CI (`2026-12-31`, run `52911817012`) |

@@ -10,7 +10,7 @@
 
 ![Gouri — Ship desktop apps, not target/.](docs/assets/hero.png)
 
-Gouri 在 `CGO_ENABLED=0` 下直接从 Go 调用三大操作系统的原生 WebView：macOS 通过 [`ebitengine/purego`](https://github.com/ebitengine/purego) 调用 `AppKit`/`WKWebView`，Windows 通过纯 Go `syscall` COM vtable 调用 `Win32`/`WebView2`，Linux 通过 `purego` 动态加载 `GTK3`/`WebKitGTK`（`4.1`）。整个框架仅依赖 2 个核心外部 Go 模块，构建时完全不需要 Rust、Xcode、MSVC、MinGW 或 gcc 编译器。在 Apple M4 Pro（入门对比 `examples/smoke-app` vs `tauri-starter`，`2026-12-31` 实测）上，热缓存修改 1 行代码的增量重建为 Gouri `0.65 s`、Tauri `13.50 s`。
+Gouri 在 `CGO_ENABLED=0` 下直接从 Go 调用三大操作系统的原生 WebView：macOS 通过 [`ebitengine/purego`](https://github.com/ebitengine/purego) 调用 `AppKit`/`WKWebView`，Windows 通过纯 Go `syscall` COM vtable 调用 `Win32`/`WebView2`，Linux 通过 `purego` 动态加载 `GTK3`/`WebKitGTK`（`4.1`）。整个框架仅依赖 2 个核心外部 Go 模块，构建时完全不需要 Rust、Xcode、MSVC、MinGW 或 gcc 编译器。在 GitHub Actions `macos-15`（Apple M1 VM，3 核，7 GiB RAM，run `52966929181`，入门对比 `examples/smoke-app` vs `tauri-starter`，干净 `CARGO_HOME`，`2026-12-31`）上，热缓存修改 1 行代码的增量重建为 Gouri `1.31 s`、Tauri `37.52 s`。
 
 > **当前状态（`v0.13.0` — 自 `v0.4.0` 起实现三平台能力隔离、WebView 钩子与 Tauri v2 桌面兼容性）：** `v0.6.0` 的窗口代码是全新的。已在 GitHub 提供的 **macOS**（`arm64`、`amd64`，`WKWebView`）、**Windows**（`amd64`，`WebView2`）与 **Linux**（`amd64`，`WebKitGTK 4.1`）机器以及一台 Ubuntu `arm64` 机器上打开真实窗口完成验证；此前在自有 Mac 与 Windows PC 上的验证使用的是旧窗口代码 — 全程 `CGO_ENABLED=0` 纯 Go，仅依赖 `Go stdlib + ebitengine/purego + golang.org/x/net`（2 个外部依赖），内置按窗口/按来源 IPC 能力边界（`DisableIPC` + `IPCPolicy`）、三平台统一的 WebView 导航/下载/生命周期钩子、自动 CSP 注入以及零 CGO Tauri v2 桌面插件。
 
@@ -110,8 +110,8 @@ Gouri 在 `CGO_ENABLED=0` 下直接从 Go 调用三大操作系统的原生 WebV
 | --- | --- | --- | --- | --- |
 | **是否需要 Cgo / 原生编译器** | **否**（`CGO_ENABLED=0` — 无需 Xcode/MSVC/MinGW/gcc） | 是（Cgo + Xcode / gcc / MinGW） | 是（Rust + Cargo + C 链接器） | 否（Node + Chromium） |
 | **构建缓存（20 worktree，入门对比，`2026-12-31`）** | **`290.95 MiB`** 共享 `GOCACHE` | 共享 Go + Cgo 缓存（参考） | `16.26 GiB`（`0.813 GiB × 20`，计算值） | 每个 worktree 独立 `node_modules` |
-| **全新构建（入门对比，release）** | **`6.81 s`** | `5–15 s`（参考） | **`42.25 s`** | `10–45 s`（参考） |
-| **开发重载（修改 1 行代码，release）** | **`0.65 s`** | `1–4 s`（参考） | **`13.50 s`**（`incremental=false`） | `0.5–3 s`（参考） |
+| **全新构建（入门对比，release，`macos-15` CI）** | **`27.20 s`** | `5–15 s`（参考） | **`154.26 s`** | `10–45 s`（参考） |
+| **开发重载（修改 1 行代码，release，`macos-15` CI）** | **`1.31 s`** | `1–4 s`（参考） | **`37.52 s`**（`incremental=false`） | `0.5–3 s`（参考） |
 | **核心运行时** | **`Go stdlib + ebitengine/purego + golang.org/x/net`**（`2` 个外部依赖，三平台零 CGO） | Go + Cgo 原生系统绑定 | Rust `wry` / `tao` 运行时 | Chromium + Node.js 运行时 |
 | **入门安装包 / 二进制体积（macOS）** | `20.57 MiB` strip 后 `.app` | `8–15 MiB`（参考） | **`11.06 MiB`** strip 后二进制（更小） | `120–200+ MiB`（参考） |
 | **内置 Agent `--smoke-test`** | **支持**（macOS `0.63 s` [`v0.1.0-bootstrap`, `2026-12-06`] · Windows `0.80 s` · Linux `xvfb-run`） | 不内置（需外部 WebDriver） | 不内置（需 `tauri-driver` / WebDriver） | 不内置（需 Playwright 等外部工具） |
@@ -225,8 +225,8 @@ bash scripts/gate3.sh
 
 | 指标 | Gouri | Tauri | 说明 |
 | --- | ---: | ---: | --- |
-| 全新构建 | **6.81 s** | **42.25 s** | 两者未在相同负载下测量；见 [`methodology.md`](docs/benchmarks/methodology.md) |
-| 修改 1 行增量重建（热缓存） | **0.65 s** | **13.50 s** | 快 `20.8×` |
+| 全新构建（`macos-15` CI，run `52966929181`） | **27.20 s** | **154.26 s** | 快 `5.7×`（交替 5 次，干净 `CARGO_HOME`） |
+| 修改 1 行增量重建（热缓存，`macos-15` CI） | **1.31 s** | **37.52 s** | 快 `28.7×`（交替 5 次） |
 | Strip 后二进制 | 20.69 MiB（`21,691,954 B`） | **11.06 MiB**（`11,595,984 B`） | **Gouri 大 1.87×** |
 | `.app` 包体积（`gouri build`） | 20.57 MiB（`21,568,964 B`） | —（+~18 KiB plist/icon） | **Gouri 大 1.86×（+9.51 MiB）** |
 | 宿主 + WebKit 内存与启动时间 | 见下表（`benchmarks/repro/gouri-starter`） | 见下表（`benchmarks/repro/tauri-starter`） | CI 实测（`2026-12-31`，run `52911817012`） |
@@ -311,7 +311,7 @@ gouri/
 
 | 目标平台 | 编译（`CGO_ENABLED=0`） | 原生运行时（自 `v0.4.0`；当前 `v0.13.0`） |
 | --- | --- | --- |
-| macOS（`arm64` Apple Silicon） | 已验证（`6.81 s` 全新 / `0.65 s` 增量） | **CI 已验证**（`AppKit` + `WKWebView` via `purego`） |
+| macOS（`arm64` Apple Silicon） | 已验证（`macos-15` CI `27.20 s` 全新 / `1.31 s` 增量） | **CI 已验证**（`AppKit` + `WKWebView` via `purego`） |
 | Windows（`amd64`、`arm64`） | 已验证（无需 MSVC/MinGW） | **CI 已验证**（`amd64`；`Win32` + `WebView2 158` via 纯 Go `syscall` COM；`0.80 s` 冒烟测试） |
 | Linux（`amd64`、`arm64`） | 已验证（无需 gcc/`pkg-config`） | **真实硬件已验证**（`GTK3` + `WebKitGTK 4.1` via `purego`；已验证 HTTP 206 Range） |
 

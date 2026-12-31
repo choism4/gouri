@@ -153,12 +153,12 @@
             </tr>
             <tr>
               <td><strong>Clean Build (Starter)</strong></td>
-              <td class="highlight"><span class="num-go">6.81 s</span> (fresh <code>GOCACHE</code>)</td>
+              <td class="highlight"><span class="num-go">27.20 s</span> (fresh <code>GOCACHE</code>, <code>macos-15</code> CI)</td>
               <td><span class="num-rust">10&ndash;45 s</span> (bundler + packager)</td>
             </tr>
             <tr>
               <td><strong>Incremental Rebuild (Starter)</strong></td>
-              <td class="highlight"><span class="num-go">0.65 s</span> (warm <code>GOCACHE</code>)</td>
+              <td class="highlight"><span class="num-go">1.31 s</span> (warm <code>GOCACHE</code>, <code>macos-15</code> CI)</td>
               <td><span class="num-rust">0.5&ndash;3 s</span> (JS rebuild)</td>
             </tr>
             <tr>
@@ -184,7 +184,7 @@
           </tbody>
         </table>
       </div>
-      <p class="provenance-caption">Provenance: Starter build and bundle metrics (examples/smoke-app: 6.81 s clean, 0.65 s incremental, 20.57 MiB .app) were measured on 2026-12-31 at Gouri commit 46f8d8838 (Apple M4 Pro 12-core, Go 1.26.0). Memory (Activity Monitor memory footprint 65.98 MiB app + WebKit, 26.5 MiB app only; RSS 158.58 MiB) was measured on GitHub Actions macos-15 (run 52911817012, 2026-12-31, v0.13.0 plus 26 later commits, benchmarks/repro/gouri-starter, Apple M1 VM, 3 cores, 7 GiB; Tauri uses less memory: 55.0 MiB / 17.0 MiB footprint, 136.75 MiB RSS). Smoke test (0.631 s) and 1 MiB fetch (1.00 ms) are from v0.1.0-bootstrap, measured 2026-12-06. 185 MB shared GOCACHE is from the private 756-command desktop app (older measurement). Electron columns reflect conservative public reference ranges.</p>
+      <p class="provenance-caption">Provenance: Starter build times (examples/smoke-app: 27.20 s clean, 1.31 s incremental) were measured on GitHub Actions macos-15 (run 52966929181, 2026-12-31, Apple M1 VM, 3 cores, 7 GiB RAM, clean CARGO_HOME, 5 alternating runs). Starter bundle size (20.57 MiB .app) was measured on 2026-12-31 at Gouri commit 46f8d8838 (Apple M4 Pro 12-core, Go 1.26.0). Memory (Activity Monitor memory footprint 65.98 MiB app + WebKit, 26.5 MiB app only; RSS 158.58 MiB) was measured on GitHub Actions macos-15 (run 52911817012, 2026-12-31, v0.13.0 plus 26 later commits, benchmarks/repro/gouri-starter, Apple M1 VM, 3 cores, 7 GiB; Tauri uses less memory: 55.0 MiB / 17.0 MiB footprint, 136.75 MiB RSS). Smoke test (0.631 s) and 1 MiB fetch (1.00 ms) are from v0.1.0-bootstrap, measured 2026-12-06. 185 MB shared GOCACHE is from the private 756-command desktop app (older measurement). Electron columns reflect conservative public reference ranges.</p>
 
       <h2>Artifact Footprint &amp; Runtime Memory</h2>
       <p>Every Electron installer carries a full browser binary and Node.js runtime, making even a minimal "Hello World" bundle exceed <code>120 MiB</code> before your own UI assets are added. When users keep multiple Electron desktop apps open simultaneously, each app launches separate Chromium GPU, network, and renderer processes.</p>
