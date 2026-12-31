@@ -3,6 +3,7 @@ package ipc
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -207,6 +208,105 @@ func TestDirectInflightTracker_AbortGraceExpiresAndCancels(t *testing.T) {
 	}
 	if _, ok := tr.Claim("main", "gouri_5", "slowNavAway", "gouri://localhost"); ok {
 		t.Fatalf("expired call should not be claimable")
+	}
+}
+
+// After the grace period the answer is gone, but not the fact that the command was started.
+func TestDirectInflightTracker_LateRepeats(t *testing.T) {
+	const own = "gouri://localhost"
+	tr := NewDirectInflightTracker(5 * time.Millisecond)
+	wait := func() {
+		t.Helper()
+		for deadline := time.Now().Add(10 * time.Second); tr.HasActive(); time.Sleep(time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Fatal("still active")
+			}
+		}
+	}
+	answer := ResponseEntry{Data: []byte("1"), OK: true}
+	if tr.Started("main", "1", "save", own) {
+		t.Fatal("nothing was started")
+	}
+	tr.Complete(tr.Begin("main", "1", "save", own, func() {}), answer)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	stopped := tr.Begin("main", "2", "save", own, cancel)
+	tr.Abort(stopped)
+	wait()
+	<-ctx.Done()
+	tr.Complete(stopped, answer) // the cancelled command returns at last
+	for _, id := range []string{"1", "2"} {
+		if _, ok := tr.Claim("main", id, "save", own); ok || !tr.Started("main", id, "save", own) || !tr.Started("main", id, "save", own) {
+			t.Fatalf("a late repeat of call %s runs the command again", id)
+		}
+	}
+	for _, other := range [][4]string{{"other", "1", "save", own}, {"main", "3", "save", own}, {"main", "1", "load", own}, {"main", "1", "save", "https://example.com"}} {
+		if tr.Started(other[0], other[1], other[2], other[3]) {
+			t.Errorf("%q is another call", other)
+		}
+	}
+
+	// A call with the same number takes the place of the first, and is remembered in turn.
+	next := tr.Begin("main", "1", "save", own, func() {})
+	if tr.Started("main", "1", "save", own) {
+		t.Error("the call before counts for this one")
+	}
+	tr.Complete(next, answer)
+	wait()
+	if !tr.Started("main", "1", "save", own) {
+		t.Error("the second call with the number is forgotten")
+	}
+
+	// One window cannot push out the names of another one.
+	tr.Complete(tr.Begin("other", "1", "save", own, func() {}), answer)
+	for i := range maxStartedNames + 5 {
+		tr.Complete(tr.Begin("main", fmt.Sprint("n", i), "save", own, func() {}), answer)
+	}
+	wait()
+	names := tr.names["main"]
+	if len(names.order) != maxStartedNames || len(names.calls) > maxStartedNames || tr.Started("main", "2", "save", own) || !tr.Started("other", "1", "save", own) {
+		t.Error("wrong names were pushed out:", len(names.order), len(names.calls))
+	}
+
+	// The end of a window or its document takes the names away, also of a call whose time is just over.
+	last := tr.Begin("main", "last", "save", own, func() {})
+	tr.CancelWindow("main")
+	tr.expire(last)
+	if tr.names["main"] != nil || tr.Started("main", "last", "save", own) || tr.started.Load() != 1 {
+		t.Error("a name outlives its window")
+	}
+	tr.CancelWindow("main")
+	tr.CancelWindow("other")
+	if len(tr.names) != 0 || tr.started.Load() != 0 {
+		t.Error("names are left")
+	}
+}
+
+// One repeat takes the answer, or waits for it. Another one of the same call must not run the command.
+func TestDirectInflightTracker_ClaimedCallIsRemembered(t *testing.T) {
+	const own = "gouri://localhost"
+	for _, running := range []bool{false, true} {
+		tr := NewDirectInflightTracker(time.Minute)
+		call := tr.Begin("main", "1", "save", own, func() {})
+		if !running {
+			tr.Complete(call, ResponseEntry{Data: []byte("1"), OK: true})
+		}
+		if _, ok := tr.Claim("main", "1", "save", own); !ok {
+			t.Fatal("the first repeat did not find the call")
+		}
+		if _, ok := tr.Claim("main", "1", "save", own); ok || !tr.Started("main", "1", "save", own) {
+			t.Errorf("running %v: a second repeat runs the command again", running)
+		}
+		if running {
+			tr.Complete(call, ResponseEntry{Data: []byte("1"), OK: true})
+			if !tr.Started("main", "1", "save", own) {
+				t.Error("the call is forgotten when its command ends")
+			}
+		}
+		tr.CancelWindow("main")
+		if tr.Started("main", "1", "save", own) {
+			t.Error("the name outlives its window")
+		}
 	}
 }
 

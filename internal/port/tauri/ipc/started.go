@@ -22,7 +22,7 @@ import (
 // a failure, or a request which waits, only after so many later calls. While so many requests run at the same time
 // that none has finished, a further call is not remembered. The first two limits are those of
 // ipc.DirectInflightTracker, which does the same for the requests of Gouri's own bridge. That one knows a call by
-// another name and forgets it with its answer.
+// another name.
 const (
 	maxKeptAnswers  = 64 << 20
 	maxStartedCalls = 1 << 12

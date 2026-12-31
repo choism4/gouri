@@ -18,3 +18,6 @@ var AnsweredForTest = answered
 var TwiceForTest = twice
 
 func (b *Bindings) BesideForTest(command string) bool { return b.beside(command) }
+
+// HandoffsForTest says whether a direct request runs, or can still give its answer to a repeat.
+func (b *Bindings) HandoffsForTest() bool { return b.inflight.HasActive() }
