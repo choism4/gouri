@@ -148,20 +148,38 @@ func (b *Browser) CloseRequested(label string) bool {
 	return b.closing.Swap(true)
 }
 
-// wait is for the engine. The whole trace so far must be as wanted when it has come to event.
+// wait waits for event itself to appear in b.trace.
 func (b *Browser) wait(event string) error {
-	n := slices.Index(BrowserTrace, event) + 1
 	for end := time.Now().Add(30 * time.Second); ; time.Sleep(10 * time.Millisecond) {
 		b.mu.Lock()
-		got := slices.Clone(b.trace)
+		found := slices.Contains(b.trace, event)
 		b.mu.Unlock()
-		if len(got) >= n {
-			return nil // Play compares it
+		if found {
+			return nil // Play compares the full trace
 		}
 		if time.Now().After(end) {
 			return fmt.Errorf("no %q", event)
 		}
 	}
+}
+
+// matchesBrowserTrace reports whether got equals BrowserTrace, except that
+// repeated "ask main /gone" entries between "ask main /gone" and "failed main /gone"
+// are accepted. Chromium's NetErrorAutoReloader reloads an HTTP error page 1 s
+// after it commits, so on Windows WebView2 a second NavigationStarting for /gone
+// can arrive before the first load reports its failure.
+func matchesBrowserTrace(got []string) bool {
+	j := 0
+	for _, entry := range got {
+		if j < len(BrowserTrace) && BrowserTrace[j] == "failed main /gone" && entry == "ask main /gone" {
+			continue
+		}
+		if j >= len(BrowserTrace) || entry != BrowserTrace[j] {
+			return false
+		}
+		j++
+	}
+	return j == len(BrowserTrace)
 }
 
 // Play runs on the main thread and compares the trace.
@@ -207,7 +225,7 @@ func (b *Browser) Play(a BrowserApp) error {
 	<-done
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if err = errors.Join(err, failed); err != nil || !slices.Equal(b.trace, BrowserTrace) {
+	if err = errors.Join(err, failed); err != nil || !matchesBrowserTrace(b.trace) {
 		return fmt.Errorf("%v\ngot  %q\nwant %q\nall navigations and page loads %q", err, b.trace, BrowserTrace, b.seen)
 	}
 	if b.unexpected.Load() {

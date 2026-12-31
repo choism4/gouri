@@ -37,6 +37,7 @@ const (
 // PageLoadEvent reports a page load lifecycle transition for a window's webview.
 // Benign cancellations (such as macOS NSURLErrorCancelled -999 caused by policy
 // cancellation or superseded navigations) are ignored and do not emit PageLoadFailed.
+// On Windows, WebView2 retries a failed HTTP load by itself, so an application can see the same address again.
 type PageLoadEvent struct {
 	WindowLabel string            `json:"windowLabel"`
 	URL         string            `json:"url"`

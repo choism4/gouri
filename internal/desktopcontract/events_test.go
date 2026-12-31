@@ -178,3 +178,43 @@ func TestBrowserPlayAutoReload(t *testing.T) {
 		})
 	}
 }
+
+func TestMatchesBrowserTrace(t *testing.T) {
+	failIdx := slices.Index(BrowserTrace, "failed main /gone")
+	withExtra := func(at int, extra ...string) []string {
+		out := slices.Clone(BrowserTrace[:at])
+		out = append(out, extra...)
+		out = append(out, BrowserTrace[at:]...)
+		return out
+	}
+	withoutFailed := func(extra ...string) []string {
+		out := slices.Clone(BrowserTrace[:failIdx])
+		out = append(out, extra...)
+		out = append(out, BrowserTrace[failIdx+1:]...)
+		return out
+	}
+
+	cases := []struct {
+		name string
+		got  []string
+		want bool
+	}{
+		{name: "exact", got: BrowserTrace, want: true},
+		{name: "repeated_gone_ask_with_failed", got: withExtra(failIdx, "ask main /gone"), want: true},
+		{name: "two_repeated_gone_asks_with_failed", got: withExtra(failIdx, "ask main /gone", "ask main /gone"), want: true},
+		{name: "missing_failed", got: withoutFailed(), want: false},
+		{name: "repeated_gone_ask_without_failed", got: withoutFailed("ask main /gone"), want: false},
+		{name: "repeated_gone_ask_after_failed", got: withExtra(failIdx+1, "ask main /gone"), want: false},
+		{name: "repeated_first_ask", got: withExtra(1, "ask main /first"), want: false},
+		{name: "other_ask_before_failed", got: withExtra(failIdx, "ask main /refused"), want: false},
+		{name: "extra_failed", got: withExtra(failIdx+1, "failed main /gone"), want: false},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := matchesBrowserTrace(tc.got); got != tc.want {
+				t.Fatalf("matchesBrowserTrace(%q) = %v, want %v", tc.got, got, tc.want)
+			}
+		})
+	}
+}
