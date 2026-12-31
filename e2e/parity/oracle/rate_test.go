@@ -145,14 +145,19 @@ func TestAnEventThatNeverComesIsNoticed(t *testing.T) {
 	const asEver = "11 10 01 11 10 01 11 10 01 00 "
 	for _, scenario := range []string{"native-view-dpi", "dpi"} {
 		for words, often := range map[string]string{
-			times(3, asEver): "", times(30, "00"): "less often", times(30, "01"): "less often",
-			times(30, "10"): "less often", times(30, "11"): "more often",
+			times(3, asEver): "", times(30, "00"): "scale-up + scale-back less often", times(30, "11"): "scale-up + scale-back more often",
+			// Each step has its own direction.
+			times(30, "01"): "scale-up less often, scale-back more often", times(30, "10"): "scale-up more often, scale-back less often",
 		} {
 			res := Result{Name: scenario}
 			res.compareRates(committedRules(t), nil, sending("tauri", scenario, times(3, asEver)), sending("gouri", scenario, words), nil, map[string]bool{})
 			ok := res.Status == Same && len(res.Diffs) == 0
 			if often != "" {
-				ok = res.Status == Different && len(res.Diffs) == 1 && res.Diffs[0].Gouri == often
+				var got []string
+				for _, d := range res.Diffs {
+					got = append(got, d.Step+" "+d.Gouri)
+				}
+				ok = res.Status == Different && strings.Join(got, ", ") == often
 			}
 			if !ok {
 				t.Errorf("%s, %s is %s: %v", scenario, words, res.Status, res.Diffs)
@@ -166,7 +171,7 @@ func TestARateCanBeTracked(t *testing.T) {
 	const known = `{"differences":[{"id":"K1","os":"windows","title":"A resize is missing","match":[{"at":["native-view-dpi/scale-up + scale-back"],` +
 		`"key":"events.dom:main.resize:~sent","values":[["same job","less often"]]}]}]}`
 	for gouri, want := range map[string]struct{ known, stale int }{
-		times(30, "00"): {1, 0}, times(30, "01"): {1, 0}, times(30, "11"): {0, 1}, times(10, "11 01 10"): {0, 1},
+		times(30, "00"): {1, 0}, times(30, "01"): {0, 1}, times(30, "11"): {0, 1}, times(10, "11 01 10"): {0, 1},
 	} {
 		list, err := ParseKnown([]byte(known), "windows")
 		if err != nil {
@@ -266,14 +271,14 @@ func TestChanceIsExact(t *testing.T) {
 		// Three of the five runs without any event, of 36.
 		{times(2, "00") + times(9, "01") + times(8, "10") + times(14, "11"), "00 00 00", 10.0 / 7140},
 	} {
-		if got, _ := chance(strings.Fields(c.recorded), strings.Fields(c.runs)); math.Abs(got-c.want) > 1e-6 {
+		if got := chance(strings.Fields(c.recorded), strings.Fields(c.runs)); math.Abs(got-c.want) > 1e-6 {
 			t.Errorf("%s against %s: %f, want %f", c.recorded, c.runs, got, c.want)
 		}
 	}
 	// The same by trying every choice of runs.
 	recorded := strings.Fields("11 10 01 11 10 00 11 01 10 11")
 	for _, runs := range []string{"00 00 00", "00 01 00", "11 11 11", "01 01 01 01", "10 10 11 10", "11 11 11 11 11"} {
-		got, _ := chance(recorded, strings.Fields(runs))
+		got := chance(recorded, strings.Fields(runs))
 		if want := chanceOfEveryChoice(recorded, strings.Fields(runs)); math.Abs(got-want) > 1e-9 {
 			t.Errorf("%s: %f, want %f", runs, got, want)
 		}
@@ -374,7 +379,7 @@ func detected(recorded []string, fault string, runs int) (p float64) {
 	var try func(from int, drawn []string, chanceOf float64)
 	try = func(from int, drawn []string, chanceOf float64) {
 		if from == len(words) {
-			if c, _ := chance(recorded, drawn); len(drawn) == runs && c < unlikely {
+			if c := chance(recorded, drawn); len(drawn) == runs && c < unlikely {
 				p += chanceOf
 			}
 			return
@@ -555,5 +560,91 @@ func TestNoRepetitionHelps(t *testing.T) {
 	res.compareRates(committedRules(t), nil, odd, sending("gouri", scenario, times(16, "01")), map[*Trace][]string{}, map[string]bool{})
 	if len(res.Rates) != 1 || res.Rates[0].Beside != nil || res.Status != Inconclusive || res.Again {
 		t.Errorf("another form: %s, again %v, %v", res.Status, res.Again, res.Reasons)
+	}
+}
+
+// TestOnlyTheKnownRateIsTracked judges with the committed list, which has a gain at scale-up (#374).
+// tauri and job are the words of https://github.com/choism4/gouri/actions/runs/52852681496. There
+// scale-up has 11 and 19 of 30, and scale-back 4 and 17: that gain is not listed, so the job fails.
+// gouri is tauri with 14 more resizes at scale-up.
+func TestOnlyTheKnownRateIsTracked(t *testing.T) {
+	const (
+		scenario = "native-view-dpi"
+		tauri    = "00 00 00 01 10 00 00 00 00 00 10 10 10 10 10 00 00 11 00 01 00 00 00 00 10 01 10 10 00 10"
+		job      = "10 10 11 01 11 10 01 10 10 10 01 00 10 10 11 01 10 11 01 11 11 01 10 11 01 11 01 00 00 11"
+		gouri    = "10 10 10 11 10 10 10 10 10 10 10 10 10 10 10 10 10 11 10 11 00 00 00 00 10 01 10 10 10 10"
+	)
+	data, err := os.ReadFile("../known_differences.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// each makes new words of the digits of both steps.
+	each := func(words string, change func(up, back byte) string) string {
+		var out []string
+		for _, w := range strings.Fields(words) {
+			out = append(out, change(w[0], w[1]))
+		}
+		return strings.Join(out, " ")
+	}
+	swap := func(up, back byte) string { return string([]byte{back, up}) }
+	both := func(up, _ byte) string { return string([]byte{up, up}) }
+	// Every Tauri run sent the resize of scale-back here, and no Gouri run did.
+	sent := func(up, _ byte) string { return string([]byte{up, '1'}) }
+	lost := func(up, _ byte) string { return string([]byte{up, '0'}) }
+	first := func(events []Event) []Event { return append(slices.Clone(events[:1]), events...) }
+	stale := func(events []Event) []Event { return events[:len(events)-1] }
+	other := func(events []Event) []Event {
+		return append(slices.Clone(events[:len(events)-1]), resized(761, 536))
+	}
+	for name, c := range map[string]struct {
+		tauri, gouri string
+		change       func([]Event) []Event // of every Gouri run at scale-up
+		status       string
+		known        int
+		fails        bool
+	}{
+		"a gain at scale-up":                 {tauri, gouri, nil, Different, 1, false},
+		"the job":                            {tauri, job, nil, Different, 0, true},
+		"equal apps":                         {tauri, tauri, nil, Same, 0, false},
+		"the apps swapped":                   {gouri, tauri, nil, Different, 0, true},
+		"the same at scale-back":             {each(tauri, swap), each(gouri, swap), nil, Different, 0, true},
+		"the same at both":                   {each(tauri, both), each(gouri, both), nil, Different, 1, true},
+		"with a loss at scale-back":          {each(tauri, sent), each(gouri, lost), nil, Different, 1, true},
+		"with a gain at scale-back":          {each(tauri, lost), each(gouri, sent), nil, Different, 1, true},
+		"with an additional resize":          {tauri, gouri, first, Different, 1, true},
+		"with another last size":             {tauri, gouri, other, Different, 0, true},
+		"without the last size":              {tauri, gouri, stale, Different, 0, true},
+		"Gouri never sends it at scale-up":   {tauri, each(gouri, func(_, back byte) string { return string([]byte{'0', back}) }), nil, Different, 0, true},
+		"Gouri never sends it at scale-back": {each(tauri, sent), each(tauri, lost), nil, Different, 0, true},
+	} {
+		list, err := ParseKnown(data, "windows")
+		if err != nil {
+			t.Fatal(err)
+		}
+		runs := sending("gouri", scenario, c.gouri)
+		if c.change != nil {
+			for _, r := range runs {
+				r.Steps[0].Streams["dom:main"] = c.change(r.Steps[0].Streams["dom:main"])
+			}
+		}
+		res := Result{Name: scenario}
+		res.compareRates(committedRules(t), list, sending("tauri", scenario, c.tauri), runs, nil, map[string]bool{})
+		known := len(res.Diffs) - res.New
+		// With another payload the runs may have no rate, so a known one is no must there.
+		if res.Status != c.status || res.New > 0 != c.fails || c.change == nil && known != c.known {
+			t.Errorf("%s: %s, %d known, %d new: %v", name, res.Status, known, res.New, res.Diffs)
+		}
+		if s := list.stale(map[string]bool{scenario: true}); len(s) > 0 {
+			t.Errorf("%s: stale %v", name, s)
+		}
+		if name != "a gain at scale-up" {
+			continue
+		}
+		md := (&Report{OS: "windows", Results: []Result{res}, known: list}).Markdown()
+		for _, want := range []string{"Seen in: native-view-dpi.", "scale-up: Tauri 11 of 30, Gouri 25 of 30"} {
+			if _, listed, _ := strings.Cut(md, "### Known differences"); !strings.Contains(listed, want) {
+				t.Errorf("no %q in\n%s", want, md)
+			}
+		}
 	}
 }

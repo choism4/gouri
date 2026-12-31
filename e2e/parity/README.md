@@ -433,6 +433,16 @@ three runs agree. The two apps alternate on one machine.
   showed both intermediate sizes, or just one, followed by the same final
   resize in every return drag. Only exact listed streams qualify.
 
+Each step that is below 1% by that corrected chance is a difference of its own,
+with its direction. If the sum stands out more than either step, it is the only
+one. So the entry for [#374](https://github.com/choism4/gouri/issues/374) in
+`known_differences.json` covers one thing: `native-view-dpi` sends the middle resize
+of `scale-up` more often, as in 189 of 290 Gouri runs and 145 of 292 of Tauri over
+13 jobs. It is `flaky`, because few jobs show it, and the report gives its counts
+when one does. A loss, a gain at `scale-back` (126 and 118 runs, p = 0.42) and a
+gain that shows most in the sum still fail. In 4,000 simulated repetitions with the
+measured gap, 2.1% fail instead of 5.1%; between equal apps 0.5% do instead of 0.6%.
+
 Each app’s last trusted resize must give its own final viewport. A missing
 or stale final resize invalidates the Tauri evidence or fails Gouri, even
 once. Final size, position and scale also stay strict. Unlisted intermediate

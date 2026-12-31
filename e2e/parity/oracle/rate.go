@@ -49,9 +49,24 @@ type Rate struct {
 	// Beside is the chance of the Gouri runs compared with the Tauri runs of the same job.
 	// It decides in a repetition. It is nil if a complete loss would not stand out.
 	Beside *float64 `json:"beside,omitempty"`
+	// Counts are what Beside judges: the events of each step and, for more than one, of all.
+	Counts []Count `json:"counts,omitempty"`
 
-	tauriOdd int  // runs with another sequence than the rule describes
-	moreHere bool // it came more often than in the Tauri runs of this job
+	tauriOdd int // runs with another sequence than the rule describes
+}
+
+// Count is how many runs of each app sent the event in a step, or the sum of that
+// over all steps.
+type Count struct {
+	Step  string `json:"step"`
+	Tauri int    `json:"tauri"`
+	Gouri int    `json:"gouri"`
+	// Chance is that of equal apps to have any count of the rule stand out this
+	// much, so the least one of a rule is that of the rule.
+	Chance float64 `json:"chance"`
+
+	more bool // Gouri sent it more often than Tauri
+	most bool // it stands out the most
 }
 
 const (
@@ -131,8 +146,8 @@ func rates(rules *Rules, tauri, gouri []*Trace) []Rate {
 		rate := Rate{Rule: rule.ID, Event: rule.Keys[0], Steps: rule.steps(), Recorded: rule.recorded,
 			Image: tauri[0].Image, WebView: tauri[0].webView(), Tauri: rule.words(tauri), Gouri: rule.words(gouri)}
 		rate.tauriOdd = len(tauri) - len(rate.Tauri)
-		rate.TauriChance, _ = chance(rule.recorded.words, rate.Tauri)
-		rate.GouriChance, _ = chance(rule.recorded.words, rate.Gouri)
+		rate.TauriChance = chance(rule.recorded.words, rate.Tauri)
+		rate.GouriChance = chance(rule.recorded.words, rate.Gouri)
 		rate.beside()
 		out = append(out, rate)
 	}
@@ -144,10 +159,23 @@ func (r *Rate) beside() {
 	if r.tauriOdd > 0 || len(r.Tauri) == 0 || len(never) == 0 {
 		return
 	}
-	if p, _ := chance(r.Tauri, never); p < unlikely {
-		p, r.moreHere = chance(r.Tauri, r.Gouri)
-		r.Beside = &p
+	if chance(r.Tauri, never) >= unlikely {
+		return
 	}
+	r.Counts = counts(r.Tauri, r.Gouri)
+	for i := range r.Counts {
+		r.Counts[i].Step = r.place(i)
+	}
+	p := least(r.Counts)
+	r.Beside = &p
+}
+
+// place names a count: a step, or all of them.
+func (r *Rate) place(i int) string {
+	if i < len(r.Steps) {
+		return r.Steps[i]
+	}
+	return strings.Join(r.Steps, " + ")
 }
 
 func (t *Trace) webView() string {
@@ -187,15 +215,32 @@ func (r *Rule) words(runs []*Trace) (out []string) {
 	return out
 }
 
-// diff is the one difference of a rate that does not fit, whatever steps it shows
-// in and whichever Tauri runs judged it. Its values are the same in every job, so it can be tracked.
-func (r Rate) diff(scenario string, runs int, more bool) Diff {
-	often := "less often"
-	if more {
-		often = "more often"
+// diffs are the differences of a rate that does not fit. Each step that stands out
+// is one with its own direction, so that a listed one covers no other step. Where the
+// sum stands out more than any step, it is the only one: it belongs to no step alone.
+// There is at least one if Beside is unlikely, and none if not. The values are the
+// same in every job, so they can be tracked.
+func (r *Rate) diffs(scenario string, runs int) (out []Diff) {
+	for i, c := range r.Counts {
+		sum := i == len(r.Steps)
+		if c.Chance >= unlikely || sum && !c.most {
+			continue
+		}
+		if sum {
+			out = nil
+		}
+		often := "less often"
+		if c.more {
+			often = "more often"
+		}
+		out = append(out, Diff{Scenario: scenario, Step: c.Step, Key: "events." + r.Event + ":~sent", unit: "rate." + r.Event,
+			Tauri: "same job", Gouri: often, Seen: runs, Runs: runs, Numbers: r.numbers(c)})
 	}
-	return Diff{Scenario: scenario, Step: strings.Join(r.Steps, " + "), Key: "events." + r.Event + ":~sent", unit: "rate." + r.Event,
-		Tauri: "same job", Gouri: often, Seen: runs, Runs: runs}
+	return out
+}
+
+func (r *Rate) numbers(c Count) string {
+	return fmt.Sprintf("%s: Tauri %d of %d, Gouri %d of %d, chance %.4f", c.Step, c.Tauri, len(r.Tauri), c.Gouri, len(r.Gouri), c.Chance)
 }
 
 // repairable says that only the machine of this job is unlike those of the record. A
@@ -219,9 +264,20 @@ func (r Rate) outdated() string {
 // often would as many runs as these, drawn from all of them, stand out from the
 // rest at least as much. What stands out is the number of events in one step, or
 // in all steps together, whichever is less likely. Whole runs are drawn, so the
-// steps of a run may depend on each other. more says that the events are more than
-// the recorded runs have.
-func chance(recorded, runs []string) (p float64, more bool) {
+// steps of a run may depend on each other.
+func chance(recorded, runs []string) float64 { return least(counts(recorded, runs)) }
+
+func least(counts []Count) float64 {
+	p := 1.0
+	for _, c := range counts {
+		p = min(p, c.Chance)
+	}
+	return p
+}
+
+// counts makes that test for each step and, if there are more, for their sum. Each
+// chance is that of any of them to be as unlikely, so it needs no other correction.
+func counts(recorded, runs []string) []Count {
 	pool := map[string]int{}
 	for _, word := range slices.Concat(recorded, runs) {
 		pool[word]++
@@ -235,6 +291,11 @@ func chance(recorded, runs []string) (p float64, more bool) {
 			sent[len(word)] += n * int(digit-'0')
 		}
 		return sent
+	}
+	// A single step is its own sum.
+	many := len(words[0])
+	if many > 1 {
+		many++
 	}
 	none := make([]int, len(words[0])+1)
 	total, own := none, none
@@ -286,19 +347,26 @@ func chance(recorded, runs []string) (p float64, more bool) {
 			far[i][apart(d.sent, i)] = sum / every
 		}
 	}
-	rarest := func(sent []int) (least float64, at int) {
+	rarest := func(sent []int) float64 {
+		least := 1.0
 		for i := range far {
-			if f := far[i][apart(sent, i)]; i == 0 || f < least {
-				least, at = f, i
+			least = min(least, far[i][apart(sent, i)])
+		}
+		return least
+	}
+	limit := rarest(own)
+	out := make([]Count, many)
+	most := false
+	for i := range out {
+		alone := far[i][apart(own, i)]
+		out[i] = Count{Tauri: total[i] - own[i], Gouri: own[i], more: excess(own, i) > 0, most: !most && alone <= limit}
+		most = most || out[i].most
+		for _, d := range draws {
+			if rarest(d.sent) <= alone*(1+1e-9) {
+				out[i].Chance += d.ways / every
 			}
 		}
-		return least, at
+		out[i].Chance = min(out[i].Chance, 1)
 	}
-	limit, at := rarest(own)
-	for _, d := range draws {
-		if least, _ := rarest(d.sent); least <= limit*(1+1e-9) {
-			p += d.ways / every
-		}
-	}
-	return min(p, 1), excess(own, at) > 0
+	return out
 }
