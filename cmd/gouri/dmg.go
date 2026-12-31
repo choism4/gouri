@@ -122,7 +122,8 @@ func createTauriDMG(appDir, bundle, output, icon string, cfg core.Config, run re
 		}
 	}
 	raw := filepath.Join(work, "writable.dmg")
-	if err := dmgCommand(run, "hdiutil", "create", "-volname", cfg.ProductName, "-fs", "HFS+", "-srcfolder", src, "-format", "UDRW", raw); err != nil {
+	args := []string{"create", "-volname", cfg.ProductName, "-fs", "HFS+", "-srcfolder", src, "-format", "UDRW", raw}
+	if err := createDMGImage(raw, args, run, time.Sleep); err != nil {
 		return err
 	}
 	volume := dmgVolume{work: work, raw: raw, app: app, background: bg, icon: icon != "", layout: layout}
@@ -186,15 +187,57 @@ func dmgDetachTarget(output []byte, mount string) string {
 	return device
 }
 
+func dmgBusyMessage(err error) bool {
+	return err != nil && strings.Contains(strings.ToLower(err.Error()), "resource busy")
+}
+
+// hdiutil create can fail transiently with "Resource busy" (exit status 1).
+// Share detach's 30s retry schedule and remove any partial file left at the
+// build-owned output path before retrying.
+func createDMGImage(output string, args []string, run releaseCommandRunner, wait func(time.Duration)) error {
+	var tried []string
+	var waited time.Duration
+	for attempt := 0; ; attempt++ {
+		err := dmgCommand(run, "hdiutil", args...)
+		if err == nil {
+			if attempt > 0 {
+				fmt.Fprintf(os.Stderr, "gouri: hdiutil create was busy; succeeded on attempt %d after waiting %s\n", attempt+1, waited)
+			}
+			return nil
+		}
+		if !dmgBusyMessage(err) {
+			if attempt == 0 {
+				return err
+			}
+			tried = append(tried, fmt.Sprintf("hdiutil create (attempt %d, after %s: %v)", attempt+1, dmgBusyWaits[attempt-1], err))
+			return errors.Join(err, fmt.Errorf("tried: %s", strings.Join(tried, "; ")))
+		}
+		if attempt == 0 {
+			tried = append(tried, fmt.Sprintf("hdiutil create (attempt 1: %v)", err))
+		} else {
+			tried = append(tried, fmt.Sprintf("hdiutil create (attempt %d, after %s: %v)", attempt+1, dmgBusyWaits[attempt-1], err))
+		}
+		if attempt >= len(dmgBusyWaits) {
+			return errors.Join(err, fmt.Errorf("tried: %s", strings.Join(tried, "; ")))
+		}
+		d := dmgBusyWaits[attempt]
+		wait(d)
+		waited += d
+		if rmErr := os.Remove(output); rmErr != nil && !errors.Is(rmErr, os.ErrNotExist) {
+			return errors.Join(err, fmt.Errorf("remove partial disk image %s: %w", output, rmErr), fmt.Errorf("tried: %s", strings.Join(tried, "; ")))
+		}
+	}
+}
+
 // Tauri retries a busy device twice, after two and four seconds. Other
 // errors keep the original command output and are reported immediately.
 func detachDMG(run releaseCommandRunner, target string, wait func(time.Duration)) error {
 	for attempt := 0; ; attempt++ {
 		err := dmgCommand(run, "hdiutil", "detach", target)
-		if err == nil || attempt >= 2 || !dmgBusy(err) {
+		if err == nil || attempt >= len(dmgDetachWaits) || !dmgBusy(err) {
 			return err
 		}
-		wait((2 << attempt) * time.Second)
+		wait(dmgDetachWaits[attempt])
 	}
 }
 
@@ -213,14 +256,22 @@ const (
 	dmgDeviceUnmounted
 )
 
-// Beyond Tauri's 6s detach retry loop, wait at most 24s more (30s total).
-var dmgBusyRecoveryWaits = []time.Duration{
+// Tauri retries a busy detach after 2s and 4s (6s total), and recovery waits
+// at most 24s more (30s total). hdiutil create shares this schedule.
+var dmgBusyWaits = []time.Duration{
+	2 * time.Second,
+	4 * time.Second,
 	4 * time.Second,
 	4 * time.Second,
 	4 * time.Second,
 	4 * time.Second,
 	8 * time.Second,
 }
+
+var dmgDetachWaits = dmgBusyWaits[:2]
+
+// Beyond Tauri's 6s detach retry loop, wait at most 24s more (30s total).
+var dmgBusyRecoveryWaits = dmgBusyWaits[2:]
 
 func dmgDeviceParent(dev string) string {
 	m := dmgDevice.FindStringSubmatch(dev)

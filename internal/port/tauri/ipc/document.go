@@ -63,6 +63,14 @@ type liveDocument struct {
 	value, url string
 	native     func() bool
 	ready      bool // nothing of an earlier document is left, so its requests can begin
+	calls      startedCalls
+}
+
+// end is for the document that is no longer live. There may be none.
+func (l *liveDocument) end() {
+	if l != nil {
+		l.calls.end()
+	}
 }
 
 type documentWaiter struct {
@@ -138,9 +146,11 @@ func (d *Documents) Commit(address *url.URL) {
 		d.mu.Unlock()
 		return
 	}
+	last := d.live
 	d.live, d.owed, d.told = nil, nil, page
 	d.ending++
 	d.mu.Unlock()
+	last.end()
 	d.finish()
 }
 
@@ -185,6 +195,7 @@ func (d *Documents) Announce(sender CommittedSender, body string) bool {
 	}
 	value = strings.Clone(value) // and not the whole address
 	d.used[value] = true
+	last := d.live
 	d.live = &liveDocument{value: value, url: sender.URL, native: sender.IsCurrent}
 	if at := pageOf(page); d.told != at {
 		d.owed = append(d.owed, at)
@@ -195,6 +206,7 @@ func (d *Documents) Announce(sender CommittedSender, body string) bool {
 	d.told = ""
 	d.ending++
 	d.mu.Unlock()
+	last.end()
 	d.finish()
 	return true
 }
@@ -226,6 +238,19 @@ func (d *Documents) is(value string) (*liveDocument, bool) {
 func IsSchemeSender(sender CommittedSender, label string) bool {
 	return sender.Label == label && sender.MainFrame && !sender.FrameUnknown &&
 		sender.URL != "" && sender.IsCurrent != nil && sender.IsCurrent()
+}
+
+// startedCalls returns the calls of the live document that has this value, or nil.
+func (p Protocol) startedCalls(view ProtocolView, value string) *startedCalls {
+	if value == "" || p.Documents == nil {
+		return nil
+	}
+	if d := p.Documents(view); d != nil {
+		if live, ok := d.is(value); ok {
+			return &live.calls
+		}
+	}
+	return nil
 }
 
 func (d *Documents) sender(value string) CommittedSender {
@@ -283,11 +308,13 @@ func (d *Documents) Close() {
 		d.mu.Unlock()
 		return
 	}
+	last := d.live
 	d.closed, d.live, d.owed = true, nil, nil
 	d.ending++
 	waiting := d.waiting
 	d.waiting, d.count = nil, 0
 	d.mu.Unlock()
+	last.end()
 	for _, w := range waiting {
 		d.answer(w, CommittedSender{})
 	}

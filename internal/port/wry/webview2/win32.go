@@ -325,6 +325,7 @@ type Sys interface {
 	ShowWindow(hwnd HWND, cmdShow int32) bool
 	SetFocus(hwnd HWND) (HWND, error)
 	GetWindow(hwnd HWND, cmd uint32) (HWND, error)
+	GetParent(child HWND) HWND
 	SetParent(child, newParent HWND) (HWND, error)
 	IsChild(parent, hwnd HWND) bool
 

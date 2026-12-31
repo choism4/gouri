@@ -413,3 +413,38 @@ func BenchmarkReadSchemeRequest(b *testing.B) {
 		})
 	}
 }
+
+func TestSchemeCloseDuringFinish(t *testing.T) {
+	f := newFake(t)
+	var responder *wry.RequestAsyncResponder
+	w := f.schemeView(f.context(), "main", func(_ string, _ wry.Request[[]byte], r *wry.RequestAsyncResponder) {
+		responder = r
+	})
+	request := f.request(w.webview, "app", "app://localhost/", nil)
+	f.Unref(request) // Only the responder still owns the request.
+	f.hook = func(op string) {
+		if op == "answer" {
+			f.hook = nil
+			ok(t, w.Close())
+			eq(t, "held until finish returns", f.objects[request].refs, 1)
+		}
+	}
+	responder.Respond(response("done"))
+	eq(t, "released after finish", f.objects[request].refs, 0)
+	eq(t, "answers", f.objects[request].answers, 1)
+}
+
+func TestSchemeResponseDuringPanicAnswer(t *testing.T) {
+	f := newFake(t)
+	w := f.schemeView(f.context(), "main", func(_ string, _ wry.Request[[]byte], r *wry.RequestAsyncResponder) {
+		f.hook = func(op string) {
+			if op == "answer" {
+				f.hook = nil
+				r.Respond(response("too late"))
+			}
+		}
+		panic("handler")
+	})
+	f.Unref(f.request(w.webview, "app", "app://localhost/", nil))
+	eq(t, "answers", f.answers(), []string{"error Internal server error: the handler panicked."})
+}

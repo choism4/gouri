@@ -54,6 +54,7 @@ type InvokeRequest struct {
 	Context         context.Context `json:"-"`
 	Sender          CommittedSender `json:"-"`
 	document        string          // from the key script, see Documents
+	scheme          bool            // a request to the custom scheme, whose answer the page can lose
 	Command         string
 	Callback, Error uint32
 	URL             *url.URL
@@ -198,6 +199,10 @@ func (p Protocol) Get() func(string, http.Request[[]byte], func(http.Response[[]
 			if !validInvokeKey(p.InvokeKey, req.InvokeKey) {
 				return // like upstream
 			}
+			req.scheme = true
+			if h, ok := r.Headers.GetStr(DocumentHeader); ok {
+				req.document = h.RawString()
+			}
 			// Every other request gets an answer. Without one the script would wait, and without the headers
 			// for other origins it would use the message route from then on.
 			gone := func() { fail(http.StatusForbidden, "the document that sent the request is gone") }
@@ -258,23 +263,40 @@ func (p Protocol) onMessage(view ProtocolView, req InvokeRequest, respond func(P
 		}
 		return
 	}
+	// The page marks every message after a request that failed, not only the repeat of that one.
+	var call *startedCall
+	if req.scheme || req.Inline {
+		if calls := p.startedCalls(view, req.document); calls == nil {
+		} else if req.scheme {
+			var first bool
+			if call, first = calls.request(req.Callback, req.Command); !first {
+				gone() // the page has given up this request
+				return
+			}
+		} else if calls.message(req.Callback, req.Command, func(reply ProtocolReply) { p.deliver(view, &authorized, reply, respond, gone) }) {
+			return
+		}
+	}
 	var once sync.Once
 	if !view.Dispatch(authorized, func(reply ProtocolReply) {
 		once.Do(func() {
-			if p.Policy != nil {
-				if !authorized.Current(view) {
-					gone()
-					return
-				}
-			}
-			if req.DocumentCurrent() {
-				respond(reply)
-			} else {
-				gone()
-			}
+			call.finish(reply)
+			p.deliver(view, &authorized, reply, respond, gone)
 		})
 	}) {
-		once.Do(gone)
+		once.Do(func() {
+			call.forget()
+			gone()
+		})
+	}
+}
+
+// deliver gives the answer to the document that asked, if it is still there.
+func (p Protocol) deliver(view ProtocolView, asked *AuthorizedInvoke, reply ProtocolReply, respond func(ProtocolReply), gone func()) {
+	if asked.req.DocumentCurrent() && (p.Policy == nil || asked.Current(view)) {
+		respond(reply)
+	} else {
+		gone()
 	}
 }
 

@@ -177,7 +177,7 @@ func (res *Result) judge(rules *Rules, known knownList, tauri, gouri []*Trace, s
 		case r.Beside == nil:
 			res.Reasons = append(res.Reasons, fmt.Sprintf("too few %s events in Tauri to detect complete loss (%s)", r.Event, r.Rule))
 		case *r.Beside < unlikely:
-			often = append(often, r.diff(res.Name, len(gouri), r.moreHere))
+			often = append(often, r.diffs(res.Name, len(gouri))...)
 		}
 	}
 	known.mark(often)
@@ -337,6 +337,9 @@ func (r *Report) Markdown() string {
 						where[res.Name] = true
 						if example == "" {
 							example = fmt.Sprintf("`%s` tauri=`%s` gouri=`%s`", cell(d.Key), cell(d.Tauri), cell(d.Gouri))
+							if d.Numbers != "" {
+								example += " (" + cell(d.Numbers) + ")"
+							}
 						}
 					}
 				}
@@ -421,6 +424,9 @@ func (r *Report) Markdown() string {
 				e.Rule, e.Recorded.Image, e.Recorded.WebView, e.Image, e.WebView))
 			if e.Beside != nil && res.Repeat != nil {
 				machines = append(machines, fmt.Sprintf("- %s: the Tauri runs of this job judge Gouri, chance %.4f.\n", e.Rule, *e.Beside))
+				for _, c := range e.Counts {
+					machines = append(machines, fmt.Sprintf("  - %s.\n", e.numbers(c)))
+				}
 			}
 		}
 	}

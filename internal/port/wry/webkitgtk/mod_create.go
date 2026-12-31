@@ -496,19 +496,20 @@ func openWindow(webview, action ID, handler func(string, wry.NewWindowFeatures) 
 			return 0
 		}
 
+		// Read the borrowed opener's ID before construction, as in wry 0.57.
+		// Adding the new window to the application can close the opener.
+		var id uint32
+		if !wry058 {
+			id = sys.ApplicationWindowID(toplevel)
+		}
 		window := sys.NewApplicationWindow(app, url)
 		defer sys.Unref(window)
-		// wry 0.57 keys all popups by their opener. In 0.58.2 each popup
-		// owns its web view, even when the opener already has one.
-		key := toplevel
-		if wry058 {
-			key = window
+		if wry058 { // Each popup owns its own web view.
+			id = sys.ApplicationWindowID(window)
 		}
-		id := sys.ApplicationWindowID(key)
-		box := sys.NewVerticalBox()
-		defer sys.Unref(box)
-		sys.ContainerAdd(window, box)
 
+		// Connect before adding the box. A destroy during add would leave
+		// the Go owner without a future destroy signal to release it.
 		destroyed := false
 		sys.OnDestroy(window, func() {
 			defer recoverCallback("destroy")
@@ -519,6 +520,12 @@ func openWindow(webview, action ID, handler func(string, wry.NewWindowFeatures) 
 			}
 		})
 
+		box := sys.NewVerticalBox()
+		defer sys.Unref(box)
+		sys.ContainerAdd(window, box)
+		if destroyed {
+			return 0
+		}
 		sys.WidgetShowAll(window)
 		if destroyed {
 			return 0
