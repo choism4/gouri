@@ -2,18 +2,23 @@
 """macOS CI benchmark: start-up time and host + WebKit memory for Gouri vs Tauri.
 
 IMPORTANT: Run ONLY on a GitHub Actions macOS runner (never on a developer
-desktop). Opens real windows for both apps in the same job, alternating
-Gouri and Tauri across --runs iterations.
+desktop). Opens real windows for both apps in the same job using identical
+ready markers (`bench.ready` printed to stderr inside `ping` when
+`BENCH_PRINT_READY=1`), identical environment, and identical termination.
 
-How WebKit helper processes are attributed identically for both apps:
-- Before launching each app, snapshot all PIDs matching `com.apple.WebKit.`.
-- Launch the app binary directly and wait for its ready line on stderr.
-  Start-up time = monotonic ms from Popen() to that ready line.
-- Wait --settle-s seconds (default 3.0) with the window open.
-- Record host RSS (`ps -o rss=`) and physical footprint (`footprint` if
-  available) plus any NEW `com.apple.WebKit.*` PIDs spawned since the
-  pre-launch snapshot (WebContent, GPU, Networking).
-- Terminate the host process and wait up to 5 s for new WebKit helpers to exit.
+Protocol:
+- One uncounted warm-up launch of each app before measurement (recorded in JSON).
+- Alternate which side goes first in each round (round 1: Gouri, Tauri;
+  round 2: Tauri, Gouri; ...).
+- Before each launch, wait (up to --load-wait-s) until 1-minute load average
+  is below the CPU core count; record load and wait time.
+- Record host and newly spawned `com.apple.WebKit.*` helper processes via
+  `ps -o rss=` and `footprint` after --settle-s seconds.
+- Validate WebKit attribution: require exactly 1 WebContent, at most 1
+  Networking, at most 1 GPU, and 0 other WebKit helper processes. Invalid runs
+  are NEVER silently dropped; they are stored in `invalid_runs` with their
+  reason and repeated up to --max-retries per side.
+- Exit non-zero if either side finishes with fewer valid runs than --runs.
 """
 
 from __future__ import annotations
@@ -28,7 +33,6 @@ import signal
 import statistics
 import subprocess
 import sys
-import tempfile
 import threading
 import time
 from datetime import datetime, timezone
@@ -47,11 +51,8 @@ def summarize(vals: list[float]) -> dict | None:
     }
 
 
-def list_processes() -> list[tuple[int, int, str]]:
-    """Return list of (pid, rss_kib, command)."""
-    out = subprocess.check_output(
-        ["ps", "-ax", "-o", "pid=,rss=,comm="], text=True
-    )
+def parse_ps_output(out: str) -> list[tuple[int, int, str]]:
+    """Parse `ps -ax -o pid=,rss=,comm=` into (pid, rss_kib, comm) tuples."""
     rows: list[tuple[int, int, str]] = []
     for line in out.splitlines():
         parts = line.strip().split(None, 2)
@@ -66,12 +67,64 @@ def list_processes() -> list[tuple[int, int, str]]:
     return rows
 
 
+def list_processes() -> list[tuple[int, int, str]]:
+    out = subprocess.check_output(
+        ["ps", "-ax", "-o", "pid=,rss=,comm="], text=True
+    )
+    return parse_ps_output(out)
+
+
 def webkit_pids(procs: list[tuple[int, int, str]]) -> dict[int, tuple[int, str]]:
     found: dict[int, tuple[int, str]] = {}
     for pid, rss_kib, comm in procs:
         if "WebKit" in comm:
             found[pid] = (rss_kib, os.path.basename(comm))
     return found
+
+
+def classify_webkit_name(name: str) -> str:
+    low = name.lower()
+    if "webcontent" in low:
+        return "webcontent"
+    if "networking" in low:
+        return "networking"
+    if "gpu" in low:
+        return "gpu"
+    return "other"
+
+
+def validate_webkit_processes(wk_detail: list[dict]) -> tuple[bool, str | None, dict[str, int]]:
+    """Require exactly 1 WebContent, <=1 Networking, <=1 GPU, and 0 other."""
+    counts = {"webcontent": 0, "networking": 0, "gpu": 0, "other": 0}
+    for proc in wk_detail:
+        kind = classify_webkit_name(proc.get("name", ""))
+        counts[kind] += 1
+
+    reasons: list[str] = []
+    if counts["webcontent"] != 1:
+        reasons.append(f"expected 1 WebContent process, got {counts['webcontent']}")
+    if counts["networking"] > 1:
+        reasons.append(f"expected at most 1 Networking process, got {counts['networking']}")
+    if counts["gpu"] > 1:
+        reasons.append(f"expected at most 1 GPU process, got {counts['gpu']}")
+    if counts["other"] > 0:
+        reasons.append(f"unexpected other WebKit processes: {counts['other']}")
+    if reasons:
+        return False, "; ".join(reasons), counts
+    return True, None, counts
+
+
+def parse_footprint_bytes(stdout: str) -> int | None:
+    """Parse `footprint -p <pid>` output for phys_footprint bytes."""
+    m = re.search(r"phys_footprint:\s+([\d.]+)\s*([KMG]?B)", stdout)
+    if not m:
+        return None
+    val = float(m.group(1))
+    unit = m.group(2)
+    mult = {"B": 1, "KB": 1024, "MB": 1024**2, "GB": 1024**3}.get(unit)
+    if mult is None:
+        return None
+    return int(round(val * mult))
 
 
 def phys_footprint_bytes(pid: int) -> int | None:
@@ -84,15 +137,29 @@ def phys_footprint_bytes(pid: int) -> int | None:
             text=True,
             timeout=10,
         )
-        m = re.search(r"phys_footprint:\s+([\d.]+)\s*([KMG]?B)", proc.stdout)
-        if not m:
-            return None
-        val = float(m.group(1))
-        unit = m.group(2)
-        mult = {"B": 1, "KB": 1024, "MB": 1024**2, "GB": 1024**3}.get(unit, 1)
-        return int(val * mult)
+        return parse_footprint_bytes(proc.stdout)
     except Exception:
         return None
+
+
+def round_order(round_idx: int) -> tuple[str, str]:
+    """Return alternating side order for 1-indexed round_idx."""
+    return ("gouri", "tauri") if (round_idx % 2 == 1) else ("tauri", "gouri")
+
+
+def wait_for_low_load(cores: int, max_wait_s: float, poll_s: float = 1.0) -> tuple[list[float], float, bool]:
+    """Wait until 1-minute load average is below `cores`, up to max_wait_s."""
+    t0 = time.monotonic()
+    timed_out = False
+    while True:
+        load = [round(x, 2) for x in os.getloadavg()]
+        if cores <= 0 or load[0] < float(cores):
+            break
+        if (time.monotonic() - t0) >= max_wait_s:
+            timed_out = True
+            break
+        time.sleep(poll_s)
+    return load, round(time.monotonic() - t0, 2), timed_out
 
 
 def run_one(
@@ -131,10 +198,23 @@ def run_one(
 
     try:
         if not ready_event.wait(timeout=timeout_s):
-            raise RuntimeError(
-                f"{label}: timed out waiting for '{ready_marker}' (exit={proc.poll()}); "
-                f"stderr tail: {stderr_lines[-10:]}"
-            )
+            return {
+                "valid": False,
+                "invalid_reason": (
+                    f"{label}: timed out waiting for '{ready_marker}' "
+                    f"(exit={proc.poll()}); stderr tail: {stderr_lines[-5:]}"
+                ),
+                "startup_ms": None,
+                "host_rss_mib": None,
+                "webkit_rss_mib": None,
+                "total_rss_mib": None,
+                "host_phys_footprint_mib": None,
+                "webkit_phys_footprint_mib": None,
+                "total_phys_footprint_mib": None,
+                "webkit_processes": [],
+                "webkit_counts": {"webcontent": 0, "networking": 0, "gpu": 0, "other": 0},
+                "load_after": [round(x, 2) for x in os.getloadavg()],
+            }
         startup_ms = ready_ms[0]
         time.sleep(settle_s)
 
@@ -165,21 +245,32 @@ def run_one(
                 {
                     "pid": pid,
                     "name": name,
+                    "kind": classify_webkit_name(name),
                     "rss_mib": round(rss_kib / 1024.0, 2),
                     "phys_footprint_mib": round(fp / (1024**2), 2) if fp is not None else None,
                 }
             )
 
+        is_valid, invalid_reason, wk_counts = validate_webkit_processes(wk_detail)
         return {
+            "valid": is_valid,
+            "invalid_reason": invalid_reason,
             "startup_ms": round(startup_ms, 2),
             "host_rss_mib": round(host_rss_kib / 1024.0, 2),
             "webkit_rss_mib": round(wk_rss_kib / 1024.0, 2),
             "total_rss_mib": round((host_rss_kib + wk_rss_kib) / 1024.0, 2),
             "host_phys_footprint_mib": round(host_fp / (1024**2), 2) if host_fp is not None else None,
-            "webkit_phys_footprint_mib": round(wk_fp_total / (1024**2), 2) if (new_wk and wk_fp_ok) else (0.0 if not new_wk else None),
-            "total_phys_footprint_mib": round((host_fp + wk_fp_total) / (1024**2), 2) if (host_fp is not None and wk_fp_ok) else None,
+            "webkit_phys_footprint_mib": (
+                round(wk_fp_total / (1024**2), 2) if (new_wk and wk_fp_ok) else None
+            ),
+            "total_phys_footprint_mib": (
+                round((host_fp + wk_fp_total) / (1024**2), 2)
+                if (host_fp is not None and new_wk and wk_fp_ok)
+                else None
+            ),
             "webkit_processes": wk_detail,
-            "load_avg": [round(x, 2) for x in os.getloadavg()],
+            "webkit_counts": wk_counts,
+            "load_after": [round(x, 2) for x in os.getloadavg()],
         }
     finally:
         if proc.poll() is None:
@@ -190,14 +281,29 @@ def run_one(
                 proc.kill()
                 proc.wait(timeout=5)
         th.join(timeout=2)
-        # Brief pause for WebKit XPC helpers to wind down before next run.
-        deadline = time.time() + 5.0
+        deadline = time.time() + 8.0
         while time.time() < deadline:
             now_wk = webkit_pids(list_processes())
             if not any(pid not in before_wk for pid in now_wk):
                 break
             time.sleep(0.25)
         time.sleep(1.0)
+
+
+def summarize_side(rows: list[dict]) -> dict:
+    def field(key: str) -> dict | None:
+        vals = [row[key] for row in rows if row.get(key) is not None]
+        return summarize(vals) if vals else None
+
+    return {
+        "startup_ms": field("startup_ms"),
+        "host_phys_footprint_mib": field("host_phys_footprint_mib"),
+        "webkit_phys_footprint_mib": field("webkit_phys_footprint_mib"),
+        "total_phys_footprint_mib": field("total_phys_footprint_mib"),
+        "host_rss_mib": field("host_rss_mib"),
+        "webkit_rss_mib": field("webkit_rss_mib"),
+        "total_rss_mib": field("total_rss_mib"),
+    }
 
 
 def main() -> int:
@@ -207,50 +313,90 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--gouri-bin", required=True)
     ap.add_argument("--tauri-bin", required=True)
-    ap.add_argument("--runs", type=int, default=3)
+    ap.add_argument("--runs", type=int, default=10)
+    ap.add_argument("--max-retries", type=int, default=10)
     ap.add_argument("--settle-s", type=float, default=3.0)
     ap.add_argument("--timeout-s", type=float, default=20.0)
+    ap.add_argument("--load-wait-s", type=float, default=60.0)
     ap.add_argument("--out-json", required=True)
     args = ap.parse_args()
 
     gouri_bin = str(Path(args.gouri_bin).resolve())
     tauri_bin = str(Path(args.tauri_bin).resolve())
-    env = os.environ.copy()
+    cores = os.cpu_count() or 1
 
-    g_runs: list[dict] = []
-    t_runs: list[dict] = []
-    for r in range(1, args.runs + 1):
-        print(f"=== Run {r}/{args.runs}: Gouri ===", flush=True)
-        g = run_one(
-            "gouri",
-            [gouri_bin, "--hold", f"{int(args.settle_s + 5)}s"],
-            '"event":"smoke.pass"',
-            args.settle_s,
-            args.timeout_s,
-            env,
+    # Identical environment and marker for both sides.
+    shared_env = os.environ.copy()
+    shared_env["BENCH_PRINT_READY"] = "1"
+    ready_marker = "bench.ready"
+    bins = {"gouri": gouri_bin, "tauri": tauri_bin}
+
+    # Uncounted warm-up: one launch of each app.
+    warmup: dict[str, dict] = {}
+    for side in ("gouri", "tauri"):
+        load_b, waited_s, timed_out = wait_for_low_load(cores, args.load_wait_s)
+        print(f"=== Warmup: {side} (load={load_b}, waited={waited_s}s) ===", flush=True)
+        res = run_one(side, [bins[side]], ready_marker, args.settle_s, args.timeout_s, shared_env)
+        res["load_before"] = load_b
+        res["load_waited_s"] = waited_s
+        res["load_timed_out"] = timed_out
+        res["counted"] = False
+        warmup[side] = res
+        print(f"  Warmup {side}: valid={res['valid']} startup_ms={res['startup_ms']} wk={res['webkit_counts']}", flush=True)
+
+    valid_runs: dict[str, list[dict]] = {"gouri": [], "tauri": []}
+    invalid_runs: dict[str, list[dict]] = {"gouri": [], "tauri": []}
+    round_idx = 0
+
+    def measure_one(side: str, rnd: int, pos: int) -> None:
+        load_b, waited_s, timed_out = wait_for_low_load(cores, args.load_wait_s)
+        print(
+            f"=== Round {rnd} [{pos}/2]: {side} "
+            f"(valid={len(valid_runs[side])}/{args.runs}, load={load_b}, waited={waited_s}s) ===",
+            flush=True,
         )
-        g["run"] = r
-        g_runs.append(g)
-        print(f"  Gouri: {g}", flush=True)
+        res = run_one(side, [bins[side]], ready_marker, args.settle_s, args.timeout_s, shared_env)
+        res["round"] = rnd
+        res["order_in_round"] = pos
+        res["load_before"] = load_b
+        res["load_waited_s"] = waited_s
+        res["load_timed_out"] = timed_out
+        if res["valid"]:
+            res["run"] = len(valid_runs[side]) + 1
+            valid_runs[side].append(res)
+            print(
+                f"  VALID {side} #{res['run']}: startup={res['startup_ms']}ms "
+                f"host_fp={res['host_phys_footprint_mib']}MiB "
+                f"wk_fp={res['webkit_phys_footprint_mib']}MiB "
+                f"total_fp={res['total_phys_footprint_mib']}MiB",
+                flush=True,
+            )
+        else:
+            invalid_runs[side].append(res)
+            print(f"  INVALID {side}: {res['invalid_reason']}", flush=True)
 
-        print(f"=== Run {r}/{args.runs}: Tauri ===", flush=True)
-        t_env = env.copy()
-        t_env["BENCH_PRINT_READY"] = "1"
-        t = run_one(
-            "tauri",
-            [tauri_bin],
-            "bench.ready",
-            args.settle_s,
-            args.timeout_s,
-            t_env,
-        )
-        t["run"] = r
-        t_runs.append(t)
-        print(f"  Tauri: {t}", flush=True)
+    # Alternate starting side each round until both sides hit --runs or retry limit.
+    while (
+        len(valid_runs["gouri"]) < args.runs
+        or len(valid_runs["tauri"]) < args.runs
+    ):
+        round_idx += 1
+        order = round_order(round_idx)
+        progressed = False
+        for pos, side in enumerate(order, 1):
+            if len(valid_runs[side]) >= args.runs:
+                continue
+            if len(invalid_runs[side]) >= args.max_retries:
+                continue
+            progressed = True
+            measure_one(side, round_idx, pos)
+        if not progressed:
+            break
 
-    def sum_field(rows: list[dict], key: str) -> dict | None:
-        vals = [row[key] for row in rows if row.get(key) is not None]
-        return summarize(vals) if vals else None
+    enough = (
+        len(valid_runs["gouri"]) >= args.runs
+        and len(valid_runs["tauri"]) >= args.runs
+    )
 
     report = {
         "timestamp_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -260,41 +406,76 @@ def main() -> int:
             "os_build": subprocess.check_output(["sw_vers", "-buildVersion"], text=True).strip(),
             "arch": platform.machine(),
             "cpu": subprocess.check_output(["sysctl", "-n", "machdep.cpu.brand_string"], text=True).strip(),
-            "cpu_cores": os.cpu_count(),
+            "cpu_cores": cores,
             "memory_bytes": int(subprocess.check_output(["sysctl", "-n", "hw.memsize"], text=True).strip()),
             "ci_runner": os.environ.get("RUNNER_NAME", "local"),
         },
-        "settle_seconds": args.settle_s,
-        "runs_per_side": args.runs,
+        "protocol": {
+            "requested_runs_per_side": args.runs,
+            "max_retries_per_side": args.max_retries,
+            "settle_seconds": args.settle_s,
+            "timeout_seconds": args.timeout_s,
+            "load_wait_seconds": args.load_wait_s,
+            "ready_marker": ready_marker,
+            "shared_env": {"BENCH_PRINT_READY": "1"},
+            "termination": "SIGTERM (5s grace), then SIGKILL",
+            "webkit_validity_rule": "exactly 1 WebContent, <=1 Networking, <=1 GPU, 0 other",
+            "alternating_order": "round 1: gouri, tauri; round 2: tauri, gouri; ...",
+        },
+        "warmup": warmup,
+        "status": "ok" if enough else "insufficient_valid_runs",
         "gouri": {
             "bin": os.path.basename(gouri_bin),
-            "ready_marker": "smoke.pass (ping + 1 MiB binary + plugin:fs|exists)",
-            "startup_ms": sum_field(g_runs, "startup_ms"),
-            "host_rss_mib": sum_field(g_runs, "host_rss_mib"),
-            "webkit_rss_mib": sum_field(g_runs, "webkit_rss_mib"),
-            "total_rss_mib": sum_field(g_runs, "total_rss_mib"),
-            "host_phys_footprint_mib": sum_field(g_runs, "host_phys_footprint_mib"),
-            "webkit_phys_footprint_mib": sum_field(g_runs, "webkit_phys_footprint_mib"),
-            "total_phys_footprint_mib": sum_field(g_runs, "total_phys_footprint_mib"),
-            "runs": g_runs,
+            "valid_count": len(valid_runs["gouri"]),
+            "invalid_count": len(invalid_runs["gouri"]),
+            **summarize_side(valid_runs["gouri"]),
+            "runs": valid_runs["gouri"],
+            "invalid_runs": invalid_runs["gouri"],
         },
         "tauri": {
             "bin": os.path.basename(tauri_bin),
-            "ready_marker": "bench.ready (ping IPC)",
-            "startup_ms": sum_field(t_runs, "startup_ms"),
-            "host_rss_mib": sum_field(t_runs, "host_rss_mib"),
-            "webkit_rss_mib": sum_field(t_runs, "webkit_rss_mib"),
-            "total_rss_mib": sum_field(t_runs, "total_rss_mib"),
-            "host_phys_footprint_mib": sum_field(t_runs, "host_phys_footprint_mib"),
-            "webkit_phys_footprint_mib": sum_field(t_runs, "webkit_phys_footprint_mib"),
-            "total_phys_footprint_mib": sum_field(t_runs, "total_phys_footprint_mib"),
-            "runs": t_runs,
+            "valid_count": len(valid_runs["tauri"]),
+            "invalid_count": len(invalid_runs["tauri"]),
+            **summarize_side(valid_runs["tauri"]),
+            "runs": valid_runs["tauri"],
+            "invalid_runs": invalid_runs["tauri"],
         },
     }
+
     out = Path(args.out_json)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(f"Saved {out}", flush=True)
+
+    # Print summary table to stdout for CI logs.
+    def fmt(s: dict | None, unit: str) -> str:
+        if not s:
+            return "n/a"
+        return f"{s['median']} {unit} (min {s['min']}, max {s['max']}, n={s['count']})"
+
+    print("\n| Metric | Gouri | Tauri |")
+    print("| --- | --- | --- |")
+    for key, label, unit in [
+        ("startup_ms", "Start-up (ms)", "ms"),
+        ("host_phys_footprint_mib", "Host footprint (MiB)", "MiB"),
+        ("webkit_phys_footprint_mib", "WebKit footprint (MiB)", "MiB"),
+        ("total_phys_footprint_mib", "Total footprint (MiB)", "MiB"),
+        ("host_rss_mib", "Host RSS (MiB)", "MiB"),
+        ("webkit_rss_mib", "WebKit RSS (MiB)", "MiB"),
+        ("total_rss_mib", "Total RSS (MiB)", "MiB"),
+    ]:
+        print(f"| {label} | {fmt(report['gouri'][key], unit)} | {fmt(report['tauri'][key], unit)} |")
+    print(
+        f"\nInvalid runs: gouri={len(invalid_runs['gouri'])}, tauri={len(invalid_runs['tauri'])}"
+    )
+
+    if not enough:
+        print(
+            f"FAIL: insufficient valid runs (requested {args.runs}; "
+            f"got gouri={len(valid_runs['gouri'])}, tauri={len(valid_runs['tauri'])})",
+            file=sys.stderr,
+        )
+        return 1
     return 0
 
 
