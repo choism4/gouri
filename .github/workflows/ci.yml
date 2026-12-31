@@ -314,6 +314,11 @@ jobs:
         shell: bash
         run: CGO_ENABLED=0 go test -race=false ./internal/desktopadapter/... ./internal/desktopowner ./internal/guitest ./internal/proctree ./pkg/core ./pkg/ipc ./pkg/plugin ./pkg/protocol ./pkg/runtime
 
+      - name: Binary size & linker DCE regression guard
+        if: runner.os == 'macOS' || runner.os == 'Linux'
+        shell: bash
+        run: bash scripts/size_budget.sh
+
       - name: Desktop contract fixtures
         if: runner.os != 'macOS'
         shell: bash
