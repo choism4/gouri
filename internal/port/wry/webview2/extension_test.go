@@ -91,3 +91,192 @@ func TestSchemes(t *testing.T) {
 	equal(t, "requests", asked, []string{"app app://localhost/a?b=http://app.x", "app app://localhost/c", "ipc ipc://localhost/e"})
 	s.closed(t, w)
 }
+
+func TestErrorPageFailure(t *testing.T) {
+	newCase := func(t *testing.T) (*scene, InnerWebView, *fakeWebView, *[]string) {
+		t.Helper()
+		s := realScene(true)
+		var got []string
+		note := func(args ...any) { got = append(got, fmt.Sprint(args...)) }
+		s.attributes.NavigationHandler = func(url string) bool {
+			note("ask ", url)
+			return url != "https://refused"
+		}
+		s.attributes.OnPageLoadHandler = func(e wry.PageLoadEvent, url string) {
+			if e == wry.PageLoadStarted {
+				note("started ", url)
+			} else {
+				note("finished ", url)
+			}
+		}
+		s.attributes.Extension = wry.Extension{
+			PageLoadFailed: func(f wry.PageLoadFailure) { note("failed ", f) },
+		}
+		w := s.mustOpen(t)
+		return s, w, s.webview(), &got
+	}
+
+	contentLoading := func(t *testing.T, webview *fakeWebView, id uint64, isErr bool) {
+		t.Helper()
+		equal(t, "error", webview.event(&fakeArgs{id: id, isErrorPage: isErr}, func(args *fakeArgs) error {
+			return webview.loading[0](webview, args)
+		}), nil)
+	}
+	navCompleted := func(t *testing.T, webview *fakeWebView, status int32) {
+		t.Helper()
+		equal(t, "error", webview.event(&fakeArgs{kind: status}, func(args *fakeArgs) error {
+			return webview.completed[0](webview, args)
+		}), nil)
+	}
+
+	t.Run("error_page_then_reload_status_14", func(t *testing.T) {
+		s, w, webview, got := newCase(t)
+		webview.url = "https://gone"
+		equal(t, "error", fire(t, webview, webview.navigation, &fakeArgs{id: 1, uri: "https://gone"}), nil)
+		contentLoading(t, webview, 1, true)
+		equal(t, "error", fire(t, webview, webview.navigation, &fakeArgs{id: 2, uri: "https://gone"}), nil)
+		navCompleted(t, webview, webErrorOperationCanceled)
+		// Later suppressed reload (status 9, no ContentLoading) tells nothing.
+		equal(t, "error", fire(t, webview, webview.navigation, &fakeArgs{id: 3, uri: "https://gone"}), nil)
+		navCompleted(t, webview, webErrorConnectionAborted)
+		equal(t, "events", *got, []string{
+			"ask https://gone", "started https://gone", "ask https://gone",
+			"failed {https://gone webview2 error status 14 14}",
+			"ask https://gone", "finished https://gone",
+		})
+		s.closed(t, w)
+	})
+
+	t.Run("error_page_then_reload_status_9", func(t *testing.T) {
+		s, w, webview, got := newCase(t)
+		webview.url = "https://gone"
+		equal(t, "error", fire(t, webview, webview.navigation, &fakeArgs{id: 1, uri: "https://gone"}), nil)
+		contentLoading(t, webview, 1, true)
+		equal(t, "error", fire(t, webview, webview.navigation, &fakeArgs{id: 2, uri: "https://gone"}), nil)
+		navCompleted(t, webview, webErrorConnectionAborted)
+		equal(t, "error", fire(t, webview, webview.navigation, &fakeArgs{id: 3, uri: "https://gone"}), nil)
+		navCompleted(t, webview, webErrorConnectionAborted)
+		equal(t, "events", *got, []string{
+			"ask https://gone", "started https://gone", "ask https://gone",
+			"failed {https://gone webview2 error status 9 9}",
+			"ask https://gone", "finished https://gone",
+		})
+		s.closed(t, w)
+	})
+
+	t.Run("missing_first_completion_only_reload_completes", func(t *testing.T) {
+		s, w, webview, got := newCase(t)
+		webview.url = "https://gone"
+		equal(t, "error", fire(t, webview, webview.navigation, &fakeArgs{id: 1, uri: "https://gone"}), nil)
+		contentLoading(t, webview, 1, true)
+		// Reload starts and Source changes before the only NavigationCompleted arrives.
+		equal(t, "error", fire(t, webview, webview.navigation, &fakeArgs{id: 2, uri: "https://other"}), nil)
+		webview.url = "https://other"
+		navCompleted(t, webview, webErrorConnectionAborted)
+		equal(t, "events", *got, []string{
+			"ask https://gone", "started https://gone", "ask https://other",
+			"failed {https://gone webview2 error status 9 9}",
+		})
+		s.closed(t, w)
+	})
+
+	t.Run("normal_order", func(t *testing.T) {
+		s, w, webview, got := newCase(t)
+		webview.url = "https://gone"
+		equal(t, "error", fire(t, webview, webview.navigation, &fakeArgs{id: 1, uri: "https://gone"}), nil)
+		contentLoading(t, webview, 1, true)
+		navCompleted(t, webview, 0)
+		equal(t, "error", fire(t, webview, webview.navigation, &fakeArgs{id: 2, uri: "https://gone"}), nil)
+		navCompleted(t, webview, webErrorConnectionAborted)
+		equal(t, "events", *got, []string{
+			"ask https://gone", "started https://gone",
+			"failed {https://gone webview2 error status 0 0}",
+			"ask https://gone", "finished https://gone",
+		})
+		s.closed(t, w)
+	})
+
+	t.Run("normal_page_clears_pending", func(t *testing.T) {
+		s, w, webview, got := newCase(t)
+		webview.url = "https://gone"
+		contentLoading(t, webview, 1, true)
+		webview.url = "https://ok"
+		contentLoading(t, webview, 2, false)
+		navCompleted(t, webview, -1)
+		equal(t, "events", *got, []string{
+			"started https://gone", "started https://ok", "finished https://ok",
+		})
+		s.closed(t, w)
+	})
+
+	t.Run("download", func(t *testing.T) {
+		s, w, webview, got := newCase(t)
+		webview.url = "https://page"
+		equal(t, "error", fire(t, webview, webview.navigation, &fakeArgs{id: 1, uri: "https://file"}), nil)
+		navCompleted(t, webview, webErrorConnectionAborted)
+		equal(t, "events", *got, []string{"ask https://file", "finished https://page"})
+		s.closed(t, w)
+	})
+
+	t.Run("refusal", func(t *testing.T) {
+		s, w, webview, got := newCase(t)
+		webview.url = "https://page"
+		equal(t, "error", fire(t, webview, webview.navigation, &fakeArgs{id: 1, uri: "https://refused"}), nil)
+		navCompleted(t, webview, webErrorOperationCanceled)
+		equal(t, "events", *got, []string{"ask https://refused", "finished https://page"})
+		s.closed(t, w)
+	})
+
+	t.Run("two_failures_different_addresses", func(t *testing.T) {
+		s, w, webview, got := newCase(t)
+		webview.url = "https://first"
+		contentLoading(t, webview, 1, true)
+		navCompleted(t, webview, 0)
+		webview.url = "https://second"
+		contentLoading(t, webview, 2, true)
+		navCompleted(t, webview, webErrorConnectionAborted)
+		equal(t, "events", *got, []string{
+			"started https://first", "failed {https://first webview2 error status 0 0}",
+			"started https://second", "failed {https://second webview2 error status 9 9}",
+		})
+		s.closed(t, w)
+	})
+
+	t.Run("closed_in_between", func(t *testing.T) {
+		s, w, webview, got := newCase(t)
+		webview.url = "https://gone"
+		contentLoading(t, webview, 1, true)
+		completed := webview.completed[0]
+		keep := Retain(webview)
+		_ = w.Close()
+		s.sys.pump()
+		s.sys.destroy(s.parent)
+		equal(t, "error", webview.event(&fakeArgs{kind: webErrorOperationCanceled}, func(args *fakeArgs) error {
+			return completed(webview, args)
+		}), nil)
+		equal(t, "events", *got, []string{"started https://gone"})
+		keep.Release()
+		s.sys.checkReleased(t)
+	})
+
+	t.Run("unreadable_is_error_page_and_nil_args", func(t *testing.T) {
+		s, w, webview, got := newCase(t)
+		webview.url = "https://gone"
+		s.sys.fail["IsErrorPage"] = WindowsError{Code: -1}
+		contentLoading(t, webview, 1, true)
+		delete(s.sys.fail, "IsErrorPage")
+		navCompleted(t, webview, webErrorOperationCanceled)
+		equal(t, "error", webview.loading[0](webview, nil), nil)
+		contentLoading(t, webview, 2, true)
+		equal(t, "error", webview.completed[0](webview, nil), nil)
+		s.sys.fail["WebErrorStatus"] = WindowsError{Code: -1}
+		navCompleted(t, webview, webErrorConnectionAborted)
+		delete(s.sys.fail, "WebErrorStatus")
+		equal(t, "events", *got, []string{
+			"started https://gone", "finished https://gone",
+			"started https://gone", "started https://gone", "finished https://gone",
+			"failed {https://gone webview2 error page 0}",
+		})
+		s.closed(t, w)
+	})
+}

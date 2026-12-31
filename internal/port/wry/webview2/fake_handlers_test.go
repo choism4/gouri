@@ -513,10 +513,11 @@ func (h *fakeHeaders) MoveNext() (bool, error) {
 // fakeArgs is the argument object of every event.
 type fakeArgs struct {
 	*fakeObject
-	uri       string
-	id        uint64
-	kind      int32
-	features  *fakeFeatures
+	uri         string
+	id          uint64
+	kind        int32
+	isErrorPage bool
+	features    *fakeFeatures
 	message   string
 	request   *fakeRequest
 	operation *fakeOperation
@@ -537,6 +538,7 @@ func (a *fakeArgs) set(format string, v ...any) error {
 }
 
 func (a *fakeArgs) Uri() (string, error)                { return a.uri, a.method("Args.Uri") }
+func (a *fakeArgs) IsErrorPage() (bool, error)          { return a.isErrorPage, a.method("IsErrorPage") }
 func (a *fakeArgs) NavigationId() (uint64, error)       { return a.id, a.method("NavigationId") }
 func (a *fakeArgs) IsSuccess() (bool, error)            { return a.kind < 0, a.method("IsSuccess") }
 func (a *fakeArgs) WebErrorStatus() (int32, error)      { return a.kind, a.method("WebErrorStatus") }
