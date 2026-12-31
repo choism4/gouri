@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"sort"
 	"strings"
@@ -33,10 +34,13 @@ func (c macOSSignConfig) isAdHoc() bool {
 }
 
 type notarizeConfig struct {
-	Profile  string
-	AppleID  string
-	TeamID   string
-	Password string
+	Profile    string
+	AppleID    string
+	TeamID     string
+	Password   string
+	APIKeyID   string
+	APIIssuer  string
+	APIKeyPath string
 }
 
 func resolveMacOSSignConfig(appDir string, cfg core.Config, flagIdentity, flagEntitlements string, flagHardened bool) (macOSSignConfig, error) {
@@ -94,12 +98,22 @@ func resolveNotarizeConfig(flagProfile string) notarizeConfig {
 	}
 	appleID := firstNonEmptyString(os.Getenv("GOURI_APPLE_ID"), os.Getenv("APPLE_ID"))
 	teamID := firstNonEmptyString(os.Getenv("GOURI_APPLE_TEAM_ID"), os.Getenv("APPLE_TEAM_ID"))
-	password := firstNonEmptyString(os.Getenv("GOURI_APPLE_PASSWORD"), os.Getenv("APPLE_APP_SPECIFIC_PASSWORD"))
+	password := firstNonEmptyString(
+		os.Getenv("GOURI_APPLE_PASSWORD"),
+		os.Getenv("APPLE_PASSWORD"),
+		os.Getenv("APPLE_APP_SPECIFIC_PASSWORD"),
+	)
+	apiKeyID := strings.TrimSpace(os.Getenv("APPLE_API_KEY"))
+	apiIssuer := strings.TrimSpace(os.Getenv("APPLE_API_ISSUER"))
+	apiKeyPath := strings.TrimSpace(os.Getenv("APPLE_API_KEY_PATH"))
 	return notarizeConfig{
-		Profile:  profile,
-		AppleID:  appleID,
-		TeamID:   teamID,
-		Password: password,
+		Profile:    profile,
+		AppleID:    appleID,
+		TeamID:     teamID,
+		Password:   password,
+		APIKeyID:   apiKeyID,
+		APIIssuer:  apiIssuer,
+		APIKeyPath: apiKeyPath,
 	}
 }
 
@@ -372,13 +386,51 @@ func createDMG(bundlePath, dmgPath, volumeName string, runner releaseCommandRunn
 	return createDMGImage(dmgPath, args, runner, time.Sleep)
 }
 
+// appleAPIKeySearchDirs matches tauri-bundler crates/tauri-bundler/src/bundle/macos/sign.rs.
+func appleAPIKeySearchDirs() []string {
+	dirs := []string{filepath.Join(".", "private_keys")}
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		dirs = append(dirs,
+			filepath.Join(home, "private_keys"),
+			filepath.Join(home, ".private_keys"),
+			filepath.Join(home, ".appstoreconnect", "private_keys"),
+		)
+	}
+	return dirs
+}
+
+func findAppleAPIKey(keyID string) (string, error) {
+	if strings.ContainsAny(keyID, `/\`) {
+		return "", errors.New("could not find API key file AuthKey_<APPLE_API_KEY>.p8: APPLE_API_KEY must not contain path separators")
+	}
+	fileName := "AuthKey_" + keyID + ".p8"
+	if filepath.Base(fileName) != fileName {
+		return "", errors.New("could not find API key file AuthKey_<APPLE_API_KEY>.p8: invalid APPLE_API_KEY value")
+	}
+	for _, dir := range appleAPIKeySearchDirs() {
+		p := filepath.Join(dir, fileName)
+		if info, err := os.Stat(p); err == nil && !info.IsDir() {
+			return p, nil
+		}
+	}
+	return "", errors.New("could not find API key file AuthKey_<APPLE_API_KEY>.p8; set APPLE_API_KEY_PATH or place it in ./private_keys, ~/private_keys, ~/.private_keys, or ~/.appstoreconnect/private_keys")
+}
+
+// notarySubmitArgs matches tauri-bundler's notarize_auth() precedence after
+// Gouri's explicit keychain profile extra:
+//  1. --notary-profile / GOURI_NOTARY_PROFILE (Gouri extra)
+//  2. APPLE_ID + APPLE_PASSWORD (+ APPLE_TEAM_ID); missing team ID fails immediately
+//  3. APPLE_API_KEY + APPLE_API_ISSUER (+ APPLE_API_KEY_PATH or AuthKey_*.p8 search)
 func notarySubmitArgs(artifactPath string, nCfg notarizeConfig) ([]string, error) {
 	args := []string{"notarytool", "submit", artifactPath}
 	if profile := strings.TrimSpace(nCfg.Profile); profile != "" {
 		args = append(args, "--keychain-profile", profile, "--wait")
 		return args, nil
 	}
-	if nCfg.AppleID != "" && nCfg.TeamID != "" && nCfg.Password != "" {
+	if nCfg.AppleID != "" && nCfg.Password != "" {
+		if nCfg.TeamID == "" {
+			return nil, errors.New("the team ID is required for notarization with an app-specific password; set APPLE_TEAM_ID (or GOURI_APPLE_TEAM_ID)")
+		}
 		args = append(args,
 			"--apple-id", nCfg.AppleID,
 			"--team-id", nCfg.TeamID,
@@ -387,59 +439,130 @@ func notarySubmitArgs(artifactPath string, nCfg notarizeConfig) ([]string, error
 		)
 		return args, nil
 	}
-	return nil, errors.New("notarization requires --notary-profile / GOURI_NOTARY_PROFILE or APPLE_ID + APPLE_TEAM_ID + APPLE_APP_SPECIFIC_PASSWORD env vars")
+	if nCfg.APIKeyID != "" && nCfg.APIIssuer != "" {
+		keyPath := strings.TrimSpace(nCfg.APIKeyPath)
+		if keyPath == "" {
+			var err error
+			keyPath, err = findAppleAPIKey(nCfg.APIKeyID)
+			if err != nil {
+				return nil, err
+			}
+		}
+		args = append(args,
+			"--key-id", nCfg.APIKeyID,
+			"--key", keyPath,
+			"--issuer", nCfg.APIIssuer,
+			"--wait",
+		)
+		return args, nil
+	}
+	return nil, errors.New("notarization requires --notary-profile / GOURI_NOTARY_PROFILE, APPLE_ID + APPLE_PASSWORD + APPLE_TEAM_ID (or GOURI_APPLE_* / APPLE_APP_SPECIFIC_PASSWORD), or APPLE_API_KEY + APPLE_API_ISSUER (with APPLE_API_KEY_PATH or AuthKey file in private_keys)")
 }
 
-// notarizeMacOSArtifact submits the signed .dmg (or a temporary ditto .zip of bundlePath)
-// to Apple's notarization service via `xcrun notarytool submit --wait`, staples the
-// ticket via `xcrun stapler staple`, and verifies Gatekeeper execution via `spctl`.
-func notarizeMacOSArtifact(bundlePath, dmgPath string, signCfg macOSSignConfig, nCfg notarizeConfig, runner releaseCommandRunner) error {
+var pemBlockRegexp = regexp.MustCompile(`(?s)-----BEGIN [A-Z0-9 ]+-----.*?-----END [A-Z0-9 ]+-----`)
+
+func redactNotarySecrets(s string, nCfg notarizeConfig) string {
+	s = pemBlockRegexp.ReplaceAllString(s, "[REDACTED]")
+	var secrets []string
+	for _, v := range []string{nCfg.Password, nCfg.APIKeyID, nCfg.APIIssuer} {
+		if v != "" {
+			secrets = append(secrets, v)
+		}
+	}
+	sort.Slice(secrets, func(i, j int) bool {
+		return len(secrets[i]) > len(secrets[j])
+	})
+	for _, secret := range secrets {
+		s = strings.ReplaceAll(s, secret, "[REDACTED]")
+	}
+	return s
+}
+
+func formatNotaryCmdErr(label string, err error, out []byte, nCfg notarizeConfig) error {
+	msg := redactNotarySecrets(strings.TrimSpace(string(out)), nCfg)
+	rawErr := err.Error()
+	cleanErr := redactNotarySecrets(rawErr, nCfg)
+	if msg != "" {
+		if cleanErr != rawErr {
+			return fmt.Errorf("%s failed: %s\n%s", label, cleanErr, msg)
+		}
+		return fmt.Errorf("%s failed: %w\n%s", label, err, msg)
+	}
+	if cleanErr != rawErr {
+		return fmt.Errorf("%s failed: %s", label, cleanErr)
+	}
+	return fmt.Errorf("%s failed: %w", label, err)
+}
+
+// notarizeMacOSApp zips bundlePath with ditto (--sequesterRsrc), signs the zip
+// without entitlements or hardened runtime (matching tauri-macos-sign), submits
+// it with `xcrun notarytool submit --wait`, and staples the ticket onto the .app.
+func notarizeMacOSApp(bundlePath string, signCfg macOSSignConfig, nCfg notarizeConfig, runner releaseCommandRunner) error {
 	if runner == nil {
 		runner = defaultReleaseCommandRunner
 	}
 	if signCfg.isAdHoc() {
 		return errors.New("notarization requires a Developer ID signing identity (set bundle.macOS.signingIdentity, --sign-identity, or GOURI_CODESIGN_IDENTITY)")
 	}
-
-	submitTarget := dmgPath
-	var cleanupZip string
-	if submitTarget == "" {
-		tmpDir, err := os.MkdirTemp(filepath.Dir(bundlePath), ".gouri-notary-*")
-		if err != nil {
-			return fmt.Errorf("create notary staging dir: %w", err)
-		}
-		defer os.RemoveAll(tmpDir)
-		cleanupZip = filepath.Join(tmpDir, strings.TrimSuffix(filepath.Base(bundlePath), ".app")+".zip")
-		if out, err := runner("ditto", "-c", "-k", "--keepParent", bundlePath, cleanupZip); err != nil {
-			return formatReleaseCmdErr("ditto zip for notarization", err, out)
-		}
-		submitTarget = cleanupZip
-	} else {
-		// Sign the DMG before notarizing it.
-		dmgSignArgs := []string{"--force", "--sign", signCfg.Identity, "--timestamp", dmgPath}
-		if out, err := runner("codesign", dmgSignArgs...); err != nil {
-			return formatReleaseCmdErr("codesign dmg", err, out)
-		}
+	// Fail before zipping/signing when credentials are missing or incomplete.
+	if _, err := notarySubmitArgs(bundlePath, nCfg); err != nil {
+		return err
 	}
 
-	submitArgs, err := notarySubmitArgs(submitTarget, nCfg)
+	tmpDir, err := os.MkdirTemp(filepath.Dir(bundlePath), ".gouri-notary-*")
+	if err != nil {
+		return fmt.Errorf("create notary staging dir: %w", err)
+	}
+	defer os.RemoveAll(tmpDir)
+
+	zipPath := filepath.Join(tmpDir, strings.TrimSuffix(filepath.Base(bundlePath), ".app")+".zip")
+	if out, err := runner("ditto", "-c", "-k", "--keepParent", "--sequesterRsrc", bundlePath, zipPath); err != nil {
+		return formatNotaryCmdErr("ditto zip for notarization", err, out, nCfg)
+	}
+	zipSignArgs := codesignArgsForArtifact(zipPath, macOSSignConfig{Identity: signCfg.Identity}, false)
+	if out, err := runner("codesign", zipSignArgs...); err != nil {
+		return formatNotaryCmdErr("codesign zip for notarization", err, out, nCfg)
+	}
+
+	submitArgs, err := notarySubmitArgs(zipPath, nCfg)
 	if err != nil {
 		return err
 	}
 	if out, err := runner("xcrun", submitArgs...); err != nil {
-		return formatReleaseCmdErr("xcrun notarytool submit", err, out)
+		return formatNotaryCmdErr("xcrun notarytool submit", err, out, nCfg)
 	}
-
 	if out, err := runner("xcrun", "stapler", "staple", bundlePath); err != nil {
-		return formatReleaseCmdErr("xcrun stapler staple (.app)", err, out)
+		return formatNotaryCmdErr("xcrun stapler staple (.app)", err, out, nCfg)
 	}
-	if dmgPath != "" {
-		if out, err := runner("xcrun", "stapler", "staple", dmgPath); err != nil {
-			return formatReleaseCmdErr("xcrun stapler staple (.dmg)", err, out)
-		}
+	return nil
+}
+
+func signMacOSDMG(dmgPath string, signCfg macOSSignConfig, nCfg notarizeConfig, runner releaseCommandRunner) error {
+	if runner == nil {
+		runner = defaultReleaseCommandRunner
 	}
-	if out, err := runner("spctl", "--assess", "--type", "execute", "-vv", bundlePath); err != nil {
-		return formatReleaseCmdErr("spctl --assess --type execute", err, out)
+	dmgSignArgs := []string{"--force", "--sign", signCfg.Identity, "--timestamp", dmgPath}
+	if out, err := runner("codesign", dmgSignArgs...); err != nil {
+		return formatNotaryCmdErr("codesign dmg", err, out, nCfg)
+	}
+	return nil
+}
+
+// notarizeMacOSDMG submits an already-signed .dmg via `xcrun notarytool submit --wait`
+// and staples the notarization ticket onto the .dmg.
+func notarizeMacOSDMG(dmgPath string, nCfg notarizeConfig, runner releaseCommandRunner) error {
+	if runner == nil {
+		runner = defaultReleaseCommandRunner
+	}
+	submitArgs, err := notarySubmitArgs(dmgPath, nCfg)
+	if err != nil {
+		return err
+	}
+	if out, err := runner("xcrun", submitArgs...); err != nil {
+		return formatNotaryCmdErr("xcrun notarytool submit", err, out, nCfg)
+	}
+	if out, err := runner("xcrun", "stapler", "staple", dmgPath); err != nil {
+		return formatNotaryCmdErr("xcrun stapler staple (.dmg)", err, out, nCfg)
 	}
 	return nil
 }
@@ -450,6 +573,76 @@ func formatReleaseCmdErr(label string, err error, out []byte) error {
 		return fmt.Errorf("%s failed: %w\n%s", label, err, msg)
 	}
 	return fmt.Errorf("%s failed: %w", label, err)
+}
+
+func runMacOSPackageAndNotarize(
+	absDir, resolvedOut, bundlePath, binaryPath, iconFile string,
+	cfg core.Config,
+	flags macOSBuildFlags,
+	signCfg macOSSignConfig,
+	nCfg notarizeConfig,
+	hasFrameworks bool,
+	hasCommand func(string) bool,
+	runner releaseCommandRunner,
+) (signed bool, dmgPath string, notarized bool, err error) {
+	if runner == nil {
+		runner = defaultReleaseCommandRunner
+	}
+	if hasCommand == nil {
+		hasCommand = func(name string) bool { _, err := exec.LookPath(name); return err == nil }
+	}
+	if hasFrameworks && hasCommand("install_name_tool") {
+		if err := ensureFrameworksRpath(binaryPath, runner); err != nil {
+			return false, "", false, err
+		}
+	}
+	if flags.shouldSignApp(cfg, signCfg) && hasCommand("codesign") {
+		if err := signMacOSBundle(bundlePath, signCfg, runner); err != nil {
+			return false, "", false, err
+		}
+		signed = true
+	} else if signCfg.Explicit {
+		return false, "", false, errors.New("codesign not found in PATH")
+	}
+	if flags.notarize {
+		if err := notarizeMacOSApp(bundlePath, signCfg, nCfg, runner); err != nil {
+			return signed, "", false, err
+		}
+	}
+	if flags.dmg {
+		bundleName := sanitizeBundleName(cfg.ProductName)
+		dmgPath = filepath.Join(resolvedOut, bundleName+".dmg")
+		if cfg.App.TauriWindowDefaults || cfg.Bundle.MacOS != nil && len(cfg.Bundle.MacOS.DMG) != 0 {
+			name, err := tauriDMGName(cfg.ProductName, cfg.Version, resolveTargetArch())
+			if err != nil {
+				return signed, "", false, err
+			}
+			dmgPath = filepath.Join(resolvedOut, name)
+			if err := createTauriDMG(absDir, bundlePath, dmgPath, iconFile, cfg, runner); err != nil {
+				return signed, "", false, err
+			}
+		} else if err := createDMG(bundlePath, dmgPath, cfg.ProductName, runner); err != nil {
+			return signed, "", false, err
+		}
+		// Match tauri-bundler dmg/mod.rs: skip self-signing DMGs when ad-hoc or --no-sign.
+		if !flags.noSign && !signCfg.isAdHoc() {
+			if err := signMacOSDMG(dmgPath, signCfg, nCfg, runner); err != nil {
+				return signed, dmgPath, false, err
+			}
+		}
+	}
+	if flags.notarize {
+		if dmgPath != "" {
+			if err := notarizeMacOSDMG(dmgPath, nCfg, runner); err != nil {
+				return signed, dmgPath, false, err
+			}
+		}
+		if out, err := runner("spctl", "--assess", "--type", "execute", "-vv", bundlePath); err != nil {
+			return signed, dmgPath, false, formatNotaryCmdErr("spctl --assess --type execute", err, out, nCfg)
+		}
+		notarized = true
+	}
+	return signed, dmgPath, notarized, nil
 }
 
 // mainBundleExecutable returns CFBundleExecutable from Contents/Info.plist ("" if unknown).
