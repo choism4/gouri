@@ -87,6 +87,15 @@ Gouri really built 20 git worktrees (`examples/smoke-app`). Tauri really built
   1 MiB `gouri://` fetch `1.00 ms`, 4 MiB router `6.917 µs`, cross-compile
   `linux/amd64` `93.8 ms` / `windows/amd64` `96.8 ms`, stripped binary
   `7.50 MiB`.
+- **Public showcases (`v0.13.0`, `2026-12-31`, 3-trial median under background load):**
+  OpenPencil `609.4 MiB` vs `134.5 GiB` (`226×`, calc `20 × target/`),
+  clean release `9.67 s` vs `236.87 s`, clean debug `10.46 s` vs `56.66 s`,
+  incremental `1.20 s` vs `3.32 s`, stripped release binary `18.06 MiB` vs
+  `12.65 MiB` (`1.43×` larger), load `5.75/8.60/7.74` → `11.33/9.66/8.23`;
+  NeoHtop `584.5 MiB` vs `77.6 GiB` (`136×`, calc `20 × target/`),
+  clean release `10.39 s` vs `99.47 s`, clean debug `10.51 s` vs `37.36 s`,
+  incremental `0.90 s` vs `5.54 s`, stripped release binary `17.98 MiB` vs
+  `5.75 MiB` (`3.13×` larger), load `10.50/9.52/8.19` → `13.47/10.64/8.73`.
+  Rust columns are from the earlier unthrottled runs.
 - **Public showcases (figures from `v0.4.0`; repos use `v0.5.0`):** CC Switch
-  (hybrid) `137.5 MiB` vs `95.1 GiB`, OpenPencil `256.1 MiB` vs `134.5 GiB`,
-  NeoHtop `245.9 MiB` vs `77.6 GiB`, ApiArk `218 MiB` vs `96–148 GiB`.
+  (hybrid) `137.5 MiB` vs `95.1 GiB`, ApiArk `218 MiB` vs `96–148 GiB`.

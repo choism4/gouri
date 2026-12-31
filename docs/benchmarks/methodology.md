@@ -10,7 +10,7 @@ reproduce them. Every current number traces to
 | Tier | What it is | Reproducible? |
 | --- | --- | --- |
 | **A. Starter pair** | `examples/smoke-app` vs `benchmarks/repro/tauri-starter` via `compare-pair.py`, `worktree-cache.sh`, and `tauri-worktree-cache.sh` | Yes — both apps live in this repo |
-| **B. Public showcases** | `neohtop-gouri`, `open-pencil-gouri`, `cc-switch-gouri`, `apiark-gouri` | Figures measured on `v0.4.0`; repos are pinned to `v0.5.0` |
+| **B. Public showcases** | `neohtop-gouri`, `open-pencil-gouri` (`v0.13.0`, `2026-12-31`); `cc-switch-gouri`, `apiark-gouri` (`v0.4.0` figures; repos pinned to `v0.5.0`) | Yes — public repos |
 | **C. Private 756-command app** | Older measurement on a non-public app (`185 MB` vs `~74 GB`, `4.60 s` vs `147-572 s`, `1.44 s` vs `44-53 s`) | No — kept only as a dated historical note |
 | **D. Reference ranges** | Electron and Wails figures | No — labeled "reference", never "measured" |
 
@@ -112,7 +112,11 @@ APP_DIR=. MANIFEST_REL=benchmarks/repro/tauri-starter/Cargo.toml \
 - **Shared `CARGO_TARGET_DIR` control:** `0.813 GiB` (`832.36 MiB`, **2.9×**
   Gouri's `290.95 MiB`) at 3 concurrent worktrees (`65.05 s` wall vs `37.86 s`
   for 1 cold build).
-- **Showcases:** Figures for `neohtop-gouri` and `open-pencil-gouri` were
-  measured on `v0.4.0`. The repos are pinned to `v0.5.0` and build with it.
-  Current `main` removed `pkg/runtime/darwin/objc` as a documented change
-  (`CHANGELOG.md`: use `github.com/ebitengine/purego/objc`).
+- **Showcases:** `neohtop-gouri` and `open-pencil-gouri` now use `v0.13.0` and
+  were re-measured on `2026-12-31` (3 serialized runs, median reported, fresh
+  `GOCACHE`, `CGO_ENABLED=0`, under background load: OpenPencil
+  `5.75/8.60/7.74` → `11.33/9.66/8.23`, NeoHtop `10.50/9.52/8.19` →
+  `13.47/10.64/8.73`). Both binaries are now larger than the prior Rust runs
+  (`18.06` vs `12.65 MiB` on OpenPencil, `17.98` vs `5.75 MiB` on NeoHtop).
+  `cc-switch-gouri` and `apiark-gouri` keep their `v0.4.0` figures (repos use
+  `v0.5.0`).
