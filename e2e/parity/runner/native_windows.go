@@ -4,13 +4,12 @@ package main
 
 import (
 	"encoding/binary"
-	"errors"
 	"fmt"
 	"image"
 	"image/color"
 	"image/png"
 	"os"
-	"os/exec"
+	"path/filepath"
 	"runtime"
 	"sort"
 	"strings"
@@ -714,19 +713,60 @@ func prepareMachine() error { return nil }
 var (
 	kernel32 = syscall.NewLazyDLL("kernel32.dll")
 
-	pOpenClipboard       = user32.NewProc("OpenClipboard")
-	pCloseClipboard      = user32.NewProc("CloseClipboard")
-	pEmptyClipboard      = user32.NewProc("EmptyClipboard")
-	pEnumClipboardFormat = user32.NewProc("EnumClipboardFormats")
-	pClipboardFormatName = user32.NewProc("GetClipboardFormatNameW")
-	pGetClipboardData    = user32.NewProc("GetClipboardData")
-	pSetClipboardData    = user32.NewProc("SetClipboardData")
-	pGlobalAlloc         = kernel32.NewProc("GlobalAlloc")
-	pGlobalLock          = kernel32.NewProc("GlobalLock")
-	pGlobalUnlock        = kernel32.NewProc("GlobalUnlock")
-	pGlobalSize          = kernel32.NewProc("GlobalSize")
-	pRtlMoveMemory       = kernel32.NewProc("RtlMoveMemory")
+	pOpenClipboard              = user32.NewProc("OpenClipboard")
+	pCloseClipboard             = user32.NewProc("CloseClipboard")
+	pEmptyClipboard             = user32.NewProc("EmptyClipboard")
+	pEnumClipboardFormat        = user32.NewProc("EnumClipboardFormats")
+	pClipboardFormatName        = user32.NewProc("GetClipboardFormatNameW")
+	pGetClipboardData           = user32.NewProc("GetClipboardData")
+	pSetClipboardData           = user32.NewProc("SetClipboardData")
+	pGetClipboardOwner          = user32.NewProc("GetClipboardOwner")
+	pGetOpenClipboardWindow     = user32.NewProc("GetOpenClipboardWindow")
+	pGetClipboardSequenceNumber = user32.NewProc("GetClipboardSequenceNumber")
+	pGlobalAlloc                = kernel32.NewProc("GlobalAlloc")
+	pGlobalFree                 = kernel32.NewProc("GlobalFree")
+	pGlobalLock                 = kernel32.NewProc("GlobalLock")
+	pGlobalUnlock               = kernel32.NewProc("GlobalUnlock")
+	pGlobalSize                 = kernel32.NewProc("GlobalSize")
+	pSetLastError               = kernel32.NewProc("SetLastError")
+	pRtlMoveMemory              = kernel32.NewProc("RtlMoveMemory")
+	pOpenProcess                = kernel32.NewProc("OpenProcess")
+	pCloseHandle                = kernel32.NewProc("CloseHandle")
+	pQueryFullProcessImageNameW = kernel32.NewProc("QueryFullProcessImageNameW")
 )
+
+const cfUnicodeText = 13
+
+func clipboardWindowProcess(proc *syscall.LazyProc) string {
+	hwnd, _, _ := proc.Call()
+	if hwnd == 0 {
+		return "none"
+	}
+	pid := windowPID(hwnd)
+	if pid == 0 {
+		return fmt.Sprintf("hwnd=0x%x (no pid)", hwnd)
+	}
+	const processQueryLimitedInfo = 0x1000
+	h, _, _ := pOpenProcess.Call(processQueryLimitedInfo, 0, uintptr(pid))
+	if h == 0 {
+		return fmt.Sprintf("pid=%d", pid)
+	}
+	defer pCloseHandle.Call(h)
+	var buf [1024]uint16
+	n := uint32(len(buf))
+	if ok, _, _ := pQueryFullProcessImageNameW.Call(h, 0, uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(&n))); ok == 0 {
+		return fmt.Sprintf("pid=%d", pid)
+	}
+	return fmt.Sprintf("%s (pid=%d)", filepath.Base(syscall.UTF16ToString(buf[:n])), pid)
+}
+
+func clipboardFormatLabel(format uintptr) string {
+	var buf [256]uint16
+	if n, _, _ := pClipboardFormatName.Call(format, uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf))); n > 0 {
+		return syscall.UTF16ToString(buf[:n])
+	}
+	return fmt.Sprintf("CF %d", format)
+}
 
 func withClipboard(f func() error) error {
 	runtime.LockOSThread()
@@ -737,7 +777,7 @@ func withClipboard(f func() error) error {
 			break
 		}
 		if time.Now().After(end) {
-			return fmt.Errorf("OpenClipboard: %w", err)
+			return fmt.Errorf("OpenClipboard: %w (open_by=%s)", err, clipboardWindowProcess(pGetOpenClipboardWindow))
 		}
 	}
 	defer pCloseClipboard.Call()
@@ -752,11 +792,7 @@ func readClipboard() (map[string][]byte, error) {
 			if format, _, _ = pEnumClipboardFormat.Call(format); format == 0 {
 				return nil
 			}
-			name := fmt.Sprintf("CF %d", format)
-			var buf [256]uint16
-			if n, _, _ := pClipboardFormatName.Call(format, uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf))); n > 0 {
-				name = syscall.UTF16ToString(buf[:n])
-			}
+			name := clipboardFormatLabel(format)
 			all[name] = nil
 			switch format {
 			case 2, 3, 9, 14: // handles of a bitmap, a metafile, a palette and an enhanced metafile
@@ -810,15 +846,96 @@ func setClipboardImage() error {
 	})
 }
 
+type winClipboardOps struct{}
+
+// write sets CF_UNICODETEXT via withClipboard.
+// Microsoft docs say OpenClipboard(NULL) + EmptyClipboard leaves the owner NULL
+// so SetClipboardData fails; on Windows that applies only to delayed rendering
+// (hMem == NULL), and eager writes with non-NULL hMem succeed here like setClipboardImage.
+func (winClipboardOps) write(text string) (uint32, error) {
+	utf16, err := syscall.UTF16FromString(text)
+	if err != nil {
+		return 0, fmt.Errorf("UTF16FromString: %w", err)
+	}
+	size := uintptr(len(utf16) * 2)
+	var seq uint32
+	err = withClipboard(func() error {
+		if r, _, err := pEmptyClipboard.Call(); r == 0 {
+			return fmt.Errorf("EmptyClipboard: %w", err)
+		}
+		m, _, err := pGlobalAlloc.Call(0x42, size) // GHND
+		if m == 0 {
+			return fmt.Errorf("GlobalAlloc: %w", err)
+		}
+		p, _, err := pGlobalLock.Call(m)
+		if p == 0 {
+			_, _, _ = pGlobalFree.Call(m)
+			return fmt.Errorf("GlobalLock: %w", err)
+		}
+		_, _, _ = pRtlMoveMemory.Call(p, uintptr(unsafe.Pointer(&utf16[0])), size)
+		_, _, _ = pSetLastError.Call(0)
+		if r, _, err := pGlobalUnlock.Call(m); r == 0 && err != syscall.Errno(0) {
+			_, _, _ = pGlobalFree.Call(m)
+			return fmt.Errorf("GlobalUnlock: %w", err)
+		}
+		if r, _, err := pSetClipboardData.Call(cfUnicodeText, m); r == 0 {
+			_, _, _ = pGlobalFree.Call(m)
+			return fmt.Errorf("SetClipboardData(CF_UNICODETEXT): %w", err)
+		}
+		s, _, _ := pGetClipboardSequenceNumber.Call()
+		seq = uint32(s)
+		return nil
+	})
+	return seq, err
+}
+
+func (winClipboardOps) read() (clipboardSnapshot, error) {
+	var snap clipboardSnapshot
+	err := withClipboard(func() error {
+		s, _, _ := pGetClipboardSequenceNumber.Call()
+		snap.Seq = uint32(s)
+		snap.Owner = clipboardWindowProcess(pGetClipboardOwner)
+		snap.OpenBy = clipboardWindowProcess(pGetOpenClipboardWindow)
+		for format := uintptr(0); ; {
+			if format, _, _ = pEnumClipboardFormat.Call(format); format == 0 {
+				return nil
+			}
+			name := clipboardFormatLabel(format)
+			switch format {
+			case 2, 3, 9, 14:
+				snap.Formats = append(snap.Formats, clipboardFormatInfo{Name: name, Length: -1})
+				continue
+			}
+			h, _, err := pGetClipboardData.Call(format)
+			if h == 0 {
+				snap.Formats = append(snap.Formats, clipboardFormatInfo{Name: name, Length: -1, Note: "error: " + err.Error()})
+				continue
+			}
+			size, _, _ := pGlobalSize.Call(h)
+			snap.Formats = append(snap.Formats, clipboardFormatInfo{Name: name, Length: int(size)})
+			if format == cfUnicodeText && size >= 2 {
+				p, _, err := pGlobalLock.Call(h)
+				if p == 0 {
+					return fmt.Errorf("GlobalLock(CF_UNICODETEXT): %w", err)
+				}
+				b := make([]byte, size)
+				_, _, _ = pRtlMoveMemory.Call(uintptr(unsafe.Pointer(&b[0])), p, size)
+				_, _, _ = pGlobalUnlock.Call(h)
+				u16 := make([]uint16, size/2)
+				for i := range u16 {
+					u16[i] = binary.LittleEndian.Uint16(b[i*2:])
+				}
+				snap.Text = syscall.UTF16ToString(u16)
+			}
+		}
+	})
+	return snap, err
+}
+
+func (winClipboardOps) warn(msg string) {
+	fmt.Println(msg)
+}
+
 func setClipboard(text string) error {
-	set := exec.Command("clip.exe")
-	set.Stdin = strings.NewReader(text)
-	if err := set.Run(); err != nil {
-		return err
-	}
-	got, err := exec.Command("powershell.exe", "-NoProfile", "-NonInteractive", "-Command", "Get-Clipboard -Raw").Output()
-	if err == nil && strings.TrimSpace(string(got)) != text {
-		err = errors.New("it does not hold the text just put there")
-	}
-	return err
+	return setClipboardVerified(text, winClipboardOps{})
 }
