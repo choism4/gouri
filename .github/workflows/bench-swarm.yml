@@ -15,6 +15,10 @@ on:
         description: 'Part 2 concurrent rounds per setup'
         type: string
         default: '3'
+      profile:
+        description: 'Build profile (release or dev)'
+        type: string
+        default: 'release'
 
 permissions:
   contents: read
@@ -87,7 +91,14 @@ jobs:
           done
           unset RUSTC_WRAPPER RUSTC_WORKSPACE_WRAPPER CARGO_BUILD_RUSTC_WRAPPER CARGO_BUILD_JOBS CARGO_TARGET_DIR CARGO_INCREMENTAL GOMAXPROCS
 
-          echo "=== Single-build starter pair (5 alternating runs) ==="
+          PROFILE="${{ inputs.profile || 'release' }}"
+          CARGO_PROF="release"
+          GOURI_PROF="release"
+          if [ "$PROFILE" = "dev" ]; then
+            CARGO_PROF="debug"
+            GOURI_PROF="dev"
+          fi
+          echo "=== Single-build starter pair (5 alternating runs, profile=$PROFILE) ==="
           CARGO_HOME="$CLEAN_CARGO" CGO_ENABLED=0 python3 benchmarks/repro/compare-pair.py \
             --name starter-ci \
             --work-dir "$RUNNER_TEMP/pair-work" \
@@ -97,9 +108,11 @@ jobs:
             --gouri-dir . \
             --gouri-pkg ./examples/smoke-app \
             --gouri-edit examples/smoke-app/main.go \
+            --gouri-profile "$GOURI_PROF" \
             --tauri-dir benchmarks/repro/tauri-starter \
             --tauri-edit src/main.rs \
             --tauri-bin tauri-starter \
+            --tauri-profile "$CARGO_PROF" \
             --cargo-home "$CLEAN_CARGO"
 
           ROUNDS="${{ inputs.rounds || '3' }}"
@@ -110,6 +123,8 @@ jobs:
             --sides a,c,b \
             --part2-n 5 \
             --part2-rounds "$ROUNDS" \
+            --cargo-profile "$CARGO_PROF" \
+            --gouri-profile "$GOURI_PROF" \
             --min-free-gib 5 \
             --nice-part1 0 \
             --nice-part2 0 \
@@ -123,6 +138,8 @@ jobs:
             --sides a,c,b \
             --part2-n 10 \
             --part2-rounds "$ROUNDS" \
+            --cargo-profile "$CARGO_PROF" \
+            --gouri-profile "$GOURI_PROF" \
             --min-free-gib 5 \
             --nice-part1 0 \
             --nice-part2 0 \
@@ -190,6 +207,13 @@ jobs:
           WORK="$RUNNER_TEMP/swarm-work"
           mkdir -p "$OUT" "$WORK"
           unset RUSTC_WRAPPER RUSTC_WORKSPACE_WRAPPER CARGO_BUILD_RUSTC_WRAPPER CARGO_BUILD_JOBS CARGO_TARGET_DIR CARGO_INCREMENTAL GOMAXPROCS
+          PROFILE="${{ inputs.profile || 'release' }}"
+          CARGO_PROF="release"
+          GOURI_PROF="release"
+          if [ "$PROFILE" = "dev" ]; then
+            CARGO_PROF="debug"
+            GOURI_PROF="dev"
+          fi
           PART2_N="${{ inputs.part2_n || '20' }}"
           ROUNDS="${{ inputs.rounds || '3' }}"
           python3 benchmarks/repro/swarm-bench.py "$PART2_N" \
@@ -197,6 +221,8 @@ jobs:
             --sides a,c,b \
             --part2-n "$PART2_N" \
             --part2-rounds "$ROUNDS" \
+            --cargo-profile "$CARGO_PROF" \
+            --gouri-profile "$GOURI_PROF" \
             --min-free-gib 5 \
             --nice-part1 0 \
             --nice-part2 0 \
@@ -264,11 +290,20 @@ jobs:
           WORK="$RUNNER_TEMP/swarm-work"
           mkdir -p "$OUT" "$WORK"
           unset RUSTC_WRAPPER RUSTC_WORKSPACE_WRAPPER CARGO_BUILD_RUSTC_WRAPPER CARGO_BUILD_JOBS CARGO_TARGET_DIR CARGO_INCREMENTAL GOMAXPROCS
+          PROFILE="${{ inputs.profile || 'release' }}"
+          CARGO_PROF="release"
+          GOURI_PROF="release"
+          if [ "$PROFILE" = "dev" ]; then
+            CARGO_PROF="debug"
+            GOURI_PROF="dev"
+          fi
           PART1_N="${{ inputs.n || '40' }}"
           python3 benchmarks/repro/swarm-bench.py "$PART1_N" \
             --part disk \
             --sides a,c,b \
             --part1-n "$PART1_N" \
+            --cargo-profile "$CARGO_PROF" \
+            --gouri-profile "$GOURI_PROF" \
             --min-free-gib 5 \
             --nice-part1 0 \
             --nice-part2 0 \

@@ -241,12 +241,18 @@ def cleanup_clean_cargo_home(clean_home: Path) -> None:
 
 def collect_host_meta(
     cargo_profile: str,
+    gouri_profile: str,
     gouri_pkg: str,
     tauri_manifest: str,
     effective_env: dict[str, str],
     cargo_home_isolated: bool,
 ) -> dict[str, Any]:
     os_name = platform.system()
+    go_flags = (
+        "CGO_ENABLED=0 -trimpath -ldflags=-s -w"
+        if gouri_profile == "release"
+        else "CGO_ENABLED=0 -trimpath"
+    )
     meta: dict[str, Any] = {
         "timestamp_utc": utc_now(),
         "git_sha": cmd_output(["git", "-C", str(REPO_ROOT), "rev-parse", "--short", "HEAD"]) or "unknown",
@@ -262,7 +268,8 @@ def collect_host_meta(
         },
         "toolchain": {
             "go_version": cmd_output(["go", "version"]) or "unknown",
-            "go_flags": "CGO_ENABLED=0 -trimpath -ldflags=-s -w",
+            "go_profile": gouri_profile,
+            "go_flags": go_flags,
             "cargo_version": cmd_output(["cargo", "--version"]) or "unknown",
             "rustc_version": cmd_output(["rustc", "--version"]) or "unknown",
             "cargo_profile": cargo_profile,
@@ -427,6 +434,7 @@ def build_cmd_and_env(
     gocache_dir: Path,
     base_env: dict[str, str],
     gouri_pkg: str,
+    gouri_profile: str,
     tauri_manifest: str,
     cargo_profile: str,
     nice_level: int,
@@ -436,7 +444,12 @@ def build_cmd_and_env(
     if side == "a":
         env["GOCACHE"] = str(gocache_dir)
         env["CGO_ENABLED"] = "0"
-        cmd = prefix + ["go", "build", "-trimpath", "-ldflags=-s -w", "-o", str(out_bin), gouri_pkg]
+        # Match cmd/gouri/build.go: gouri dev uses -trimpath (no -ldflags=-s -w).
+        go_args = ["go", "build", "-trimpath"]
+        if gouri_profile == "release":
+            go_args.append("-ldflags=-s -w")
+        go_args.extend(["-o", str(out_bin), gouri_pkg])
+        cmd = prefix + go_args
     else:
         env["CARGO_TARGET_DIR"] = str(target_dir)
         cmd = prefix + ["cargo", "build", "--locked", "--manifest-path", str(wt / tauri_manifest)]
@@ -518,6 +531,7 @@ def run_part1_side(
                 gocache_dir=gocache_dir,
                 base_env=base_env,
                 gouri_pkg=args.gouri_pkg,
+                gouri_profile=args.gouri_profile,
                 tauri_manifest=args.tauri_manifest,
                 cargo_profile=args.cargo_profile,
                 nice_level=args.nice_part1,
@@ -680,6 +694,7 @@ def run_part2_side(
                 gocache_dir=gocache_dir,
                 base_env=base_env,
                 gouri_pkg=args.gouri_pkg,
+                gouri_profile=args.gouri_profile,
                 tauri_manifest=args.tauri_manifest,
                 cargo_profile=args.cargo_profile,
                 nice_level=args.nice_part2,
@@ -738,6 +753,7 @@ def run_part2_side(
                     gocache_dir=gocache_dir,
                     base_env=base_env,
                     gouri_pkg=args.gouri_pkg,
+                    gouri_profile=args.gouri_profile,
                     tauri_manifest=args.tauri_manifest,
                     cargo_profile=args.cargo_profile,
                     nice_level=args.nice_part2,
@@ -1140,6 +1156,7 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--tauri-manifest", default="benchmarks/repro/tauri-starter/Cargo.toml")
     p.add_argument("--tauri-edit", default="benchmarks/repro/tauri-starter/src/main.rs")
     p.add_argument("--tauri-bin", default="tauri-starter")
+    p.add_argument("--gouri-profile", choices=("release", "dev"), default=None, help="Gouri build profile (defaults to match --cargo-profile)")
     p.add_argument("--cargo-profile", choices=("release", "debug"), default="release")
     p.add_argument("--skip-mod-download", action="store_true")
     p.add_argument("--skip-modcache-du", action="store_true")
@@ -1204,6 +1221,9 @@ def main() -> int:
     jsonl_path.parent.mkdir(parents=True, exist_ok=True)
     summary_path.parent.mkdir(parents=True, exist_ok=True)
 
+    if args.gouri_profile is None:
+        args.gouri_profile = "release" if args.cargo_profile == "release" else "dev"
+
     base_env = ensure_modcache_env(os.environ.copy())
     base_env, clean_cargo_home = prepare_clean_cargo_env(base_env, work_dir)
 
@@ -1212,6 +1232,7 @@ def main() -> int:
             jsonl_path.write_text("", encoding="utf-8")
             meta = collect_host_meta(
                 args.cargo_profile,
+                args.gouri_profile,
                 args.gouri_pkg,
                 args.tauri_manifest,
                 effective_env=base_env,
