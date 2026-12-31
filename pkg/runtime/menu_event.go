@@ -2,6 +2,8 @@ package runtime
 
 import (
 	"errors"
+
+	"github.com/choism4/gouri/pkg/core"
 )
 
 // MenuApp is the application that received a native menu event. Emit uses
@@ -30,7 +32,7 @@ func WithOnMenuEvent(fn MenuEventHandler) AppOption {
 // OnMenuEvent adds a listener to an already running desktop application.
 // When called from WithSetup it runs after every WithOnMenuEvent listener,
 // even when the builder registered those listeners after WithSetup.
-func OnMenuEvent(app SlimApp, fn MenuEventHandler) error {
+func OnMenuEvent(app core.App, fn MenuEventHandler) error {
 	if fn == nil {
 		return errors.New("menu event: missing handler")
 	}

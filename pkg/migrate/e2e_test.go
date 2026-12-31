@@ -299,23 +299,41 @@ func TestE2EGeneratedRegisterMigratedCommands(t *testing.T) {
 		t.Fatalf("write go.mod: %v", err)
 	}
 
-	// Verify RegisterMigratedCommands binds both camelCase commands and legacy
-	// snake_case aliases directly via Bind (without BindStruct or MethodByName),
-	// and matches BindMigratedStruct on decoding, errors, and permission checks.
+	// Copy the exact v0.13.2 generated backend_migrated.go into an oldmigrated
+	// subpackage so this test compares the new generated RegisterMigratedCommands
+	// directly against the historical v0.13.2 generated code.
+	oldSrc, err := os.ReadFile(filepath.Join(repoRoot, "pkg", "migrate", "testdata", "legacy_register_v0132.go.txt"))
+	if err != nil {
+		t.Fatalf("read legacy_register_v0132.go.txt: %v", err)
+	}
+	oldDir := filepath.Join(outDir, "oldmigrated")
+	if err := os.MkdirAll(oldDir, 0o755); err != nil {
+		t.Fatalf("mkdir oldmigrated: %v", err)
+	}
+	oldPkgSrc := strings.Replace(string(oldSrc), "package migrated", "package oldmigrated", 1)
+	if err := os.WriteFile(filepath.Join(oldDir, "backend_migrated.go"), []byte(oldPkgSrc), 0o644); err != nil {
+		t.Fatalf("write oldmigrated/backend_migrated.go: %v", err)
+	}
+
+	// Verify RegisterMigratedCommands binds all camelCase names first, then all
+	// legacy aliases directly via Bind (without BindStruct or MethodByName), and
+	// matches the historical v0.13.2 generated code on decoding, errors, and permissions.
 	registerTest := `package migrated
 
 import (
 	"context"
 	"encoding/json"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/choism4/gouri/pkg/core"
 	"github.com/choism4/gouri/pkg/ipc"
-	"github.com/choism4/gouri/pkg/migrate"
+	"e2e-register/oldmigrated"
 )
 
 type mockTarget struct {
+	order     []string
 	boundCmds map[string]core.InvokeHandler
 }
 
@@ -323,6 +341,7 @@ func (m *mockTarget) Bind(cmd string, h core.InvokeHandler) {
 	if m.boundCmds == nil {
 		m.boundCmds = make(map[string]core.InvokeHandler)
 	}
+	m.order = append(m.order, cmd)
 	m.boundCmds[cmd] = h
 }
 
@@ -337,27 +356,23 @@ func TestGeneratedRegisterMigratedCommands(t *testing.T) {
 	if err := RegisterMigratedCommands(target, backend); err != nil {
 		t.Fatalf("RegisterMigratedCommands failed: %v", err)
 	}
-	for _, cmd := range []string{"greet", "summarizeProject", "summarize_project"} {
-		if _, ok := target.boundCmds[cmd]; !ok {
-			t.Fatalf("expected %q to be bound; got %v", cmd, target.boundCmds)
-		}
+	wantOrder := []string{"greet", "summarizeProject", "summarize_project"}
+	if !reflect.DeepEqual(target.order, wantOrder) {
+		t.Fatalf("bind order = %v, want %v", target.order, wantOrder)
 	}
 	_, err := target.boundCmds["summarize_project"](context.Background(), json.RawMessage(` + "`" + `{"path":".","includeHidden":false}` + "`" + `))
 	if err == nil {
 		t.Fatalf("expected stub not-implemented error")
 	}
 
-	// Differential parity against BindMigratedStruct (BindStruct + Alias).
+	// Differential parity against the exact v0.13.2 generated backend_migrated.go.
 	genRouter := ipc.NewRouter()
 	if err := RegisterMigratedCommands(genRouter, backend); err != nil {
 		t.Fatalf("RegisterMigratedCommands(router) failed: %v", err)
 	}
 	oldRouter := ipc.NewRouter()
-	if err := migrate.BindMigratedStruct(oldRouter, backend, []migrate.RustCommand{
-		{Name: "greet", GoMethodName: "Greet"},
-		{Name: "summarize_project", GoMethodName: "SummarizeProject"},
-	}); err != nil {
-		t.Fatalf("BindMigratedStruct failed: %v", err)
+	if err := oldmigrated.RegisterMigratedCommands(oldRouter, &oldmigrated.MigratedBackend{}); err != nil {
+		t.Fatalf("oldmigrated.RegisterMigratedCommands failed: %v", err)
 	}
 
 	cases := []struct {
@@ -365,12 +380,16 @@ func TestGeneratedRegisterMigratedCommands(t *testing.T) {
 		cmd  string
 		args string
 	}{
-		{name: "valid alias", cmd: "summarize_project", args: ` + "`" + `{"path":".","includeHidden":false}` + "`" + `},
-		{name: "missing arg", cmd: "summarize_project", args: ""},
-		{name: "null arg", cmd: "summarize_project", args: "null"},
-		{name: "wrong type", cmd: "summarize_project", args: ` + "`" + `{"path":123}` + "`" + `},
-		{name: "unknown field", cmd: "summarize_project", args: ` + "`" + `{"path":".","extra":true}` + "`" + `},
-		{name: "multi-field wrong type", cmd: "summarize_project", args: ` + "`" + `{"path":123,"includeHidden":"bad"}` + "`" + `},
+		{name: "alias valid", cmd: "summarize_project", args: ` + "`" + `{"path":".","includeHidden":false}` + "`" + `},
+		{name: "alias missing arg calls zero value", cmd: "summarize_project", args: ""},
+		{name: "alias null arg calls zero value", cmd: "summarize_project", args: "null"},
+		{name: "alias wrong type", cmd: "summarize_project", args: ` + "`" + `{"path":123}` + "`" + `},
+		{name: "alias unknown field", cmd: "summarize_project", args: ` + "`" + `{"path":".","extra":true}` + "`" + `},
+		{name: "alias multi-field wrong type", cmd: "summarize_project", args: ` + "`" + `{"path":123,"includeHidden":"bad"}` + "`" + `},
+		{name: "camel missing arg", cmd: "summarizeProject", args: ""},
+		{name: "camel null arg", cmd: "summarizeProject", args: "null"},
+		{name: "camel wrong type", cmd: "summarizeProject", args: ` + "`" + `{"path":123}` + "`" + `},
+		{name: "camel unknown field", cmd: "summarizeProject", args: ` + "`" + `{"path":".","extra":true}` + "`" + `},
 		{name: "greet error return", cmd: "greet", args: ` + "`" + `{"name":"world"}` + "`" + `},
 		{name: "greet missing arg", cmd: "greet", args: ""},
 		{name: "greet null", cmd: "greet", args: "null"},
@@ -380,7 +399,8 @@ func TestGeneratedRegisterMigratedCommands(t *testing.T) {
 			req := core.InvokeRequest{ID: "1", Cmd: tc.cmd, Args: json.RawMessage(tc.args)}
 			want := oldRouter.Handle(context.Background(), req)
 			got := genRouter.Handle(context.Background(), req)
-			if got.OK != want.OK || got.Error != want.Error || !reflect.DeepEqual(got.Data, want.Data) {
+			wantErr := strings.ReplaceAll(want.Error, "oldmigrated.", "migrated.")
+			if got.OK != want.OK || got.Error != wantErr || !reflect.DeepEqual(got.Data, want.Data) {
 				t.Fatalf("mismatch:\n got:  %+v\n want: %+v", got, want)
 			}
 		})
@@ -419,6 +439,89 @@ func TestGeneratedRegisterMigratedCommands(t *testing.T) {
 	}
 }
 
+func TestEmitStructCommandsAliasOrder(t *testing.T) {
+	cases := []struct {
+		name string
+		cmds []RustCommand
+	}{
+		{
+			name: "fooBar then foo_bar",
+			cmds: []RustCommand{
+				{Name: "fooBar", GoMethodName: "FooBar", SourceFile: "src/lib.rs", Line: 1},
+				{Name: "foo_bar", GoMethodName: "FooBar2", SourceFile: "src/lib.rs", Line: 2},
+			},
+		},
+		{
+			name: "foo_bar then fooBar",
+			cmds: []RustCommand{
+				{Name: "foo_bar", GoMethodName: "FooBar", SourceFile: "src/lib.rs", Line: 1},
+				{Name: "fooBar", GoMethodName: "FooBar2", SourceFile: "src/lib.rs", Line: 2},
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			srcBytes, _, err := GenerateBackendGoWithTypes("orderpkg", nil, nil, nil, tc.cmds)
+			if err != nil {
+				t.Fatalf("GenerateBackendGoWithTypes: %v", err)
+			}
+			src := string(srcBytes)
+			if strings.Contains(src, "BindStruct") || strings.Contains(src, "MethodByName") || strings.Contains(src, `"reflect"`) {
+				t.Fatalf("generated code must not use reflection:\n%s", src)
+			}
+			firstCamel := strings.Index(src, `target.Bind("fooBar"`)
+			secondCamel := strings.Index(src, `target.Bind("fooBar2"`)
+			aliasIdx := strings.Index(src, `target.Bind("foo_bar"`)
+			if firstCamel < 0 || secondCamel < 0 || aliasIdx < 0 {
+				t.Fatalf("missing expected Bind calls:\n%s", src)
+			}
+			if !(firstCamel < aliasIdx && secondCamel < aliasIdx) {
+				t.Fatalf("expected all camelCase binds before alias bind (first=%d second=%d alias=%d):\n%s", firstCamel, secondCamel, aliasIdx, src)
+			}
+		})
+	}
+}
+
+func TestMigratedBackendAllowsGourirtImportHeadless(t *testing.T) {
+	repoRoot, err := filepath.Abs(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatalf("resolve repo root: %v", err)
+	}
+	fixtureRoot := filepath.Join(repoRoot, "pkg", "migrate", "testdata", "traysetup", "src-tauri")
+	outDir := t.TempDir()
+
+	if _, err := Run(Options{
+		SourcePath:       fixtureRoot,
+		OutputDir:        outDir,
+		PackageName:      "main",
+		GouriRepoReplace: repoRoot,
+	}); err != nil {
+		t.Fatalf("migrate traysetup failed: %v", err)
+	}
+
+	// Mimic invoke_webview_test.go / a user porting a command stub to read the
+	// invoking webview via gourirt. Without a pre-existing duplicate gourirt
+	// import in backend_migrated.go this must compile cleanly with zero display.
+	backendPath := filepath.Join(outDir, "backend_migrated.go")
+	srcBytes, err := os.ReadFile(backendPath)
+	if err != nil {
+		t.Fatalf("read backend_migrated.go: %v", err)
+	}
+	src := strings.Replace(string(srcBytes), "import (\n", "import (\n\tgourirt \"github.com/choism4/gouri/pkg/runtime\"\n", 1)
+	src = strings.Replace(src, "_ = ctx\n", "_, _ = gourirt.WebviewFromContext(ctx)\n", 1)
+	if err := os.WriteFile(backendPath, []byte(src), 0o644); err != nil {
+		t.Fatalf("write backend_migrated.go: %v", err)
+	}
+
+	cmd := exec.Command("go", "build", "-trimpath", "-o", filepath.Join(t.TempDir(), "tray-app"), ".")
+	cmd.Dir = outDir
+	cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("headless build with gourirt import in backend_migrated.go failed: %v\n%s", err, string(out))
+	}
+}
+
 func TestReMigratePreservedOldMainCompiles(t *testing.T) {
 	repoRoot, err := filepath.Abs(filepath.Join("..", ".."))
 	if err != nil {
@@ -436,19 +539,16 @@ func TestReMigratePreservedOldMainCompiles(t *testing.T) {
 		t.Fatalf("initial migrate failed: %v", err)
 	}
 
-	// Replace generated main.go with an older pre-SlimApp main.go style.
 	oldMainPath := filepath.Join(outDir, "main.go")
 	mainBytes, err := os.ReadFile(oldMainPath)
 	if err != nil {
 		t.Fatalf("read main.go: %v", err)
 	}
-	oldMain := strings.ReplaceAll(string(mainBytes), "protocol.NewStaticFromConfig(cfg, binaries)", "protocol.NewFromConfig(cfg, false, binaries)")
-	oldMain = strings.ReplaceAll(oldMain, "gourirt.NewSlimApp(opts...)", "gourirt.NewApp(opts...)")
+	oldMain := "// preserved custom main\n" + string(mainBytes)
 	if err := os.WriteFile(oldMainPath, []byte(oldMain), 0o644); err != nil {
 		t.Fatalf("write old main.go: %v", err)
 	}
 
-	// Re-run gouri migrate on the existing project.
 	rep, err := Run(Options{
 		SourcePath:       fixtureRoot,
 		OutputDir:        outDir,

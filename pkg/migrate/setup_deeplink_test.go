@@ -44,7 +44,7 @@ func TestColdLinkSetup(t *testing.T) {
 		strings.Replace(register(body), `win.show()`, `foreign.show()`, 1),
 	} {
 		_, main := pluginApp(t, setupActionsConfig, cargo, src)
-		if strings.Contains(main, "gourirt.WithSlimSetup(") {
+		if strings.Contains(main, "gourirt.WithSetup(") {
 			t.Errorf("partially migrated %s", src)
 		}
 	}

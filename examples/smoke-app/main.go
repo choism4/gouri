@@ -66,7 +66,7 @@ type SmokeRangeResult struct {
 }
 
 type SmokeBackend struct {
-	app              gourirt.SlimApp
+	app              core.App
 	logger           *slog.Logger
 	probePath        string
 	expectedBytes    int
@@ -250,7 +250,7 @@ func main() {
 		opts = append(opts, gourirt.WithDevMode(true))
 	}
 
-	app, err := gourirt.NewSlimApp(opts...)
+	app, err := gourirt.NewApp(opts...)
 	if err != nil {
 		logger.Error("new_app_failed", "error", err.Error())
 		os.Exit(1)

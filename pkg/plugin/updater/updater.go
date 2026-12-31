@@ -302,10 +302,9 @@ func WithConfig(cfg Config) Option {
 	}
 }
 
-// WithApp attaches an application (core.App or runtime.SlimApp) for emitting
-// download progress events when registering commands on an ipc.Router via
-// RegisterOnRouter.
-func WithApp(app interface{ Emit(string, any) error }) Option {
+// WithApp attaches a core.App for emitting download progress events when registering
+// commands on an ipc.Router via RegisterOnRouter.
+func WithApp(app core.App) Option {
 	return func(p *Plugin) {
 		if app != nil {
 			p.app = app
@@ -352,7 +351,7 @@ type Plugin struct {
 	windows              WindowsConfig
 
 	mu      sync.Mutex
-	app     interface{ Emit(string, any) error }
+	app     core.App
 	nextRID atomic.Uint64
 	pending map[uint64]*pendingUpdate
 }

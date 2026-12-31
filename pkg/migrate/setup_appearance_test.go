@@ -80,7 +80,7 @@ func TestUnknownWindowAppearanceDefersSetup(t *testing.T) {
 			source := `use tauri::window::EffectsBuilder as Look;
 ` + desktopSetupSource(`let w=state.get_webview_window("main").unwrap();w.hide()?;View::new(state,"child",tauri::WebviewUrl::default())`+edit+`.build()?;`)
 			r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, source)
-			if strings.Contains(main, "gourirt.WithSlimSetup(") || !strings.Contains(strings.Join(r.Warnings, " "), "WithSetup") {
+			if strings.Contains(main, "gourirt.WithSetup(") || !strings.Contains(strings.Join(r.Warnings, " "), "WithSetup") {
 				t.Fatalf("partial setup or no warning: %v", r.Warnings)
 			}
 		})

@@ -59,17 +59,6 @@ func WithSetup(fn func(core.App) error) Option {
 	}
 }
 
-// WithSetupApp runs fn once on the owner thread like WithSetup without converting
-// *App to core.App.
-func WithSetupApp(fn func(*App) error) Option {
-	return func(a *App) {
-		a.set.setup = nil
-		if fn != nil {
-			a.set.setup = func() error { return fn(a) }
-		}
-	}
-}
-
 // WithLogger sets the logger. The default writes JSON to stderr.
 func WithLogger(l *slog.Logger) Option {
 	return func(a *App) {

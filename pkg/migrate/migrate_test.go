@@ -1698,7 +1698,7 @@ func TestGenerateMainGoEarlySmokeWatchdog(t *testing.T) {
 	parseIdx := strings.Index(src, "smokeMode := hasSmokeTestArg(os.Args[1:])")
 	watchdogIdx := strings.Index(src, "time.AfterFunc(timeout+5*time.Second,")
 	routerIdx := strings.Index(src, "router := ipc.NewRouter()")
-	newAppIdx := strings.Index(src, "gourirt.NewSlimApp(opts...)")
+	newAppIdx := strings.Index(src, "gourirt.NewApp(opts...)")
 	runIdx := strings.Index(src, "app.Run()")
 
 	if parseIdx < 0 {

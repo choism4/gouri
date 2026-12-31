@@ -283,7 +283,7 @@ type SmokeReport struct {
 }
 
 type AppAPI struct {
-	app       gourirt.SlimApp
+	app       core.App
 	logger    *slog.Logger
 	smokeMode bool
 	passed    *atomic.Bool
@@ -357,7 +357,7 @@ func main() {
 	}
 	router.SetPolicy(ipcPolicy)
 
-	protoRouter, err := protocol.NewStaticFromConfig(cfg, binaries)
+	protoRouter, err := protocol.NewFromConfig(cfg, false, binaries)
 	if err != nil {
 		logger.Error("protocol_router_failed", "error", err.Error())
 		os.Exit(1)
@@ -385,7 +385,7 @@ func main() {
 		opts = append(opts, gourirt.WithDevMode(true))
 	}
 
-	app, err := gourirt.NewSlimApp(opts...)
+	app, err := gourirt.NewApp(opts...)
 	if err != nil {
 		logger.Error("new_app_failed", "error", err.Error())
 		os.Exit(1)

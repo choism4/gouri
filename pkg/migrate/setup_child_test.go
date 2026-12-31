@@ -82,7 +82,7 @@ original.show()?;
 				t.Fatal("test did not change source")
 			}
 			report, main := pluginApp(t, config, cargo, prefix+changed+suffix)
-			if strings.Contains(main, "gourirt.WithSlimSetup(") || !strings.Contains(strings.Join(report.Warnings, " "), "window operations") {
+			if strings.Contains(main, "gourirt.WithSetup(") || !strings.Contains(strings.Join(report.Warnings, " "), "window operations") {
 				t.Errorf("partial migration or missing warning: %v", report.Warnings)
 			}
 		})
@@ -138,7 +138,7 @@ fn main(){tauri::Builder::default().setup(|app|{
 	} {
 		t.Run(bad, func(t *testing.T) {
 			report, main := pluginApp(t, conf, cargo, prefix+bad+end)
-			if strings.Contains(main, "gourirt.WithSlimSetup(") || !strings.Contains(strings.Join(report.Warnings, "\n"), "WithSetup") {
+			if strings.Contains(main, "gourirt.WithSetup(") || !strings.Contains(strings.Join(report.Warnings, "\n"), "WithSetup") {
 				t.Fatalf("partial layout or missing warning: %v", report.Warnings)
 			}
 		})

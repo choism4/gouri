@@ -35,7 +35,7 @@ func TestSetupResourceChanges(t *testing.T) {
 		t.Fatal(r.Warnings)
 	}
 	for _, want := range []string{
-		"gourirt.WithSlimSetup(", ".OnWebResourceRequest(func(request gourirt.URIRequest, response *gourirt.URIResponse)",
+		"gourirt.WithSetup(", ".OnWebResourceRequest(func(request gourirt.URIRequest, response *gourirt.URIResponse)",
 		`response.Headers.Set("x-result", "all")`,
 		`strings.HasSuffix(request.Path(), ".json")`, `request.Method == "GET"`,
 		`response.Headers.Set("x-result", "json")`, `response.Headers.Set("content-language", "ko")`,
@@ -81,7 +81,7 @@ func TestResourceChangesAreAtomic(t *testing.T) {
 		`if req.method().as_str()=="GET"{*res.status_mut()=StatusCode::OK;}else if condition(){record();}`,
 	} {
 		r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, resourceSetup(`res.headers_mut().remove("x-before");`+bad))
-		if strings.Contains(main, "gourirt.WithSlimSetup(") || !strings.Contains(strings.Join(r.Warnings, " "), "OnWebResourceRequest") {
+		if strings.Contains(main, "gourirt.WithSetup(") || !strings.Contains(strings.Join(r.Warnings, " "), "OnWebResourceRequest") {
 			t.Errorf("partially translated %s: %v", bad, r.Warnings)
 		}
 	}

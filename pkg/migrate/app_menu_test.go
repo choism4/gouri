@@ -105,7 +105,7 @@ state.set_menu(root).expect("menu");
 	}
 	for _, want := range []string{
 		"gourirt.WithAppMenu(", `ID: "early"`,
-		"gourirt.WithSlimSetup(", `.SetTitle("before")`,
+		"gourirt.WithSetup(", `.SetTitle("before")`,
 		"gourirt.SetAppMenu(app,", `ID: "start"`, `ID: "file"`, `ID: "add"`, `Accelerator: "CmdOrCtrl+A"`, `Role: "Separator"`, `Role: "Quit"`,
 		`.SetTitle("after")`, "gourirt.SetAppMenu(app,", `ID: "finish"`, `Label: "Colors"`, `ID: "on"`, `Checked:`,
 		`if runtime.GOOS == "darwin"`, "gourirt.SetAppMenu(app,", "Default: true",
@@ -135,7 +135,7 @@ func TestSetupMenuNeedsCompleteTree(t *testing.T) {
 		source := `use tauri::menu::*;
 ` + desktopSetupSource(`let main=state.get_webview_window("main").unwrap();main.set_title("start")?;`+fail)
 		r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, source)
-		if strings.Contains(main, "gourirt.SetAppMenu(") || strings.Contains(main, "gourirt.WithSlimSetup(") || !strings.Contains(strings.Join(r.Warnings, " "), "SetAppMenu") {
+		if strings.Contains(main, "gourirt.SetAppMenu(") || strings.Contains(main, "gourirt.WithSetup(") || !strings.Contains(strings.Join(r.Warnings, " "), "SetAppMenu") {
 			t.Errorf("incomplete setup %s %v", fail, r.Warnings)
 		}
 	}
@@ -283,7 +283,7 @@ func TestSetupAppMenuUnknown(t *testing.T) {
 	} {
 		src := "use tauri::menu::*;\n" + desktopSetupSource(`let main=state.get_webview_window("main").unwrap();main.set_title("before")?;`+body)
 		r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, src)
-		if strings.Contains(main, "gourirt.WithSlimSetup(") || !strings.Contains(strings.Join(r.Warnings, " "), "SetAppMenu") {
+		if strings.Contains(main, "gourirt.WithSetup(") || !strings.Contains(strings.Join(r.Warnings, " "), "SetAppMenu") {
 			t.Errorf("unsafe partial menu setup for %s: %v", body, r.Warnings)
 		}
 	}

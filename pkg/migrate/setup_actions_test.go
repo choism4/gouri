@@ -88,7 +88,7 @@ func TestSetupWindowActionRequiresCompleteSource(t *testing.T) {
 	} {
 		t.Run(extra, func(t *testing.T) {
 			r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, desktopSetupSource(first+extra))
-			if strings.Contains(main, "gourirt.WithSlimSetup(") || !strings.Contains(strings.Join(r.Warnings, "\n"), "WithSetup") {
+			if strings.Contains(main, "gourirt.WithSetup(") || !strings.Contains(strings.Join(r.Warnings, "\n"), "WithSetup") {
 				t.Fatalf("transferred partial setup or missing manual warning: %v", r.Warnings)
 			}
 		})
@@ -152,7 +152,7 @@ func TestSetupIfLetDefersUnknownConditions(t *testing.T) {
 	} {
 		t.Run(expr, func(t *testing.T) {
 			r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, desktopSetupSource(`let main=state.get_webview_window("main").unwrap();main.set_title("first")?;`+expr))
-			if strings.Contains(main, "gourirt.WithSlimSetup(") || !strings.Contains(strings.Join(r.Warnings, "\n"), "WithSetup") {
+			if strings.Contains(main, "gourirt.WithSetup(") || !strings.Contains(strings.Join(r.Warnings, "\n"), "WithSetup") {
 				t.Fatalf("transferred partial optional setup: %v", r.Warnings)
 			}
 		})
@@ -177,7 +177,7 @@ func TestSetupDiscardedWindowResults(t *testing.T) {
  `
 	r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, desktopSetupSource(code))
 	for _, want := range []string{
-		"gourirt.WithSlimSetup(", `_ = window1.SetTitle("Opening")`, "_ = window1.Hide()",
+		"gourirt.WithSetup(", `_ = window1.SetTitle("Opening")`, "_ = window1.Hide()",
 		"_ = window1.SetSize(", ".SetTitle(\"Existing\")", "if _, err := gourirt.WebviewWindowBuilderFromConfig(", ".BuildOptional(); err != nil",
 		`_, _ = gourirt.NewWebviewWindowBuilder(app, "aux", "index.html").Build()`,
 		`if !ok {`, ".SetFocus(); err != nil", "if err := window1.Show(); err != nil", `if err := window1.SetTitle("Ready"); err != nil`,
@@ -209,7 +209,7 @@ func TestSetupBuildBranches(t *testing.T) {
  `)
 	r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, source)
 	for _, want := range []string{
-		"gourirt.WithSlimSetup(", "window1, ok := gourirt.GetWebviewWindow",
+		"gourirt.WithSetup(", "window1, ok := gourirt.GetWebviewWindow",
 		`.Title("ready {now}").BuildOptional(); err != nil`,
 		"else if created != nil", "window2, ok := gourirt.GetWebviewWindow(app, created.ID())",
 		`window2.SetTitle("Inside")`, "gourirt.WebviewWindowBuilderFromConfig(app, cfg.App.Windows[1]).BuildOptional()",
@@ -355,7 +355,7 @@ let mut b = View::new(state,"tools",tauri::WebviewUrl::default());`
 	} {
 		t.Run(extra, func(t *testing.T) {
 			r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, desktopSetupSource(first+extra))
-			if strings.Contains(main, "gourirt.WithSlimSetup(") || !strings.Contains(strings.Join(r.Warnings, " "), "window operations") {
+			if strings.Contains(main, "gourirt.WithSetup(") || !strings.Contains(strings.Join(r.Warnings, " "), "window operations") {
 				t.Fatalf("incomplete builder migrated or not reported: %v", r.Warnings)
 			}
 		})
@@ -410,7 +410,7 @@ func TestSetupPlatformWindowRequiresKnownOptions(t *testing.T) {
 		t.Run(stmt, func(t *testing.T) {
 			source := desktopSetupSource(`let b=View::new(state,"child",tauri::WebviewUrl::default());` + stmt + `b.build()?;`)
 			r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, source)
-			if strings.Contains(main, "gourirt.WithSlimSetup(") || !strings.Contains(strings.Join(r.Warnings, " "), "window operations") {
+			if strings.Contains(main, "gourirt.WithSetup(") || !strings.Contains(strings.Join(r.Warnings, " "), "window operations") {
 				t.Fatalf("incomplete builder migrated or not reported: %v", r.Warnings)
 			}
 		})
@@ -491,7 +491,7 @@ func TestSetupPlatformBlocksRejectPartialWork(t *testing.T) {
 		t.Run(stmt, func(t *testing.T) {
 			source := desktopSetupSource(`let w=state.get_webview_window("main").unwrap();` + stmt)
 			r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, source)
-			if strings.Contains(main, "gourirt.WithSlimSetup(") || !strings.Contains(strings.Join(r.Warnings, " "), "window operations") {
+			if strings.Contains(main, "gourirt.WithSetup(") || !strings.Contains(strings.Join(r.Warnings, " "), "window operations") {
 				t.Fatalf("partial setup or no diagnostic: %v", r.Warnings)
 			}
 		})
@@ -540,7 +540,7 @@ func TestSetupRejectsInvalidProfile(t *testing.T) {
 		t.Run(opt, func(t *testing.T) {
 			source := desktopSetupSource(`View::new(state,"tools",tauri::WebviewUrl::default()).` + opt + `.build()?;`)
 			r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, source)
-			if strings.Contains(main, "gourirt.WithSlimSetup(") || !strings.Contains(strings.Join(r.Warnings, " "), "window operations") {
+			if strings.Contains(main, "gourirt.WithSetup(") || !strings.Contains(strings.Join(r.Warnings, " "), "window operations") {
 				t.Fatalf("invalid profile or no warning: %v", r.Warnings)
 			}
 		})

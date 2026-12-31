@@ -82,7 +82,7 @@ func TestSetupControlsDeferUnsupportedValues(t *testing.T) {
 		t.Run(call, func(t *testing.T) {
 			src := desktopSetupSource(`let w=state.get_webview_window("main").unwrap();w.show()?;w.` + call + `?;`)
 			r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, src)
-			if strings.Contains(main, "gourirt.WithSlimSetup(") || !strings.Contains(strings.Join(r.Warnings, "\n"), "WithSetup") {
+			if strings.Contains(main, "gourirt.WithSetup(") || !strings.Contains(strings.Join(r.Warnings, "\n"), "WithSetup") {
 				t.Fatalf("partial setup or no warning for %s: %v", call, r.Warnings)
 			}
 		})
@@ -138,7 +138,7 @@ func TestWindowBuilderDefersUnknownSettings(t *testing.T) {
 		t.Run(call, func(t *testing.T) {
 			src := desktopSetupSource(`let w=state.get_webview_window("main").unwrap();w.hide()?;View::new(state,"tools",tauri::WebviewUrl::default()).` + call + `.build()?;`)
 			r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, src)
-			if strings.Contains(main, "gourirt.WithSlimSetup(") || !strings.Contains(strings.Join(r.Warnings, "\n"), "WithSetup") {
+			if strings.Contains(main, "gourirt.WithSetup(") || !strings.Contains(strings.Join(r.Warnings, "\n"), "WithSetup") {
 				t.Fatalf("partial setup or no warning for %s: %v", call, r.Warnings)
 			}
 		})

@@ -1056,7 +1056,7 @@ func (s desktopSetup) option() string {
 		return code.String()
 	}
 	code.WriteString(`
- opts=append(opts,gourirt.WithSlimSetup(func(app gourirt.SlimApp)error{
+ opts=append(opts,gourirt.WithSetup(func(app core.App)error{
 `)
 	writeSetupSteps(&code, s.steps)
 	code.WriteString("return nil\n}))\n")

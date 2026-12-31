@@ -63,7 +63,7 @@ func (c RustCommand) takesRequest() bool {
 // only the Rust wire names. Binding the whole Go struct would expose extra
 // methods, including any exported helpers added during the port.
 func emitAppCommands(buf *bytes.Buffer, plan normalizedCodegenPlan) {
-	buf.WriteString(`// MigratedCommandTarget is satisfied by core.App, gourirt.SlimApp and *ipc.Router.
+	buf.WriteString(`// MigratedCommandTarget is satisfied by core.App and *ipc.Router.
 type MigratedCommandTarget interface {
     Bind(string, core.InvokeHandler)
 }
@@ -71,7 +71,7 @@ type MigratedCommandTarget interface {
 // RegisterMigratedCommands exposes the Tauri commands under their frontend names.
 func RegisterMigratedCommands(target MigratedCommandTarget, backend *MigratedBackend) error {
     if target == nil || backend == nil { return fmt.Errorf("target and backend must not be nil") }
-    if app, ok := target.(gourirt.SlimApp); ok { backend.app = app }
+    if app, ok := target.(core.App); ok { backend.app = app }
 `)
 	emitCommandGroup(buf, plan, nil)
 	buf.WriteString("return nil\n}\n\n")

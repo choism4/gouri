@@ -42,7 +42,7 @@ func TestMigrateCloseRequests(t *testing.T) {
 		`gourirt.WithOnWindowEvent(func(window gourirt.EventWindow, event gourirt.WindowEvent)`,
 		`_, ok := event.(gourirt.WindowEventCloseRequested)`,
 		`_ = window.SetTitle("Done")`,
-		`gourirt.WithSlimSetup(`, `.OnWindowEvent(func(event gourirt.WindowEvent)`, `request.PreventClose()`,
+		`gourirt.WithSetup(`, `.OnWindowEvent(func(event gourirt.WindowEvent)`, `request.PreventClose()`,
 	} {
 		var ok bool
 		_, main, ok = strings.Cut(main, want)
@@ -132,7 +132,7 @@ func TestBoundEventRejectsUnknownCaptures(t *testing.T) {
 		t.Run(body, func(t *testing.T) {
 			src := desktopSetupSource(`let w=state.get_webview_window("main").unwrap();` + body)
 			r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, src)
-			if strings.Contains(main, "gourirt.WithSlimSetup(") || !strings.Contains(strings.Join(r.Warnings, " "), "window operations") {
+			if strings.Contains(main, "gourirt.WithSetup(") || !strings.Contains(strings.Join(r.Warnings, " "), "window operations") {
 				t.Fatal(r.Warnings)
 			}
 		})
@@ -335,7 +335,7 @@ func TestNativeListenerTargets(t *testing.T) {
 ` + desktopSetupSource(`let frame=state.get_window("main").unwrap();
 let view=state.get_webview("child").unwrap();frame.hide()?;`+stmt)
 		r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, src)
-		if strings.Contains(main, "gourirt.WithSlimSetup(") || !strings.Contains(strings.Join(r.Warnings, " "), "WithSetup") {
+		if strings.Contains(main, "gourirt.WithSetup(") || !strings.Contains(strings.Join(r.Warnings, " "), "WithSetup") {
 			t.Fatalf("partial listener for %q: %v", stmt, r.Warnings)
 		}
 	}

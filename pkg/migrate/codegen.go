@@ -911,7 +911,7 @@ func generateBackendGoWithFallback(
 	if needsStrings {
 		buf.WriteString("\t\"strings\"\n")
 	}
-	if needsProfile || appCommands {
+	if needsProfile || (appCommands && len(plan.plugins) != 0) {
 		buf.WriteString("\tgourirt \"github.com/choism4/gouri/pkg/runtime\"\n")
 	}
 	if needsRuntime {
@@ -1020,7 +1020,7 @@ func generateBackendGoWithFallback(
 	buf.WriteString("//\t}\n")
 	buf.WriteString("type MigratedBackend struct {\n")
 	if appCommands {
-		buf.WriteString("\tapp gourirt.SlimApp // The application that owns the invoking page.\n")
+		buf.WriteString("\tapp core.App // The application that owns the invoking page.\n")
 	}
 	if hasCommandChannels(plan.commands) {
 		buf.WriteString("\twindowEval func(label, js string) error\n")
@@ -1145,7 +1145,7 @@ func generateBackendGoWithFallback(
 // Standalone generated libraries bind each command and alias directly through
 // Bind without BindStruct reflection or MethodByName.
 func emitStructCommands(buf *bytes.Buffer, plan normalizedCodegenPlan, aliasedCommands []RustCommand) {
-	buf.WriteString("// MigratedCommandTarget is satisfied by core.App, gourirt.SlimApp, and *ipc.Router.\n")
+	buf.WriteString("// MigratedCommandTarget is satisfied by core.App and *ipc.Router.\n")
 	buf.WriteString("type MigratedCommandTarget interface {\n")
 	buf.WriteString("\tBind(command string, handler core.InvokeHandler)\n")
 	buf.WriteString("}\n\n")
@@ -1164,8 +1164,9 @@ func emitStructCommands(buf *bytes.Buffer, plan normalizedCodegenPlan, aliasedCo
 	}
 	buf.WriteString("}\n\n")
 
-	buf.WriteString("// RegisterMigratedCommands binds every migrated backend command and its legacy\n")
-	buf.WriteString("// Tauri alias (such as snake_case names) directly via target.Bind without reflection.\n")
+	buf.WriteString("// RegisterMigratedCommands binds every migrated backend command under its\n")
+	buf.WriteString("// lowerCamelCase name first, then registers legacy Tauri aliases (such as\n")
+	buf.WriteString("// snake_case names) directly via target.Bind without reflection.\n")
 	buf.WriteString("func RegisterMigratedCommands(target MigratedCommandTarget, backend *MigratedBackend) error {\n")
 	buf.WriteString("\tif target == nil {\n")
 	buf.WriteString("\t\treturn fmt.Errorf(\"target must not be nil\")\n")
@@ -1173,39 +1174,62 @@ func emitStructCommands(buf *bytes.Buffer, plan normalizedCodegenPlan, aliasedCo
 	buf.WriteString("\tif backend == nil {\n")
 	buf.WriteString("\t\treturn fmt.Errorf(\"ERR_INVALID_TARGET: receiver pointer must not be nil\")\n")
 	buf.WriteString("\t}\n")
+	// Bind all lowerCamelCase names first, matching the historical BindStruct pass.
 	for _, cmd := range plan.commands {
 		camel := toLowerCamelCase(cmd.GoMethodName)
-		buf.WriteString("\t{\n")
 		if len(cmd.Params) > 0 {
 			argsStruct := plan.argsStructMap[cmd.GoMethodName]
-			buf.WriteString("\t\thandler := func(ctx context.Context, payload json.RawMessage) (any, error) {\n")
-			fmt.Fprintf(buf, "\t\t\targs, err := unmarshalMigratedArg[%s](%q, payload)\n", argsStruct, cmd.GoMethodName)
-			buf.WriteString("\t\t\tif err != nil {\n")
-			buf.WriteString("\t\t\t\treturn nil, err\n")
-			buf.WriteString("\t\t\t}\n")
-			if cmd.GoReturn != "" {
-				fmt.Fprintf(buf, "\t\t\treturn backend.%s(ctx, args)\n", cmd.GoMethodName)
-			} else {
-				fmt.Fprintf(buf, "\t\t\treturn nil, backend.%s(ctx, args)\n", cmd.GoMethodName)
-			}
+			fmt.Fprintf(buf, "\ttarget.Bind(%q, func(ctx context.Context, payload json.RawMessage) (any, error) {\n", camel)
+			fmt.Fprintf(buf, "\t\targs, err := unmarshalMigratedArg[%s](%q, payload)\n", argsStruct, cmd.GoMethodName)
+			buf.WriteString("\t\tif err != nil {\n")
+			buf.WriteString("\t\t\treturn nil, err\n")
 			buf.WriteString("\t\t}\n")
+			if cmd.GoReturn != "" {
+				fmt.Fprintf(buf, "\t\treturn backend.%s(ctx, args)\n", cmd.GoMethodName)
+			} else {
+				fmt.Fprintf(buf, "\t\treturn nil, backend.%s(ctx, args)\n", cmd.GoMethodName)
+			}
+			buf.WriteString("\t})\n")
 		} else {
-			buf.WriteString("\t\thandler := func(ctx context.Context, payload json.RawMessage) (any, error) {\n")
-			fmt.Fprintf(buf, "\t\t\tif err := validateMigratedNoArgs(%q, payload); err != nil {\n", cmd.GoMethodName)
+			fmt.Fprintf(buf, "\ttarget.Bind(%q, func(ctx context.Context, payload json.RawMessage) (any, error) {\n", camel)
+			fmt.Fprintf(buf, "\t\tif err := validateMigratedNoArgs(%q, payload); err != nil {\n", cmd.GoMethodName)
+			buf.WriteString("\t\t\treturn nil, err\n")
+			buf.WriteString("\t\t}\n")
+			if cmd.GoReturn != "" {
+				fmt.Fprintf(buf, "\t\treturn backend.%s(ctx)\n", cmd.GoMethodName)
+			} else {
+				fmt.Fprintf(buf, "\t\treturn nil, backend.%s(ctx)\n", cmd.GoMethodName)
+			}
+			buf.WriteString("\t})\n")
+		}
+	}
+	// Bind all legacy aliases second so aliases keep winning over camelCase collisions,
+	// and preserve the historical alias decoder (missing payload and null -> zero value).
+	for _, cmd := range aliasedCommands {
+		if len(cmd.Params) > 0 {
+			argsStruct := plan.argsStructMap[cmd.GoMethodName]
+			fmt.Fprintf(buf, "\ttarget.Bind(%q, func(ctx context.Context, payload json.RawMessage) (any, error) {\n", cmd.Name)
+			fmt.Fprintf(buf, "\t\tvar args %s\n", argsStruct)
+			buf.WriteString("\t\tif trimmed := bytes.TrimSpace(payload); len(trimmed) > 0 && !bytes.Equal(trimmed, []byte(\"null\")) {\n")
+			buf.WriteString("\t\t\tif err := json.Unmarshal(trimmed, &args); err != nil {\n")
 			buf.WriteString("\t\t\t\treturn nil, err\n")
 			buf.WriteString("\t\t\t}\n")
-			if cmd.GoReturn != "" {
-				fmt.Fprintf(buf, "\t\t\treturn backend.%s(ctx)\n", cmd.GoMethodName)
-			} else {
-				fmt.Fprintf(buf, "\t\t\treturn nil, backend.%s(ctx)\n", cmd.GoMethodName)
-			}
 			buf.WriteString("\t\t}\n")
+			if cmd.GoReturn != "" {
+				fmt.Fprintf(buf, "\t\treturn backend.%s(ctx, args)\n", cmd.GoMethodName)
+			} else {
+				fmt.Fprintf(buf, "\t\treturn nil, backend.%s(ctx, args)\n", cmd.GoMethodName)
+			}
+			buf.WriteString("\t})\n")
+		} else {
+			fmt.Fprintf(buf, "\ttarget.Bind(%q, func(ctx context.Context, _ json.RawMessage) (any, error) {\n", cmd.Name)
+			if cmd.GoReturn != "" {
+				fmt.Fprintf(buf, "\t\treturn backend.%s(ctx)\n", cmd.GoMethodName)
+			} else {
+				fmt.Fprintf(buf, "\t\treturn nil, backend.%s(ctx)\n", cmd.GoMethodName)
+			}
+			buf.WriteString("\t})\n")
 		}
-		fmt.Fprintf(buf, "\t\ttarget.Bind(%q, handler)\n", camel)
-		if cmd.Name != "" && cmd.Name != camel {
-			fmt.Fprintf(buf, "\t\ttarget.Bind(%q, handler)\n", cmd.Name)
-		}
-		buf.WriteString("\t}\n")
 	}
 	buf.WriteString("\treturn nil\n")
 	buf.WriteString("}\n\n")

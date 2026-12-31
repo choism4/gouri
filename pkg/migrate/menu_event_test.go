@@ -86,7 +86,7 @@ func TestSetupMenuHandlers(t *testing.T) {
 	for _, want := range []string{
 		"WithOnMenuEvent(", `app.Emit("before", id)`,
 		"WithOnMenuEvent(", `app.Emit("after", id)`,
-		"WithSlimSetup(", "gourirt.OnMenuEvent(app,", `app.Emit("at-setup", id)`,
+		"WithSetup(", "gourirt.OnMenuEvent(app,", `app.Emit("at-setup", id)`,
 		"gourirt.SetAppMenu(app,", `gourirt.GetWebviewWindow(app, "main")`,
 		`.SetTitle("first")`, "gourirt.OnMenuEvent(app,", `app.Emit("saved", nil)`,
 	} {
@@ -146,7 +146,7 @@ panel.on_menu_event(|win,e|{let _=win.emit("third",e.id.0.clone());});
 		t.Fatal(r.Warnings)
 	}
 	for _, want := range []string{
-		"gourirt.WithOnMenuEvent(", `app.Emit("app", id)`, "gourirt.WithSlimSetup(",
+		"gourirt.WithOnMenuEvent(", `app.Emit("app", id)`, "gourirt.WithSetup(",
 		".OnMenuEvent(func(window gourirt.MenuWindow, id string)", `window.SetTitle("chosen")`, `window.Emit("picked", id)`, ".Build()",
 		"window1.OnMenuEvent(", `window.Emit("second", "later")`,
 		"window1.OnMenuEvent(", `window.Emit("third", id)`,

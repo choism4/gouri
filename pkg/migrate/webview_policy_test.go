@@ -47,7 +47,7 @@ fn main(){
 			t.Fatal(change)
 		}
 		report, main := pluginApp(t, config, "", modified)
-		if strings.Contains(main, "gourirt.WithSlimSetup(") || !strings.Contains(strings.Join(report.Warnings, "\n"), "WithSetup") {
+		if strings.Contains(main, "gourirt.WithSetup(") || !strings.Contains(strings.Join(report.Warnings, "\n"), "WithSetup") {
 			t.Errorf("part of a custom decision was generated for %v: %v", change, report.Warnings)
 		}
 	}

@@ -138,7 +138,7 @@ func TestUnresolvedSetupListeners(t *testing.T) {
 		`state.listen("second",move |h|{let _=h.emit("done",h.payload());});`,
 	} {
 		r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, desktopSetupSource(start+stmt))
-		if strings.Contains(main, "gourirt.WithSlimSetup(") || !strings.Contains(strings.Join(r.Warnings, " "), "gourirt.EventsFor") {
+		if strings.Contains(main, "gourirt.WithSetup(") || !strings.Contains(strings.Join(r.Warnings, " "), "gourirt.EventsFor") {
 			t.Errorf("incomplete registration %s: %v", stmt, r.Warnings)
 		}
 	}
@@ -184,7 +184,7 @@ func TestSetupDeepLinkListener(t *testing.T) {
 		strings.Replace(register(setup), "unlisten(subscription)", "unlisten(another)", 1),
 	} {
 		r, main := pluginApp(t, setupActionsConfig, cargo, src)
-		if strings.Contains(main, "gourirt.WithSlimSetup(") || !strings.Contains(strings.Join(r.Warnings, " "), "gourirt.EventsFor") {
+		if strings.Contains(main, "gourirt.WithSetup(") || !strings.Contains(strings.Join(r.Warnings, " "), "gourirt.EventsFor") {
 			t.Errorf("partial deep link setup: %s %v", src, r.Warnings)
 		}
 	}
