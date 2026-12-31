@@ -201,7 +201,7 @@ gouri build --dir . --bundles dmg
 gouri build --dir . --hardened-runtime --dmg --notarize --notary-profile "<profile>"
 ```
 
-- **macOS:** Stripped `.app` bundle, inside-out codesigning, Hardened Runtime, optional `.dmg` and notarization, plus signed `.app.tar.gz` + `latest.json` when `bundle.createUpdaterArtifacts` is enabled.
+- **macOS:** Stripped `.app` bundle, inside-out codesigning, Hardened Runtime, optional `.dmg` and notarization (requires `--notarize`; accepts `--notary-profile` / `GOURI_NOTARY_PROFILE`, `APPLE_ID` + `APPLE_PASSWORD` + `APPLE_TEAM_ID` with `GOURI_APPLE_*` overrides and `APPLE_APP_SPECIFIC_PASSWORD` fallback, or `APPLE_API_KEY` + `APPLE_API_ISSUER` + optional `APPLE_API_KEY_PATH`), plus signed `.app.tar.gz` + `latest.json` when `bundle.createUpdaterArtifacts` is enabled.
 - **Windows:** Native GUI `.exe` with embedded icon and manifest, NSIS `-setup.exe` (requires `makensis`), and WiX `.msi`. End-user machines load Microsoft Edge `WebView2` dynamically at runtime.
 - **Linux:** Stripped ELF binary, pure-Go `.deb`, and `.AppImage` (requires `mksquashfs`). End-user machines need system `libgtk-3` and `libwebkit2gtk-4.1` at runtime.
 

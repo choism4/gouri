@@ -131,15 +131,44 @@ webview) via `e2e/parity` scenario `dpi-two-displays` (`.github/workflows/parity
   `api-to-scale-2` without transient `(512,384)`: Tauri 8/13, Gouri 7/12 in
   the repeat job; 0 findings before an unrelated clipboard flake on run 13).
 
+## Apple notarization
+
+Manual check (not part of CI):
+
+- **2026-12-31 (`v0.13.0`):** `gouri build --hardened-runtime --dmg --notarize`
+  was run against Apple's real notarization service using a Developer ID
+  certificate, hardened runtime, and a keychain profile made from an App Store
+  Connect API key. The submission was accepted, and `stapler validate` and
+  `spctl` accepted both the `.app` next to the disk image and the `.dmg`.
+- **Gap found and fixed (#394):** in `v0.13.0`, the `.app` inside the mounted
+  `.dmg` did not have a stapled ticket because the disk image was built before
+  stapling the `.app`. `gouri build` now notarizes and staples the `.app`
+  before building the `.dmg`, then signs, notarizes, and staples the `.dmg`.
+  This ordering fix is covered by fake-runner tests
+  (`TestDMGAndNotarizeCommandFlow` in `cmd/gouri/bundle_release_test.go`) and
+  has **not yet been run again against Apple**.
+- **Credential variables:** Gouri runs notarization only when `--notarize` is
+  passed (unlike Tauri, which notarizes automatically when signing is enabled
+  and credentials are set). Precedence matches Tauri after Gouri's keychain
+  profile extra:
+  1. `--notary-profile` / `GOURI_NOTARY_PROFILE`
+  2. `APPLE_ID` + `APPLE_PASSWORD` + `APPLE_TEAM_ID` (with `GOURI_APPLE_ID`,
+     `GOURI_APPLE_PASSWORD`, and `GOURI_APPLE_TEAM_ID` overrides, plus
+     `APPLE_APP_SPECIFIC_PASSWORD` as a fallback after `APPLE_PASSWORD`; if
+     Apple ID and password are set without a team ID, notarization fails)
+  3. `APPLE_API_KEY` + `APPLE_API_ISSUER` + `APPLE_API_KEY_PATH` (when
+     `APPLE_API_KEY_PATH` is unset, searches `AuthKey_<APPLE_API_KEY>.p8` in
+     `./private_keys`, `~/private_keys`, `~/.private_keys`, and
+     `~/.appstoreconnect/private_keys`, in that order)
+  Direct `APPLE_ID`/`APPLE_PASSWORD` and `APPLE_API_KEY` invocations are
+  covered by fake-runner tests (`TestNotarizeCredentialsAndPrecedence`); the
+  real Apple run above used a keychain profile.
+
 ## Not yet verified
 
 The items below have no end-to-end CI or hardware evidence today and must
 not be treated as verified:
 
-- **Real Apple notarization:** only a mocked command-flow test exists
-  (`TestDMGAndNotarizeCommandFlow` in `cmd/gouri/bundle_release_test.go`).
-  Real `xcrun notarytool submit`, `stapler`, and `spctl` checks against
-  Apple's notarization service are not verified in CI.
 - **Moving a window between two monitors with different scales (remaining
   cases):** child webviews across two displays with different scales
   (`unstable` feature, kept out of the default parity sample app so

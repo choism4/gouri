@@ -313,6 +313,7 @@ Before shipping a migrated app, run a self-audit against these non-negotiable se
 BUNDLE_OUT="$(mktemp -d)"
 gouri build --dir ./gouri-backend --out "${BUNDLE_OUT}" --json
 # For signed release distribution (Developer ID + Hardened Runtime + DMG + Apple notarization):
+# Credentials: --notary-profile / GOURI_NOTARY_PROFILE, APPLE_ID + APPLE_PASSWORD + APPLE_TEAM_ID (or GOURI_APPLE_* / APPLE_APP_SPECIFIC_PASSWORD), or APPLE_API_KEY + APPLE_API_ISSUER (+ optional APPLE_API_KEY_PATH)
 # gouri build --dir ./gouri-backend --out "${BUNDLE_OUT}" --hardened-runtime --dmg --notarize --notary-profile "<profile>" --json
 APP_BUNDLE="$(find "${BUNDLE_OUT}" -maxdepth 1 -name '*.app' | head -n 1)"
 test -d "${APP_BUNDLE}/Contents/MacOS"
