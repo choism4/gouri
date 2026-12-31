@@ -849,3 +849,25 @@ func BenchmarkSchemeReply(b *testing.B) {
 		b.Fatal(received)
 	}
 }
+
+// The messages of a page whose content policy blocks every request.
+func BenchmarkBlockedMessage(b *testing.B) {
+	p, v := protocolFixture(b)
+	send := p.MessageHandler()
+	messages := make([]http.Request[string], 1<<14)
+	for i := range messages {
+		r, err := http.BuildRequest(http.NewRequestBuilder().Extension(CommittedSender{Label: "main", URL: "tauri://localhost/", MainFrame: true}).URI("tauri://localhost/"), fmt.Sprintf(
+			`{"__TAURI_DOCUMENT__":%q,"cmd":"x","callback":%d,"error":2,"payload":{},"options":{"customProtocolIpcBlocked":true},"__TAURI_INVOKE_KEY__":%q}`, testDocument, i, p.InvokeKey))
+		if err != nil {
+			b.Fatal(err)
+		}
+		messages[i] = r
+	}
+	b.ReportAllocs()
+	for i := 0; b.Loop(); i++ {
+		send("main", messages[i%len(messages)])
+	}
+	if v.calls != b.N {
+		b.Fatal(v.calls)
+	}
+}
