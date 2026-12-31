@@ -140,13 +140,17 @@ type App struct {
 	quitEarly     bool     // Quit came before the application was built
 	schemes       []string // of tauri.Context
 	quits         int      // requests of Quit that the loop has not answered
+	exiting       bool     // RunEventExit was delivered; shutdown cannot be prevented
 	turned        bool     // the loop has the application now, and Close of it does nothing
 	gone          bool     // a window went while the loop turned
 	restart       bool     // the last event came with a restart
 	restartErr    error
-	watchdog      error // the smoke test ran out of time
-	configuredErr error // failure creating configured windows in setup
-	cause         error // why the application ended before Run
+	watchdog      error       // the smoke test ran out of time
+	smokeTimer    *time.Timer // stopped when Run returns
+	smokeDeadline time.Time   // next watchdog deadline; moved on by each accepted ExitRequested
+	smokeWarned   bool        // smoke_test_shutdown_pending was already logged
+	configuredErr error       // failure creating configured windows in setup
+	cause         error       // why the application ended before Run
 	tasks         []*task
 	waiting       bool // the log says that work waits for Run
 	windows       []*NativeWindow
@@ -617,7 +621,13 @@ func (a *App) Run() (err error) {
 	}
 
 	if a.opts.Settings.SmokeTest {
-		defer a.watch().Stop()
+		timer := a.watch()
+		defer func() {
+			a.mu.Lock()
+			a.smokeTimer = nil
+			timer.Stop()
+			a.mu.Unlock()
+		}()
 	}
 	a.mu.Lock()
 	native := a.native
@@ -676,19 +686,58 @@ func (a *App) setupFailed() error {
 	return fmt.Errorf("runtime: set up the application: %w", native.SetupError())
 }
 
-func (a *App) watch() *time.Timer {
-	timeout := a.opts.SmokeTimeout
-	if timeout <= 0 {
-		timeout = 10 * time.Second
+func (a *App) smokeTimeout() time.Duration {
+	if a.opts.SmokeTimeout > 0 {
+		return a.opts.SmokeTimeout
 	}
+	return 10 * time.Second
+}
+
+func (a *App) watch() *time.Timer {
+	timeout := a.smokeTimeout()
 	a.opts.Logger.Info("smoke_test_started", "timeout", timeout.String())
-	return time.AfterFunc(timeout, func() {
-		a.opts.Logger.Error("smoke_test_timeout", "timeout", timeout.String(), "error", "smoke test timed out before Quit()")
+	a.mu.Lock()
+	a.smokeWarned = false
+	a.smokeDeadline = time.Now().Add(timeout)
+	timer := time.AfterFunc(timeout, func() {
 		a.mu.Lock()
+		if rem := time.Until(a.smokeDeadline); rem > 0 {
+			if a.smokeTimer != nil {
+				a.smokeTimer.Reset(rem)
+			}
+			a.mu.Unlock()
+			return
+		}
+		switch {
+		case a.exiting || a.phase >= stopping:
+			first := !a.smokeWarned
+			a.smokeWarned = true
+			a.mu.Unlock()
+			if first {
+				a.opts.Logger.Warn("smoke_test_shutdown_pending", "timeout", timeout.String(), "detail", "Quit() was accepted; shutdown is still running")
+			}
+			return
+		case a.quits > 0:
+			first := !a.smokeWarned
+			a.smokeWarned = true
+			a.smokeDeadline = time.Now().Add(timeout)
+			if a.smokeTimer != nil {
+				a.smokeTimer.Reset(timeout)
+			}
+			a.mu.Unlock()
+			if first {
+				a.opts.Logger.Warn("smoke_test_shutdown_pending", "timeout", timeout.String(), "detail", "Quit() was called; waiting for shutdown")
+			}
+			return
+		}
 		a.watchdog = fmt.Errorf("smoke test timed out after %s", timeout)
 		a.mu.Unlock()
+		a.opts.Logger.Error("smoke_test_timeout", "timeout", timeout.String(), "error", "smoke test timed out before Quit()")
 		a.Quit()
 	})
+	a.smokeTimer = timer
+	a.mu.Unlock()
+	return timer
 }
 
 // AppIdentifier returns the configured application identifier, or "".
@@ -845,6 +894,11 @@ func (a *App) RegisterPortPlugin(p *tauri.Plugin) error {
 
 // event gets the events of the loop, after the plugins did.
 func (a *App) event(app *tauri.AppHandle, e tauri.RunEvent) {
+	if _, ok := e.Runtime.(tauriruntime.RunEventExit); ok {
+		a.mu.Lock()
+		a.exiting = true
+		a.mu.Unlock()
+	}
 	a.mu.Lock()
 	observe := a.opts.OnRunEvent
 	a.mu.Unlock()
@@ -868,6 +922,11 @@ func (a *App) event(app *tauri.AppHandle, e tauri.RunEvent) {
 		quitting, gone := a.quits > 0, a.gone
 		if quitting && v.Code != nil && *v.Code != tauri.RestartExitCode {
 			a.quits--
+		}
+		if quitting && a.smokeTimer != nil {
+			timeout := a.smokeTimeout()
+			a.smokeDeadline = time.Now().Add(timeout)
+			a.smokeTimer.Reset(timeout)
 		}
 		a.mu.Unlock()
 		switch {

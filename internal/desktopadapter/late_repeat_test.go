@@ -47,8 +47,9 @@ func newLatePage(t *testing.T) *latePage {
 		t.Fatal(err)
 	}
 	authority.AllowCommand("save", acl.LocalContext())
+	authority.AllowCommand("dialog", acl.LocalContext())
 	c := &tauri.Context{Config: app.Config, PackageInfo: app.Package, Authority: authority}
-	policy := &ipc.IPCPolicy{Rules: []ipc.CapabilityRule{{Local: true, Windows: []string{"main"}, AllowedCommands: []string{"save"}}}}
+	policy := &ipc.IPCPolicy{Rules: []ipc.CapabilityRule{{Local: true, Windows: []string{"main"}, AllowedCommands: []string{"save", "dialog"}}}}
 	// The page is the application's own because something answers for its scheme.
 	b, err := d.Schemes{Handlers: map[string]d.SchemeHandler{"gouri": func(context.Context, string, string, map[string]string, []byte) (int, map[string]string, []byte) {
 		return 404, nil, nil
@@ -146,10 +147,10 @@ func (p *latePage) call(options string, lost func()) string {
 			case <-time.After(10 * time.Second):
 				p.t.Fatal("no answer to", sent.URL)
 			}
-			answer := map[string]any{"status": res.Status.Uint16(), "body": string(res.Body)}
+			answer := map[string]any{"url": sent.URL, "status": res.Status.Uint16(), "body": string(res.Body)}
 			if strings.Contains(sent.URL, "/__ipc__/") && lost != nil {
 				lost()
-				answer = map[string]any{"lost": true}
+				answer = map[string]any{"url": sent.URL, "lost": true}
 			} else {
 				headers := map[string]string{}
 				for _, h := range res.Headers.Iter() {
@@ -167,10 +168,14 @@ func (p *latePage) call(options string, lost func()) string {
 
 const latePageProgram = `
 const vm = require('node:vm')
-const [code, href, options] = process.argv.slice(1)
+const [code, href, options, first] = process.argv.slice(1)
 const say = value => process.stdout.write(JSON.stringify(value) + '\n')
 const handler = { postMessage: body => say({ body }) }
-const answers = require('node:readline').createInterface({ input: process.stdin })[Symbol.asyncIterator]()
+const waiting = new Map()
+require('node:readline').createInterface({ input: process.stdin }).on('line', line => {
+ const a = JSON.parse(line)
+ waiting.get(a.url)(a)
+})
 let callback = 0
 const callbacks = new Map()
 const register = f => { callbacks.set(++callback, f); return callback }
@@ -184,8 +189,9 @@ const context = {
  location: { href, protocol: 'gouri:', host: 'localhost', hostname: 'localhost', port: '', origin: 'gouri://localhost', pathname: '/page' }, URL, crypto, Headers, PageTransitionEvent: class { get persisted() { return false } }, console: { warn() {} }, addEventListener() {},
  webkit: { messageHandlers: { ipc: handler } }, ipc: handler, atob, Uint8Array, ArrayBuffer, Error, Object,
  fetch: async (url, init) => {
+  const answer = new Promise(resolve => waiting.set(url, resolve))
   say({ url, body: init.body, headers: { ...init.headers } })
-  const a = JSON.parse((await answers.next()).value)
+  const a = await answer
   if (a.lost) throw new TypeError('Load failed')
   return new Response(a.body, { status: a.status, headers: a.headers })
  },
@@ -193,6 +199,7 @@ const context = {
 }
 context.window = context.self = context.top = context
 vm.runInNewContext(code, context)
+if (first) context.__GOURI_INVOKE__(first).catch(() => {})
 context.__GOURI_INVOKE__('save', { a: 1 }, options ? JSON.parse(options) : undefined)
  .then(v => 'ok ' + JSON.stringify(v), e => 'error ' + e.message)
  .then(result => { say({ result }); process.exit() })
