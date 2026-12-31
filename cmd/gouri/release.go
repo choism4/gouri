@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/choism4/gouri/pkg/core"
 )
@@ -368,10 +369,7 @@ func createDMG(bundlePath, dmgPath, volumeName string, runner releaseCommandRunn
 		"-format", "UDZO",
 		dmgPath,
 	}
-	if out, err := runner("hdiutil", args...); err != nil {
-		return formatReleaseCmdErr("hdiutil create", err, out)
-	}
-	return nil
+	return createDMGImage(dmgPath, args, runner, time.Sleep)
 }
 
 func notarySubmitArgs(artifactPath string, nCfg notarizeConfig) ([]string, error) {

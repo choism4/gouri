@@ -785,3 +785,152 @@ func TestDMGDetachBusyMatchesSymlinkedImagePath(t *testing.T) {
 		t.Error("expected diskutil eject after matching symlinked image path")
 	}
 }
+
+func TestDMGCreateRetriesBusyOnce(t *testing.T) {
+	t.Setenv("CI", "true")
+	t.Setenv("TAURI_BUNDLER_DMG_IGNORE_CI", "")
+	dir := t.TempDir()
+	bundle := filepath.Join(dir, "Demo.app")
+	writeTestFile(t, filepath.Join(bundle, "Contents", "MacOS", "Demo"), "bin")
+	output := filepath.Join(dir, "Demo.dmg")
+	stopAfterCreate := errors.New("stop after create")
+	createCalls := 0
+	run := func(name string, args ...string) ([]byte, error) {
+		if name != "hdiutil" {
+			t.Fatalf("unexpected command: %s %v", name, args)
+		}
+		switch args[0] {
+		case "create":
+			createCalls++
+			if createCalls == 1 {
+				return []byte("hdiutil: create failed - Resource busy"), exitCodeError{code: 1, err: errors.New("exit status 1")}
+			}
+			return nil, nil
+		case "attach":
+			// Stop before touching /Volumes.
+			return nil, stopAfterCreate
+		default:
+			t.Fatalf("unexpected hdiutil subcommand: %v", args)
+			return nil, nil
+		}
+	}
+	err := createTauriDMG(dir, bundle, output, "", core.Config{ProductName: "Demo"}, run)
+	if !errors.Is(err, stopAfterCreate) || createCalls != 2 {
+		t.Fatalf("createCalls=%d, err=%v; want 2 create calls reaching attach", createCalls, err)
+	}
+}
+
+func TestCreateDMGRetriesBusyOnce(t *testing.T) {
+	dir := t.TempDir()
+	bundle := filepath.Join(dir, "Demo.app")
+	writeTestFile(t, filepath.Join(bundle, "Contents", "MacOS", "Demo"), "bin")
+	dmgPath := filepath.Join(dir, "Demo.dmg")
+	calls := 0
+	run := func(name string, args ...string) ([]byte, error) {
+		if name != "hdiutil" {
+			t.Fatalf("unexpected command: %s %v", name, args)
+		}
+		if !slices.Contains(args, "-ov") {
+			t.Errorf("missing -ov in createDMG args: %v", args)
+		}
+		calls++
+		if calls == 1 {
+			return []byte("hdiutil: create failed - Resource busy"), exitCodeError{code: 1, err: errors.New("exit status 1")}
+		}
+		return nil, nil
+	}
+	if err := createDMG(bundle, dmgPath, "Demo", run); err != nil {
+		t.Fatalf("createDMG() error: %v", err)
+	}
+	if calls != 2 {
+		t.Fatalf("calls=%d, want 2", calls)
+	}
+}
+
+func TestDMGCreateBusyExhausted(t *testing.T) {
+	dir := t.TempDir()
+	raw := filepath.Join(dir, "writable.dmg")
+	args := []string{"create", "-volname", "Demo", "-fs", "HFS+", "-srcfolder", filepath.Join(dir, "src"), "-format", "UDRW", raw}
+	var waits []time.Duration
+	calls := 0
+	run := func(name string, args ...string) ([]byte, error) {
+		calls++
+		return []byte("hdiutil: create failed - Resource busy"), exitCodeError{code: 1, err: errors.New("exit status 1")}
+	}
+	err := createDMGImage(raw, args, run, func(d time.Duration) {
+		waits = append(waits, d)
+	})
+	if err == nil {
+		t.Fatal("expected error when create stays busy")
+	}
+	if !slices.Equal(waits, dmgBusyWaits) || totalWait(waits) != 30*time.Second {
+		t.Errorf("waits=%v (total %s), want %v (30s)", waits, totalWait(waits), dmgBusyWaits)
+	}
+	if calls != 1+len(dmgBusyWaits) {
+		t.Errorf("calls=%d, want %d", calls, 1+len(dmgBusyWaits))
+	}
+	msg := err.Error()
+	for _, want := range []string{"Resource busy", "tried:", "attempt 1", "attempt 8"} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("error missing %q: %s", want, msg)
+		}
+	}
+}
+
+func TestDMGCreateNonBusyFailsImmediately(t *testing.T) {
+	dir := t.TempDir()
+	raw := filepath.Join(dir, "writable.dmg")
+	args := []string{"create", "-volname", "Demo", "-fs", "HFS+", "-srcfolder", filepath.Join(dir, "src"), "-format", "UDRW", raw}
+	for _, tc := range []struct {
+		name string
+		code int
+		out  string
+	}{
+		{"other-error-exit-1", 1, "hdiutil: create failed - No space left on device"},
+		{"exit-16-without-busy-message", 16, "hdiutil: create failed - Permission denied"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := 0
+			run := func(name string, args ...string) ([]byte, error) {
+				calls++
+				return []byte(tc.out), exitCodeError{code: tc.code, err: errors.New("exit")}
+			}
+			err := createDMGImage(raw, args, run, func(d time.Duration) {
+				t.Fatalf("unexpected wait of %s", d)
+			})
+			if err == nil || calls != 1 || !strings.Contains(err.Error(), tc.out) {
+				t.Fatalf("calls=%d, err=%v; want 1 call with %q", calls, err, tc.out)
+			}
+			if strings.Contains(err.Error(), "tried:") {
+				t.Errorf("unexpected retry summary on immediate failure: %v", err)
+			}
+		})
+	}
+}
+
+func TestDMGCreateRemovesPartialFile(t *testing.T) {
+	dir := t.TempDir()
+	raw := filepath.Join(dir, "writable.dmg")
+	args := []string{"create", "-volname", "Demo", "-fs", "HFS+", "-srcfolder", filepath.Join(dir, "src"), "-format", "UDRW", raw}
+	keep := filepath.Join(dir, "keep.txt")
+	writeTestFile(t, keep, "untouched")
+	calls := 0
+	run := func(name string, args ...string) ([]byte, error) {
+		calls++
+		if calls == 1 {
+			writeTestFile(t, raw, "partial")
+			return []byte("hdiutil: create failed - Resource busy"), exitCodeError{code: 1, err: errors.New("exit status 1")}
+		}
+		if _, err := os.Stat(raw); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("partial output %s still exists before retry: %v", raw, err)
+		}
+		return nil, nil
+	}
+	err := createDMGImage(raw, args, run, func(time.Duration) {})
+	if err != nil || calls != 2 {
+		t.Fatalf("calls=%d, err=%v; want 2 calls with nil error", calls, err)
+	}
+	if data, err := os.ReadFile(keep); err != nil || string(data) != "untouched" {
+		t.Errorf("sibling file modified: data=%q err=%v", data, err)
+	}
+}
