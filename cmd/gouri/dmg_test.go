@@ -785,3 +785,37 @@ func TestDMGDetachBusyMatchesSymlinkedImagePath(t *testing.T) {
 		t.Error("expected diskutil eject after matching symlinked image path")
 	}
 }
+
+func TestDMGCreateRetriesBusyOnce(t *testing.T) {
+	t.Setenv("CI", "true")
+	t.Setenv("TAURI_BUNDLER_DMG_IGNORE_CI", "")
+	dir := t.TempDir()
+	bundle := filepath.Join(dir, "Demo.app")
+	writeTestFile(t, filepath.Join(bundle, "Contents", "MacOS", "Demo"), "bin")
+	output := filepath.Join(dir, "Demo.dmg")
+	stopAfterCreate := errors.New("stop after create")
+	createCalls := 0
+	run := func(name string, args ...string) ([]byte, error) {
+		if name != "hdiutil" {
+			t.Fatalf("unexpected command: %s %v", name, args)
+		}
+		switch args[0] {
+		case "create":
+			createCalls++
+			if createCalls == 1 {
+				return []byte("hdiutil: create failed - Resource busy"), exitCodeError{code: 1, err: errors.New("exit status 1")}
+			}
+			return nil, nil
+		case "attach":
+			// Stop before touching /Volumes.
+			return nil, stopAfterCreate
+		default:
+			t.Fatalf("unexpected hdiutil subcommand: %v", args)
+			return nil, nil
+		}
+	}
+	err := createTauriDMG(dir, bundle, output, "", core.Config{ProductName: "Demo"}, run)
+	if !errors.Is(err, stopAfterCreate) || createCalls != 2 {
+		t.Fatalf("createCalls=%d, err=%v; want 2 create calls reaching attach", createCalls, err)
+	}
+}
