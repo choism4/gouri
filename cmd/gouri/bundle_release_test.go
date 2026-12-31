@@ -1,6 +1,8 @@
 package main
 
 import (
+	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -281,7 +283,10 @@ func TestDMGAndNotarizeCommandFlow(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(bundlePath, "Contents", "MacOS", "Demo"), []byte("bin"), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	binaryPath := filepath.Join(bundlePath, "Contents", "MacOS", "Demo")
 	dmgPath := filepath.Join(root, "Demo.dmg")
+	const identity = "Developer ID Application: Example Corp (TEAM123)"
+	const ticketMarker = "STAPLED-TICKET-DATA"
 
 	var recorded []string
 	mockRunner := func(name string, args ...string) ([]byte, error) {
@@ -296,35 +301,623 @@ func TestDMGAndNotarizeCommandFlow(t *testing.T) {
 		t.Fatalf("unexpected hdiutil command: %v", recorded)
 	}
 
+	cfg := core.Config{
+		ProductName: "Demo",
+		Identifier:  "com.example.demo",
+		Version:     "1.0.0",
+	}
+	alwaysHas := func(string) bool { return true }
+
 	// Ad-hoc identity must be rejected for notarization.
-	if err := notarizeMacOSArtifact(bundlePath, dmgPath, macOSSignConfig{Identity: "-"}, notarizeConfig{Profile: "my-profile"}, mockRunner); err == nil {
+	if _, _, _, err := runMacOSPackageAndNotarize(
+		root, root, bundlePath, binaryPath, "", cfg,
+		macOSBuildFlags{dmg: true, notarize: true},
+		macOSSignConfig{Identity: "-"},
+		notarizeConfig{Profile: "my-profile"},
+		false, alwaysHas, mockRunner,
+	); err == nil {
 		t.Fatal("expected notarization with ad-hoc identity to fail")
 	}
 
-	// Valid Developer ID + keychain profile runs codesign dmg -> notarytool submit -> stapler app -> stapler dmg -> spctl.
-	recorded = nil
-	signCfg := macOSSignConfig{Identity: "Developer ID Application: Example Corp (TEAM123)", HardenedRuntime: true}
-	if err := notarizeMacOSArtifact(bundlePath, dmgPath, signCfg, notarizeConfig{Profile: "gouri-notary"}, mockRunner); err != nil {
-		t.Fatalf("notarizeMacOSArtifact() error: %v", err)
+	// Full --dmg --notarize order:
+	// sign app -> verify app -> ditto zip -> sign zip -> submit zip -> staple app
+	// -> create DMG (containing stapled app) -> sign DMG -> submit DMG -> staple DMG -> spctl app.
+	t.Run("dmg and notarize order with stapled app in dmg", func(t *testing.T) {
+		caseRoot := t.TempDir()
+		caseBundle := filepath.Join(caseRoot, "Demo.app")
+		caseBin := filepath.Join(caseBundle, "Contents", "MacOS", "Demo")
+		if err := os.MkdirAll(filepath.Dir(caseBin), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(caseBin, []byte("bin"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		ticketFile := filepath.Join(caseBundle, "Contents", "CodeResources")
+		var cmds [][]string
+		var stagedTicket string
+		var sawCreate bool
+		runner := func(name string, args ...string) ([]byte, error) {
+			cmds = append(cmds, append([]string{name}, args...))
+			// Simulate stapler attaching the ticket to the .app bundle.
+			if name == "xcrun" && len(args) >= 3 && args[0] == "stapler" && args[1] == "staple" && args[2] == caseBundle {
+				if err := os.WriteFile(ticketFile, []byte(ticketMarker), 0o644); err != nil {
+					return nil, err
+				}
+			}
+			// Inspect the staged .app copied into the DMG source folder.
+			if name == "hdiutil" && len(args) > 0 && args[0] == "create" {
+				sawCreate = true
+				for i := 0; i < len(args)-1; i++ {
+					if args[i] == "-srcfolder" {
+						data, err := os.ReadFile(filepath.Join(args[i+1], "Demo.app", "Contents", "CodeResources"))
+						if err == nil {
+							stagedTicket = string(data)
+						}
+					}
+				}
+			}
+			return []byte("ok"), nil
+		}
+		signCfg := macOSSignConfig{Identity: identity, HardenedRuntime: true, Explicit: true}
+		signed, gotDMG, notarized, err := runMacOSPackageAndNotarize(
+			caseRoot, caseRoot, caseBundle, caseBin, "", cfg,
+			macOSBuildFlags{dmg: true, notarize: true},
+			signCfg,
+			notarizeConfig{Profile: "gouri-notary"},
+			false, alwaysHas, runner,
+		)
+		if err != nil {
+			t.Fatalf("runMacOSPackageAndNotarize() error: %v", err)
+		}
+		if !signed || !notarized || gotDMG != filepath.Join(caseRoot, "Demo.dmg") {
+			t.Fatalf("unexpected result: signed=%v notarized=%v dmg=%q", signed, notarized, gotDMG)
+		}
+		if !sawCreate {
+			t.Fatal("expected hdiutil create to be invoked")
+		}
+		if stagedTicket != ticketMarker {
+			t.Fatalf("app staged inside DMG was not stapled: got %q, want %q", stagedTicket, ticketMarker)
+		}
+
+		// Expect 11 commands in exact order.
+		want := []string{
+			"codesign --force --sign " + identity + " --options runtime --timestamp " + caseBundle,
+			"codesign --verify --deep --strict " + caseBundle,
+			"ditto -c -k --keepParent --sequesterRsrc " + caseBundle + " <zip>",
+			"codesign --force --sign " + identity + " <zip>",
+			"xcrun notarytool submit <zip> --keychain-profile gouri-notary --wait",
+			"xcrun stapler staple " + caseBundle,
+			"hdiutil create <dmg>",
+			"codesign --force --sign " + identity + " --timestamp " + gotDMG,
+			"xcrun notarytool submit " + gotDMG + " --keychain-profile gouri-notary --wait",
+			"xcrun stapler staple " + gotDMG,
+			"spctl --assess --type execute -vv " + caseBundle,
+		}
+		var got []string
+		for _, c := range cmds {
+			line := strings.Join(c, " ")
+			if c[0] == "hdiutil" && len(c) > 1 && c[1] == "create" {
+				got = append(got, "hdiutil create <dmg>")
+				continue
+			}
+			for _, part := range c {
+				if strings.HasSuffix(part, ".zip") && strings.Contains(part, ".gouri-notary-") {
+					line = strings.ReplaceAll(line, part, "<zip>")
+				}
+			}
+			got = append(got, line)
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("command order mismatch:\n got: %s\nwant: %s", strings.Join(got, "\n      "), strings.Join(want, "\n      "))
+		}
+	})
+
+	// Tauri DMG path also copies the stapled app.
+	t.Run("tauri dmg receives stapled app", func(t *testing.T) {
+		t.Setenv("CI", "true")
+		t.Setenv("TAURI_BUNDLER_DMG_IGNORE_CI", "")
+		caseRoot := t.TempDir()
+		caseBundle := filepath.Join(caseRoot, "Demo.app")
+		caseBin := filepath.Join(caseBundle, "Contents", "MacOS", "Demo")
+		if err := os.MkdirAll(filepath.Dir(caseBin), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(caseBin, []byte("bin"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		tauriCfg := cfg
+		tauriCfg.App.TauriWindowDefaults = true
+		stopAtAttach := errors.New("stop at attach")
+		var stagedTicket string
+		var stepOrder []string
+		runner := func(name string, args ...string) ([]byte, error) {
+			if name == "xcrun" && len(args) >= 3 && args[0] == "stapler" && args[1] == "staple" && args[2] == caseBundle {
+				stepOrder = append(stepOrder, "staple-app")
+				if err := os.WriteFile(filepath.Join(caseBundle, "Contents", "CodeResources"), []byte(ticketMarker), 0o644); err != nil {
+					return nil, err
+				}
+			}
+			if name == "hdiutil" && len(args) > 0 && args[0] == "create" {
+				stepOrder = append(stepOrder, "hdiutil-create")
+				for i := 0; i < len(args)-1; i++ {
+					if args[i] == "-srcfolder" {
+						data, err := os.ReadFile(filepath.Join(args[i+1], "Demo.app", "Contents", "CodeResources"))
+						if err == nil {
+							stagedTicket = string(data)
+						}
+					}
+				}
+			}
+			if name == "hdiutil" && len(args) > 0 && args[0] == "attach" {
+				return nil, stopAtAttach
+			}
+			return []byte("ok"), nil
+		}
+		signCfg := macOSSignConfig{Identity: identity, HardenedRuntime: true, Explicit: true}
+		_, _, _, err := runMacOSPackageAndNotarize(
+			caseRoot, caseRoot, caseBundle, caseBin, "", tauriCfg,
+			macOSBuildFlags{dmg: true, notarize: true},
+			signCfg,
+			notarizeConfig{Profile: "gouri-notary"},
+			false, alwaysHas, runner,
+		)
+		if !errors.Is(err, stopAtAttach) {
+			t.Fatalf("expected stopAtAttach, got %v", err)
+		}
+		if !reflect.DeepEqual(stepOrder, []string{"staple-app", "hdiutil-create"}) {
+			t.Fatalf("stepOrder = %v, want [staple-app hdiutil-create]", stepOrder)
+		}
+		if stagedTicket != ticketMarker {
+			t.Fatalf("app staged inside Tauri DMG was not stapled: got %q, want %q", stagedTicket, ticketMarker)
+		}
+	})
+
+	// --notarize without --dmg submits zip, staples app, verifies with spctl.
+	t.Run("notarize without dmg", func(t *testing.T) {
+		caseRoot := t.TempDir()
+		caseBundle := filepath.Join(caseRoot, "Demo.app")
+		caseBin := filepath.Join(caseBundle, "Contents", "MacOS", "Demo")
+		if err := os.MkdirAll(filepath.Dir(caseBin), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(caseBin, []byte("bin"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		runner := func(name string, args ...string) ([]byte, error) {
+			line := name + " " + strings.Join(args, " ")
+			for _, part := range args {
+				if strings.HasSuffix(part, ".zip") && strings.Contains(part, ".gouri-notary-") {
+					line = strings.ReplaceAll(line, part, "<zip>")
+				}
+			}
+			got = append(got, line)
+			return []byte("ok"), nil
+		}
+		signCfg := macOSSignConfig{Identity: identity, HardenedRuntime: true, Explicit: true}
+		signed, gotDMG, notarized, err := runMacOSPackageAndNotarize(
+			caseRoot, caseRoot, caseBundle, caseBin, "", cfg,
+			macOSBuildFlags{notarize: true},
+			signCfg,
+			notarizeConfig{Profile: "gouri-notary"},
+			false, alwaysHas, runner,
+		)
+		if err != nil {
+			t.Fatalf("runMacOSPackageAndNotarize() error: %v", err)
+		}
+		if !signed || !notarized || gotDMG != "" {
+			t.Fatalf("unexpected result: signed=%v notarized=%v dmg=%q", signed, notarized, gotDMG)
+		}
+		want := []string{
+			"codesign --force --sign " + identity + " --options runtime --timestamp " + caseBundle,
+			"codesign --verify --deep --strict " + caseBundle,
+			"ditto -c -k --keepParent --sequesterRsrc " + caseBundle + " <zip>",
+			"codesign --force --sign " + identity + " <zip>",
+			"xcrun notarytool submit <zip> --keychain-profile gouri-notary --wait",
+			"xcrun stapler staple " + caseBundle,
+			"spctl --assess --type execute -vv " + caseBundle,
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("command order mismatch:\n got: %s\nwant: %s", strings.Join(got, "\n      "), strings.Join(want, "\n      "))
+		}
+	})
+
+	// --dmg without --notarize: signs DMG for Developer ID, skips DMG signing for ad-hoc (Tauri #12288).
+	t.Run("dmg without notarize signing", func(t *testing.T) {
+		for _, tc := range []struct {
+			name     string
+			identity string
+			wantSign bool
+		}{
+			{"developer id", identity, true},
+			{"ad hoc", "-", false},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				caseRoot := t.TempDir()
+				caseBundle := filepath.Join(caseRoot, "Demo.app")
+				caseBin := filepath.Join(caseBundle, "Contents", "MacOS", "Demo")
+				if err := os.MkdirAll(filepath.Dir(caseBin), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(caseBin, []byte("bin"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				var signedDMG bool
+				runner := func(name string, args ...string) ([]byte, error) {
+					if name == "codesign" && len(args) > 0 && strings.HasSuffix(args[len(args)-1], ".dmg") {
+						signedDMG = true
+					}
+					return []byte("ok"), nil
+				}
+				signCfg := macOSSignConfig{Identity: tc.identity, Explicit: tc.identity != "-"}
+				if _, _, _, err := runMacOSPackageAndNotarize(
+					caseRoot, caseRoot, caseBundle, caseBin, "", cfg,
+					macOSBuildFlags{dmg: true},
+					signCfg,
+					notarizeConfig{},
+					false, alwaysHas, runner,
+				); err != nil {
+					t.Fatalf("runMacOSPackageAndNotarize() error: %v", err)
+				}
+				if signedDMG != tc.wantSign {
+					t.Fatalf("signedDMG = %v, want %v", signedDMG, tc.wantSign)
+				}
+			})
+		}
+	})
+}
+
+func clearNotarizeEnv(t *testing.T) {
+	t.Helper()
+	for _, k := range []string{
+		"GOURI_NOTARY_PROFILE",
+		"GOURI_APPLE_ID",
+		"GOURI_APPLE_TEAM_ID",
+		"GOURI_APPLE_PASSWORD",
+		"APPLE_ID",
+		"APPLE_TEAM_ID",
+		"APPLE_PASSWORD",
+		"APPLE_APP_SPECIFIC_PASSWORD",
+		"APPLE_API_KEY",
+		"APPLE_API_ISSUER",
+		"APPLE_API_KEY_PATH",
+	} {
+		t.Setenv(k, "")
 	}
-	if len(recorded) != 5 {
-		t.Fatalf("expected 5 notarization commands, got %d: %v", len(recorded), recorded)
+}
+
+func TestNotarizeCredentialsAndPrecedence(t *testing.T) {
+	writeKeyFile := func(t *testing.T, dir, keyID string) string {
+		t.Helper()
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		p := filepath.Join(dir, "AuthKey_"+keyID+".p8")
+		if err := os.WriteFile(p, []byte("FAKE_KEY_CONTENT"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
 	}
-	if !strings.HasPrefix(recorded[0], "codesign --force --sign Developer ID Application: Example Corp (TEAM123) --timestamp "+dmgPath) {
-		t.Fatalf("unexpected dmg sign cmd: %s", recorded[0])
+
+	t.Run("each credential form", func(t *testing.T) {
+		cases := []struct {
+			name        string
+			flagProfile string
+			env         map[string]string
+			wantArgs    []string
+		}{
+			{
+				name:        "flag profile",
+				flagProfile: "flag-prof",
+				wantArgs:    []string{"notarytool", "submit", "/a.zip", "--keychain-profile", "flag-prof", "--wait"},
+			},
+			{
+				name:     "env profile",
+				env:      map[string]string{"GOURI_NOTARY_PROFILE": "env-prof"},
+				wantArgs: []string{"notarytool", "submit", "/a.zip", "--keychain-profile", "env-prof", "--wait"},
+			},
+			{
+				name: "tauri apple id with APPLE_PASSWORD",
+				env: map[string]string{
+					"APPLE_ID":       "user@example.invalid",
+					"APPLE_PASSWORD": "pw-value",
+					"APPLE_TEAM_ID":  "TEAMID0001",
+				},
+				wantArgs: []string{"notarytool", "submit", "/a.zip", "--apple-id", "user@example.invalid", "--team-id", "TEAMID0001", "--password", "pw-value", "--wait"},
+			},
+			{
+				name: "legacy APPLE_APP_SPECIFIC_PASSWORD",
+				env: map[string]string{
+					"APPLE_ID":                    "user@example.invalid",
+					"APPLE_APP_SPECIFIC_PASSWORD": "legacy-pw-value",
+					"APPLE_TEAM_ID":               "TEAMID0001",
+				},
+				wantArgs: []string{"notarytool", "submit", "/a.zip", "--apple-id", "user@example.invalid", "--team-id", "TEAMID0001", "--password", "legacy-pw-value", "--wait"},
+			},
+			{
+				name: "gouri prefixed apple id",
+				env: map[string]string{
+					"GOURI_APPLE_ID":       "gouri@example.invalid",
+					"GOURI_APPLE_PASSWORD": "gouri-pw-value",
+					"GOURI_APPLE_TEAM_ID":  "TEAMID0002",
+				},
+				wantArgs: []string{"notarytool", "submit", "/a.zip", "--apple-id", "gouri@example.invalid", "--team-id", "TEAMID0002", "--password", "gouri-pw-value", "--wait"},
+			},
+			{
+				name: "api key with explicit path",
+				env: map[string]string{
+					"APPLE_API_KEY":      "KEYID00001",
+					"APPLE_API_ISSUER":   "00000000-0000-0000-0000-000000000001",
+					"APPLE_API_KEY_PATH": "/custom/AuthKey.p8",
+				},
+				wantArgs: []string{"notarytool", "submit", "/a.zip", "--key-id", "KEYID00001", "--key", "/custom/AuthKey.p8", "--issuer", "00000000-0000-0000-0000-000000000001", "--wait"},
+			},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				clearNotarizeEnv(t)
+				for k, v := range tc.env {
+					t.Setenv(k, v)
+				}
+				nCfg := resolveNotarizeConfig(tc.flagProfile)
+				got, err := notarySubmitArgs("/a.zip", nCfg)
+				if err != nil {
+					t.Fatalf("notarySubmitArgs() error: %v", err)
+				}
+				if !reflect.DeepEqual(got, tc.wantArgs) {
+					t.Fatalf("args = %v, want %v", got, tc.wantArgs)
+				}
+			})
+		}
+	})
+
+	t.Run("api key search paths and order", func(t *testing.T) {
+		const keyID = "SRCHKEY01"
+		const issuer = "00000000-0000-0000-0000-000000000002"
+		work := t.TempDir()
+		home := t.TempDir()
+		t.Chdir(work)
+		t.Setenv("HOME", home)
+		clearNotarizeEnv(t)
+		t.Setenv("APPLE_API_KEY", keyID)
+		t.Setenv("APPLE_API_ISSUER", issuer)
+
+		// Ordered lowest priority to highest priority so each new file must win.
+		d4 := filepath.Join(home, ".appstoreconnect", "private_keys")
+		d3 := filepath.Join(home, ".private_keys")
+		d2 := filepath.Join(home, "private_keys")
+		d1 := filepath.Join(work, "private_keys")
+
+		steps := []struct {
+			name string
+			dir  string
+			want string
+		}{
+			{"appstoreconnect private_keys", d4, filepath.Join(d4, "AuthKey_"+keyID+".p8")},
+			{"home dot private_keys", d3, filepath.Join(d3, "AuthKey_"+keyID+".p8")},
+			{"home private_keys", d2, filepath.Join(d2, "AuthKey_"+keyID+".p8")},
+			{"cwd private_keys", d1, filepath.Join("private_keys", "AuthKey_"+keyID+".p8")},
+		}
+		for _, step := range steps {
+			t.Run(step.name, func(t *testing.T) {
+				writeKeyFile(t, step.dir, keyID)
+				nCfg := resolveNotarizeConfig("")
+				got, err := notarySubmitArgs("/a.zip", nCfg)
+				if err != nil {
+					t.Fatalf("notarySubmitArgs() error: %v", err)
+				}
+				want := []string{"notarytool", "submit", "/a.zip", "--key-id", keyID, "--key", step.want, "--issuer", issuer, "--wait"}
+				if !reflect.DeepEqual(got, want) {
+					t.Fatalf("args = %v, want %v", got, want)
+				}
+			})
+		}
+
+		// Explicit APPLE_API_KEY_PATH wins over ./private_keys.
+		t.Run("explicit path wins over search paths", func(t *testing.T) {
+			explicit := filepath.Join(work, "explicit.p8")
+			t.Setenv("APPLE_API_KEY_PATH", explicit)
+			nCfg := resolveNotarizeConfig("")
+			got, err := notarySubmitArgs("/a.zip", nCfg)
+			if err != nil {
+				t.Fatalf("notarySubmitArgs() error: %v", err)
+			}
+			want := []string{"notarytool", "submit", "/a.zip", "--key-id", keyID, "--key", explicit, "--issuer", issuer, "--wait"}
+			if !reflect.DeepEqual(got, want) {
+				t.Fatalf("args = %v, want %v", got, want)
+			}
+		})
+	})
+
+	t.Run("precedence", func(t *testing.T) {
+		t.Run("flag profile beats env profile", func(t *testing.T) {
+			clearNotarizeEnv(t)
+			t.Setenv("GOURI_NOTARY_PROFILE", "env-prof")
+			got, err := notarySubmitArgs("/a.zip", resolveNotarizeConfig("flag-prof"))
+			if err != nil || !reflect.DeepEqual(got, []string{"notarytool", "submit", "/a.zip", "--keychain-profile", "flag-prof", "--wait"}) {
+				t.Fatalf("got (%v, %v)", got, err)
+			}
+		})
+		t.Run("profile beats apple id and api key", func(t *testing.T) {
+			clearNotarizeEnv(t)
+			t.Setenv("GOURI_NOTARY_PROFILE", "env-prof")
+			t.Setenv("APPLE_ID", "user@example.invalid")
+			t.Setenv("APPLE_PASSWORD", "pw-value")
+			t.Setenv("APPLE_TEAM_ID", "TEAMID0001")
+			t.Setenv("APPLE_API_KEY", "KEYID00001")
+			t.Setenv("APPLE_API_ISSUER", "ISSUER0001")
+			t.Setenv("APPLE_API_KEY_PATH", "/k.p8")
+			got, err := notarySubmitArgs("/a.zip", resolveNotarizeConfig(""))
+			if err != nil || !reflect.DeepEqual(got, []string{"notarytool", "submit", "/a.zip", "--keychain-profile", "env-prof", "--wait"}) {
+				t.Fatalf("got (%v, %v)", got, err)
+			}
+		})
+		t.Run("apple id beats api key", func(t *testing.T) {
+			clearNotarizeEnv(t)
+			t.Setenv("APPLE_ID", "user@example.invalid")
+			t.Setenv("APPLE_PASSWORD", "pw-value")
+			t.Setenv("APPLE_TEAM_ID", "TEAMID0001")
+			t.Setenv("APPLE_API_KEY", "KEYID00001")
+			t.Setenv("APPLE_API_ISSUER", "ISSUER0001")
+			t.Setenv("APPLE_API_KEY_PATH", "/k.p8")
+			got, err := notarySubmitArgs("/a.zip", resolveNotarizeConfig(""))
+			want := []string{"notarytool", "submit", "/a.zip", "--apple-id", "user@example.invalid", "--team-id", "TEAMID0001", "--password", "pw-value", "--wait"}
+			if err != nil || !reflect.DeepEqual(got, want) {
+				t.Fatalf("got (%v, %v), want %v", got, err, want)
+			}
+		})
+		t.Run("APPLE_PASSWORD beats APPLE_APP_SPECIFIC_PASSWORD", func(t *testing.T) {
+			clearNotarizeEnv(t)
+			t.Setenv("APPLE_ID", "user@example.invalid")
+			t.Setenv("APPLE_PASSWORD", "tauri-pw")
+			t.Setenv("APPLE_APP_SPECIFIC_PASSWORD", "legacy-pw")
+			t.Setenv("APPLE_TEAM_ID", "TEAMID0001")
+			got, err := notarySubmitArgs("/a.zip", resolveNotarizeConfig(""))
+			want := []string{"notarytool", "submit", "/a.zip", "--apple-id", "user@example.invalid", "--team-id", "TEAMID0001", "--password", "tauri-pw", "--wait"}
+			if err != nil || !reflect.DeepEqual(got, want) {
+				t.Fatalf("got (%v, %v), want %v", got, err, want)
+			}
+		})
+		t.Run("apple id without team id fails even when api key set", func(t *testing.T) {
+			clearNotarizeEnv(t)
+			t.Setenv("APPLE_ID", "user@example.invalid")
+			t.Setenv("APPLE_PASSWORD", "pw-value")
+			t.Setenv("APPLE_API_KEY", "KEYID00001")
+			t.Setenv("APPLE_API_ISSUER", "ISSUER0001")
+			t.Setenv("APPLE_API_KEY_PATH", "/k.p8")
+			_, err := notarySubmitArgs("/a.zip", resolveNotarizeConfig(""))
+			if err == nil || !strings.Contains(strings.ToLower(err.Error()), "team id") {
+				t.Fatalf("expected missing team id error, got %v", err)
+			}
+		})
+		t.Run("apple id without password falls through to api key", func(t *testing.T) {
+			clearNotarizeEnv(t)
+			t.Setenv("APPLE_ID", "user@example.invalid")
+			t.Setenv("APPLE_TEAM_ID", "TEAMID0001")
+			t.Setenv("APPLE_API_KEY", "KEYID00001")
+			t.Setenv("APPLE_API_ISSUER", "ISSUER0001")
+			t.Setenv("APPLE_API_KEY_PATH", "/k.p8")
+			got, err := notarySubmitArgs("/a.zip", resolveNotarizeConfig(""))
+			want := []string{"notarytool", "submit", "/a.zip", "--key-id", "KEYID00001", "--key", "/k.p8", "--issuer", "ISSUER0001", "--wait"}
+			if err != nil || !reflect.DeepEqual(got, want) {
+				t.Fatalf("got (%v, %v), want %v", got, err, want)
+			}
+		})
+	})
+
+	t.Run("missing and half-set variables", func(t *testing.T) {
+		work := t.TempDir()
+		home := t.TempDir()
+		t.Chdir(work)
+		t.Setenv("HOME", home)
+		cases := []struct {
+			name string
+			env  map[string]string
+		}{
+			{"none", nil},
+			{"only apple id", map[string]string{"APPLE_ID": "user@example.invalid"}},
+			{"only password", map[string]string{"APPLE_PASSWORD": "SECRET_PW_VALUE"}},
+			{"apple id and team id without password", map[string]string{"APPLE_ID": "user@example.invalid", "APPLE_TEAM_ID": "TEAMID0001"}},
+			{"apple id and password without team id", map[string]string{"APPLE_ID": "user@example.invalid", "APPLE_PASSWORD": "SECRET_PW_VALUE"}},
+			{"only api key", map[string]string{"APPLE_API_KEY": "SECRET_KEY_ID"}},
+			{"only api issuer", map[string]string{"APPLE_API_ISSUER": "SECRET_ISSUER_VALUE"}},
+			{"only api key path", map[string]string{"APPLE_API_KEY_PATH": "/missing.p8"}},
+			{"api key and path without issuer", map[string]string{"APPLE_API_KEY": "SECRET_KEY_ID", "APPLE_API_KEY_PATH": "/missing.p8"}},
+			{"api key and issuer without key file", map[string]string{"APPLE_API_KEY": "SECRET_KEY_ID", "APPLE_API_ISSUER": "SECRET_ISSUER_VALUE"}},
+			{"api key with path separator", map[string]string{"APPLE_API_KEY": "../SECRET_KEY_ID", "APPLE_API_ISSUER": "SECRET_ISSUER_VALUE"}},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				clearNotarizeEnv(t)
+				for k, v := range tc.env {
+					t.Setenv(k, v)
+				}
+				_, err := notarySubmitArgs("/a.zip", resolveNotarizeConfig(""))
+				if err == nil {
+					t.Fatal("expected error for incomplete credentials")
+				}
+				for _, secret := range []string{"SECRET_PW_VALUE", "SECRET_KEY_ID", "SECRET_ISSUER_VALUE"} {
+					if strings.Contains(err.Error(), secret) {
+						t.Fatalf("error leaked secret %q: %v", secret, err)
+					}
+				}
+			})
+		}
+	})
+}
+
+func TestNotarizeSecretsNotInOutput(t *testing.T) {
+	const (
+		secretPassword = "SUPER_SECRET_PASSWORD_999"
+		secretKeyID    = "KEYIDSECRET99"
+		secretIssuer   = "11111111-2222-3333-4444-555555555555"
+		secretPEM      = "-----BEGIN PRIVATE KEY-----\nSECRETKEYBODYLINE1\n-----END PRIVATE KEY-----"
+	)
+
+	checkNoSecrets := func(t *testing.T, label, s string) {
+		t.Helper()
+		for _, secret := range []string{secretPassword, secretKeyID, secretIssuer, secretPEM, "SECRETKEYBODYLINE1"} {
+			if strings.Contains(s, secret) {
+				t.Fatalf("%s leaked secret %q:\n%s", label, secret, s)
+			}
+		}
 	}
-	if !strings.Contains(recorded[1], "xcrun notarytool submit "+dmgPath+" --keychain-profile gouri-notary --wait") {
-		t.Fatalf("unexpected notarytool cmd: %s", recorded[1])
+
+	root := t.TempDir()
+	bundle := filepath.Join(root, "Demo.app")
+	bin := filepath.Join(bundle, "Contents", "MacOS", "Demo")
+	if err := os.MkdirAll(filepath.Dir(bin), 0o755); err != nil {
+		t.Fatal(err)
 	}
-	if recorded[2] != "xcrun stapler staple "+bundlePath {
-		t.Fatalf("unexpected stapler app cmd: %s", recorded[2])
+	if err := os.WriteFile(bin, []byte("bin"), 0o755); err != nil {
+		t.Fatal(err)
 	}
-	if recorded[3] != "xcrun stapler staple "+dmgPath {
-		t.Fatalf("unexpected stapler dmg cmd: %s", recorded[3])
+	signCfg := macOSSignConfig{Identity: "Developer ID Application: Example Corp (TEAM123)", HardenedRuntime: true, Explicit: true}
+	nCfg := notarizeConfig{
+		AppleID:    "user@example.invalid",
+		TeamID:     "TEAM123",
+		Password:   secretPassword,
+		APIKeyID:   secretKeyID,
+		APIIssuer:  secretIssuer,
+		APIKeyPath: filepath.Join(root, "AuthKey.p8"),
 	}
-	if recorded[4] != "spctl --assess --type execute -vv "+bundlePath {
-		t.Fatalf("unexpected spctl cmd: %s", recorded[4])
+	if err := os.WriteFile(nCfg.APIKeyPath, []byte(secretPEM), 0o600); err != nil {
+		t.Fatal(err)
 	}
+
+	failingRunner := func(name string, args ...string) ([]byte, error) {
+		if name == "xcrun" && len(args) > 0 && args[0] == "notarytool" {
+			return []byte("auth failed pw=" + secretPassword + " key=" + secretKeyID + " issuer=" + secretIssuer + "\n" + secretPEM), errors.New("exit status 1: " + secretPassword + " " + secretKeyID + " " + secretIssuer)
+		}
+		return []byte("ok"), nil
+	}
+
+	cfg := core.Config{ProductName: "Demo", Identifier: "com.example.demo", Version: "1.0.0"}
+	_, _, _, err := runMacOSPackageAndNotarize(
+		root, root, bundle, bin, "", cfg,
+		macOSBuildFlags{dmg: true, notarize: true},
+		signCfg, nCfg, false,
+		func(string) bool { return true },
+		failingRunner,
+	)
+	if err == nil {
+		t.Fatal("expected notarization failure")
+	}
+	checkNoSecrets(t, "notarytool error", err.Error())
+
+	// Also verify JSON report struct never serializes secrets.
+	reportJSON, err := json.Marshal(BuildReport{
+		ProductName:     "Demo",
+		Identifier:      "com.example.demo",
+		Version:         "1.0.0",
+		SigningIdentity: signCfg.Identity,
+		Signed:          true,
+		Notarized:       true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkNoSecrets(t, "BuildReport JSON", string(reportJSON))
 }
 
 func TestTauriMacOSSigningDefaults(t *testing.T) {

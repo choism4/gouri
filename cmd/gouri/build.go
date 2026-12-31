@@ -61,7 +61,7 @@ func RunBuild(args []string, stdout, stderr io.Writer) error {
 	entitlements := fs.String("entitlements", "", "Path to macOS entitlements plist for codesign")
 	hardenedRuntime := fs.Bool("hardened-runtime", false, "Enable macOS Hardened Runtime (--options runtime --timestamp) when signing with a non-ad-hoc identity")
 	dmgOut := fs.Bool("dmg", false, "Package the signed .app bundle into a compressed UDZO .dmg image")
-	notarize := fs.Bool("notarize", false, "Submit the signed macOS build to Apple notarytool, staple the ticket, and verify with spctl")
+	notarize := fs.Bool("notarize", false, "Submit the signed macOS build to Apple notarytool, staple the ticket, and verify with spctl (uses --notary-profile / GOURI_NOTARY_PROFILE, APPLE_ID + APPLE_PASSWORD + APPLE_TEAM_ID, or APPLE_API_KEY + APPLE_API_ISSUER)")
 	notaryProfile := fs.String("notary-profile", "", "Keychain profile name for xcrun notarytool (defaults to GOURI_NOTARY_PROFILE)")
 	var upd updaterFlags
 	fs.StringVar(&upd.baseURL, "updater-base-url", "", "URL the updater artifacts will be served from; writes latest.json with their download URLs and signatures (needs bundle.createUpdaterArtifacts)")
@@ -354,42 +354,18 @@ func runMacOSBuild(absDir, resolvedOut string, cfg core.Config, flags macOSBuild
 	notarized := false
 
 	if runtime.GOOS == "darwin" {
-		if len(frameworksBundled) > 0 {
-			if _, lookErr := exec.LookPath("install_name_tool"); lookErr == nil {
-				if err := ensureFrameworksRpath(binaryPath, defaultReleaseCommandRunner); err != nil {
-					return err
-				}
-			}
-		}
-		if _, lookErr := exec.LookPath("codesign"); flags.shouldSignApp(cfg, signCfg) && lookErr == nil {
-			if err := signMacOSBundle(bundlePath, signCfg, defaultReleaseCommandRunner); err != nil {
-				return err
-			}
-			signed = true
-		} else if signCfg.Explicit {
-			return errors.New("codesign not found in PATH")
-		}
-		if flags.dmg {
-			dmgPath = filepath.Join(resolvedOut, bundleName+".dmg")
-			if cfg.App.TauriWindowDefaults || cfg.Bundle.MacOS != nil && len(cfg.Bundle.MacOS.DMG) != 0 {
-				name, err := tauriDMGName(cfg.ProductName, cfg.Version, resolveTargetArch())
-				if err != nil {
-					return err
-				}
-				dmgPath = filepath.Join(resolvedOut, name)
-				if err := createTauriDMG(absDir, bundlePath, dmgPath, iconFile, cfg, defaultReleaseCommandRunner); err != nil {
-					return err
-				}
-			} else if err := createDMG(bundlePath, dmgPath, cfg.ProductName, defaultReleaseCommandRunner); err != nil {
-				return err
-			}
-		}
+		var nCfg notarizeConfig
 		if flags.notarize {
-			nCfg := resolveNotarizeConfig(flags.notaryProfile)
-			if err := notarizeMacOSArtifact(bundlePath, dmgPath, signCfg, nCfg, defaultReleaseCommandRunner); err != nil {
-				return err
-			}
-			notarized = true
+			nCfg = resolveNotarizeConfig(flags.notaryProfile)
+		}
+		signed, dmgPath, notarized, err = runMacOSPackageAndNotarize(
+			absDir, resolvedOut, bundlePath, binaryPath, iconFile,
+			cfg, flags, signCfg, nCfg, len(frameworksBundled) > 0,
+			func(name string) bool { _, err := exec.LookPath(name); return err == nil },
+			defaultReleaseCommandRunner,
+		)
+		if err != nil {
+			return err
 		}
 	} else {
 		if signCfg.Explicit || flags.dmg || flags.notarize {
