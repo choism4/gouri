@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -73,7 +74,7 @@ func openDocument(sender port.CommittedSender, gtk bool) (*port.Documents, strin
 }
 func (f *bindingFixture) open() { f.docs, f.value = openDocument(f.req.Sender, false) }
 
-func fixture8(t *testing.T, o BindingOptions) *bindingFixture {
+func fixture8(t testing.TB, o BindingOptions) *bindingFixture {
 	t.Helper()
 	p, v, r := policyFixture(t, IPCOptions{Policy: allowPolicy("read")}, "read")
 	view := &boundView{policyView: v}
@@ -97,7 +98,7 @@ func fixture8(t *testing.T, o BindingOptions) *bindingFixture {
 func (f *bindingFixture) request(t *testing.T, method, path string) http.Response[[]byte] {
 	return f.requestBody(t, method, path, nil)
 }
-func (f *bindingFixture) requestBody(t *testing.T, method, path string, body []byte) http.Response[[]byte] {
+func (f *bindingFixture) requestBody(t testing.TB, method, path string, body []byte) http.Response[[]byte] {
 	t.Helper()
 	builder := http.NewRequestBuilder().Method(method).URI(appBaseURL + path).Extension(f.req.Sender) // the extension does not count
 	if f.value != "" {
@@ -1025,4 +1026,30 @@ func BenchmarkPublicHeaders(b *testing.B) {
 	for b.Loop() {
 		publicHeaders(h)
 	}
+}
+
+// A direct request of the bridge, and the look of a message for the request that it repeats when there is none.
+func BenchmarkDirectHandoff(b *testing.B) {
+	f := fixture8(b, BindingOptions{Direct: func(_ context.Context, r core.InvokeRequest) core.InvokeResponse {
+		return core.InvokeResponse{ID: r.ID, OK: true}
+	}})
+	b.Run("request", func(b *testing.B) {
+		b.ReportAllocs()
+		for i := 0; b.Loop(); i++ {
+			if got := f.requestBody(b, "POST", "__ipc__/read?id=req_"+strconv.Itoa(i), nil); got.Status.Uint16() != 200 {
+				b.Fatal(got.Status)
+			}
+		}
+	})
+	b.Run("message", func(b *testing.B) {
+		for f.inflight.HasActive() {
+			time.Sleep(time.Millisecond)
+		}
+		b.ReportAllocs()
+		for b.Loop() {
+			if f.secondRoad(f.d, "req_new", nil, nil) {
+				b.Fatal("found")
+			}
+		}
+	})
 }

@@ -45,7 +45,7 @@ func (v *policyView) Dispatch(a port.AuthorizedInvoke, reply func(port.ProtocolR
 func allowPolicy(commands ...string) *ipc.IPCPolicy {
 	return &ipc.IPCPolicy{Rules: []ipc.CapabilityRule{{Windows: []string{"*"}, Local: true, AllowedCommands: commands}}}
 }
-func policyFixture(t *testing.T, o IPCOptions, cmds ...string) (port.Protocol, *policyView, port.InvokeRequest) {
+func policyFixture(t testing.TB, o IPCOptions, cmds ...string) (port.Protocol, *policyView, port.InvokeRequest) {
 	t.Helper()
 	a, err := port.NewRuntimeAuthority(nil, &acl.Resolved{HasAppACL: true}, acl.TargetLinux)
 	if err != nil {

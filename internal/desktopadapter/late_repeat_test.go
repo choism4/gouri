@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"strings"
@@ -216,5 +217,12 @@ func TestALateRepeatDoesNotRunTheCommandAgain(t *testing.T) {
 	got := p.call("", p.afterTheGracePeriod)
 	if p.runs != 3 || !strings.HasPrefix(got, "error ") || !strings.Contains(got, "no longer kept") {
 		t.Fatalf("a late repeat: %s, %d runs instead of 3", got, p.runs)
+	}
+
+	// The next document counts its calls from one again. With options the call takes the road of the repeat.
+	for i, options := range []string{"{}", ""} {
+		if got, want := p.call(options, nil), fmt.Sprint("ok ", 4+i); got != want {
+			t.Fatalf("a new call of the next document: %s, want %s", got, want)
+		}
 	}
 }

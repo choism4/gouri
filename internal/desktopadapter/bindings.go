@@ -863,24 +863,35 @@ func (b *Bindings) claimHandoff(d document, id string) (*ipc.DirectInflightCall,
 	if !b.inflight.HasActive() {
 		return nil, false
 	}
-	actual, ok := b.handoffs.Load(d.view)
+	key, ok := b.handoffKey(d)
 	if !ok {
 		return nil, false
 	}
-	h := actual.(*handoff)
-	if h.current != nil && !h.current() || !d.live() {
-		return nil, false
+	return b.inflight.Claim(key, d.window+"\x00"+id, d.command, d.origin)
+}
+
+// handoffKey names the document in b.inflight, if it has sent a direct request.
+func (b *Bindings) handoffKey(d document) (string, bool) {
+	actual, ok := b.handoffs.Load(d.view)
+	if !ok {
+		return "", false
 	}
-	return b.inflight.Claim(h.key, d.window+"\x00"+id, d.command, d.origin)
+	h := actual.(*handoff)
+	return h.key, (h.current == nil || h.current()) && d.live()
 }
 
 // secondRoad answers a message that repeats a direct request which still runs, with the result of that. The engine
 // breaks off the requests of a page when a navigation begins, also one that becomes a download, and the bridge then
-// sends the message. The command can take any time, and this is the main thread, so nothing waits here.
+// sends the message. The command can take any time, and this is the main thread, so nothing waits here. A message that
+// comes when the result is no longer kept gets an error, because the command must not run again.
 func (b *Bindings) secondRoad(d document, id string, done func(ipc.ResponseEntry), gone func()) bool {
 	call, claimed := b.claimHandoff(d, id)
 	if !claimed {
-		return false
+		if key, ok := b.handoffKey(d); !ok || !b.inflight.Started(key, d.window+"\x00"+id, d.command, d.origin) {
+			return false
+		}
+		done(entryError(ipc.ErrCodeInternal + ": the command was started before, and its answer is no longer kept"))
+		return true
 	}
 	go func() {
 		if entry, ok := call.Wait(d.ctx); ok && d.live() {
