@@ -2,6 +2,9 @@
 
 #[tauri::command]
 fn ping(msg: String) -> String {
+    if std::env::var_os("BENCH_PRINT_READY").is_some() {
+        eprintln!("bench.ready");
+    }
     format!("pong: {msg}")
 }
 

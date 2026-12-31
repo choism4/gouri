@@ -13,6 +13,7 @@ bin/
 dist/
 !e2e/gate4/app/dist/
 !benchmarks/repro/tauri-starter/dist/
+benchmarks/repro/tauri-starter/gen/
 build/
 out/
 *.exe
