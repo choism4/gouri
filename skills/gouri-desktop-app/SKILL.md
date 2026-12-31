@@ -107,7 +107,7 @@ if err := router.BindStruct(&NotesService{store: store}); err != nil {
 }
 ```
 
-`BindStruct` is the shorter option; to get a smaller binary, register commands with `ipc.Handle*` or `Bind` instead of `BindStruct` (one call of `BindStruct` takes the gain away; passing method values keeps `ipc.GenerateDTS` usable from a separate build tool, while standalone functions cannot be reflected into `.d.ts`).
+`BindStruct` is the shortest way to register commands and can generate `.d.ts` types. If the size of your app matters, register them with `ipc.Handle*` or `Bind` instead: the Go linker can then drop unused code. One call of `BindStruct` anywhere in the program takes that gain away.
 
 Initialize non-optional Go slices as non-nil (`make([]Item, 0)`) so JSON serializes `[]` instead of `null`.
 
