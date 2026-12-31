@@ -20,7 +20,7 @@ Gouri calls native OS WebViews directly from Go with `CGO_ENABLED=0`: macOS `App
 
 ![Gouri Hero Demo](docs/assets/demo.gif)
 
-1. **One `GOCACHE`, zero Rust or C toolchain.** Gouri binds macOS `AppKit`/`WKWebView` (`purego`), Windows `Win32`/`WebView2` (pure-Go `syscall` COM vtables), and Linux `GTK3`/`WebKitGTK` (`purego`) with `CGO_ENABLED=0` — no Xcode, MSVC, MinGW, or gcc required at build time. Twenty parallel worktrees share one `185 MB` `GOCACHE` instead of `74 GB` of `target/` directories on a private 756-command app (`400×`, `~3.7 GB × 20` calculated), and one `290.95 MiB` `GOCACHE` vs `16.26 GiB` of `target/` on the reproducible starter pair (`57×`, `0.813 GiB × 20` calculated).
+1. **One `GOCACHE`, zero Rust or C toolchain.** Gouri binds macOS `AppKit`/`WKWebView` (`purego`), Windows `Win32`/`WebView2` (pure-Go `syscall` COM vtables), and Linux `GTK3`/`WebKitGTK` (`purego`) with `CGO_ENABLED=0` — no Xcode, MSVC, MinGW, or gcc required at build time. On the two public example apps updated to `v0.13.0` (`2026-12-31`), twenty parallel worktrees share one `609.4 MiB` `GOCACHE` instead of `134.5 GiB` on OpenPencil (`226×`) and one `584.5 MiB` `GOCACHE` instead of `77.6 GiB` on NeoHtop (`136×`); the Tauri side is one measured `target/` times 20 from the earlier run. On the reproducible starter pair, twenty worktrees share one `290.95 MiB` `GOCACHE` vs `16.26 GiB` (`57×`, `0.813 GiB × 20` calculated). On an older, larger private 756-command app, twenty worktrees shared one `185 MB` `GOCACHE` instead of `74 GB` (`400×`, `~3.7 GB × 20` calculated).
 2. **Verify a real WebView in under a second.** `gouri dev --smoke-test` compiles the app, boots a real native WebView (`WKWebView`, `WebView2`, or `WebKitGTK`), runs JSON IPC, `gouri://` binary + HTTP 206 Range, and plugin checks, emits structured JSON (`"smoke.pass"`), and exits `0` (older `v0.1.0-bootstrap`, `2026-12-06`: **0.631 s** on macOS, pending CI re-measurement; **0.80 s** on Windows).
 3. **Raw binary streaming over `gouri://`.** `pkg/ipc.BinaryRegistry` streams `[]byte` payloads through native custom scheme handlers (`WKURLSchemeHandler`, `WebView2` `WebResourceRequested`, `WebKitGTK` URI scheme) straight into an `ArrayBuffer` with RFC 7233 HTTP 206 Range support and no JSON or base64 overhead. A 1 MiB WebView fetch hits the **1.00 ms** `performance.now()` timer floor on macOS; in-process `pkg/protocol` routing handles 4 MiB in **6.917 µs**.
 4. **Migrating from Tauri?** `gouri migrate` reads the existing configuration, capabilities and Rust command signatures. It generates `gouri.conf.json`, Go bindings and a `package main` backend. Keep the original frontend and port the command bodies to Go.
@@ -33,9 +33,7 @@ Gouri calls native OS WebViews directly from Go with `CGO_ENABLED=0`: macOS `App
 
 ## Public verifiable migrations (clone & verify)
 
-> **All 4 public MIT showcases upgraded to Gouri `v0.4.0`:** [`choism4/cc-switch-gouri`](https://github.com/choism4/cc-switch-gouri) (`160k★`), [`choism4/open-pencil-gouri`](https://github.com/choism4/open-pencil-gouri) (`10.4k★`), [`choism4/neohtop-gouri`](https://github.com/choism4/neohtop-gouri) (`9.6k★`), and [`choism4/apiark-gouri`](https://github.com/choism4/apiark-gouri) (`1.3k★`) are upgraded to `v0.4.0` with **3-OS `CGO_ENABLED=0` compilation** (`darwin`, `windows`, `linux`) and **per-window capability boundaries** (`DisableIPC` + `IPCPolicy`) verified. Cache and build figures in each showcase table are for that app on an Apple M4 Pro (unthrottled 12-core); they are not expected to match the 756-command headline figures or each other.
->
-> The build and size figures of the showcases below were measured with `v0.4.0`. The showcase repositories use `v0.5.0`.
+> **Public MIT showcases:** [`choism4/open-pencil-gouri`](https://github.com/choism4/open-pencil-gouri) (`10.4k★`) and [`choism4/neohtop-gouri`](https://github.com/choism4/neohtop-gouri) (`9.6k★`) now use Gouri **`v0.13.0`** and were re-measured on **`2026-12-31`** (Apple M4 Pro, 12-core, 3-trial median, under background load noted below). [`choism4/cc-switch-gouri`](https://github.com/choism4/cc-switch-gouri) (`160k★`) and [`choism4/apiark-gouri`](https://github.com/choism4/apiark-gouri) (`1.3k★`) keep their **`v0.4.0`** figures; those two repositories still use `v0.5.0`. In every showcase table below, the Rust column is from the earlier unthrottled run, and the 20-worktree Rust figure is one measured `target/` times 20 (calculated). Cache and build figures are specific to each app and are not expected to match the 756-command app or each other.
 
 ### CC Switch (`farion1231/cc-switch`, 160k★ MIT — Claude Code / Codex / OpenCode Desktop App)
 
@@ -56,32 +54,37 @@ We migrated [`farion1231/cc-switch`](https://github.com/farion1231/cc-switch) (`
 
 ### OpenPencil (`open-pencil/open-pencil`, 10.4k★ MIT open-source Figma alternative)
 
-We migrated [`open-pencil/open-pencil`](https://github.com/open-pencil/open-pencil) (57 macOS Tauri commands, Vue + CanvasKit WebGL/WASM design editor) to 100% Pure Go (`CGO_ENABLED=0`) in [`choism4/open-pencil-gouri`](https://github.com/choism4/open-pencil-gouri) (upgraded to `v0.4.0`, 3-OS `CGO_ENABLED=0` compilation and per-window capability boundaries verified) with **0 lines changed in `src/`** and **57/57 commands ported** (including native menus via `pkg/plugin/menu`, Minisign updater via `pkg/plugin/updater`, 522 macOS system fonts, `.fig` zstd compression, and binary IPC channels):
+We migrated [`open-pencil/open-pencil`](https://github.com/open-pencil/open-pencil) (57 macOS Tauri commands, Vue + CanvasKit WebGL/WASM design editor) to 100% Pure Go (`CGO_ENABLED=0`) in [`choism4/open-pencil-gouri`](https://github.com/choism4/open-pencil-gouri) (now using `v0.13.0`) with **0 lines changed in `src/`** and **57/57 commands ported** (including native menus via `pkg/plugin/menu`, Minisign updater via `pkg/plugin/updater`, 522 macOS system fonts, `.fig` zstd compression, and binary IPC channels):
 
 ![OpenPencil running live on macOS WKWebView with Pure Go Gouri](docs/assets/open-pencil-gouri-live.png)
 
-| Metric (Apple M4 Pro, unthrottled 12-core) | Rust Tauri v2 | Gouri (`CGO_ENABLED=0`) | Delta |
+| Metric (Apple M4 Pro, Gouri `v0.13.0`, `2026-12-31`) | Rust Tauri v2 (prior run) | Gouri (`CGO_ENABLED=0`) | Delta |
 | --- | ---: | ---: | --- |
-| Clean release build (stripped) | `236.87 s` | **`4.01 s`** | **`59.1×` faster** |
-| Clean debug build | `56.66 s` | **`4.20 s`** | **`13.5×` faster** |
-| 1-line incremental rebuild | `3.32 s` | **`0.54 s`** | **`6.1×` faster** |
-| 20-worktree cache (`20 × target/` vs shared `GOCACHE`) | `134.5 GiB` | **`256.1 MiB`** | **`538×` less disk** |
-| Stripped release binary | `12.65 MiB` | **`8.11 MiB`** | **`1.56×` smaller** |
+| Clean release build (stripped) | `236.87 s` | **`9.67 s`** | **`24.5×` faster** |
+| Clean debug build | `56.66 s` | **`10.46 s`** | **`5.4×` faster** |
+| 1-line incremental rebuild (median of 3) | `3.32 s` | **`1.20 s`** | **`2.8×` faster** |
+| 20-worktree cache, debug + release (`20 × target/` calc vs shared `GOCACHE`) | `134.5 GiB` | **`609.4 MiB`** | **`226×` less disk** |
+| Stripped release binary | `12.65 MiB` | `18.06 MiB` | **`1.43×` larger** |
 | Command & UI parity | `57` commands | **`57/57` ported · `0` `src/` edits** | Zero UI rewrite |
+
+*`v0.13.0` timings were measured under background load (`5.75 / 8.60 / 7.74` before → `11.33 / 9.66 / 8.23` after). Stripped release binary grew past Rust's `12.65 MiB` after the `v0.6.0` window-runtime rewrite.*
 
 ### NeoHtop (`Abdenasser/neohtop`, 9.6k★ MIT Tauri v2 app)
 
-We migrated [`Abdenasser/neohtop`](https://github.com/Abdenasser/neohtop) (18 Tauri commands, SvelteKit + real-time CPU/Memory/GPU/Process telemetry) to 100% Pure Go (`CGO_ENABLED=0`) in [`choism4/neohtop-gouri`](https://github.com/choism4/neohtop-gouri) (upgraded to `v0.4.0`, 3-OS `CGO_ENABLED=0` compilation and per-window capability boundaries verified) with **0 lines changed in `src/`** and **18/18 commands ported** (including Mach/libproc telemetry, IOKit Apple Silicon GPU stats, `NSWorkspace` native app icons, and `NSStatusBar` tray companion):
+We migrated [`Abdenasser/neohtop`](https://github.com/Abdenasser/neohtop) (18 Tauri commands, SvelteKit + real-time CPU/Memory/GPU/Process telemetry) to 100% Pure Go (`CGO_ENABLED=0`) in [`choism4/neohtop-gouri`](https://github.com/choism4/neohtop-gouri) (now using `v0.13.0`) with **0 lines changed in `src/`** and **18/18 commands ported** (including Mach/libproc telemetry, IOKit Apple Silicon GPU stats, `NSWorkspace` native app icons, and `NSStatusBar` tray companion):
 
 ![NeoHtop running live on macOS WKWebView with Pure Go Gouri](docs/assets/neohtop-gouri-live.png)
 
-| Metric (Apple M4 Pro, unthrottled 12-core) | Rust Tauri v2 | Gouri (`CGO_ENABLED=0`) | Delta |
+| Metric (Apple M4 Pro, Gouri `v0.13.0`, `2026-12-31`) | Rust Tauri v2 (prior run) | Gouri (`CGO_ENABLED=0`) | Delta |
 | --- | ---: | ---: | --- |
-| Clean release build (stripped) | `99.47 s` | **`4.10 s`** | **`24.3×` faster** |
-| Clean debug build | `37.36 s` | **`4.36 s`** | **`8.6×` faster** |
-| 1-line incremental rebuild | `5.54 s` | **`0.39 s`** | **`14.3×` faster** |
-| 20-worktree cache (`20 × target/` vs shared `GOCACHE`) | `77.6 GiB` | **`245.9 MiB`** | **`323×` less disk** |
+| Clean release build (stripped) | `99.47 s` | **`10.39 s`** | **`9.6×` faster** |
+| Clean debug build | `37.36 s` | **`10.51 s`** | **`3.6×` faster** |
+| 1-line incremental rebuild (median of 3) | `5.54 s` | **`0.90 s`** | **`6.1×` faster** |
+| 20-worktree cache, debug + release (`20 × target/` calc vs shared `GOCACHE`) | `77.6 GiB` | **`584.5 MiB`** | **`136×` less disk** |
+| Stripped release binary (w/ embedded frontend) | `5.75 MiB` | `17.98 MiB` | **`3.13×` larger** |
 | Command & UI parity | `18` commands | **`18/18` ported · `0` `src/` edits** | Zero UI rewrite |
+
+*`v0.13.0` timings were measured under background load (`10.50 / 9.52 / 8.19` before → `13.47 / 10.64 / 8.73` after). Stripped release binary is larger than Rust's `5.75 MiB` (`lto=fat`) after the `v0.6.0` window-runtime rewrite.*
 
 ### ApiArk (`berbicanes/apiark`, 1.3k★ MIT Tauri v2 app)
 
@@ -97,7 +100,7 @@ We also migrated [`berbicanes/apiark`](https://github.com/berbicanes/apiark) (11
 | 20-worktree cache (`20 × target/` vs shared `GOCACHE`) | `96–148 GiB` | **`218 MiB`** | **`451–695×` less disk** |
 | Command & UI parity | `117` commands | **`117/117` ported · `0` `apps/desktop/src/` edits** | Zero UI rewrite |
 
-> **Verified across all 4 public MIT showcases (`v0.4.0`):** CC Switch (`160k★`), OpenPencil (`10.4k★`), NeoHtop (`9.6k★`), and ApiArk (`1.3k★`) are all upgraded to Gouri `v0.4.0` with **3-OS `CGO_ENABLED=0` compilation** (`darwin`, `windows`, `linux`) and **per-window capability boundaries** (`DisableIPC` + `IPCPolicy`) verified. Build and cache figures above reflect Apple M4 Pro measurements.
+> **Showcase versions:** OpenPencil (`10.4k★`) and NeoHtop (`9.6k★`) now use Gouri `v0.13.0` (figures measured `2026-12-31`). CC Switch (`160k★`) and ApiArk (`1.3k★`) keep their `v0.4.0` figures (repositories use `v0.5.0`). All figures reflect Apple M4 Pro measurements.
 
 ---
 

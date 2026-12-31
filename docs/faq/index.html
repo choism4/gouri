@@ -86,7 +86,7 @@
             "name": "Why is Gouri's ApiArk release executable larger than Rust Tauri's (48.4 MB vs 21.7 MB)?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Rust Tauri v2 Brotli-compresses embedded frontend assets such as ApiArk's Monaco Editor bundle, producing a 21.7 MB binary. Gouri currently embeds assets uncompressed via go:embed alongside the Go runtime, resulting in 48.4 MB for ApiArk. On apps with smaller frontends and heavy Rust crate graphs like OpenPencil, Gouri's stripped binary is smaller (8.11 MiB vs 12.65 MiB)."
+              "text": "Rust Tauri v2 Brotli-compresses embedded frontend assets such as ApiArk's Monaco Editor bundle, producing a 21.7 MB binary. Gouri currently embeds assets uncompressed via go:embed alongside the Go runtime, resulting in 48.4 MB for ApiArk (v0.4.0 figures). After the v0.6.0 window-runtime rewrite, Gouri v0.13.0 binaries (2026-12-31) are also larger than Rust on OpenPencil (18.06 MiB vs 12.65 MiB, 1.43x larger) and NeoHtop (17.98 MiB vs 5.75 MiB, 3.13x larger)."
             }
           },
           {
@@ -94,7 +94,7 @@
             "name": "How does Gouri compare to warm Rust incremental rebuilds?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "On smaller Rust codebases, warm incremental Cargo builds are already reasonably fast (3.32 s on OpenPencil, 4.57 s on ApiArk on Apple M4 Pro), where Gouri is 3.5x to 6.1x faster (0.54 s and 1.30 s). On large Rust workspaces (373 to 756 commands), Gouri's incremental advantage grows to 31x to 46x (0.445 s vs 20.59 s on CC Switch; 1.44 s vs 44 to 53 s on the 756-command desktop app)."
+              "text": "On smaller Rust codebases, warm incremental Cargo builds are already reasonably fast (3.32 s on OpenPencil, 4.57 s on ApiArk on Apple M4 Pro). On Gouri v0.13.0 (2026-12-31, under background load), OpenPencil takes 1.20 s (2.8x faster) and NeoHtop takes 0.90 s vs 5.54 s (6.1x faster); on v0.4.0, ApiArk took 1.30 s (3.5x faster). On large Rust workspaces (373 to 756 commands), Gouri's incremental advantage grows to 31x to 46x (0.445 s vs 20.59 s on CC Switch v0.4.0; 1.44 s vs 44 to 53 s on the older private 756-command desktop app)."
             }
           },
           {
@@ -126,7 +126,7 @@
             "name": "Why do 20-worktree cache numbers differ between the 756-command app and the 4 showcases?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Each app's Go and Rust dependency graph has a different compiled footprint. The headline 185 MB shared GOCACHE vs 74 GB target/ (400x smaller) is measured on the 756-command desktop app on Apple M4 Pro. Across the 4 public MIT showcases on Apple M4 Pro, Gouri's shared GOCACHE ranges from 137.5 MiB to 256.1 MiB versus 77.6 GiB to 148 GiB for 20 Rust target/ directories."
+              "text": "Each app's Go and Rust dependency graph has a different compiled footprint. On Gouri v0.13.0 (2026-12-31), 20 parallel worktrees share one 609.4 MiB GOCACHE vs 134.5 GiB on OpenPencil (226x) and 584.5 MiB vs 77.6 GiB on NeoHtop (136x); every 20-worktree Rust figure is one measured target/ times 20 (calculated) from the earlier run. On v0.4.0, CC Switch used 137.5 MiB vs 95.1 GiB and ApiArk used 218 MiB vs 96-148 GiB. The older private 756-command desktop app measured 185 MB shared GOCACHE vs 74 GB target/ (400x smaller)."
             }
           },
           {
@@ -249,14 +249,14 @@
         <details class="faq-item">
           <summary>4. Why is Gouri's ApiArk release executable larger than Rust Tauri's (<code>48.4 MB</code> vs <code>21.7 MB</code>)?</summary>
           <div class="faq-answer">
-            <p>Rust Tauri v2 Brotli-compresses embedded frontend assets (such as ApiArk's Monaco Editor bundle), yielding a <code>21.7 MB</code> executable. Gouri currently embeds assets uncompressed via <code>go:embed</code> alongside the Go runtime, producing <code>48.4 MB</code> for ApiArk. Conversely, on apps with smaller frontend bundles and heavy Rust crate graphs like <strong>OpenPencil</strong>, Gouri's stripped binary is smaller (<code>8.11 MiB</code> vs <code>12.65 MiB</code> Rust).</p>
+            <p>Rust Tauri v2 Brotli-compresses embedded frontend assets (such as ApiArk's Monaco Editor bundle), yielding a <code>21.7 MB</code> executable. Gouri currently embeds assets uncompressed via <code>go:embed</code> alongside the Go runtime, producing <code>48.4 MB</code> for ApiArk (<code>v0.4.0</code> figures). After the <code>v0.6.0</code> window-runtime rewrite, Gouri <code>v0.13.0</code> binaries (<code>2026-12-31</code>) are also larger than Rust on <strong>OpenPencil</strong> (<code>18.06 MiB</code> vs <code>12.65 MiB</code>, <code>1.43&times;</code> larger) and <strong>NeoHtop</strong> (<code>17.98 MiB</code> vs <code>5.75 MiB</code>, <code>3.13&times;</code> larger).</p>
           </div>
         </details>
 
         <details class="faq-item">
           <summary>5. How does Gouri compare to warm Rust incremental rebuilds?</summary>
           <div class="faq-answer">
-            <p>On smaller Rust codebases, warm incremental Cargo builds are already fairly fast (<code>3.32 s</code> on OpenPencil, <code>4.57 s</code> on ApiArk on Apple M4 Pro), where Gouri leads by <code>3.5&ndash;6.1&times;</code> (<code>0.54 s</code> and <code>1.30 s</code>). On large multi-hundred-command workspaces, Gouri's incremental advantage widens to <code>31&ndash;46&times;</code> (<code>0.445 s</code> vs <code>20.59 s</code> on CC Switch; <code>1.44 s</code> vs <code>44&ndash;53 s</code> on the 756-command desktop app).</p>
+            <p>On smaller Rust codebases, warm incremental Cargo builds are already fairly fast (<code>3.32 s</code> on OpenPencil, <code>4.57 s</code> on ApiArk on Apple M4 Pro). On Gouri <code>v0.13.0</code> (<code>2026-12-31</code>, under background load), OpenPencil takes <code>1.20 s</code> (<code>2.8&times;</code> faster) and NeoHtop takes <code>0.90 s</code> vs <code>5.54 s</code> (<code>6.1&times;</code> faster); on <code>v0.4.0</code>, ApiArk took <code>1.30 s</code> (<code>3.5&times;</code> faster). On large multi-hundred-command workspaces, Gouri's incremental advantage widens to <code>31&ndash;46&times;</code> (<code>0.445 s</code> vs <code>20.59 s</code> on CC Switch <code>v0.4.0</code>; <code>1.44 s</code> vs <code>44&ndash;53 s</code> on the older private 756-command desktop app).</p>
           </div>
         </details>
 
@@ -284,7 +284,7 @@
         <details class="faq-item">
           <summary>9. Why do 20-worktree cache numbers differ between the 756-command app and the 4 showcases?</summary>
           <div class="faq-answer">
-            <p>Each application's Go and Rust dependency graph has its own compiled cache footprint. The headline <code>185 MB</code> shared <code>GOCACHE</code> vs <code>74 GB</code> <code>target/</code> (<code>400&times;</code> smaller) applies specifically to the <strong>756-command desktop app</strong> on Apple M4 Pro. Across the 4 public MIT showcases on Apple M4 Pro, Gouri's shared <code>GOCACHE</code> ranges from <code>137.5 MiB</code> (CC Switch) to <code>256.1 MiB</code> (OpenPencil), compared to <code>77.6 GiB</code>&ndash;<code>148 GiB</code> for 20 Rust <code>target/</code> directories.</p>
+            <p>Each application's Go and Rust dependency graph has its own compiled cache footprint. On Gouri <code>v0.13.0</code> (<code>2026-12-31</code>), 20 parallel worktrees share one <code>609.4 MiB</code> <code>GOCACHE</code> vs <code>134.5 GiB</code> on OpenPencil (<code>226&times;</code>) and <code>584.5 MiB</code> vs <code>77.6 GiB</code> on NeoHtop (<code>136&times;</code>); every 20-worktree Rust figure is one measured <code>target/</code> times 20 (calculated) from the earlier run. On <code>v0.4.0</code>, CC Switch used <code>137.5 MiB</code> vs <code>95.1 GiB</code> and ApiArk used <code>218 MiB</code> vs <code>96&ndash;148 GiB</code>. The older private <strong>756-command desktop app</strong> measured <code>185 MB</code> shared <code>GOCACHE</code> vs <code>74 GB</code> <code>target/</code> (<code>400&times;</code> smaller).</p>
           </div>
         </details>
 

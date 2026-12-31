@@ -179,20 +179,44 @@
     }
   },
   "showcases": {
-    "note": "Published showcase benchmark figures were measured on Gouri v0.4.0. The showcase repos are pinned to Gouri v0.5.0 and build with it. Removing pkg/runtime/darwin/objc in favor of github.com/ebitengine/purego/objc is a documented change in CHANGELOG.md (before v0.10.0).",
+    "note": "open-pencil-gouri and neohtop-gouri now use Gouri v0.13.0 and were re-measured on 2026-12-31 (3 serialized trials, median reported, fresh GOCACHE, CGO_ENABLED=0, under background load; prior Rust columns unchanged and 20-worktree Rust figures calculated as 20 x single target/). cc-switch-gouri and apiark-gouri keep their v0.4.0 figures (repos use v0.5.0).",
     "neohtop-gouri": {
-      "commit": "2bd55f0",
-      "tag": "1.3.0-gouri.1",
-      "pinned_gouri_version": "v0.5.0",
-      "figures_measured_on": "v0.4.0",
-      "note": "Pinned to v0.5.0; moving to current main requires replacing pkg/runtime/darwin/objc with github.com/ebitengine/purego/objc per CHANGELOG.md."
+      "gouri_version": "v0.13.0",
+      "figures_measured_on": "v0.13.0",
+      "date_utc": "2026-12-31",
+      "load_before": "10.50 9.52 8.19",
+      "load_after": "13.47 10.64 8.73",
+      "clean_debug_ms": [10508.9, 10829.2, 10220.7],
+      "clean_debug_median_ms": 10508.9,
+      "incremental_ms": [903.4, 1225.3, 861.5],
+      "incremental_median_ms": 903.4,
+      "clean_release_ms": [10385.0, 11133.0, 9724.6],
+      "clean_release_median_ms": 10385.0,
+      "debug_binary_bytes": 26490194,
+      "release_binary_bytes": 18857010,
+      "gocache_debug_kib": 301768,
+      "gocache_debug_and_release_kib": 598564,
+      "prior_rust_release_binary_bytes": 6029312,
+      "prior_rust_20wt_cache": "77.6 GiB (calculated: 20 x 3.88 GiB)"
     },
     "open-pencil-gouri": {
-      "commit": "f21a0c6",
-      "tag": "0.18.0-gouri.1",
-      "pinned_gouri_version": "v0.5.0",
-      "figures_measured_on": "v0.4.0",
-      "note": "Pinned to v0.5.0; moving to current main requires replacing pkg/runtime/darwin/objc with github.com/ebitengine/purego/objc per CHANGELOG.md."
+      "gouri_version": "v0.13.0",
+      "figures_measured_on": "v0.13.0",
+      "date_utc": "2026-12-31",
+      "load_before": "5.75 8.60 7.74",
+      "load_after": "11.33 9.66 8.23",
+      "clean_debug_ms": [10678.4, 9919.5, 10460.2],
+      "clean_debug_median_ms": 10460.2,
+      "incremental_ms": [1274.2, 1203.4, 1200.8],
+      "incremental_median_ms": 1203.4,
+      "clean_release_ms": [10794.3, 9672.6, 9439.5],
+      "clean_release_median_ms": 9672.6,
+      "debug_binary_bytes": 27213138,
+      "release_binary_bytes": 18936658,
+      "gocache_debug_kib": 314580,
+      "gocache_debug_and_release_kib": 623996,
+      "prior_rust_release_binary_bytes": 13262336,
+      "prior_rust_20wt_cache": "134.5 GiB (calculated: 20 x 6.72 GiB)"
     }
   },
   "runtime_memory_and_startup": {
@@ -216,10 +240,8 @@
       "stripped_binary_mib": 7.5
     },
     "v0_4_0_showcases": {
-      "note": "Historical v0.4.0 showcase measurements (Apple M4 Pro, before v0.6.0 window rewrite added ~10 MiB and before 7fd74a443 moved darwin/objc to internal/).",
+      "note": "Historical v0.4.0 showcase measurements (Apple M4 Pro, before v0.6.0 window rewrite added ~10 MiB). OpenPencil and NeoHtop were re-measured on v0.13.0 on 2026-12-31; CC Switch and ApiArk keep these v0.4.0 figures.",
       "cc_switch_hybrid_20wt_cache": "137.5 MiB vs 95.1 GiB",
-      "open_pencil_20wt_cache": "256.1 MiB vs 134.5 GiB",
-      "neohtop_20wt_cache": "245.9 MiB vs 77.6 GiB",
       "apiark_20wt_cache": "218 MiB vs 96-148 GiB"
     },
     "private_756_cmd_app": {

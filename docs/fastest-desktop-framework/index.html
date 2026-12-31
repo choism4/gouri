@@ -89,7 +89,7 @@
             "name": "Where is Rust Tauri v2 faster than Gouri?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Rust Tauri v2 is faster on zero-GC tight CPU, DSP, or codec hot loops (typically 2-5x faster in LLVM without garbage-collection pauses) and uses lower idle host RSS (8-20 MiB before WebKit maps windows vs 115.03 MiB for Gouri's macOS starter host after WKWebView boots). On small warm Rust crates, incremental compile gaps also narrow to 3.5-6.1x."
+              "text": "Rust Tauri v2 is faster on zero-GC tight CPU, DSP, or codec hot loops (typically 2-5x faster in LLVM without garbage-collection pauses) and uses lower idle host RSS (8-20 MiB before WebKit maps windows vs 115.03 MiB for Gouri's macOS starter host after WKWebView boots). On small warm Rust crates, incremental compile gaps also narrow (on v0.13.0, 2026-12-31 under background load: 1.20 s vs 3.32 s on OpenPencil, 0.90 s vs 5.54 s on NeoHtop; on v0.4.0: 1.30 s vs 4.57 s on ApiArk)."
             }
           },
           {
@@ -97,7 +97,7 @@
             "name": "How fast are Gouri clean release builds on real open-source apps?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Across 4 public MIT showcases on Apple M4 Pro (12-core, upgraded to Gouri v0.4.0), clean release builds run in 4.01 s vs 236.87 s on OpenPencil (59.1x faster, 100% Pure Go), 4.10 s vs 99.47 s on NeoHtop (24.3x faster, 100% Pure Go), 10.07 s vs 173.88 s on ApiArk (17.3x faster, 100% Pure Go), and 3.55 s vs 175.97 s on the CC Switch Go shell (49.6x faster; CC Switch uses Rung 2 hybrid mode with a one-time 81.0 s zero-Tauri C-ABI cdylib build)."
+              "text": "On Apple M4 Pro (12-core, Rust columns from earlier unthrottled runs), Gouri v0.13.0 (2026-12-31, 3-trial median under background load) runs clean release builds in 9.67 s vs 236.87 s on OpenPencil (24.5x faster, 100% Pure Go) and 10.39 s vs 99.47 s on NeoHtop (9.6x faster, 100% Pure Go). On v0.4.0 figures (repos use v0.5.0), ApiArk ran in 10.07 s vs 173.88 s (17.3x faster, 100% Pure Go) and the CC Switch Go shell ran in 3.55 s vs 175.97 s (49.6x faster; Rung 2 hybrid mode with a one-time 81.0 s zero-Tauri C-ABI cdylib build)."
             }
           },
           {
@@ -206,7 +206,7 @@
       <p>Gouri eliminates both Rust/LLVM link times and Cgo compiler invocations. Every target compiles with <code>CGO_ENABLED=0</code> against one shared, lock-free <code>GOCACHE</code>. Even across 20 concurrent git worktrees, agents never wait on a Cargo lock or recompile cold <code>target/</code> trees.</p>
 
       <div class="callout">
-        <p><strong>CC Switch Hybrid Architecture Caveat (Upfront):</strong> Among the 4 public MIT showcases below, <strong>CC Switch</strong> (<code>160k&#9733;</code>, 433k LOC Rust) uses Gouri's <strong>Rung 2 hybrid architecture</strong>: a 100% Pure Go <code>CGO_ENABLED=0</code> desktop shell paired with a zero-Tauri C-ABI domain <code>cdylib</code> loaded via <code>purego.Dlopen</code> (one-time <code>cdylib</code> build: <code>81.0 s</code>). <strong>OpenPencil</strong>, <strong>NeoHtop</strong>, and <strong>ApiArk</strong> are <strong>100% Pure Go</strong> end-to-end. All 4 repositories are upgraded to Gouri <code>v0.4.0</code> with 3-OS <code>CGO_ENABLED=0</code> compilation and per-window capability boundaries verified.</p>
+        <p><strong>Showcase Versions &amp; Hybrid Caveat (Upfront):</strong> <strong>OpenPencil</strong> and <strong>NeoHtop</strong> now use Gouri <code>v0.13.0</code> (re-measured <code>2026-12-31</code>, 3-trial median, under background load: OpenPencil <code>5.75/8.60/7.74</code> &rarr; <code>11.33/9.66/8.23</code>; NeoHtop <code>10.50/9.52/8.19</code> &rarr; <code>13.47/10.64/8.73</code>). <strong>CC Switch</strong> (<code>160k&#9733;</code>, 433k LOC Rust) and <strong>ApiArk</strong> keep their <code>v0.4.0</code> figures (repositories use <code>v0.5.0</code>). CC Switch uses Gouri's <strong>Rung 2 hybrid architecture</strong> (Pure Go shell + zero-Tauri C-ABI domain <code>cdylib</code> loaded via <code>purego.Dlopen</code>; one-time <code>cdylib</code> build: <code>81.0 s</code>). Rust columns are from earlier unthrottled runs.</p>
       </div>
 
       <div class="table-wrap">
@@ -214,22 +214,41 @@
           <thead>
             <tr>
               <th>Codebase (Apple M4 Pro, 12-Core)</th>
+              <th>Version / Date</th>
               <th>Architecture</th>
               <th>Clean Release (Tauri vs Gouri)</th>
               <th>1-Line Incremental (Tauri vs Gouri)</th>
-              <th>Speedup Notes</th>
+              <th>Speedup &amp; Size Notes</th>
             </tr>
           </thead>
           <tbody>
             <tr>
               <td><strong>Starter (<code>examples/smoke-app</code>)</strong></td>
+              <td><code>2026-12-31</code></td>
               <td>100% Pure Go</td>
               <td><span class="num-rust">42.25 s</span> vs <span class="num-go">6.81 s</span></td>
               <td><span class="num-rust">13.50 s</span> vs <span class="num-go">0.65 s</span></td>
-              <td><code>2026-12-31</code>, <code>46f8d8838</code> (<code>20.8&times;</code> incr)</td>
+              <td><code>20.8&times;</code> incr; <code>.app</code> <code>20.57 MiB</code> vs <code>11.06 MiB</code> bin</td>
+            </tr>
+            <tr>
+              <td><strong>OpenPencil</strong> (<code>10.4k&#9733;</code>, 57 cmds)</td>
+              <td><code>v0.13.0</code> (<code>2026-12-31</code>)</td>
+              <td>100% Pure Go</td>
+              <td><span class="num-rust">236.87 s</span> vs <span class="num-go">9.67 s</span></td>
+              <td><span class="num-rust">3.32 s</span> vs <span class="num-go">1.20 s</span></td>
+              <td><code>24.5&times;</code> clean &middot; <code>2.8&times;</code> incr; <code>18.06</code> vs <code>12.65 MiB</code> (<code>1.43&times;</code> larger)</td>
+            </tr>
+            <tr>
+              <td><strong>NeoHtop</strong> (<code>9.6k&#9733;</code>, 18 cmds)</td>
+              <td><code>v0.13.0</code> (<code>2026-12-31</code>)</td>
+              <td>100% Pure Go</td>
+              <td><span class="num-rust">99.47 s</span> vs <span class="num-go">10.39 s</span></td>
+              <td><span class="num-rust">5.54 s</span> vs <span class="num-go">0.90 s</span></td>
+              <td><code>9.6&times;</code> clean &middot; <code>6.1&times;</code> incr; <code>17.98</code> vs <code>5.75 MiB</code> (<code>3.13&times;</code> larger)</td>
             </tr>
             <tr>
               <td><strong>756-command desktop app</strong></td>
+              <td>older</td>
               <td>100% Pure Go</td>
               <td><span class="num-rust">147&ndash;572 s</span> vs <span class="num-go">4.60 s</span></td>
               <td><span class="num-rust">44&ndash;53 s</span> vs <span class="num-go">1.44 s</span></td>
@@ -237,27 +256,15 @@
             </tr>
             <tr>
               <td><strong>CC Switch</strong> (<code>160k&#9733;</code>, 373 cmds)</td>
+              <td><code>v0.4.0</code> figures</td>
               <td>Rung 2 Hybrid (Go shell + <code>cdylib</code>)</td>
               <td><span class="num-rust">175.97 s</span> vs <span class="num-go">3.55 s</span> Go shell (<code>cdylib</code>: <code>81.0 s</code>)</td>
               <td><span class="num-rust">20.59 s</span> vs <span class="num-go">0.445 s</span></td>
               <td><code>49.6&times;</code> shell clean &middot; <code>46.3&times;</code> incr</td>
             </tr>
             <tr>
-              <td><strong>OpenPencil</strong> (<code>10.4k&#9733;</code>, 57 cmds)</td>
-              <td>100% Pure Go</td>
-              <td><span class="num-rust">236.87 s</span> vs <span class="num-go">4.01 s</span></td>
-              <td><span class="num-rust">3.32 s</span> vs <span class="num-go">0.54 s</span></td>
-              <td><code>59.1&times;</code> clean &middot; <code>6.1&times;</code> warm incr</td>
-            </tr>
-            <tr>
-              <td><strong>NeoHtop</strong> (<code>9.6k&#9733;</code>, 18 cmds)</td>
-              <td>100% Pure Go</td>
-              <td><span class="num-rust">99.47 s</span> vs <span class="num-go">4.10 s</span></td>
-              <td><span class="num-rust">5.54 s</span> vs <span class="num-go">0.39 s</span></td>
-              <td><code>24.3&times;</code> clean &middot; <code>14.3&times;</code> warm incr</td>
-            </tr>
-            <tr>
               <td><strong>ApiArk</strong> (<code>1.3k&#9733;</code>, 117 cmds)</td>
+              <td><code>v0.4.0</code> figures</td>
               <td>100% Pure Go</td>
               <td><span class="num-rust">173.88 s</span> vs <span class="num-go">10.07 s</span></td>
               <td><span class="num-rust">4.57 s</span> vs <span class="num-go">1.30 s</span></td>
@@ -266,7 +273,7 @@
           </tbody>
         </table>
       </div>
-      <p class="provenance-caption">Honest nuance: On smaller warm Rust crates (OpenPencil 3.32 s, ApiArk 4.57 s), warm Cargo incremental builds are already fairly quick; Gouri's largest gains appear on clean builds, large workspaces, and multi-worktree agent runs.</p>
+      <p class="provenance-caption">Honest nuance: On smaller warm Rust crates (OpenPencil 3.32 s, ApiArk 4.57 s), warm Cargo incremental builds are already fairly quick; Gouri's largest gains appear on clean builds, large workspaces, and multi-worktree agent runs. The v0.13.0 timings were measured under background load (noted above).</p>
 
       <h2>Axis 2: Live WebView Test &amp; Agent Verify Loop</h2>
       <p>Fast compilation is only half of the iteration loop if verifying your UI requires launching external WebDriver servers or heavy browser automation stacks. Gouri builds end-to-end native WebView verification directly into the CLI:</p>

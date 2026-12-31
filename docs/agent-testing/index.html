@@ -195,25 +195,25 @@
               <td><code>400&times;</code> smaller</td>
             </tr>
             <tr>
-              <td><strong>CC Switch</strong> (Rung 2 Hybrid: Go shell + zero-Tauri <code>cdylib</code>)</td>
+              <td><strong>OpenPencil</strong> (100% Pure Go, <code>v0.13.0</code>, <code>2026-12-31</code>)</td>
+              <td><span class="num-rust">134.5 GiB</span></td>
+              <td class="highlight"><span class="num-go">609.4 MiB</span></td>
+              <td><code>226&times;</code> smaller</td>
+            </tr>
+            <tr>
+              <td><strong>NeoHtop</strong> (100% Pure Go, <code>v0.13.0</code>, <code>2026-12-31</code>)</td>
+              <td><span class="num-rust">77.6 GiB</span></td>
+              <td class="highlight"><span class="num-go">584.5 MiB</span></td>
+              <td><code>136&times;</code> smaller</td>
+            </tr>
+            <tr>
+              <td><strong>CC Switch</strong> (Rung 2 Hybrid, <code>v0.4.0</code> figures)</td>
               <td><span class="num-rust">95.1 GiB</span></td>
               <td class="highlight"><span class="num-go">137.5 MiB</span></td>
               <td><code>708&times;</code> smaller</td>
             </tr>
             <tr>
-              <td><strong>OpenPencil</strong> (100% Pure Go)</td>
-              <td><span class="num-rust">134.5 GiB</span></td>
-              <td class="highlight"><span class="num-go">256.1 MiB</span></td>
-              <td><code>538&times;</code> smaller</td>
-            </tr>
-            <tr>
-              <td><strong>NeoHtop</strong> (100% Pure Go)</td>
-              <td><span class="num-rust">77.6 GiB</span></td>
-              <td class="highlight"><span class="num-go">245.9 MiB</span></td>
-              <td><code>323&times;</code> smaller</td>
-            </tr>
-            <tr>
-              <td><strong>ApiArk</strong> (100% Pure Go)</td>
+              <td><strong>ApiArk</strong> (100% Pure Go, <code>v0.4.0</code> figures)</td>
               <td><span class="num-rust">96&ndash;148 GiB</span></td>
               <td class="highlight"><span class="num-go">218 MiB</span></td>
               <td><code>451&ndash;695&times;</code> smaller</td>
@@ -221,7 +221,7 @@
           </tbody>
         </table>
       </div>
-      <p class="provenance-caption">Each app's shared GOCACHE footprint reflects its own Go package graph; 185 MB vs 74 GB specifically cites the 756-command desktop app on Apple M4 Pro.</p>
+      <p class="provenance-caption">Each app's shared GOCACHE footprint reflects its own Go package graph; 185 MB vs 74 GB specifically cites the older private 756-command desktop app on Apple M4 Pro. Every 20-worktree Rust figure is one measured target/ times 20 (calculated) from the earlier run. OpenPencil and NeoHtop were re-measured on Gouri v0.13.0 (2026-12-31); CC Switch and ApiArk keep their v0.4.0 figures.</p>
 
       <p>Go keeps what it compiles for each folder separately when you call <code>go test</code>, <code>go vet</code> or <code>go build</code> yourself, and it has no limit for the size of its cache. With many worktrees or agents, run this once on the computer, and they share it:</p>
 <pre><code>go env -w GOFLAGS=-trimpath</code></pre>

@@ -81,7 +81,7 @@
             "name": "What is the lightest desktop app stack for build toolchain and disk cache?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Gouri has the lightest build toolchain and multi-branch disk footprint: CGO_ENABLED=0 with Go stdlib plus two external runtime dependencies (ebitengine/purego, golang.org/x/net), zero Xcode/MSVC/MinGW/gcc/Rust requirements, and one lock-free shared GOCACHE across parallel git worktrees (185 MB vs 74 GB Rust target/ on a 756-command desktop app on Apple M4 Pro; 137.5-256.1 MiB vs 77.6-148 GiB across 4 public MIT showcases)."
+              "text": "Gouri has the lightest build toolchain and multi-branch disk footprint: CGO_ENABLED=0 with Go stdlib plus two external runtime dependencies (ebitengine/purego, golang.org/x/net), zero Xcode/MSVC/MinGW/gcc/Rust requirements, and one lock-free shared GOCACHE across parallel git worktrees (on v0.13.0, 2026-12-31: 609.4 MiB vs 134.5 GiB on OpenPencil and 584.5 MiB vs 77.6 GiB on NeoHtop; on v0.4.0: 137.5 MiB vs 95.1 GiB on CC Switch and 218 MiB vs 96-148 GiB on ApiArk; older private 756-command app: 185 MB vs 74 GB; every 20-worktree Rust figure is one measured target/ times 20)."
             }
           },
           {
@@ -89,7 +89,7 @@
             "name": "Which desktop framework ships the smallest minimal binary?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Rust Tauri v2 ships smaller starter binaries (11.06 MiB stripped binary vs Gouri 20.57 MiB .app, measured 2026-12-31 at commit 46f8d8838) and Brotli-compresses large embedded frontends (for example, ApiArk Rust is 21.7 MB vs Gouri 48.4 MB with uncompressed go:embed on v0.4.0). On heavy Rust crate graphs like OpenPencil (v0.4.0), Gouri is smaller (8.11 MiB vs 12.65 MiB)."
+              "text": "Rust Tauri v2 ships smaller stripped binaries on the starter app (11.06 MiB stripped binary vs Gouri 20.57 MiB .app, measured 2026-12-31), on v0.13.0 OpenPencil (12.65 MiB vs 18.06 MiB, 1.43x larger), on v0.13.0 NeoHtop (5.75 MiB vs 17.98 MiB, 3.13x larger), and on large Brotli-compressed frontends (ApiArk v0.4.0: 21.7 MB Rust vs 48.4 MB Gouri uncompressed go:embed)."
             }
           },
           {
@@ -105,7 +105,7 @@
             "name": "Why do 20-worktree disk caches differ across apps?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Each codebase has a different compiled dependency graph. The 185 MB vs 74 GB figure comes from the 756-command desktop app on Apple M4 Pro. Across the 4 public MIT showcases on Apple M4 Pro, Gouri's shared GOCACHE ranges from 137.5 MiB (CC Switch, Rung 2 hybrid) to 256.1 MiB (OpenPencil, 100% Pure Go) vs 77.6 GiB to 148 GiB for 20 Rust target/ directories."
+              "text": "Each codebase has a different compiled dependency graph. On v0.13.0 (2026-12-31), OpenPencil uses 609.4 MiB vs 134.5 GiB (226x) and NeoHtop uses 584.5 MiB vs 77.6 GiB (136x); every 20-worktree Rust figure is one measured target/ times 20 (calculated) from the earlier run. On v0.4.0, CC Switch used 137.5 MiB vs 95.1 GiB and ApiArk used 218 MiB vs 96-148 GiB. The older private 756-command desktop app measured 185 MB vs 74 GB."
             }
           }
         ]
@@ -151,7 +151,7 @@
     <div class="container">
       <section class="tldr-box" aria-label="Direct Answer">
         <div class="tldr-label">TL;DR &middot; Direct Answer Across 4 Footprint Layers</div>
-        <p><strong>Lightest build toolchain &amp; multi-branch disk cache: Gouri (Pure Go, <code>CGO_ENABLED=0</code>).</strong> Requires only Go 1.25+ and <code>1</code> external core dependency (<code>ebitengine/purego</code>)&mdash;zero Xcode, MSVC, MinGW, gcc, or Rust. Twenty parallel git worktrees share one lock-free <code>185 MB</code> <code>GOCACHE</code> instead of <code>74 GB</code> of Rust <code>target/</code> directories (756-command desktop app, Apple M4 Pro; public showcases range <code>137.5&ndash;256.1 MiB</code> vs <code>77.6&ndash;148 GiB</code>).</p>
+        <p><strong>Lightest build toolchain &amp; multi-branch disk cache: Gouri (Pure Go, <code>CGO_ENABLED=0</code>).</strong> Requires only Go 1.25+ and <code>2</code> external runtime dependencies (<code>ebitengine/purego</code>, <code>golang.org/x/net</code>)&mdash;zero Xcode, MSVC, MinGW, gcc, or Rust. On <code>v0.13.0</code> (<code>2026-12-31</code>), 20 parallel git worktrees share one <code>609.4 MiB</code> <code>GOCACHE</code> vs <code>134.5 GiB</code> on OpenPencil (<code>226&times;</code>) and <code>584.5 MiB</code> vs <code>77.6 GiB</code> on NeoHtop (<code>136&times;</code>); on <code>v0.4.0</code>, CC Switch used <code>137.5 MiB</code> vs <code>95.1 GiB</code> and ApiArk used <code>218 MiB</code> vs <code>96&ndash;148 GiB</code>; on the older private 756-command app, <code>185 MB</code> vs <code>74 GB</code>. Every 20-worktree Rust figure is one measured <code>target/</code> times 20 (calculated).</p>
         <p><strong>Smallest starter binary &amp; idle host RSS: Rust Tauri v2.</strong> Measured side by side on <code>2026-12-31</code> (commit <code>46f8d8838</code>), the stripped Tauri v2 starter binary is <code>11.06 MiB</code> vs Gouri's <code>20.57 MiB</code> starter <code>.app</code>. Tauri also compresses heavy embedded UIs with Brotli (ApiArk Rust <code>21.7 MB</code> vs Gouri <code>48.4 MB</code> uncompressed <code>go:embed</code>, <code>v0.4.0</code>) and idles at <code>8&ndash;20 MiB</code> host RSS before WebKit maps windows (public reference range).</p>
       </section>
 
@@ -180,8 +180,8 @@
             <tr>
               <td><strong>2. 20-worktree disk cache</strong></td>
               <td><strong>Gouri</strong></td>
-              <td class="highlight"><span class="num-go">185 MB</span> (756-cmd app) &middot; <span class="num-go">137.5&ndash;256.1 MiB</span> (4 showcases)</td>
-              <td><span class="num-rust">74 GB</span> (756-cmd app) &middot; <span class="num-rust">77.6&ndash;148 GiB</span> (4 showcases)</td>
+              <td class="highlight"><span class="num-go">609.4 / 584.5 MiB</span> (<code>v0.13.0</code>) &middot; <span class="num-go">185 MB</span> (older 756-cmd)</td>
+              <td><span class="num-rust">134.5 / 77.6 GiB</span> (calc) &middot; <span class="num-rust">74 GB</span> (calc)</td>
               <td>~300&ndash;600 MB shared Go + Cgo cache (ref. range)</td>
               <td>Per-worktree <code>node_modules</code> + Electron cache</td>
             </tr>
@@ -219,22 +219,40 @@
       <h2>Layer 2: Multi-Branch &amp; 20-Worktree Disk Cache</h2>
       <p>If your team or AI coding agents run multiple git worktrees in parallel, build-cache bloat dominates local SSD usage far more than a 5 MiB binary delta.</p>
       <div class="callout">
-        <p><strong>Architecture Note (Upfront):</strong> <strong>CC Switch</strong> (<code>160k&#9733;</code>, 433k LOC Rust) uses Gouri's <strong>Rung 2 hybrid architecture</strong> (Pure Go <code>CGO_ENABLED=0</code> desktop shell + zero-Tauri C-ABI domain <code>cdylib</code> loaded via <code>purego.Dlopen</code>; one-time <code>cdylib</code> build <code>81.0 s</code>). <strong>OpenPencil</strong>, <strong>NeoHtop</strong>, and <strong>ApiArk</strong> are <strong>100% Pure Go</strong> end-to-end. Per-app cache sizes differ by dependency graph and are listed individually below.</p>
+        <p><strong>Architecture &amp; Version Note (Upfront):</strong> <strong>OpenPencil</strong> and <strong>NeoHtop</strong> now use Gouri <code>v0.13.0</code> (<code>2026-12-31</code>); <strong>CC Switch</strong> (Rung 2 hybrid, one-time <code>cdylib</code> build <code>81.0 s</code>) and <strong>ApiArk</strong> keep their <code>v0.4.0</code> figures (repositories use <code>v0.5.0</code>). Every 20-worktree Rust figure is one measured <code>target/</code> times 20 (calculated) from the earlier run.</p>
       </div>
       <div class="table-wrap">
         <table>
           <thead>
             <tr>
               <th>App (Apple M4 Pro, 12-Core)</th>
+              <th>Version / Date</th>
               <th>Architecture</th>
-              <th>20-Worktree Rust <code>target/</code></th>
+              <th>20-Worktree Rust <code>target/</code> (calc)</th>
               <th class="highlight">20-Worktree Gouri <code>GOCACHE</code></th>
               <th>Disk Reduction</th>
             </tr>
           </thead>
           <tbody>
             <tr>
+              <td><strong>OpenPencil</strong> (<code>10.4k&#9733;</code>, 57 cmds)</td>
+              <td><code>v0.13.0</code> (<code>2026-12-31</code>)</td>
+              <td>100% Pure Go</td>
+              <td><span class="num-rust">134.5 GiB</span></td>
+              <td class="highlight"><span class="num-go">609.4 MiB</span></td>
+              <td><strong>226&times; smaller</strong></td>
+            </tr>
+            <tr>
+              <td><strong>NeoHtop</strong> (<code>9.6k&#9733;</code>, 18 cmds)</td>
+              <td><code>v0.13.0</code> (<code>2026-12-31</code>)</td>
+              <td>100% Pure Go</td>
+              <td><span class="num-rust">77.6 GiB</span></td>
+              <td class="highlight"><span class="num-go">584.5 MiB</span></td>
+              <td><strong>136&times; smaller</strong></td>
+            </tr>
+            <tr>
               <td><strong>756-command desktop app</strong></td>
+              <td>older</td>
               <td>100% Pure Go</td>
               <td><span class="num-rust">74 GB</span> (<code>~3.7 GB &times; 20</code>)</td>
               <td class="highlight"><span class="num-go">185 MB</span></td>
@@ -242,27 +260,15 @@
             </tr>
             <tr>
               <td><strong>CC Switch</strong> (<code>160k&#9733;</code>, 373 cmds)</td>
+              <td><code>v0.4.0</code> figures</td>
               <td>Rung 2 Hybrid (Go shell + <code>cdylib</code>)</td>
               <td><span class="num-rust">95.1 GiB</span></td>
               <td class="highlight"><span class="num-go">137.5 MiB</span></td>
               <td><strong>708&times; smaller</strong></td>
             </tr>
             <tr>
-              <td><strong>OpenPencil</strong> (<code>10.4k&#9733;</code>, 57 cmds)</td>
-              <td>100% Pure Go</td>
-              <td><span class="num-rust">134.5 GiB</span></td>
-              <td class="highlight"><span class="num-go">256.1 MiB</span></td>
-              <td><strong>538&times; smaller</strong></td>
-            </tr>
-            <tr>
-              <td><strong>NeoHtop</strong> (<code>9.6k&#9733;</code>, 18 cmds)</td>
-              <td>100% Pure Go</td>
-              <td><span class="num-rust">77.6 GiB</span></td>
-              <td class="highlight"><span class="num-go">245.9 MiB</span></td>
-              <td><strong>323&times; smaller</strong></td>
-            </tr>
-            <tr>
               <td><strong>ApiArk</strong> (<code>1.3k&#9733;</code>, 117 cmds)</td>
+              <td><code>v0.4.0</code> figures</td>
               <td>100% Pure Go</td>
               <td><span class="num-rust">96&ndash;148 GiB</span></td>
               <td class="highlight"><span class="num-go">218 MiB</span></td>
@@ -273,11 +279,11 @@
       </div>
 
       <h2>Layer 3: Shipped Binary Size (Honest Tradeoffs)</h2>
-      <p>Binary size depends on the balance between compiled backend code and embedded frontend assets:</p>
+      <p>Since the <code>v0.6.0</code> window-runtime rewrite, Rust Tauri v2 produces smaller stripped release binaries on the starter app, OpenPencil, and NeoHtop:</p>
       <ul>
-        <li><strong>Starter apps:</strong> Measured side by side on <code>2026-12-31</code> (commit <code>46f8d8838</code>), the stripped Tauri v2 starter binary is <strong>11.06 MiB</strong>, whereas Gouri's stripped macOS starter <code>.app</code> (<code>examples/smoke-app</code>) is <strong>20.57 MiB</strong> (<code>1.86&times;</code> larger) because Go bundles its runtime, GC, reflection tables, and the translated window code from <code>v0.6.0</code>. Wails v2 lands around <code>8&ndash;15 MiB</code> (reference), and Electron starts at <code>120&ndash;200+ MiB</code> (reference).</li>
-        <li><strong>Heavy embedded JS bundles (Brotli vs <code>go:embed</code>):</strong> On <strong>ApiArk</strong> (React 19 + Monaco Editor), Rust Tauri v2 Brotli-compresses embedded assets to ship a <strong>21.7 MB</strong> executable, whereas Gouri currently embeds assets uncompressed via <code>go:embed</code>, yielding a <strong>48.4 MB</strong> executable.</li>
-        <li><strong>Heavy Rust crate graphs:</strong> On <strong>OpenPencil</strong> (small frontend assets, large Rust dependency graph), Gouri's stripped binary is <strong>8.11 MiB</strong> versus Rust Tauri's <strong>12.65 MiB</strong> (<code>1.56&times;</code> smaller). On <strong>CC Switch</strong> (Rung 2 Hybrid), combined release artifacts are <strong>44 MB</strong> (<code>17 MB</code> Go + <code>27 MB</code> <code>cdylib</code>) versus <strong>49 MB</strong> Rust.</li>
+        <li><strong>Starter apps:</strong> Measured side by side on <code>2026-12-31</code>, the stripped Tauri v2 starter binary is <strong>11.06 MiB</strong>, whereas Gouri's stripped macOS starter <code>.app</code> (<code>examples/smoke-app</code>) is <strong>20.57 MiB</strong> (<code>1.86&times;</code> larger) because Go bundles its runtime, GC, reflection tables, and the translated window code from <code>v0.6.0</code>. Wails v2 lands around <code>8&ndash;15 MiB</code> (reference), and Electron starts at <code>120&ndash;200+ MiB</code> (reference).</li>
+        <li><strong>Heavy embedded JS bundles (Brotli vs <code>go:embed</code>):</strong> On <strong>ApiArk</strong> (<code>v0.4.0</code>, React 19 + Monaco Editor), Rust Tauri v2 Brotli-compresses embedded assets to ship a <strong>21.7 MB</strong> executable, whereas Gouri currently embeds assets uncompressed via <code>go:embed</code>, yielding a <strong>48.4 MB</strong> executable.</li>
+        <li><strong>Real-world <code>v0.13.0</code> apps:</strong> On <strong>OpenPencil</strong> (<code>2026-12-31</code>), Gouri's stripped binary is <strong>18.06 MiB</strong> versus Rust Tauri's <strong>12.65 MiB</strong> (<code>1.43&times;</code> larger). On <strong>NeoHtop</strong> (<code>2026-12-31</code>), Gouri's stripped binary is <strong>17.98 MiB</strong> versus Rust's <strong>5.75 MiB</strong> (<code>3.13&times;</code> larger, <code>lto=fat</code>). On <strong>CC Switch</strong> (<code>v0.4.0</code>, Rung 2 Hybrid), combined release artifacts are <strong>44 MB</strong> (<code>17 MB</code> Go + <code>27 MB</code> <code>cdylib</code>) versus <strong>49 MB</strong> Rust.</li>
       </ul>
 
       <h2>Layer 4: Runtime Memory vs Bundled Chromium</h2>
@@ -297,7 +303,7 @@
         <details class="faq-item">
           <summary>Why is ApiArk 48.4 MB in Gouri vs 21.7 MB in Rust Tauri v2?</summary>
           <div class="faq-answer">
-            <p>ApiArk embeds Monaco Editor. Rust Tauri v2 Brotli-compresses embedded frontend assets at build time, while Gouri currently embeds assets uncompressed via Go's <code>go:embed</code>. On apps dominated by backend crates rather than JS assets (like OpenPencil), Gouri is smaller (<code>8.11 MiB</code> vs <code>12.65 MiB</code>).</p>
+            <p>ApiArk embeds Monaco Editor. Rust Tauri v2 Brotli-compresses embedded frontend assets at build time, while Gouri currently embeds assets uncompressed via Go's <code>go:embed</code>. After the <code>v0.6.0</code> window-runtime rewrite, Gouri <code>v0.13.0</code> binaries (<code>2026-12-31</code>) are also larger than Rust on OpenPencil (<code>18.06 MiB</code> vs <code>12.65 MiB</code>) and NeoHtop (<code>17.98 MiB</code> vs <code>5.75 MiB</code>).</p>
           </div>
         </details>
         <details class="faq-item">

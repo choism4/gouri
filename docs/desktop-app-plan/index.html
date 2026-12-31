@@ -213,7 +213,7 @@ gouri build --dir ./my-app</code></pre>
             <span class="step-num">4</span>
             <h3>Sub-Second <code>--smoke-test</code> CI &amp; Lock-Free Parallel Worktrees</h3>
           </div>
-          <p>Wire every PR and coding-agent task to two fast gates: <code>CGO_ENABLED=0 go vet ./... &amp;&amp; CGO_ENABLED=0 go test ./...</code> plus <code>gouri dev --dir . --smoke-test</code> (runs under <code>xvfb-run</code> on Linux CI). Because Go's <code>GOCACHE</code> is content-addressed and lock-free, 20 parallel agent worktrees share one <code>185 MB</code> cache instead of <code>74 GB</code> of Rust <code>target/</code> directories (756-command desktop app, Apple M4 Pro; per-app showcase caches range <code>137.5&ndash;256.1 MiB</code> vs <code>77.6&ndash;148 GiB</code>).</p>
+          <p>Wire every PR and coding-agent task to two fast gates: <code>CGO_ENABLED=0 go vet ./... &amp;&amp; CGO_ENABLED=0 go test ./...</code> plus <code>gouri dev --dir . --smoke-test</code> (runs under <code>xvfb-run</code> on Linux CI). Because Go's <code>GOCACHE</code> is content-addressed and lock-free, 20 parallel agent worktrees share one <code>609.4 MiB</code> cache vs <code>134.5 GiB</code> on OpenPencil (<code>226&times;</code>) and <code>584.5 MiB</code> vs <code>77.6 GiB</code> on NeoHtop (<code>136&times;</code>) on <code>v0.13.0</code> (<code>2026-12-31</code>; Tauri side is one measured <code>target/</code> times 20, calculated). On the older private 756-command desktop app, 20 worktrees shared one <code>185 MB</code> cache vs <code>74 GB</code> (<code>400&times;</code>).</p>
         </article>
 
         <article class="step-card">
