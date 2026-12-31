@@ -139,18 +139,18 @@ type App struct {
 	making        int      // calls of createWindow, which can be nested
 	quitEarly     bool     // Quit came before the application was built
 	schemes       []string // of tauri.Context
-	quits         int         // requests of Quit that the loop has not answered
-	exiting       bool        // RunEventExit was delivered; shutdown cannot be prevented
-	turned        bool        // the loop has the application now, and Close of it does nothing
-	gone          bool        // a window went while the loop turned
-	restart       bool        // the last event came with a restart
+	quits         int      // requests of Quit that the loop has not answered
+	exiting       bool     // RunEventExit was delivered; shutdown cannot be prevented
+	turned        bool     // the loop has the application now, and Close of it does nothing
+	gone          bool     // a window went while the loop turned
+	restart       bool     // the last event came with a restart
 	restartErr    error
 	watchdog      error       // the smoke test ran out of time
 	smokeTimer    *time.Timer // stopped when Run returns
 	smokeDeadline time.Time   // next watchdog deadline; moved on by each accepted ExitRequested
 	smokeWarned   bool        // smoke_test_shutdown_pending was already logged
-	configuredErr error // failure creating configured windows in setup
-	cause         error // why the application ended before Run
+	configuredErr error       // failure creating configured windows in setup
+	cause         error       // why the application ended before Run
 	tasks         []*task
 	waiting       bool // the log says that work waits for Run
 	windows       []*NativeWindow
