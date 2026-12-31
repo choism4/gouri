@@ -4,6 +4,19 @@ All notable changes to Gouri are documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- Add `runtime.NewSlimApp` / `runtime.SlimApp`, typed `ipc.Handle*` command helpers, `plugin.RouterRegistrar` / `plugin.RegisterRouterPlugin`, and `protocol.NewStaticFromConfig` so apps that do not call `BindStruct` let the Go linker drop unused exported methods, cutting stripped release binaries by 3.7–4.2 MiB (#406).
+- Add `scripts/size_budget.sh` and a CI step on macOS and Linux to guard stripped binary sizes for `gouri-starter` and `smoke-app` and reject `reflect.Method` / `reflect.MethodByName` symbols (#406).
+
+### Changed
+
+- Move package-level `core.App` and `core.AssetProvider` assertions for `*desktopapp.App` and `*protocol.DevProxyProvider` into test files, guard `newDevServer` with `mobileOS` first so desktop builds fold it away, and move `gouri-starter` and `smoke-app` to `runtime.NewSlimApp` and `ipc.Handle*` (#406).
+
+### Fixed
+
+- Return an untyped `nil` interface from `newPlatformApp` and `newPlatformSlimApp` in `pkg/runtime/new_desktop.go` when desktop app construction fails (#406).
+
 ## [v0.13.2] - 2026-12-31
 
 ### Added
