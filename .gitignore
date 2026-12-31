@@ -12,6 +12,7 @@ bin/
 !internal/port/cargomobile2/templates/apps/*/gen/bin/*
 dist/
 !e2e/gate4/app/dist/
+!benchmarks/repro/tauri-starter/dist/
 build/
 out/
 *.exe
