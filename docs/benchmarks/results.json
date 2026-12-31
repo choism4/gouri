@@ -1,264 +1,240 @@
 {
-  "schema_version": "1.0",
+  "schema_version": "2.0",
   "project": "gouri",
-  "version": "v0.1.0-bootstrap",
+  "gouri_commit": "46f8d8838",
+  "gouri_version_describe": "v0.13.0-14-g46f8d8838",
+  "date_utc": "2026-12-31",
   "environment": {
-    "macos_product": "macOS",
-    "macos_version": "27.0.1",
-    "macos_build": "26A434",
+    "os": "Darwin",
+    "os_version": "macOS 27.0.1",
+    "os_build": "26A434",
     "cpu": "Apple M4 Pro",
     "cpu_cores": 12,
     "memory_bytes": 25769803776,
     "memory_gib": 24.0,
     "arch": "arm64",
     "go_version": "go version go1.26.0 darwin/arm64",
-    "go_version_short": "go1.26.0",
-    "date_utc": "2026-12-06T07:38:08Z",
-    "git_commit": "dd0dac77558c0cc19ae4d9f7a4a162100b29eef2",
-    "git_short_sha": "dd0dac7",
-    "git_branch": "main"
+    "rustc_version": "rustc 1.98.1 (48a229cea 2026-09-01)",
+    "cargo_version": "cargo 1.98.1 (797e8a9bc 2026-08-05)",
+    "interference_notes": "Shared developer machine running concurrent background workloads (load avg 4.1-28.2). Host rustc builds ran through an active rustc wrapper configured outside the repo; both clean-build timing series are recorded verbatim."
   },
-  "measured": {
-    "clean_build": {
-      "runs_ms": [
-        3438.963,
-        3472.191,
-        3440.076
-      ],
-      "median_ms": 3440.076,
-      "median_s": 3.44,
-      "min_ms": 3438.963,
-      "max_ms": 3472.191,
-      "cgo_enabled": 0,
-      "flags": [
-        "-trimpath",
-        "-ldflags=\"-s -w\""
-      ],
+  "starter_pair": {
+    "gouri": {
       "target": "./examples/smoke-app",
-      "cache_state": "fresh_mktemp_gocache"
-    },
-    "incremental_build": {
-      "runs_ms": [
-        248.792,
-        233.676,
-        239.826
-      ],
-      "median_ms": 239.826,
-      "median_s": 0.24,
-      "min_ms": 233.676,
-      "max_ms": 248.792,
-      "cgo_enabled": 0,
-      "flags": [
-        "-trimpath",
-        "-ldflags=\"-s -w\""
-      ],
-      "target": "./examples/smoke-app (isolated temp copy, 1-line main.go edit)",
-      "cache_state": "warm_gocache"
-    },
-    "agent_verification_loop": {
-      "gate1": {
-        "runs_ms": [
-          337.198,
-          323.117,
-          329.492
-        ],
-        "median_ms": 329.492,
-        "median_s": 0.329,
-        "min_ms": 323.117,
-        "max_ms": 337.198
+      "flags": ["CGO_ENABLED=0", "-trimpath", "-ldflags=-s -w"],
+      "notes": "examples/smoke-app registers all built-in plugins via plugin.RegisterAllOnRouter.",
+      "clean_build_ms_low_load": {
+        "values": [7096.25, 6641.61, 6806.98],
+        "median": 6806.98,
+        "min": 6641.61,
+        "max": 7096.25,
+        "count": 3,
+        "load_range": "4.10-12.83"
       },
-      "gate2": {
-        "runs_ms": [
-          877.012,
-          630.683,
-          630.146
-        ],
-        "median_ms": 630.683,
-        "median_s": 0.631,
-        "min_ms": 630.146,
-        "max_ms": 877.012
+      "clean_build_ms_high_load": {
+        "values": [16619.88, 8178.75, 9736.22],
+        "median": 9736.22,
+        "min": 8178.75,
+        "max": 16619.88,
+        "count": 3,
+        "load_range": "17.21-28.17"
       },
-      "gate1_plus_gate2_ms": 960.175,
-      "gate1_plus_gate2_s": 0.96,
-      "gate1_plus_gate2_median_s": 0.96
-    },
-    "binary_size": {
-      "target": "./examples/smoke-app",
-      "unstripped_bytes": 11494146,
-      "unstripped_mib": 10.962,
-      "stripped_bytes": 7861730,
-      "stripped_mib": 7.498,
-      "app_bundle_binary_bytes": 7861730,
-      "app_bundle_binary_mib": 7.498,
-      "app_bundle_total_bytes": 7862472,
-      "app_bundle_total_mib": 7.498,
-      "app_bundle_du_kib": 7684,
-      "gouri_build_report_ms": 206,
-      "gouri_build_wall_ms": 233.394
-    },
-    "backend_rss_memory": {
-      "measurement": "ps -o rss= after smoke.pass (--hold 3s)",
-      "runs_kib": [
-        116528.0,
-        118656.0,
-        117792.0
-      ],
-      "runs_mib": [
-        113.797,
-        115.875,
-        115.031
-      ],
-      "median_kib": 117792.0,
-      "median_mib": 115.031,
-      "note": "Go backend process RSS only; macOS WKWebView runs in shared system WebKit.WebContent processes."
-    },
-    "dependencies": {
-      "main_module": "github.com/choism4/gouri",
-      "total_external_modules": 1,
-      "direct_modules_count": 0,
-      "indirect_modules_count": 1,
-      "direct_modules": [],
-      "indirect_modules": [
-        "github.com/ebitengine/purego v0.11.3"
-      ],
-      "all_external_modules": [
-        "github.com/ebitengine/purego v0.11.3"
-      ]
-    },
-    "binary_transfer": {
-      "smoke_test_1mib": {
-        "payload_bytes": 1048576,
-        "payload_mib": 1.0,
-        "runs_ms": [
-          1.0,
-          1.0,
-          1.0,
-          1.0,
-          1.0
-        ],
-        "median_ms": 1.0,
-        "implied_throughput_mib_per_s": 1000.0,
-        "timer_resolution_note": "WKWebView performance.now() is quantized to ~1 ms on macOS WebKit; median 1.0 ms represents the 1 ms timer floor (~1,024 MiB/s upper-bound bucket)."
+      "incremental_build_ms": {
+        "values": [1078.18, 647.53, 644.14],
+        "median": 647.53,
+        "min": 644.14,
+        "max": 1078.18,
+        "count": 3,
+        "load_range": "10.36-17.34",
+        "earlier_run_values": [756.55, 832.9, 7086.96],
+        "earlier_run_note": "Run 3 (7086.96 ms) hit a load spike to 16.61."
       },
-      "protocol_router_4mib": {
-        "payload_bytes": 4194304,
-        "payload_mib": 4.0,
-        "routes": [
-          {
-            "url": "gouri://localhost/binary/frame?fmt=rgba&seq=1",
-            "duration_raw": "12\u00b5s",
-            "duration_us": 12.0,
-            "implied_throughput_mib_per_s": 333333.3
-          },
-          {
-            "url": "gouri://binary/frame?fmt=rgba&seq=2",
-            "duration_raw": "1.834\u00b5s",
-            "duration_us": 1.834,
-            "implied_throughput_mib_per_s": 2181025.1
-          }
-        ],
-        "median_us": 6.917,
-        "median_throughput_mib_per_s": 578285.4,
-        "note": "In-process Go protocol.Router.HandleURL latency (zero-copy []byte slice return, before WKURLSchemeHandler copy)."
-      }
+      "stripped_binary_bytes": 21691954,
+      "stripped_binary_mib": 20.69,
+      "app_bundle_bytes": 21568964,
+      "app_bundle_mib": 20.57,
+      "app_bundle_binary_bytes": 21566016,
+      "gouri_build_duration_ms": 4088,
+      "gocache_bytes": 296027944,
+      "gocache_mib": 282.31
     },
-    "cross_compile": {
-      "cgo_enabled": 0,
-      "c_toolchain_used": false,
-      "linux_amd64": {
-        "core_packages": [
-          "./pkg/core",
-          "./pkg/ipc",
-          "./pkg/migrate"
-        ],
-        "core_passed": true,
-        "core_ms": 89.384,
-        "all_pure_go_packages": [
-          "./pkg/core",
-          "./pkg/ipc",
-          "./pkg/migrate",
-          "./pkg/plugin",
-          "./pkg/protocol",
-          "./pkg/runtime"
-        ],
-        "all_pure_go_passed": true,
-        "all_pure_go_ms": 93.765
+    "tauri": {
+      "target": "benchmarks/repro/tauri-starter",
+      "versions": {
+        "tauri": "2.12.7",
+        "tauri-build": "2.7.6",
+        "tauri-plugin-fs": "2.7.1"
       },
-      "windows_amd64": {
-        "core_packages": [
-          "./pkg/core",
-          "./pkg/ipc",
-          "./pkg/migrate"
-        ],
-        "core_passed": true,
-        "core_ms": 75.146,
-        "all_pure_go_packages": [
-          "./pkg/core",
-          "./pkg/ipc",
-          "./pkg/migrate",
-          "./pkg/plugin",
-          "./pkg/protocol",
-          "./pkg/runtime"
-        ],
-        "all_pure_go_passed": true,
-        "all_pure_go_ms": 96.803
+      "profile": "release (opt-level=3, debug=false, incremental=false, strip=true, lto=false, codegen-units=16)",
+      "notes": "Versions pinned to match e2e/parity/app/src-tauri/Cargo.toml; includes tauri-plugin-fs only (fewer plugins than smoke-app).",
+      "clean_build_ms_compare_pair_low_load": {
+        "values": [176982.05, 174678.2, 473019.78],
+        "median": 176982.05,
+        "min": 174678.2,
+        "max": 473019.78,
+        "count": 3,
+        "load_range": "4.73-10.94",
+        "note": "Run 3 hit 473.02 s under host rustc wrapper + background load."
       },
-      "darwin_runtime_note": "pkg/runtime/darwin is macOS-only (//go:build darwin) until Phase 2 Windows/Linux runtimes land."
+      "clean_build_ms_compare_pair_high_load": {
+        "values": [196317.73, 216777.13, 234764.34],
+        "median": 216777.13,
+        "min": 196317.73,
+        "max": 234764.34,
+        "count": 3,
+        "load_range": "14.27-28.17"
+      },
+      "clean_build_ms_worktree_script": {
+        "values": [37855.2, 42885.14, 42254.58],
+        "median": 42254.58,
+        "min": 37855.2,
+        "max": 42885.14,
+        "count": 3,
+        "note": "Measured via tauri-worktree-cache.sh (git worktree, --manifest-path, unset CARGO_TARGET_DIR)."
+      },
+      "incremental_build_ms": {
+        "values": [13500.78, 13411.1, 13804.22],
+        "median": 13500.78,
+        "min": 13411.1,
+        "max": 13804.22,
+        "count": 3,
+        "earlier_run_values": [13894.94, 13972.9, 13402.83]
+      },
+      "stripped_binary_bytes_pre_hook": 11595984,
+      "stripped_binary_mib_pre_hook": 11.06,
+      "stripped_binary_bytes_with_ready_hook": 11612448,
+      "stripped_binary_mib_with_ready_hook": 11.07,
+      "target_bytes_compare_pair": 960127556,
+      "target_gib_compare_pair": 0.894,
+      "target_bytes_compare_pair_with_ready_hook": 960152924,
+      "target_bytes_worktree_script": 872832856,
+      "target_gib_worktree_script": 0.813
+    },
+    "size_comparison": {
+      "gouri_app_vs_tauri_bin_ratio": 1.86,
+      "gouri_app_minus_tauri_bin_bytes": 9972980,
+      "gouri_app_minus_tauri_bin_mib": 9.51,
+      "winner": "tauri"
     }
   },
-  "comparison_reference_ranges": {
-    "note": "Conservative typical reference ranges from public Tauri v2 and Electron documentation/benchmarks (not live side-by-side runs on this host).",
-    "tauri_v2": {
-      "clean_build_s": [
-        45.0,
-        180.0
-      ],
-      "incremental_build_s": [
-        2.0,
-        12.0
-      ],
-      "verify_loop_s": [
-        5.0,
-        20.0
-      ],
-      "bundle_size_mib": [
-        3.0,
-        10.0
-      ],
-      "backend_rss_mib": [
-        8.0,
-        20.0
-      ],
-      "external_crates_range": [
-        300,
-        500
+  "worktree_cache": {
+    "target_pair": "examples/smoke-app vs benchmarks/repro/tauri-starter (release)",
+    "gouri_measured": {
+      "worktrees_built": 20,
+      "mode": "git-worktree",
+      "wt_1_bytes": 296061603,
+      "wt_1_mib": 282.35,
+      "wt_1_build_ms": 9618.4,
+      "wt_5_bytes": 297958735,
+      "wt_5_mib": 284.16,
+      "wt_5_build_ms": 587.3,
+      "wt_10_bytes": 300331463,
+      "wt_10_mib": 286.42,
+      "wt_10_build_ms": 714.9,
+      "wt_20_bytes": 305087423,
+      "wt_20_mib": 290.95,
+      "wt_20_build_ms": 620.0,
+      "growth_wt2_to_wt20_bytes": 9025820,
+      "growth_wt2_to_wt20_mib": 8.61,
+      "concurrent_20_wall_ms": 127833.7,
+      "concurrent_20_final_bytes": 305087423
+    },
+    "tauri_baseline": {
+      "worktrees_built": 3,
+      "mode": "git-worktree",
+      "phase": "sequential",
+      "shared_target_dir": false,
+      "measured_target_bytes_per_worktree": [872832856, 872832856, 872832856],
+      "measured_total_3_bytes": 2618498568,
+      "measured_total_3_gib": 2.439,
+      "measured_build_ms_per_worktree": [37855.2, 42885.14, 42254.58],
+      "measured_sequential_wall_ms": 123239.73,
+      "extrapolated_5_bytes": 4364164280,
+      "extrapolated_5_gib": 4.064,
+      "extrapolated_5_is_calculated": true,
+      "extrapolated_20_bytes": 17456657120,
+      "extrapolated_20_gib": 16.258,
+      "extrapolated_20_is_calculated": true,
+      "ratio_vs_gouri_1_wt": 2.95,
+      "ratio_vs_gouri_5_wt_calc": 14.65,
+      "ratio_vs_gouri_20_wt_calc": 57.22,
+      "compare_pair_target_20_wt_gib_calc": 17.884,
+      "compare_pair_ratio_20_wt_calc": 62.94
+    },
+    "tauri_shared_target_control": {
+      "worktrees_built": 3,
+      "mode": "git-worktree",
+      "phase": "concurrent",
+      "parallel": 3,
+      "shared_target_dir": true,
+      "build_ms_per_worktree": [65002.9, 51728.16, 37898.84],
+      "concurrent_wall_ms": 65046.84,
+      "total_target_bytes": 872791158,
+      "total_target_mib": 832.36,
+      "total_target_gib": 0.813,
+      "ratio_vs_gouri_20_wt": 2.86,
+      "savings_vs_3_unshared_gib": 1.626,
+      "estimated_savings_vs_20_unshared_gib": 15.445,
+      "tradeoff": "Saves disk by reusing one target/ directory; Cargo's build-dir lock serializes concurrent builds (65.05 s wall for 3 concurrent worktrees vs 37.86 s for 1 cold build)."
+    }
+  },
+  "showcases": {
+    "neohtop-gouri": {
+      "commit": "2bd55f0",
+      "tag": "1.3.0-gouri.1",
+      "gouri_tested_commit": "46f8d8838",
+      "builds_on_current_gouri": false,
+      "reason": "Imports github.com/choism4/gouri/pkg/runtime/darwin/objc, moved to internal/port/sys/objc in commit 7fd74a443 (before v0.10.0).",
+      "affected_imports": [
+        "gouri-backend/companion_darwin.go:10",
+        "gouri-backend/icons_darwin.go:21"
       ]
     },
-    "electron": {
-      "clean_build_s": [
-        10.0,
-        45.0
-      ],
-      "incremental_build_s": [
-        0.5,
-        3.0
-      ],
-      "verify_loop_s": [
-        3.0,
-        12.0
-      ],
-      "bundle_size_mib": [
-        120.0,
-        200.0
-      ],
-      "total_rss_mib": [
-        150.0,
-        300.0
-      ],
-      "external_npm_packages_range": [
-        100,
-        400
+    "open-pencil-gouri": {
+      "commit": "f21a0c6",
+      "tag": "0.18.0-gouri.1",
+      "gouri_tested_commit": "46f8d8838",
+      "builds_on_current_gouri": false,
+      "reason": "Imports github.com/choism4/gouri/pkg/runtime/darwin/objc, moved to internal/port/sys/objc in commit 7fd74a443 (before v0.10.0).",
+      "affected_imports": [
+        "gouri-backend/domain_files_darwin.go:9",
+        "gouri-backend/domain_network_darwin.go:16",
+        "gouri-backend/domain_system_darwin.go:11"
       ]
+    }
+  },
+  "runtime_memory_and_startup": {
+    "status": "pending_ci_runner",
+    "reason": "Memory and startup require opening real windows and are measured only on GitHub Actions macOS runners (both apps in the same job, host + newly spawned com.apple.WebKit.* processes counted identically). Not run on developer Mac.",
+    "workflow": ".github/workflows/bench-runtime.yml",
+    "script": "benchmarks/repro/runtime-mem-startup.py"
+  },
+  "historical_not_remeasured": {
+    "v0_1_0_bootstrap": {
+      "date_utc": "2026-12-06",
+      "git_commit": "dd0dac7",
+      "smoke_test_wall_ms": 630.68,
+      "gate1_ms": 329.49,
+      "backend_rss_mib": 115.03,
+      "backend_rss_note": "Go host process RSS only after WKWebView boot + 1 MiB transfer; no side-by-side Tauri measurement.",
+      "binary_transfer_1mib_ms": 1.0,
+      "protocol_router_4mib_us": 6.917,
+      "cross_compile_linux_amd64_ms": 93.765,
+      "cross_compile_windows_amd64_ms": 96.803,
+      "stripped_binary_mib": 7.5
+    },
+    "v0_4_0_showcases": {
+      "note": "Historical v0.4.0 showcase measurements (Apple M4 Pro, before v0.6.0 window rewrite added ~10 MiB and before 7fd74a443 moved darwin/objc to internal/).",
+      "cc_switch_hybrid_20wt_cache": "137.5 MiB vs 95.1 GiB",
+      "open_pencil_20wt_cache": "256.1 MiB vs 134.5 GiB",
+      "neohtop_20wt_cache": "245.9 MiB vs 77.6 GiB",
+      "apiark_20wt_cache": "218 MiB vs 96-148 GiB"
+    },
+    "private_756_cmd_app": {
+      "note": "Private app, not reproducible publicly; kept only as a dated older measurement.",
+      "worktrees_20_cache": "185 MB shared GOCACHE vs ~74 GB target/ (20 x ~3.7 GB)",
+      "clean_build": "4.60 s vs 147-572 s (opt-level 0/1)",
+      "incremental_build": "1.44 s vs 44-53 s"
     }
   }
 }

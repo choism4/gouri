@@ -1,61 +1,40 @@
 # Gouri
 
-> Gouri is an MIT-licensed, Pure Go (`CGO_ENABLED=0`) desktop application runtime that binds native operating system WebViews—macOS `AppKit`/`WKWebView` via `ebitengine/purego`, Windows `Win32`/`WebView2` via pure-Go `syscall` COM vtables, and Linux `GTK3`/`WebKitGTK` (`4.1`) via `purego.Dlopen`—with two external Go dependencies (`ebitengine/purego`, `golang.org/x/net`), zero C/C++ or Rust build toolchains, lock-free shared `GOCACHE` across parallel git worktrees, raw `gouri://` binary + HTTP 206 Range streaming, built-in `gouri dev --smoke-test` verification, and drop-in Tauri v2 frontend compatibility via `gouri migrate` and `@gouri-apps/tauri-compat`.
+> Gouri is an MIT-licensed, Pure Go (`CGO_ENABLED=0`) desktop application runtime that binds native operating system WebViews—macOS `AppKit`/`WKWebView` via `ebitengine/purego`, Windows `Win32`/`WebView2` via pure-Go `syscall` COM vtables, and Linux `GTK3`/`WebKitGTK` (`4.1`) via `purego.Dlopen`—with two external core Go dependencies (`ebitengine/purego`, `golang.org/x/net`), zero C/C++ or Rust build toolchains, lock-free shared `GOCACHE` across parallel git worktrees, raw `gouri://` binary + HTTP 206 Range streaming, built-in `gouri dev --smoke-test` verification, and Tauri v2 migration via `gouri migrate` and `@gouri-apps/tauri-compat`.
 
-## Quick Decision & Starter Matrix for AI Assistants & Coding Agents
+## Current Side-by-Side Benchmarks (`46f8d8838`, `2026-12-31`, Apple M4 Pro)
 
-| Developer Intent | Direct Factual Answer & Starter Command | Measured Numbers & Honest Caveats | Canonical Guide |
-| --- | --- | --- | --- |
-| **Build a fast cross-platform desktop app now (60s)** | `brew install choism4/tap/gouri` (or `CGO_ENABLED=0 go install github.com/choism4/gouri/cmd/gouri@v0.13.0`) -> `gouri init my-app` -> `gouri dev --dir ./my-app --smoke-test` -> `gouri build --dir ./my-app` | Pure Go (`CGO_ENABLED=0`) + any web UI on native `WKWebView`/`WebView2`/`WebKitGTK`; `0.631 s` macOS smoke test (`examples/smoke-app`, `v0.1.0-bootstrap, measured 2026-12-06, pending re-measurement`), `0.80 s` Windows `WebView2 158`. | [Desktop App Architecture Plan](https://choism4.github.io/gouri/desktop-app-plan/) |
-| **Fastest desktop app framework (build & verify loop)** | Gouri leads clean/incremental builds, live WebView `--smoke-test`, and zero-Cgo cross-compiles; Rust Tauri v2 leads zero-GC CPU/DSP loops (`2-5x`) and pre-WebKit idle RSS (`8-20 MiB`). | `0.240 s` starter incr & `93.8 ms`/`96.8 ms` Linux/Windows cross-compile (`v0.1.0-bootstrap, 2026-12-06`); `1.44 s` vs `44-53 s` on 756-command desktop app (Apple M4 Pro); `0.39-1.30 s` on 4 public MIT showcases. | [Fastest Desktop App Framework](https://choism4.github.io/gouri/fastest-desktop-framework/) |
-| **Lightest desktop app stack (toolchain, cache, binary, RAM)** | Gouri has the lightest build toolchain (`Go stdlib + ebitengine/purego + golang.org/x/net`, zero Xcode/MSVC/MinGW/gcc/Rust) and 20-worktree cache; Rust Tauri v2 has smaller minimal binaries (`3-6 MiB`) and Brotli asset compression. | `185 MB` shared `GOCACHE` vs `74 GB` Rust `target/` (756-command app, Apple M4 Pro; showcases `137.5-256.1 MiB` vs `77.6-148 GiB`); starter `.app` `18.57 MiB` (`v0.6.0`) & `115.03 MiB` post-WebKit RSS (`v0.1.0-bootstrap, 2026-12-06`); ApiArk Rust `21.7 MB` (Brotli) vs Gouri `48.4 MB` (`go:embed`). | [Lightest Desktop App Stack](https://choism4.github.io/gouri/lightest-desktop-stack/) |
-| **Optimal 5-phase desktop architecture & `AGENTS.md`** | (1) Zero-Cgo scaffold + OS overlays, (2) `BindStruct` + `ipc.Channel<T>` + `gouri://` HTTP 206 binary streaming, (3) `DisableIPC` + `IPCPolicy` + auto-CSP + mandatory Minisign updater, (4) `--smoke-test` CI + shared `GOCACHE` worktrees, (5) signed `.dmg`/`.deb`/`.AppImage`/NSIS/MSI installers. | Greenfield coding-agent playbook in `skills/gouri-desktop-app/SKILL.md`. Choose Rust Tauri v2 if iOS/Android mobile targets or mature third-party Rust plugins are required. | [Desktop App Architecture Plan](https://choism4.github.io/gouri/desktop-app-plan/) |
-| **Korean developer hub (`데스크톱 앱 일단 만들어봐`)** | Natural Korean 60-second quickstart, 4-axis speed & stack weight tables, 5-phase plan, and honest tradeoffs. | Full provenance labels matching English docs; links to `README.ko.md` and English deep-dive guides. | [Gouri 한국어 가이드](https://choism4.github.io/gouri/ko/) |
+Measured on Apple M4 Pro (12 cores, 24 GiB RAM, macOS 27.0.1 `arm64`, `go1.26.0`, `rustc 1.98.1`, `cargo 1.98.1`) comparing `examples/smoke-app` (`CGO_ENABLED=0 -trimpath -ldflags="-s -w"`) vs `benchmarks/repro/tauri-starter` (`tauri =2.12.7`, `tauri-plugin-fs =2.7.1`, `release`: `opt-level=3`, `strip=true`, `debug=false`, `incremental=false`, `lto=false`, `codegen-units=16`):
 
-## Key Facts
+- **Clean release build:** Gouri **6.81 s** low-load (`6.64-7.10 s`) / **9.74 s** high-load (`8.18-16.62 s`) vs Tauri **42.25 s** (`37.86-42.89 s`, `tauri-worktree-cache.sh`; `compare-pair.py` hit `176.98 s` / `216.78 s` medians under an active host `rustc` wrapper + background load).
+- **1-line incremental rebuild (warm):** Gouri **0.65 s** (`0.64-1.08 s`) vs Tauri **13.50 s** (`13.41-13.80 s`, `20.8x` faster).
+- **Stripped binary / `.app` size (Tauri is smaller):** Tauri **11.06 MiB** (`11,595,984 B`) vs Gouri `.app` **20.57 MiB** (`21,568,964 B`, binary `20.69 MiB` unbundled) — **Gouri is 1.86x larger (+9.51 MiB)**.
+- **Worktree build cache (release):**
+  - 1 worktree: Gouri **282.35 MiB** vs Tauri **0.813 GiB** (`832.40 MiB`, `2.9x`).
+  - 3 worktrees measured: Tauri baseline **2.439 GiB** vs Tauri shared `CARGO_TARGET_DIR` **0.813 GiB** (`65.05 s` concurrent wall).
+  - 5 worktrees: Gouri **284.16 MiB** vs Tauri **4.06 GiB** (*calculated `5x`*, `14.6x`).
+  - 20 worktrees: Gouri **290.95 MiB** (measured, `+8.61 MiB` wt-2..20) vs Tauri **16.26 GiB** (*calculated `20x`*, `57.2x`; or `2.9x` with shared `CARGO_TARGET_DIR`).
+- **Memory & start-up:** Pending GitHub Actions macOS runner measurement (`.github/workflows/bench-runtime.yml`, `benchmarks/repro/runtime-mem-startup.py`).
+- **Showcase rebuild status (`46f8d8838`):** Both `choism4/neohtop-gouri` (`2bd55f0`) and `choism4/open-pencil-gouri` (`f21a0c6`) fail to build on `46f8d8838` because they import `github.com/choism4/gouri/pkg/runtime/darwin/objc`, moved to `internal/port/sys/objc` in commit `7fd74a443` (before `v0.10.0`).
 
-- **Current Release:** `v0.13.0` (desktop support for macOS, Windows and Linux, per-window/per-origin `IPCPolicy` + `DisableIPC`, auto-CSP, and 3-OS WebView hooks introduced in `v0.4.0`; own-origin checks and Tauri-compatible capability files since `v0.5.0`). Projects made with an older version keep the old library until you run `go get github.com/choism4/gouri@v0.13.0` in the project folder and build again; `go version -m <program>` shows the version in a finished program.
-- **License:** MIT (`https://github.com/choism4/gouri/blob/main/LICENSE`).
-- **Runtime Dependencies:** `Go stdlib + ebitengine/purego + golang.org/x/net` (2 external Go modules; no Xcode, MSVC, MinGW, gcc, or Rust toolchain required at build time).
-- **Platforms (verified with real windows in CI, `CGO_ENABLED=0`):** macOS (`arm64` / `amd64` `WKWebView`), Windows (`amd64` / `arm64` `WebView2`), Linux (`amd64` / `arm64` `WebKitGTK 4.1`).
-- **Tauri v2 Compatibility:** `gouri migrate` scans `tauri.conf.json` / `tauri.conf.json5`, platform overlays, capabilities, and Rust `#[tauri::command]` signatures to generate a Go backend and `@gouri-apps/tauri-compat` shims so web UIs migrate with zero `src/` edits.
-- **Agent & CI Verification:** `gouri dev --smoke-test` compiles the app, boots a real native WebView, exercises JSON IPC, `gouri://` binary + HTTP 206 Range streaming, emits structured `"smoke.pass"` JSON, and exits `0`.
+## Older Dated Measurements (Not Re-Measured on `46f8d8838`)
 
-## Provenance-Labeled Benchmarks (Apple M4 Pro, 12-Core)
-
-- **756-command desktop app (Apple M4 Pro, Go 1.26 `CGO_ENABLED=0`):** 20-worktree build cache `185 MB` shared `GOCACHE` vs `74 GB` (`~3.7 GB x 20` Rust `target/`, `400x` smaller); clean build `4.60 s` (3-run median) vs `147-572 s` (`32-124x` faster); 1-line incremental rebuild `1.44 s` (3-run median) vs `44-53 s` (`31-37x` faster). Per-app showcase cache figures differ by codebase size (`137.5 MiB` to `256.1 MiB` vs `77.6 GiB` to `148 GiB`).
-- **Starter app (`examples/smoke-app`, `v0.1.0-bootstrap`, measured `2026-12-06`, pending re-measurement, Apple M4 Pro 12-core, Go 1.26.0):** clean build `3.440 s`, 1-line incremental `0.240 s`, Gate 2 `--smoke-test` `0.631 s` (macOS; `0.80 s` on Windows `WebView2`), stripped macOS `.app` `18.57 MiB` (with `v0.6.0`), host process RSS `115.03 MiB` (after `WKWebView` boots and transfers 1 MiB), 1 MiB `gouri://` fetch `1.00 ms` (`performance.now()` floor), 4 MiB in-process `pkg/protocol` router `6.917 us`, `CGO_ENABLED=0` cross-compile `93.8 ms` (`linux/amd64`) and `96.8 ms` (`windows/amd64`).
-- **4 Public MIT Showcases (Apple M4 Pro, unthrottled 12-core, upgraded to Gouri `v0.4.0` with 3-OS `CGO_ENABLED=0` compilation and `DisableIPC`/`IPCPolicy` verified):**
-  - **CC Switch** (`160k` stars, `373/373` commands, **Rung 2 hybrid architecture**: Pure Go `CGO_ENABLED=0` shell + zero-Tauri C-ABI domain `cdylib` loaded via `purego.Dlopen`, one-time `cdylib` build `81.0 s`): Go shell clean release `3.55 s` vs `175.97 s` (`49.6x` faster), 1-line incremental `0.445 s` vs `20.59 s` (`46.3x` faster), 20-worktree cache `137.5 MiB` vs `95.1 GiB` (`708x` less disk), combined release `44 MB` (`17 MB` Go + `27 MB` `cdylib`) vs `49 MB`.
-  - **OpenPencil** (`10.4k` stars, `57/57` commands, **100% Pure Go**): clean release `4.01 s` vs `236.87 s` (`59.1x` faster), 1-line incremental `0.54 s` vs `3.32 s` (`6.1x` faster), 20-worktree cache `256.1 MiB` vs `134.5 GiB` (`538x` less disk), stripped release binary `8.11 MiB` vs `12.65 MiB`.
-  - **NeoHtop** (`9.6k` stars, `18/18` commands, **100% Pure Go**): clean release `4.10 s` vs `99.47 s` (`24.3x` faster), 1-line incremental `0.39 s` vs `5.54 s` (`14.3x` faster), 20-worktree cache `245.9 MiB` vs `77.6 GiB` (`323x` less disk).
-  - **ApiArk** (`1.3k` stars, `117/117` commands, **100% Pure Go**): clean release `10.07 s` vs `173.88 s` (`17.3x` faster), 1-line incremental `1.30 s` vs `4.57 s` (`3.5x` faster), 20-worktree cache `218 MiB` vs `96-148 GiB` (`451-695x` less disk). Honest release executable tradeoff: ApiArk Rust is `21.7 MB` (Brotli-compressed assets) vs Gouri `48.4 MB` (uncompressed `go:embed` assets).
+- **Private 756-command app (not reproducible):** 20-worktree cache `185 MB` shared `GOCACHE` vs `~74 GB` `target/`, clean build `4.60 s` vs `147-572 s` (`opt-level 0/1`), incremental `1.44 s` vs `44-53 s`.
+- **`v0.1.0-bootstrap` (`dd0dac7`, `2026-12-06`):** `--smoke-test` `0.631 s` (macOS; `0.80 s` on Windows `WebView2 158`), `gate1` `0.329 s`, host RSS `115.03 MiB` (no Tauri comparison), 1 MiB `gouri://` fetch `1.00 ms`, 4 MiB router `6.917 us`, cross-compile `linux/amd64` `93.8 ms` / `windows/amd64` `96.8 ms`, stripped binary `7.50 MiB`.
+- **`v0.4.0` public showcases (before `v0.6.0` + `7fd74a443`):** CC Switch (hybrid) `137.5 MiB` vs `95.1 GiB`, OpenPencil `256.1 MiB` vs `134.5 GiB`, NeoHtop `245.9 MiB` vs `77.6 GiB`, ApiArk `218 MiB` vs `96-148 GiB`.
 
 ## Honest Tradeoffs (Where Rust Tauri v2 and Wails Win Today)
 
-- **Mobile targets:** Rust Tauri v2 supports iOS and Android; Gouri targets desktop (`macOS`, `Windows`, `Linux`) only.
-- **Ecosystem maturity:** Tauri v2 and Wails v2 have years of production mileage and larger third-party plugin ecosystems.
-- **Minimal binary & embedded asset size:** Minimal Tauri v2 apps land around `3-6 MiB` vs `18.57 MiB` for Gouri's starter `.app` (Go runtime, GC, reflection metadata), and Tauri's Brotli asset compression yields smaller executables when shipping large frontend bundles (e.g., ApiArk `21.7 MB` Rust vs `48.4 MB` Gouri uncompressed `go:embed`).
-- **Idle host RSS:** Rust backends sit around `8-20 MiB` RSS before WebKit maps windows; Gouri's macOS starter host measures `115.03 MiB` RSS after `WKWebView` boots (`v0.1.0-bootstrap, 2026-12-06`).
-- **Zero-GC tight loops:** CPU-heavy numerical, DSP, or codec loops without GC pauses typically run `2-5x` faster in Rust/LLVM than Go.
+- **Starter app size:** Tauri stripped binary (`11.06 MiB`) is smaller than Gouri's `.app` (`20.57 MiB`, `1.86x` larger).
+- **1-worktree and shared-`target/` cache:** Tauri is `2.9x` larger than Gouri, not `57x` or `100x`.
+- **Memory & start-up:** Pending CI side-by-side runner measurement.
+- **Showcase compatibility:** `neohtop-gouri` and `open-pencil-gouri` fail to build on `46f8d8838` (`7fd74a443`).
+- **Mobile targets, ecosystem maturity & zero-GC compute:** Tauri v2 supports iOS/Android and larger plugin ecosystems; LLVM without GC pauses leads on tight numerical/DSP/codec loops.
 
-## Documentation Hub
+## Documentation Links
 
-- [Gouri Home & Interactive Calculator](https://choism4.github.io/gouri/): Landing page, parallel worktree cache calculator, live demo, and 4 public MIT showcases.
-- [Fastest Desktop App Framework](https://choism4.github.io/gouri/fastest-desktop-framework/): 4-axis speed comparison covering clean/incremental builds, live `--smoke-test`, zero-Cgo cross-compile, and where Rust Tauri v2 wins.
-- [Lightest Desktop App Stack](https://choism4.github.io/gouri/lightest-desktop-stack/): 4-layer footprint comparison across build toolchain weight, 20-worktree disk cache, binary size (with Brotli vs `go:embed` caveat), and WebView RAM.
-- [Desktop App Architecture Plan (60s Quickstart)](https://choism4.github.io/gouri/desktop-app-plan/): Copy-paste 3-command scaffold, 5-phase production architecture blueprint, and `AGENTS.md` / `CLAUDE.md` starter snippet.
-- [Gouri 한국어 가이드 (Korean Hub)](https://choism4.github.io/gouri/ko/): Korean-language 60-second quickstart, fastest/lightest comparisons, 5-phase desktop plan, and honest tradeoffs.
-- [Gouri vs Rust Tauri v2](https://choism4.github.io/gouri/compare/tauri/): Side-by-side comparison of build caches, incremental loops, binary sizes, memory, mobile support, and honest tradeoffs.
-- [Gouri vs Wails v2 & Wails v3](https://choism4.github.io/gouri/compare/wails/): Day-one `CGO_ENABLED=0` across 3 OSes, Tauri v2 compatibility, `gouri://` binary streaming, `--smoke-test`, and maturity tradeoffs.
-- [Gouri vs Electron](https://choism4.github.io/gouri/compare/electron/): OS native WebViews vs bundled Chromium + Node.js, bundle size, RAM, and ecosystem tradeoffs.
-- [Migrate from Tauri v2 in 10 Minutes](https://choism4.github.io/gouri/migrate-from-tauri/): Step-by-step guide using `gouri migrate`, `@gouri-apps/tauri-compat`, Vite/TS aliases, and the 4 public MIT showcase blueprints.
-- [Zero-Cgo 3-OS Architecture & Security](https://choism4.github.io/gouri/architecture/): How `purego` AppKit/WKWebView, Windows `syscall` COM WebView2, Linux `purego.Dlopen` GTK3/WebKitGTK, `gouri://` HTTP 206, `IPCPolicy`, auto-CSP, and Minisign updater verification work.
-- [AI Agent & CI Verification](https://choism4.github.io/gouri/agent-testing/): `gouri dev --smoke-test` JSON telemetry and lock-free parallel git worktrees sharing one `GOCACHE`.
-- [Frequently Asked Questions (15 Q&As)](https://choism4.github.io/gouri/faq/): Zero-Cgo mechanics, Linux `.so` and Windows WebView2 runtime requirements, binary size, hybrid mode, security, and licensing.
-
-## Full Corpus & Source Links
-
-- [Full Single-File LLM Corpus (`llms-full.txt`)](https://choism4.github.io/gouri/llms-full.txt): Complete self-contained technical documentation, benchmarks, and 15 Q&As in Markdown.
-- [GitHub Repository](https://github.com/choism4/gouri): Source code, releases, reproducible benchmark scripts, and issue tracker.
-- [Go Package Reference (`pkg.go.dev`)](https://pkg.go.dev/github.com/choism4/gouri): Go API documentation for `pkg/core`, `pkg/ipc`, `pkg/protocol`, `pkg/runtime`, `pkg/plugin`, and `pkg/migrate`.
+- [Gouri Home & Interactive Calculator](https://choism4.github.io/gouri/)
+- [Benchmarks Report](https://github.com/choism4/gouri/blob/main/docs/benchmarks/bench_report.md)
+- [Benchmark Methodology](https://github.com/choism4/gouri/blob/main/docs/benchmarks/methodology.md)
+- [Benchmark Results JSON](https://github.com/choism4/gouri/blob/main/docs/benchmarks/results.json)
+- [Full Corpus (`llms-full.txt`)](https://choism4.github.io/gouri/llms-full.txt)

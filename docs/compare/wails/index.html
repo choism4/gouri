@@ -170,7 +170,7 @@
             </tr>
             <tr>
               <td><strong>Built-in Agent <code>--smoke-test</code></strong></td>
-              <td class="highlight"><strong>Yes</strong> (<code>0.631 s</code> macOS / <code>0.80 s</code> Win JSON pass)</td>
+              <td class="highlight"><strong>Yes</strong> (<code>0.631 s [v0.1.0-bootstrap, 2026-12-06]</code> macOS / <code>0.80 s</code> Win JSON pass)</td>
               <td>No (external WebDriver)</td>
               <td>No (external WebDriver)</td>
             </tr>
@@ -183,7 +183,7 @@
           </tbody>
         </table>
       </div>
-      <p class="provenance-caption">Provenance: Gouri cross-compile timings (93.8 ms linux/amd64, 96.8 ms windows/amd64) and macOS starter smoke test (0.631 s) are from examples/smoke-app (v0.1.0-bootstrap, measured 2026-12-06, pending re-measurement, Apple M4 Pro 12-core, Go 1.26.0). Windows smoke test (0.80 s) measured on Windows WebView2 158.0.4370.61.</p>
+      <p class="provenance-caption">Provenance: Gouri cross-compile timings (93.8 ms linux/amd64, 96.8 ms windows/amd64) and macOS starter smoke test (0.631 s [v0.1.0-bootstrap, 2026-12-06]) are from examples/smoke-app (46f8d8838, 2026-12-31, Apple M4 Pro 12-core, Go 1.26.0). Windows smoke test (0.80 s) measured on Windows WebView2 158.0.4370.61.</p>
 
       <h2>Why Day-One <code>CGO_ENABLED=0</code> Matters in Practice</h2>
       <p>With Cgo enabled (Wails v2), every developer laptop and CI runner must install and maintain platform C toolchains: Xcode Command Line Tools on macOS, <code>gcc</code> and <code>libwebkit2gtk-dev</code> headers on Linux, and MinGW or MSVC on Windows. Cross-compiling a Windows or Linux binary from a macOS laptop typically breaks or requires Dockerized C cross-compilers, and Cgo adds per-build relink overhead (typically <code>1&ndash;4 s</code> on Wails v2).</p>
@@ -195,8 +195,8 @@
 
       <h2>Binary Fast-Path &amp; Agent Verification</h2>
       <ul>
-        <li><strong><code>gouri://</code> binary streaming + HTTP 206 Range:</strong> <code>pkg/ipc.BinaryRegistry</code> serves raw <code>[]byte</code> slices directly into browser <code>ArrayBuffer</code>s over native custom scheme handlers (<code>1.00 ms</code> 1 MiB <code>WKWebView</code> fetch hitting the <code>performance.now()</code> floor; <code>6.917 &mu;s</code> median for 4 MiB in-process <code>pkg/protocol</code> routing on <code>examples/smoke-app</code>, <code>v0.1.0-bootstrap, measured 2026-12-06, pending re-measurement</code>).</li>
-        <li><strong>Built-in <code>--smoke-test</code>:</strong> Instead of wiring Selenium or Playwright against a desktop WebView, <code>gouri dev --smoke-test</code> compiles, boots a real OS WebView, verifies JSON IPC and <code>gouri://</code> binary transfers, outputs structured <code>{"event":"smoke.pass",...}</code> JSON, and exits <code>0</code> in <code>0.631 s</code> (macOS) or <code>0.80 s</code> (Windows).</li>
+        <li><strong><code>gouri://</code> binary streaming + HTTP 206 Range:</strong> <code>pkg/ipc.BinaryRegistry</code> serves raw <code>[]byte</code> slices directly into browser <code>ArrayBuffer</code>s over native custom scheme handlers (<code>1.00 ms</code> 1 MiB <code>WKWebView</code> fetch hitting the <code>performance.now()</code> floor; <code>6.917 &mu;s</code> median for 4 MiB in-process <code>pkg/protocol</code> routing on <code>examples/smoke-app</code>, <code>46f8d8838, 2026-12-31</code>).</li>
+        <li><strong>Built-in <code>--smoke-test</code>:</strong> Instead of wiring Selenium or Playwright against a desktop WebView, <code>gouri dev --smoke-test</code> compiles, boots a real OS WebView, verifies JSON IPC and <code>gouri://</code> binary transfers, outputs structured <code>{"event":"smoke.pass",...}</code> JSON, and exits <code>0</code> in <code>0.631 s [v0.1.0-bootstrap, 2026-12-06]</code> (macOS) or <code>0.80 s</code> (Windows).</li>
       </ul>
 
       <h2>Honest Tradeoff: Where Wails Wins Today</h2>

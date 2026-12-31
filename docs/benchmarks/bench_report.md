@@ -1,90 +1,100 @@
-# Gouri Benchmarks & Footprint Report (`v0.1.0-bootstrap`)
+# Gouri Benchmarks & Footprint Report (`46f8d8838`, `2026-12-31`)
 
-> **Strict Truth Policy:** Every Gouri number in this report was measured directly on this Apple Silicon macOS host via [`scripts/benchmark/run.sh`](../../scripts/benchmark/run.sh) and stored verbatim in [`results.json`](./results.json). Tauri v2 and Electron numbers are conservative **typical reference ranges** with explicit methodology notes.
+Side-by-side measurements of Gouri (`46f8d8838`, `v0.13.0-14-g46f8d8838`) and
+Tauri v2 (`tauri =2.12.7`, `tauri-plugin-fs =2.7.1`) on one Apple M4 Pro
+(12 cores, 24 GiB RAM, macOS 27.0.1 `arm64`, `go1.26.0`, `rustc 1.98.1`,
+`cargo 1.98.1`). Raw runs live in [`results.json`](./results.json); protocol
+and caveats live in [`methodology.md`](./methodology.md).
 
-![Build & Agent Loop Speed](./build_speed.svg)
+![Build Speed (Starter Pair)](./build_speed.svg)
 
-![Binary Size & Footprint](./binary_size_and_loop.svg)
+![Binary Size & Worktree Cache (Starter Pair)](./binary_size_and_loop.svg)
 
----
+## 1. Starter pair (release, same machine)
 
-## 1. Test Environment
+- **Gouri:** `./examples/smoke-app`, `CGO_ENABLED=0 -trimpath -ldflags="-s -w"`
+- **Tauri:** `benchmarks/repro/tauri-starter`, `release`
+  (`opt-level=3`, `debug=false`, `incremental=false`, `strip=true`,
+  `lto=false`, `codegen-units=16`)
 
-| Property | Measured Value |
-| --- | --- |
-| **Machine / CPU** | Apple M4 Pro (12 logical cores, 24 GiB RAM) |
-| **OS** | macOS 27.0.1 (build `26A434`, `arm64`) |
-| **Go Toolchain** | `go version go1.26.0 darwin/arm64` (`CGO_ENABLED=0`) |
-| **Repository Commit** | `dd0dac7` (`main`) |
-| **Measured At (UTC)** | `2026-12-06T07:38:08Z` |
+| Metric | Gouri (`46f8d8838`) | Tauri (`2.12.7`) | Delta |
+| --- | ---: | ---: | --- |
+| Clean build (low-load series) | **6.81 s** (`6.64–7.10 s`) | 176.98 s (`174.68–473.02 s`)* | Faster; see note* |
+| Clean build (high-load series) | **9.74 s** (`8.18–16.62 s`) | 216.78 s (`196.32–234.76 s`)* | Faster; see note* |
+| Clean build (`tauri-worktree-cache.sh`) | — | **42.25 s** (`37.86–42.89 s`) | 3 cold git worktrees |
+| 1-line incremental rebuild (warm) | **0.65 s** (`0.64–1.08 s`) | **13.50 s** (`13.41–13.80 s`) | **20.8× faster** |
+| Stripped binary | 20.69 MiB (`21,691,954 B`) | **11.06 MiB** (`11,595,984 B`) | **Gouri 1.87× larger** |
+| `.app` bundle (`gouri build`) | 20.57 MiB (`21,568,964 B`) | — (+~18 KiB plist/icon) | **Gouri 1.86× larger (+9.51 MiB)** |
+| Host + WebKit memory & start-up | Pending CI runner | Pending CI runner | `.github/workflows/bench-runtime.yml` |
 
----
+\* Host `rustc` ran through an active wrapper outside this repo, plus
+background load (`4.1–28.2`). `tauri-worktree-cache.sh` measured `37.86–42.89 s`
+clean; `compare-pair.py` measured `174.68–234.76 s` (one outlier `473.02 s`).
+With `BENCH_PRINT_READY=1` added, Tauri's stripped binary is `11.07 MiB`
+(`11,612,448 B`). `smoke-app` links all built-in plugins; `tauri-starter` links
+`tauri-plugin-fs` only.
 
-## 2. Measured on This Machine (Gouri `v0.1.0-bootstrap`)
+## 2. Worktree build cache (starter pair, release)
 
-| Metric | Measured Result | Raw Runs / Details |
-| --- | --- | --- |
-| **Clean Build (`CGO_ENABLED=0`)** | **3.440 s** (3440.1 ms) | Fresh `GOCACHE`, `-trimpath -ldflags="-s -w"`; runs: `[3438.963, 3472.191, 3440.076]` ms |
-| **Incremental Build (`CGO_ENABLED=0`)** | **0.240 s** (239.8 ms) | Warm `GOCACHE`, 1-line edit in temp `main.go`; runs: `[248.792, 233.676, 239.826]` ms |
-| **Agent Verify Loop (`Gate 2`)** | **0.631 s** (630.7 ms) | `CGO_ENABLED=0` build + real `WKWebView` boot + JSON `ping` + 1 MiB `gouri://` fetch + `exit 0`; runs: `[877.012, 630.683, 630.146]` ms |
-| **Full Gate 1 (`vet` + `test`)** | **0.329 s** (329.5 ms) | Zero-Cgo check + SHA-256 lock check + `go vet` + `go test ./...`; runs: `[337.198, 323.117, 329.492]` ms |
-| **Combined `Gate 1 + Gate 2`** | **0.960 s** (960.2 ms) | Sum of median `gate1.sh` + median `gate2.sh` |
-| **Stripped Binary (`smoke-app`)** | **7.50 MiB** (7,861,730 bytes) | `CGO_ENABLED=0 go build -trimpath -ldflags="-s -w"` |
-| **Unstripped Binary (`smoke-app`)** | **10.96 MiB** (11,494,146 bytes) | Default `CGO_ENABLED=0 go build` |
-| **`.app` Bundle (`gouri build`)** | **7.50 MiB** (7,862,472 bytes) | `gouri build` wall time: 233.4 ms (internal build timer: 206 ms) |
-| **Go Backend RSS (`--hold 3s`)** | **115.03 MiB** (117792 KiB) | `ps -o rss=` after WebView `smoke.pass`; runs: `[116528.0, 118656.0, 117792.0]` KiB |
-| **External Go Modules** | **1 module** | `go list -m all` excluding main module (`github.com/ebitengine/purego` only) |
-| **1 MiB `gouri://` Fetch (`WKWebView`)** | **1.00 ms** (~1,000 MiB/s) | Median of 5 `--smoke-test` runs: `[1.0, 1.0, 1.0, 1.0, 1.0]` ms (`performance.now()` 1 ms quantization) |
-| **4 MiB `pkg/protocol` Router** | **6.917 µs** | In-process `HandleURL` median across 2 routes |
+Gouri really built 20 git worktrees (`examples/smoke-app`). Tauri really built
+3 git worktrees sequentially (baseline) and 3 concurrently with a shared
+`CARGO_TARGET_DIR` (control); 5 and 20 baseline Tauri values are calculated.
 
-### 4 MiB Protocol Router Breakdown (`TestRouter_BinaryFastPathAndConfig`)
-  - `gouri://localhost/binary/frame?fmt=rgba&seq=1`: **12.000 µs** (~333,333 MiB/s)
-  - `gouri://binary/frame?fmt=rgba&seq=2`: **1.834 µs** (~2,181,025 MiB/s)
+| Worktrees | Gouri shared `GOCACHE` (measured) | Tauri per-worktree `target/` | Ratio | Tauri shared `CARGO_TARGET_DIR` (control) |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | **282.35 MiB** (`296,061,603 B`) | 832.40 MiB (`0.813 GiB`) | **2.9×** | 832.36 MiB (`0.813 GiB`) |
+| 3 | — | 2.439 GiB (`2,618,498,568 B`, measured) | — | **0.813 GiB** (`65.05 s` wall) |
+| 5 | **284.16 MiB** (`297,958,735 B`) | 4.06 GiB *(calculated `5×`)* | **14.6×** | — |
+| 20 | **290.95 MiB** (`305,087,423 B`) | 16.26 GiB *(calculated `20×`)* | **57.2×** | — (**2.9×** if shared) |
 
-### Pure-Go Cross-Compilation Check (`CGO_ENABLED=0`, Zero C Toolchain)
-| Target (`GOOS/GOARCH`) | Core Packages (`core`, `ipc`, `migrate`) | All Pure-Go Packages (`+ plugin, protocol, runtime`) | Status |
-| --- | --- | --- | --- |
-| `linux/amd64` | **89.4 ms** | **93.8 ms** | PASS (`exit 0`, zero C toolchain) |
-| `windows/amd64` | **75.1 ms** | **96.8 ms** | PASS (`exit 0`, zero C toolchain) |
+- Gouri cache growth from worktree #2 to #20 combined: **+8.61 MiB**.
+- Gouri 20-worktree concurrent wall time (`parallel=20`, fresh `GOCACHE`):
+  `127.83 s` (final cache `290.95 MiB`).
+- Using `compare-pair.py`'s single `target/` (`0.894 GiB` / `960,127,556 B`),
+  calculated 20-worktree Tauri is `17.88 GiB` (**62.9×** Gouri). Neither ratio
+  reaches `100×`.
+- **Shared `CARGO_TARGET_DIR` tradeoff:** saves `1.63 GiB` at 3 worktrees
+  (`~15.4 GiB` estimated at 20 worktrees), reducing the disk gap to `2.9×`.
+  Cargo's build-directory lock serializes concurrent builds (`65.05 s` wall for
+  3 concurrent worktrees vs `37.86 s` for 1 cold build).
 
-> **Honest Scope Note:** `pkg/runtime/darwin` is macOS-only (`//go:build darwin`) in `v0.1.0-bootstrap`. Full desktop app cross-compilation to Windows/Linux awaits Phase 2 OS runtime backends (`WebView2` / `WebKitGTK`).
+## 3. Showcase rebuild check (`46f8d8838`)
 
----
+Both candidate showcases were cloned locally with `go.mod` pointed at
+`46f8d8838` (never pushed):
 
-## 3. Comparative Overview vs Tauri v2 (Rust) & Electron
+- **NeoHtop** (`choism4/neohtop-gouri` `2bd55f0`, tag `1.3.0-gouri.1`): **fails
+  to build** — `companion_darwin.go:10` and `icons_darwin.go:21` import
+  `github.com/choism4/gouri/pkg/runtime/darwin/objc`, moved to
+  `internal/port/sys/objc` in commit `7fd74a443` (before `v0.10.0`).
+- **OpenPencil** (`choism4/open-pencil-gouri` `f21a0c6`, tag `0.18.0-gouri.1`):
+  **fails to build** — `domain_files_darwin.go:9`, `domain_network_darwin.go:16`,
+  and `domain_system_darwin.go:11` import the same removed package.
 
-> **Important Distinction:** The **Gouri** column contains **Measured** values from this host (`Apple M4 Pro`). The **Tauri v2** and **Electron** columns show conservative **Typical Reference Ranges** from published architectures and public benchmarks — not live side-by-side runs on this machine.
+## 4. Where Gouri is worse
 
-| Dimension | Gouri `v0.1.0-bootstrap` (**Measured**) | Tauri v2 / Rust (**Typical Reference Range**) | Electron (**Typical Reference Range**) |
-| --- | --- | --- | --- |
-| **Clean Build** | **3.440 s** | 45–180 s (`cargo tauri build` cold) | 10–45 s (bundler + package) |
-| **Incremental Build (1-line edit)** | **0.240 s** | 2–12 s (incremental `rustc` + link) | 0.5–3 s (JS/TS rebuild) |
-| **Full Verify Loop (Compile + WebView + IPC)** | **0.631 s** (`Gate 2`) / **0.960 s** (`Gate 1+2`) | 5–20 s | 3–12 s |
-| **Minimal `.app` Bundle Size** | **7.50 MiB** | **3–10 MiB** *(Tauri smaller)* | 120–200+ MiB |
-| **Backend Process RSS (macOS)** | **115.03 MiB** *(+ shared OS WebKit)* | **8–20 MiB** *(Tauri lower)* | 150–300+ MiB (total app) |
-| **External Dependencies** | **1 Go module** (`purego`) | 300–500+ Cargo crates | 100–400+ npm packages + Chromium |
-| **Native Compiler / C Toolchain** | **None (`CGO_ENABLED=0`)** | `rustc` + Xcode CLT / system WebKit dev libs | Node.js + prebuilt Chromium binary |
+1. **Starter app size:** Gouri's `.app` is **20.57 MiB** vs Tauri's **11.06 MiB**
+   stripped binary (**1.86× larger, +9.51 MiB**) because Go embeds its runtime,
+   GC, reflection metadata, and the translated window code introduced in `v0.6.0`.
+2. **Memory & start-up:** Not yet re-measured side by side (requires a macOS CI
+   runner). The older `v0.1.0-bootstrap` (`2026-12-06`) measurement recorded
+   `115.03 MiB` host RSS after `WKWebView` boot (no Tauri comparison).
+3. **1-worktree and shared-target disk cache:** At 1 worktree (or with shared
+   `CARGO_TARGET_DIR`), Tauri is only `2.9×` larger than Gouri, not `57×` or
+   `100×`.
+4. **Showcase compatibility:** Current `main` breaks external modules that
+   imported `pkg/runtime/darwin/objc` (fixed in `internal/` only).
 
-### Reference Assumptions
-- **Tauri v2 (Rust):** Typical `create-tauri-app` project with ~300–500 transitive crates (`tauri`, `wry`, `tao`, `tokio`, `serde`, `objc2`) built in release/dev mode on Apple Silicon; uses OS-provided `WKWebView` on macOS.
-- **Electron:** Typical Vite/TypeScript + `electron-builder` desktop app; ships a full Chromium + Node.js runtime inside every `.app` bundle.
+## 5. Older measurements (not re-measured on `46f8d8838`)
 
----
-
-## 4. Honest Tradeoffs: Where Tauri (Rust) Wins
-
-Gouri optimizes for **compile speed, Zero-Cgo simplicity, single-toolchain agent verification loops, and Go backend ergonomics** — not for beating Rust at every systems metric. Tauri v2 (Rust) beats Gouri in three clear areas:
-
-1. **Smaller Minimal Binary Size:** A stripped minimal Tauri v2 macOS app is typically **3–6 MiB** (up to ~10 MiB with plugins), whereas Gouri's stripped `smoke-app` binary is **7.50 MiB** because Go embeds its garbage collector, goroutine scheduler, and reflection metadata into every binary.
-2. **Lower Backend Idle RSS:** A minimal Rust Tauri backend process typically uses **8–20 MiB** RSS before WebKit window mappings, whereas Gouri's live host process measures **115.03 MiB** RSS after `WKWebView` boot and Retina window + 1 MiB binary transfer (combining `AppKit`/`WebKit` framework & backing-store mappings with Go's runtime/GC heap).
-3. **Pure CPU-Bound Compute & Tail Latency:** Rust compiles to LLVM native code with zero GC pauses and zero-cost abstractions. For tight numerical loops, DSP, or deterministic real-time audio/video codecs inside the backend process, Rust outperforms Go on raw throughput and tail latency.
-
----
-
-## 5. Reproducing These Benchmarks
-
-```bash
-bash scripts/benchmark/run.sh
-```
-
-The script executes all builds and temp edits inside an isolated `mktemp -d` directory, leaving the repository clean aside from regenerated files in `docs/benchmarks/`.
+- **`v0.1.0-bootstrap` (`dd0dac7`, `2026-12-06`):** `gouri dev --smoke-test`
+  `0.631 s`, `gate1` `0.329 s`, host RSS `115.03 MiB` (no Tauri baseline),
+  1 MiB `gouri://` fetch `1.00 ms`, 4 MiB router `6.917 µs`, cross-compile
+  `linux/amd64` `93.8 ms` / `windows/amd64` `96.8 ms`, stripped binary
+  `7.50 MiB`.
+- **`v0.4.0` public showcases (before `v0.6.0` + `7fd74a443`):** CC Switch
+  (hybrid) `137.5 MiB` vs `95.1 GiB`, OpenPencil `256.1 MiB` vs `134.5 GiB`,
+  NeoHtop `245.9 MiB` vs `77.6 GiB`, ApiArk `218 MiB` vs `96–148 GiB`.
+- **Private 756-command app (not reproducible):** `185 MB` shared `GOCACHE` vs
+  `~74 GB` `target/` (20 worktrees), `4.60 s` vs `147–572 s` clean (`opt-level
+  0/1`), `1.44 s` vs `44–53 s` incremental.

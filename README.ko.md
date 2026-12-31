@@ -10,7 +10,7 @@
 
 ![Gouri — Ship desktop apps, not target/.](docs/assets/hero.png)
 
-Gouri는 `CGO_ENABLED=0` 상태에서 Go 코드로 각 운영체제의 네이티브 WebView를 직접 호출합니다: macOS는 [`ebitengine/purego`](https://github.com/ebitengine/purego) 기반 `AppKit`/`WKWebView`, Windows는 순수 Go `syscall` COM vtable 기반 `Win32`/`WebView2`, Linux는 `purego` 기반 `GTK3`/`WebKitGTK`(`4.1`). 외부 Go 모듈 의존성은 단 2개뿐이며 빌드 시 Rust, Xcode, MSVC, MinGW, gcc 컴파일러가 전혀 필요하지 않습니다. Apple M4 Pro(warm `GOCACHE`) 기준 스타터 앱(`examples/smoke-app`, `v0.1.0-bootstrap` · 2026-12-06 측정 · 재측정 예정 — 아래 벤치마크 참조)의 증분 리빌드는 `0.240 s`, 756개 커맨드 앱은 `1.44 s`가 걸리며, `vet` + `test` + 실제 WebView IPC 검증 전체 루프가 1초 이내(macOS `0.960 s`, Windows 라이브 스모크 테스트 `0.80 s`)에 완료됩니다.
+Gouri는 `CGO_ENABLED=0` 상태에서 Go 코드로 각 운영체제의 네이티브 WebView를 직접 호출합니다: macOS는 [`ebitengine/purego`](https://github.com/ebitengine/purego) 기반 `AppKit`/`WKWebView`, Windows는 순수 Go `syscall` COM vtable 기반 `Win32`/`WebView2`, Linux는 `purego` 기반 `GTK3`/`WebKitGTK`(`4.1`). 외부 핵심 Go 모듈 의존성은 단 2개뿐이며 빌드 시 Rust, Xcode, MSVC, MinGW, gcc 컴파일러가 전혀 필요하지 않습니다. Apple M4 Pro(`46f8d8838`, `2026-12-31`, 스타터 페어 `examples/smoke-app` vs `tauri-starter`, release) 기준 warm 1줄 증분 리빌드는 Gouri `0.65 s`, Tauri `13.50 s`입니다.
 
 > **현재 상태 (`v0.13.0` — `v0.4.0`부터 3-OS Capability 격리, WebView 훅 및 Tauri v2 데스크톱 호환성):** `v0.6.0`에서 창 코드가 새로 바뀌었습니다. GitHub의 **macOS**(`arm64`·`amd64`, `WKWebView`), **Windows**(`amd64`, `WebView2`), **Linux**(`amd64`, `WebKitGTK 4.1`) 머신과 Ubuntu `arm64` 머신에서 실제 창을 띄워 검증했습니다. 직접 보유한 Mac과 Windows PC에서의 이전 검증은 바뀌기 전 창 코드로 한 것입니다. 모두 `CGO_ENABLED=0` 순수 Go(`Go stdlib + ebitengine/purego + golang.org/x/net`, 외부 의존성 2개)로 구동되며, 창/오리진별 IPC 권한 격리(`DisableIPC` + `IPCPolicy`), 3-OS 공통 WebView 네비게이션/다운로드/라이프사이클 훅, 자동 CSP 전달, Zero-Cgo 내장 Tauri v2 플러그인을 제공합니다.
 
@@ -20,8 +20,8 @@ Gouri는 `CGO_ENABLED=0` 상태에서 Go 코드로 각 운영체제의 네이티
 
 ![Gouri Hero Demo](docs/assets/demo.gif)
 
-1. **하나의 `GOCACHE`, Rust·C 툴체인 제로.** macOS `AppKit`/`WKWebView`(`purego`), Windows `Win32`/`WebView2`(순수 Go `syscall` COM vtable), Linux `GTK3`/`WebKitGTK`(`purego`)를 `CGO_ENABLED=0`로 바인딩하여 빌드 시 Xcode, MSVC, MinGW, gcc가 전혀 필요 없습니다. 20개의 병렬 에이전트 워크트리가 `74 GB`의 `target/` 디렉터리를 복제하는 대신 `185 MB`짜리 단일 `GOCACHE`를 공유합니다(756-커맨드 데스크톱 앱, Apple M4 Pro 실측; 아래 공개 쇼케이스 수치는 각 앱의 규모에 따라 다르게 측정됩니다).
-2. **실제 WebView 검증을 1초 미만으로.** `gouri dev --smoke-test`는 앱을 컴파일하고 실제 네이티브 WebView(`WKWebView`, `WebView2`, `WebKitGTK`)를 띄운 뒤 JSON IPC, `gouri://` 바이너리 + HTTP 206 Range, 플러그인 동작을 확인하고 구조화된 JSON(`"smoke.pass"`)을 출력한 다음 종료 코드 `0`으로 종료합니다(macOS **0.631 s** [`v0.1.0-bootstrap`, 2026-12-06, 재측정 예정], Windows **0.80 s**).
+1. **하나의 `GOCACHE`, Rust·C 툴체인 제로.** macOS `AppKit`/`WKWebView`(`purego`), Windows `Win32`/`WebView2`(순수 Go `syscall` COM vtable), Linux `GTK3`/`WebKitGTK`(`purego`)를 `CGO_ENABLED=0`로 바인딩하여 빌드 시 Xcode, MSVC, MinGW, gcc가 전혀 필요 없습니다. 스타터 페어(`46f8d8838`, `2026-12-31`, Apple M4 Pro)에서 20개 git 워크트리가 `290.95 MiB` 단일 `GOCACHE`를 공유하며, Tauri 워크트리별 `target/`은 계산값 `16.26 GiB`(`57.2×`; `CARGO_TARGET_DIR` 공유 시 `0.813 GiB` / `2.9×`)입니다.
+2. **실제 WebView 검증을 1초 미만으로.** `gouri dev --smoke-test`는 앱을 컴파일하고 실제 네이티브 WebView(`WKWebView`, `WebView2`, `WebKitGTK`)를 띄운 뒤 JSON IPC, `gouri://` 바이너리 + HTTP 206 Range, 플러그인 동작을 확인하고 구조화된 JSON(`"smoke.pass"`)을 출력한 다음 종료 코드 `0`으로 종료합니다(이전 `v0.1.0-bootstrap`, `2026-12-06`: macOS **0.631 s**, CI 재측정 예정; Windows **0.80 s**).
 3. **`gouri://` 커스텀 스킴 기반 원시 바이너리 스트리밍.** `pkg/ipc.BinaryRegistry`가 네이티브 커스텀 스킴 핸들러(`WKURLSchemeHandler`, `WebView2` `WebResourceRequested`, `WebKitGTK` URI 스킴)를 통해 `[]byte` 페이로드를 JSON/base64 오버헤드 없이 곧장 프런트엔드 `ArrayBuffer`로 스트리밍하며 RFC 7233 HTTP 206 Range도 지원합니다. macOS에서 1 MiB WebView fetch는 `performance.now()` 타이머 하한인 **1.00 ms**에 도달하고, 인프로세스 `pkg/protocol` 라우팅은 4 MiB를 중앙값 **6.917 µs**로 처리합니다.
 4. **Tauri 앱을 옮기려면** `gouri migrate`로 기존 설정, 권한과 Rust 명령 시그니처를 읽어 `gouri.conf.json`, Go 바인딩과 `package main` 백엔드를 생성하세요. 프론트엔드는 그대로 두고 명령 구현을 Go로 옮기세요.
 
@@ -35,7 +35,9 @@ Gouri는 `CGO_ENABLED=0` 상태에서 Go 코드로 각 운영체제의 네이티
 
 > **공개 MIT 쇼케이스 4종 모두 Gouri `v0.4.0` 업그레이드 완료:** [`choism4/cc-switch-gouri`](https://github.com/choism4/cc-switch-gouri)(`160k★`), [`choism4/open-pencil-gouri`](https://github.com/choism4/open-pencil-gouri)(`10.4k★`), [`choism4/neohtop-gouri`](https://github.com/choism4/neohtop-gouri)(`9.6k★`), [`choism4/apiark-gouri`](https://github.com/choism4/apiark-gouri)(`1.3k★`) 모두 **3-OS `CGO_ENABLED=0` 컴파일**(`darwin`, `windows`, `linux`)과 **창별 Capability 경계**(`DisableIPC` + `IPCPolicy`)를 검증했습니다. 각 쇼케이스 표의 빌드 시간과 캐시 용량은 Apple M4 Pro(언스로틀 12코어)에서 해당 앱별로 측정한 수치이며, 756-커맨드 헤드라인 수치나 다른 앱 수치와 동일하지 않습니다.
 >
-> 아래 쇼케이스의 빌드·크기 수치는 `v0.4.0`으로 측정했습니다. `v0.6.0`으로 빌드한 앱은 약 10 MB 더 큽니다. 창 코드가 Tauri 창 코드를 모두 Go로 옮긴 것으로 바뀌었기 때문입니다.
+> 아래 쇼케이스의 빌드·크기 수치는 `v0.4.0`으로 측정했습니다. `v0.6.0` 이후 빌드한 앱은 더 큽니다(`46f8d8838` 스타터 `.app` `20.57 MiB`).
+>
+> **재빌드 확인(`46f8d8838`, `2026-12-31`):** `choism4/neohtop-gouri`(`2bd55f0`)와 `choism4/open-pencil-gouri`(`f21a0c6`)는 `7fd74a443` 커밋(`v0.10.0` 이전)에서 `internal/port/sys/objc`로 이동된 `github.com/choism4/gouri/pkg/runtime/darwin/objc`를 임포트해 현재 `main`에서 **빌드에 실패합니다**.
 
 ### CC Switch (`farion1231/cc-switch`, 160k★ MIT — Claude Code / Codex / OpenCode 데스크톱 앱)
 
@@ -106,12 +108,12 @@ Gouri는 `CGO_ENABLED=0` 상태에서 Go 코드로 각 운영체제의 네이티
 | 비교 항목 | Gouri (순수 Go / Zero-Cgo) | Wails v2 (Go + Cgo) | Rust Tauri v2 | Electron |
 | --- | --- | --- | --- | --- |
 | **Cgo / 네이티브 컴파일러 필요 여부** | **불필요** (`CGO_ENABLED=0` — Xcode/MSVC/MinGW/gcc 불필요) | 필요 (Cgo + Xcode / gcc / MinGW) | 필요 (Rust + Cargo + C 링커) | 불필요 (Node + Chromium) |
-| **공유 빌드 캐시 (20 워크트리, 756-커맨드 앱, Apple M4 Pro)** | **`185 MB`** 공유 `GOCACHE` | 공유 Go + Cgo 캐시 (약 300–600 MB, 참고 범위) | **`~74 GB`** (워크트리별 `target/`) | 워크트리별 `node_modules` |
-| **클린 빌드 (스타터 `examples/smoke-app`)** | **`3.44 s`** (빈 `GOCACHE`, `v0.1.0-bootstrap`, 2026-12-06, 재측정 예정) | `5–15 s` (Cgo + 헤더) | `45–180 s` (`cargo tauri build`) | `10–45 s` (번들러) |
-| **개발 리로드 (1줄 수정)** | **`0.24 s`** 스타터(`v0.1.0-bootstrap`) · **`1.44 s`** (756-커맨드) | `1–4 s` (Cgo 재링크) | `2–12 s` 스타터 · `44–53 s` (756-커맨드) | `0.5–3 s` (JS 리빌드) |
+| **빌드 캐시 (스타터 페어, `46f8d8838`, `2026-12-31`)** | **`282.35 MiB`** (1 wt) · **`290.95 MiB`** (20 wt 공유) | 공유 Go + Cgo 캐시 (참고) | `0.813 GiB` (1 wt) · `16.26 GiB` (20 wt 계산*) · `0.813 GiB` (공유 `target/`) | 워크트리별 `node_modules` |
+| **클린 빌드 (스타터 페어, release)** | **`6.81 s`** 저부하 (`9.74 s` 고부하) | `5–15 s` (참고) | **`42.25 s`** (`37.86–42.89 s`, 워크트리 스크립트)† | `10–45 s` (참고) |
+| **개발 리로드 (1줄 수정, release)** | **`0.65 s`** (warm `GOCACHE`) | `1–4 s` (참고) | **`13.50 s`** (`incremental=false`) | `0.5–3 s` (참고) |
 | **런타임 코어** | **`Go stdlib + ebitengine/purego + golang.org/x/net`** (외부 의존성 `2`개, 3-OS Zero-Cgo) | Go + Cgo 네이티브 OS 바인딩 | Rust `wry` / `tao` 런타임 | Chromium + Node.js 런타임 |
-| **스타터 번들 크기 (macOS `.app`)** | **`18.57 MiB`** strip `.app` (`v0.1.0-bootstrap`, 2026-12-06, 재측정 예정) | `8–15 MiB` | `3–10 MiB` | `120–200+ MiB` |
-| **내장 에이전트 `--smoke-test`** | **지원** (macOS `0.63 s` [`v0.1.0-bootstrap`] · Windows `0.80 s` · Linux `xvfb-run`) | 미내장 (외부 WebDriver) | 미내장 (`tauri-driver` / WebDriver) | 미내장 (Playwright 등 외부 도구) |
+| **스타터 번들 / 바이너리 크기 (macOS)** | `20.57 MiB` strip `.app` | `8–15 MiB` (참고) | **`11.06 MiB`** strip 바이너리 (더 작음) | `120–200+ MiB` (참고) |
+| **내장 에이전트 `--smoke-test`** | **지원** (macOS `0.63 s` [`v0.1.0-bootstrap`, `2026-12-06`] · Windows `0.80 s` · Linux `xvfb-run`) | 미내장 (외부 WebDriver) | 미내장 (`tauri-driver` / WebDriver) | 미내장 (Playwright 등 외부 도구) |
 | **Tauri v2 프런트엔드 호환성** | **지원** (`@tauri-apps/api` + 공식 플러그인 심, `src/` 0줄 수정) | 미지원 (Wails JS 런타임) | 네이티브 (`@tauri-apps/api`) | 미지원 (Electron preload/IPC) |
 | **데스크톱 & 플러그인 호환성 (`v0.4.0`부터; 현재 `v0.13.0`)** | **데스크톱 기능** (창/오리진별 `IPCPolicy` + `DisableIPC`, 자동 CSP, 3-OS `OnNavigation`/`UserAgent`/`OnPageLoad`/`OnDownload`, 창 간 `event.emit()`, `opener`, `tray`, `menu` 체크마크, `vibrancy`, 단축키, `autostart`, `window-state`, `deep-link`, `updater`, `fs` watch, `sql`, `os`, 실제 3-OS `clipboard`/`shell`/`notification`, `single-instance`, `ipc.Channel`, Hardened Runtime/공증/DMG) | 핵심 데스크톱 + 메뉴/다이얼로그 | 공식 + 커뮤니티 플러그인 생태계 | 데스크톱 전반 + Node 생태계 |
 | **크로스 플랫폼 런타임 (`v0.4.0`부터; 현재 `v0.13.0`)** | **macOS, Windows, Linux** (3-OS 실기 검증 완료, `CGO_ENABLED=0`) | 성숙 (macOS, Windows, Linux) | 성숙 (macOS, Windows, Linux, iOS, Android) | 성숙 (macOS, Windows, Linux) |
@@ -192,10 +194,10 @@ gouri skill install
 ### 4. 검증 게이트 (레포 체크아웃)
 
 ```sh
-# Gate 1: Zero-Cgo 검사 + interfaces.sha256 체크섬 잠금 + go vet + go test ./... (0.329 s)
+# Gate 1: Zero-Cgo 검사 + interfaces.sha256 체크섬 잠금 + go vet + go test ./...
 bash scripts/gate1.sh
 
-# Gate 2: ./examples/smoke-app 빌드 + 헤드리스 WKWebView --smoke-test (0.631 s)
+# Gate 2: ./examples/smoke-app 빌드 + 헤드리스 WKWebView --smoke-test
 bash scripts/gate2.sh
 
 # Gate 3: 라이브 창 --hold 3s + System Events + screencapture 검증
@@ -206,53 +208,43 @@ bash scripts/gate3.sh
 
 ## 벤치마크와 솔직한 트레이드오프
 
-단위 기준: 원본 측정이 이진 단위인 항목은 `MiB`/`GiB`로 표기하고, 756-커맨드 헤드라인 캐시 수치는 최초 측정 방식 그대로 십진 `MB`/`GB`로 표기합니다. 아래 모든 수치에는 대상 앱, 측정 머신, 측정 버전 또는 날짜를 함께 명시합니다.
+Apple M4 Pro(12코어, 24 GiB RAM, macOS 27.0.1 `arm64`, `go1.26.0`, `rustc 1.98.1`, `cargo 1.98.1`)에서 `2026-12-31`에 Gouri 커밋 **`46f8d8838`**(`v0.13.0-14-g46f8d8838`)과 Tauri **`2.12.7`**(`tauri-plugin-fs =2.7.1`, `release`: `opt-level=3`, `strip=true`, `debug=false`, `incremental=false`, `lto=false`, `codegen-units=16`)을 나란히 측정했습니다. 원시 결과: [`docs/benchmarks/results.json`](docs/benchmarks/results.json), 측정 규칙 및 주의사항: [`docs/benchmarks/methodology.md`](docs/benchmarks/methodology.md).
 
-### 1. 실전 756-커맨드 데스크톱 앱
+### 1. 스타터 페어 (`examples/smoke-app` vs `benchmarks/repro/tauri-starter`)
 
-Apple M4 Pro에서 동일한 756-커맨드 데스크톱 앱을 Rust Tauri v2와 순수 Go Gouri(Go 1.26, `CGO_ENABLED=0`)로 나란히 측정:
+| 지표 | Gouri (`46f8d8838`) | Tauri (`2.12.7`) | 비고 |
+| --- | ---: | ---: | --- |
+| 클린 빌드 (저부하 / 고부하) | **6.81 s** / **9.74 s** | 176.98 s / 216.78 s† | `tauri-worktree-cache.sh`: **42.25 s** (`37.86–42.89 s`) |
+| 1줄 증분 리빌드 (warm) | **0.65 s** (`0.64–1.08 s`) | **13.50 s** (`13.41–13.80 s`) | `20.8×` 빠름 |
+| strip 바이너리 | 20.69 MiB (`21,691,954 B`) | **11.06 MiB** (`11,595,984 B`) | **Gouri가 1.87× 큼** |
+| `.app` 번들 (`gouri build`) | 20.57 MiB (`21,568,964 B`) | — (+~18 KiB plist/icon) | **Gouri가 1.86× 큼 (+9.51 MiB)** |
+| 호스트 + WebKit 메모리·시작 시간 | CI 러너 대기 중 | CI 러너 대기 중 | `.github/workflows/bench-runtime.yml` |
 
-| 지표 | Rust Tauri v2 | Gouri (순수 Go) | 차이 |
-| --- | --- | --- | --- |
-| 빌드 캐시 (20 워크트리) | `74 GB` (`~3.7 GB × 20`) | **`185 MB`** 공유 `GOCACHE` | **`400×` 절감** |
-| 클린 빌드 | `147–572 s` *(opt-level 0/1)* | **`4.60 s`** *(3회 중앙값)* | **`32–124×` 빠름** |
-| 개발 리로드 (1줄 수정) | `44–53 s` *(증분)* | **`1.44 s`** *(3회 중앙값)* | **`31–37×` 빠름** |
+† `compare-pair.py` Tauri 클린 빌드는 외부 호스트 `rustc` 래퍼와 백그라운드 부하(`4.1–28.2`, 이상치 `473.02 s`)가 활성화된 상태에서 실행되었습니다.
 
-### 2. 최소 스타터 앱 (`examples/smoke-app`)
+### 2. 워크트리 빌드 캐시 (스타터 페어, release)
 
-Apple M4 Pro(12코어, 24 GiB RAM, macOS `arm64`, `go1.26.0`, `CGO_ENABLED=0`)에서 Gouri **`v0.1.0-bootstrap`(2026-12-06 측정)** 기준으로 측정해 [`docs/benchmarks/results.json`](docs/benchmarks/results.json)에 기록한 수치입니다. 이 스타터 수치는 현재 `v0.13.0` 릴리즈 이전 측정값이며 **재측정 예정(pending re-measurement)** 이므로 인용하는 모든 곳에 측정 버전을 명시합니다. Tauri와 Electron 열은 동일 머신 실측이 아닌 공개 참고 범위입니다.
+| 워크트리 | Gouri 공유 `GOCACHE` (실측) | Tauri 워크트리별 `target/` | 배율 | Tauri 공유 `CARGO_TARGET_DIR` |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | **282.35 MiB** | `0.813 GiB` (`832.40 MiB`) | `2.9×` | `0.813 GiB` (`832.36 MiB`) |
+| 3 | — | `2.439 GiB` (실측) | — | **`0.813 GiB`** (`65.05 s` wall) |
+| 5 | **284.16 MiB** | `4.06 GiB` *(계산값 `5×`)* | `14.6×` | — |
+| 20 | **290.95 MiB** | `16.26 GiB` *(계산값 `20×`)* | **`57.2×`** | — (공유 시 `2.9×`) |
 
-| 지표 | Gouri `v0.1.0-bootstrap` (2026-12-06 측정 · 재측정 예정) | Tauri v2 (참고 범위) | Electron (참고 범위) |
-| --- | --- | --- | --- |
-| 클린 빌드 | **3.440 s** (빈 `GOCACHE`, `-s -w`) | 45–180 s (`cargo tauri build`) | 10–45 s (번들러) |
-| 증분 빌드 (1줄 수정) | **0.240 s** (warm `GOCACHE`) | 2–12 s (`rustc` 증분 + 링크) | 0.5–3 s (JS 리빌드) |
-| 검증 루프 (컴파일 + WebView + IPC) | **0.631 s** (`Gate 2`) / **0.960 s** (`Gate 1+2`) | 5–20 s | 3–12 s |
-| strip 적용 `.app` 번들 | **18.57 MiB** (`19,477,172` B, `v0.6.0`) | **3–10 MiB** | 120–200+ MiB |
-| 호스트 프로세스 RSS (macOS) | **115.03 MiB** *(인프로세스 AppKit/WebKit)* | **8–20 MiB** | 150–300+ MiB |
-| 런타임 코어 | **`Go stdlib + ebitengine/purego + golang.org/x/net`** (외부 의존성 `2`개) | Rust `wry` + `tao` | Chromium + Node.js |
-| 1 MiB `gouri://` fetch (`WKWebView`) | **1.00 ms** (`ArrayBuffer`) | — | — |
-| 4 MiB `pkg/protocol` 라우터 | **6.917 µs** 중앙값 | — | — |
-| 크로스 컴파일 (`CGO_ENABLED=0`) | `linux/amd64` **93.8 ms** · `windows/amd64` **96.8 ms** | 타깃 링커/SDK 필요 | 타깃 패키저 필요 |
+Gouri는 20개 git 워크트리를 모두 실제 빌드했습니다(`wt-2..20` 증가분 `+8.61 MiB`, 동시 20개 wall `127.83 s`). Tauri는 3개를 실제 빌드했으며 5개·20개는 계산값입니다(`compare-pair.py` 단일 `0.894 GiB` 기준 20개 계산값은 `17.88 GiB` / `62.9×`). `CARGO_TARGET_DIR` 공유 시 20개 기준 `~15.4 GiB`를 절감하지만 Cargo 락으로 병렬 빌드가 직렬화됩니다(동시 3개 `65.05 s` vs 1개 클린 `37.86 s`).
 
-`gouri build`의 strip 적용 `.app` 패키징 시간은 내부 빌드 **206 ms**(전체 벽시계 시간 **233.4 ms**, `v0.1.0-bootstrap` · 2026-12-06 측정 · 재측정 예정)입니다.
+### 3. 이전 날짜의 측정값 (`46f8d8838`에서 미재측정)
 
-### 로컬에서 직접 재현 (< 10초)
-
-클린 빌드 시간, 1줄 증분 리빌드, `GOCACHE` 크기, strip 적용 바이너리 및 `.app` 번들 크기, `gouri dev --smoke-test` 실행 시간, `CGO_ENABLED=0` 크로스 컴파일 시간(`linux/amd64`, `windows/amd64`)을 본인 머신에서 바로 검증할 수 있습니다:
-
-```sh
-git clone https://github.com/choism4/gouri && cd gouri
-bash benchmarks/repro/bench.sh
-```
-
-결과는 Markdown 표로 출력되며 `benchmarks/repro/last_run.json`(gitignore 대상)에 저장됩니다.
+- **비공개 756-커맨드 앱** (재현 불가): 20 워크트리 `185 MB` 공유 `GOCACHE` vs `~74 GB` `target/`, 클린 `4.60 s` vs `147–572 s` (`opt-level 0/1`), 증분 `1.44 s` vs `44–53 s`.
+- **`v0.1.0-bootstrap` (`dd0dac7`, `2026-12-06`):** `--smoke-test` `0.631 s` (macOS), `gate1` `0.329 s`, 호스트 RSS `115.03 MiB` (Tauri 비교 없음), 1 MiB `gouri://` fetch `1.00 ms`, 4 MiB 라우터 `6.917 µs`, 크로스 컴파일 `linux/amd64` `93.8 ms` / `windows/amd64` `96.8 ms`, strip 바이너리 `7.50 MiB`.
 
 ### 현재 Rust Tauri v2와 Wails v2가 앞서는 영역
 
-1. **모바일 타깃 & 생태계 성숙도 (Tauri v2 / Wails v2).** Tauri v2는 데스크톱과 함께 iOS·Android 모바일까지 지원하며, Tauri v2와 Wails v2 모두 수년간의 프로덕션 실적과 폭넓은 커뮤니티 플러그인 생태계를 보유하고 있습니다.
-2. **더 작은 최소 바이너리 크기 (Tauri).** 최소 구성 Tauri v2 앱은 보통 **3–6 MiB** 수준이며, Gouri의 strip 적용 macOS `.app`은 Go 런타임·GC·리플렉션 메타데이터 때문에 **18.57 MiB**(`v0.1.0-bootstrap`, 2026-12-06, 재측정 예정)입니다.
-3. **더 낮은 유휴 호스트 RSS (Tauri).** WebKit이 창을 매핑하기 전 Rust 백엔드 RSS는 **8–20 MiB**입니다. 반면 Gouri의 macOS 호스트 프로세스는 `WKWebView` 부팅 및 1 MiB 전송 후 **115.03 MiB** RSS를 기록합니다(Cocoa/AppKit/WebKit 프레임워크와 백킹 스토어가 Go 힙과 같은 프로세스 내에 상주).
-4. **Zero-GC CPU 집약적 Rust 플러그인 & 빡빡한 P99 루프 (Tauri).** 무거운 수치 연산, DSP, 코덱 루프에서는 GC 정지가 없는 LLVM 네이티브 코드가 보통 **2–5×** 앞섭니다.
+1. **더 작은 스타터 바이너리 (Tauri).** Tauri strip 스타터 바이너리는 **11.06 MiB**, Gouri `.app`은 **20.57 MiB**(**1.86× 큼**)입니다. Go 런타임·GC·리플렉션 메타데이터와 `v0.6.0`의 창 코드 때문입니다.
+2. **메모리·시작 시간 (CI 재측정 대기).** macOS CI 러너 비교 실행 전이며(`.github/workflows/bench-runtime.yml`), 이전 `v0.1.0-bootstrap`(`2026-12-06`) 호스트 RSS는 `115.03 MiB`(Tauri 비교 없음)였습니다.
+3. **1개 워크트리 및 공유 `target/` 캐시 (Tauri).** 1개 워크트리이거나 `CARGO_TARGET_DIR`를 공유하면 차이는 `57×`·`100×`가 아니라 `2.9×`입니다.
+4. **쇼케이스 호환성.** `neohtop-gouri`(`2bd55f0`)와 `open-pencil-gouri`(`f21a0c6`)는 `pkg/runtime/darwin/objc` 이동(`7fd74a443`)으로 `46f8d8838`에서 빌드에 실패합니다.
+5. **모바일·생태계 성숙도·Zero-GC 연산 (Tauri v2 / Wails v2).** Tauri v2는 iOS·Android와 더 넓은 플러그인 생태계를 지원하며, 수치·DSP·코덱 루프에서는 GC 없는 LLVM 코드가 유리합니다.
 
 ---
 
@@ -282,7 +274,7 @@ gouri/
 
 | 대상 플랫폼 | 컴파일 (`CGO_ENABLED=0`) | 네이티브 런타임 (`v0.4.0`부터; 현재 `v0.13.0`) |
 | --- | --- | --- |
-| macOS (`arm64` Apple Silicon) | 검증 완료 (`3.440 s` 클린 / `0.240 s` 증분, 스타터 `v0.1.0-bootstrap`, 2026-12-06, 재측정 예정) | **CI에서 검증 완료** (`AppKit` + `WKWebView` via `purego`) |
+| macOS (`arm64` Apple Silicon) | 검증 완료 (`6.81 s` 저부하 클린 / `0.65 s` 증분, `46f8d8838`) | **CI에서 검증 완료** (`AppKit` + `WKWebView` via `purego`) |
 | Windows (`amd64`, `arm64`) | 검증 완료 (MSVC/MinGW 불필요) | **CI에서 검증 완료** (`amd64`; `Win32` + `WebView2 158` via 순수 Go `syscall` COM; `0.80 s` 스모크 테스트) |
 | Linux (`amd64`, `arm64`) | 검증 완료 (gcc/`pkg-config` 불필요) | **실제 하드웨어 검증 완료** (`GTK3` + `WebKitGTK 4.1` via `purego`; HTTP 206 Range 검증 완료) |
 
