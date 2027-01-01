@@ -1,8 +1,10 @@
 package migrate
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -202,9 +204,16 @@ tauri-plugin-shell = "=2.6.0"
 		t.Errorf("plain ExternalBin = %v, want [bin/tool]", plainConv.Config.Bundle.ExternalBin)
 	}
 
-	// Go Sidecar() still resolves both flat and nested names.
+	// Go Sidecar() still resolves both flat and nested names (propagating macOS
+	// /var symlink check from tauriutils.CurrentExe(), as on CI runners).
+	_, pathErr := tauriutils.CurrentExe()
 	for _, name := range []string{"my-sidecar", "binaries/my-sidecar"} {
-		if _, err := shell.NewSidecarCommand(name); err != nil {
+		_, err := shell.NewSidecarCommand(name)
+		if runtime.GOOS == "darwin" && errors.Is(pathErr, os.ErrInvalid) {
+			if !errors.Is(err, os.ErrInvalid) || err.Error() != pathErr.Error() {
+				t.Errorf("NewSidecarCommand(%q): got %v, want %v", name, err, pathErr)
+			}
+		} else if err != nil {
 			t.Errorf("NewSidecarCommand(%q): %v", name, err)
 		}
 	}

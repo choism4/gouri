@@ -1451,12 +1451,13 @@ mod tests {
 		t.Error("menu suggestions must leave the built-in menu alone")
 	}
 	for _, want := range []string{
-		`gourirt.WithMenu(...)`,
-		`Submenu "File"`,
-		`"New Project" (id: "file.new", accelerator: "CmdOrCtrl+N")`,
-		`"Save" (id: "file.save", accelerator: "CmdOrCtrl+S")`,
-		`Submenu "Edit" [id="edit_menu"]`,
-		`"Find" (id: "edit.find", accelerator: "CmdOrCtrl+F")`,
+		`gourirt.WithAppMenu(gourirt.AppMenu{`,
+		`gourirt.SetAppMenu(app, gourirt.AppMenu{...})`,
+		`{Label: "File", Submenu: []core.MenuItem{`,
+		`{ID: "file.new", Label: "New Project", Accelerator: "CmdOrCtrl+N"},`,
+		`{ID: "file.save", Label: "Save", Accelerator: "CmdOrCtrl+S"},`,
+		`{ID: "edit_menu", Label: "Edit", Submenu: []core.MenuItem{`,
+		`{ID: "edit.find", Label: "Find", Accelerator: "CmdOrCtrl+F"},`,
 		`plugin.WithWindowController(windowController)`,
 	} {
 		if !strings.Contains(mainSrc, want) {
