@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#ffffff" />
   <meta name="color-scheme" content="light" />
   <title>Migrate from Tauri v2 to Gouri in 10 Minutes (Pure Go)</title>
-  <meta name="description" content="Migrate a Rust Tauri v2 desktop app to Pure Go Gouri in 10 minutes with gouri migrate and @gouri-apps/tauri-compat without editing your frontend UI." />
+  <meta name="description" content="Move a Rust Tauri v2 app to Pure Go Gouri with gouri migrate. Keep your frontend, port commands to Go, run --smoke-test, and build." />
   <link rel="canonical" href="https://choism4.github.io/gouri/migrate-from-tauri/" />
   <link rel="icon" type="image/svg+xml" href="../assets/logo.svg" />
   <link rel="alternate icon" type="image/png" href="../assets/logo.png" />
@@ -22,7 +22,7 @@
   <meta property="og:site_name" content="Gouri" />
   <meta property="og:url" content="https://choism4.github.io/gouri/migrate-from-tauri/" />
   <meta property="og:title" content="Migrate from Tauri v2 to Gouri in 10 Minutes (Pure Go)" />
-  <meta property="og:description" content="Step-by-step Tauri v2 to Pure Go Gouri migration guide using gouri migrate, @gouri-apps/tauri-compat, Vite/TS aliases, and 4 public MIT showcase blueprints." />
+  <meta property="og:description" content="Step-by-step Tauri v2 to Pure Go Gouri guide: install, run gouri migrate, port command bodies in backend_migrated.go, run --smoke-test, and build." />
   <meta property="og:image" content="https://choism4.github.io/gouri/assets/social-preview.png" />
   <meta property="og:image:width" content="1280" />
   <meta property="og:image:height" content="640" />
@@ -57,7 +57,7 @@
       {
         "@type": "HowTo",
         "name": "How to Migrate a Rust Tauri v2 Desktop App to Pure Go Gouri",
-        "description": "Migrate an existing Rust Tauri v2 desktop application to Pure Go Gouri (CGO_ENABLED=0) using gouri migrate and @gouri-apps/tauri-compat with zero changes to frontend src/ files.",
+        "description": "Move an existing Rust Tauri v2 desktop app to Pure Go Gouri (CGO_ENABLED=0) with gouri migrate while keeping your frontend src/ files unchanged.",
         "totalTime": "PT10M",
         "tool": [
           { "@type": "HowToTool", "name": "Go 1.25+" },
@@ -73,26 +73,26 @@
           {
             "@type": "HowToStep",
             "position": 2,
-            "name": "Run gouri migrate on your Tauri v2 repo",
-            "text": "Run gouri migrate ./your-tauri-app to parse tauri.conf.json or tauri.conf.json5, platform overlays, capabilities, and Rust #[tauri::command] signatures, generating gouri-backend/ and .gouri/tauri-compat/."
+            "name": "Run gouri migrate",
+            "text": "Run gouri migrate ./your-tauri-app to generate gouri-backend/ (main.go, go.mod, gouri.conf.json, backend_migrated.go). Keep your existing @tauri-apps/api imports and translated plugin npm packages."
           },
           {
             "@type": "HowToStep",
             "position": 3,
-            "name": "Alias @tauri-apps/* to .gouri/tauri-compat",
-            "text": "Point @tauri-apps/api and @tauri-apps/plugin-* imports to ./.gouri/tauri-compat in vite.config.ts and tsconfig.json so your frontend src/ stays untouched."
+            "name": "Port command bodies in gouri-backend/backend_migrated.go",
+            "text": "Replace the TODO stub in each generated method in gouri-backend/backend_migrated.go with Go code (or load a zero-Tauri C-ABI cdylib via purego.Dlopen for large Rust cores)."
           },
           {
             "@type": "HowToStep",
             "position": 4,
-            "name": "Port command handlers (Pure Go or Rung 2 Hybrid)",
-            "text": "Implement command logic in Go BindStruct services (100% Pure Go like OpenPencil, NeoHtop, ApiArk) or load a zero-Tauri C-ABI cdylib via purego.Dlopen for large Rust cores (Rung 2 Hybrid like CC Switch)."
+            "name": "Run the smoke test",
+            "text": "Build the web assets with npm run build first on v0.13.2 (plain HTML apps with withGlobalTauri skip this step), then run gouri dev --dir ./gouri-backend --smoke-test."
           },
           {
             "@type": "HowToStep",
             "position": 5,
-            "name": "Verify with --smoke-test and package with gouri build",
-            "text": "Run gouri dev --dir ./gouri-backend --smoke-test to boot a live OS WebView and verify IPC, then run gouri build --dir ./gouri-backend to package native installers."
+            "name": "Build the app",
+            "text": "Run gouri build --dir ./gouri-backend. On Windows, v0.13.2 needs NSIS 3 (and WiX 3 for .msi) for installers, or pass --no-bundle to build only the .exe."
           }
         ]
       }
@@ -129,7 +129,7 @@
       </nav>
       <div class="doc-pill"><span class="dot" aria-hidden="true"></span><span>How-To Guide &middot; 10-Minute Migration &middot; 0 src/ Edits</span></div>
       <h1>Migrate from Tauri v2 to Gouri in 10 Minutes</h1>
-      <p class="doc-lead">Keep your React, Vue, or Svelte frontend untouched. <code>gouri migrate</code> translates your Tauri v2 config, capabilities, and <code>#[tauri::command]</code> signatures into a <code>CGO_ENABLED=0</code> Pure Go backend plus <code>@gouri-apps/tauri-compat</code> shims.</p>
+      <p class="doc-lead">Keep your React, Vue, Svelte, or plain HTML frontend as it is. <code>gouri migrate</code> reads your Tauri v2 config, capabilities, and <code>#[tauri::command]</code> signatures and writes a <code>CGO_ENABLED=0</code> Go backend.</p>
     </div>
   </header>
 
@@ -137,7 +137,7 @@
     <div class="container">
       <section class="tldr-box" aria-label="Direct Answer">
         <div class="tldr-label">TL;DR &middot; Direct Answer</div>
-        <p>Run <code>gouri migrate ./your-tauri-app</code> to generate <code>gouri-backend/</code> (<code>main.go</code>, <code>go.mod</code>, <code>gouri.conf.json</code>, Go command stubs) and <code>.gouri/tauri-compat/</code>. Alias <code>@tauri-apps/*</code> in <code>vite.config.ts</code> and <code>tsconfig.json</code>, port your command logic (100% Pure Go or Rung 2 Hybrid <code>cdylib</code>), and verify with <code>gouri dev --dir ./gouri-backend --smoke-test</code>.</p>
+        <p>Run <code>gouri migrate ./your-tauri-app</code> to generate <code>gouri-backend/</code> (<code>main.go</code>, <code>go.mod</code>, <code>gouri.conf.json</code>, <code>backend_migrated.go</code>). Keep your existing <code>@tauri-apps/api</code> imports and translated plugin packages. Port the stubs in <code>gouri-backend/backend_migrated.go</code> to Go, run <code>npm run build</code> (not needed for plain HTML apps with <code>withGlobalTauri</code>), test with <code>gouri dev --dir ./gouri-backend --smoke-test</code>, and package with <code>gouri build --dir ./gouri-backend</code>.</p>
         <p>All 4 public MIT showcases &mdash; <strong>CC Switch</strong> (Rung 2 Hybrid, 373 cmds), <strong>OpenPencil</strong> (Pure Go, 57 cmds), <strong>NeoHtop</strong> (Pure Go, 18 cmds), and <strong>ApiArk</strong> (Pure Go, 117 cmds) &mdash; migrated with <strong>0 lines changed in <code>src/</code></strong>.</p>
       </section>
 
@@ -148,7 +148,7 @@
             <span class="step-num">1</span>
             <h3>Install the Gouri CLI (<code>v0.13.2</code>)</h3>
           </div>
-          <p>Requires Go 1.25+ on macOS, Windows, or Linux. No Xcode, MSVC, MinGW, or gcc compiler is needed at build time.</p>
+          <p>Requires Go 1.25+ on macOS, Windows, or Linux. No Xcode, MSVC, MinGW, or gcc compiler is needed to compile the Go binary.</p>
 <pre><code># macOS Homebrew
 brew install choism4/tap/gouri
 
@@ -159,9 +159,10 @@ CGO_ENABLED=0 go install github.com/choism4/gouri/cmd/gouri@v0.13.2</code></pre>
         <article class="step-card">
           <div class="step-header">
             <span class="step-num">2</span>
-            <h3>Scan your Tauri v2 app with <code>gouri migrate</code></h3>
+            <h3>Run <code>gouri migrate</code></h3>
           </div>
-          <p><code>gouri migrate</code> parses <code>tauri.conf.json</code> or <code>tauri.conf.json5</code>, merges <code>tauri.&lt;platform&gt;.conf.json</code> overlays, maps capabilities into Gouri's <code>IPCPolicy</code>, scans Rust <code>#[tauri::command]</code> functions, and scaffolds a bootable Pure Go project alongside your existing <code>src-tauri/</code> directory (non-destructively).</p>
+          <p><code>gouri migrate</code> reads <code>tauri.conf.json</code>, <code>tauri.conf.json5</code>, or <code>Tauri.toml</code>, merges platform overlays, copies capabilities, scans Rust <code>#[tauri::command]</code> functions, and writes <code>gouri-backend/</code> beside <code>src-tauri/</code> without changing your frontend files.</p>
+          <p>Keep your existing <code>@tauri-apps/api</code> imports, plugin npm packages, and frontend build config. No Vite or TypeScript alias is needed for core APIs or translated plugins.</p>
 <pre><code>gouri migrate ./your-tauri-app
 
 # Optional: install the built-in coding-agent migration skill
@@ -172,62 +173,67 @@ gouri skill install
         <article class="step-card">
           <div class="step-header">
             <span class="step-num">3</span>
-            <h3>Wire Vite and TypeScript aliases (Zero <code>src/</code> edits)</h3>
+            <h3>Port command bodies in <code>gouri-backend/backend_migrated.go</code></h3>
           </div>
-          <p>Point your frontend bundler and TypeScript resolver from <code>@tauri-apps/*</code> to the generated <code>./.gouri/tauri-compat</code> shim directory. Your React, Vue, or Svelte components continue calling <code>invoke()</code>, <code>listen()</code>, <code>emit()</code>, and official plugin modules without editing a single line under <code>src/</code>.</p>
-<pre><code>// vite.config.ts
-import path from "node:path";
-
-const compat = path.resolve(__dirname, ".gouri/tauri-compat");
-
-export default {
-  resolve: {
-    alias: {
-      "@tauri-apps/api/core": path.join(compat, "api/core.ts"),
-      "@tauri-apps/api/event": path.join(compat, "api/event.ts"),
-      "@tauri-apps/api": path.join(compat, "api/index.ts"),
-      "@tauri-apps/plugin-opener": path.join(compat, "plugin-opener.ts"),
-      "@tauri-apps/plugin-dialog": path.join(compat, "plugin-dialog.ts"),
-      "@tauri-apps/plugin-fs": path.join(compat, "plugin-fs.ts"),
-      "@tauri-apps/plugin-clipboard-manager": path.join(compat, "plugin-clipboard.ts")
-    }
-  }
-};</code></pre>
-<pre><code>// tsconfig.json (compilerOptions.paths)
-{
-  "compilerOptions": {
-    "paths": {
-      "@tauri-apps/api": ["./.gouri/tauri-compat/api/index.ts"],
-      "@tauri-apps/api/*": ["./.gouri/tauri-compat/api/*"],
-      "@tauri-apps/plugin-*": ["./.gouri/tauri-compat/plugin-*.ts"]
-    }
-  }
+          <p><code>gouri migrate</code> creates a stub method for each Rust command in <code>gouri-backend/backend_migrated.go</code>, marked with <code>TODO(gouri-migrate)</code>.</p>
+          <p>Generated stub:</p>
+<pre><code>// Greet is a stub for the Tauri command "greet" (src/lib.rs:3).
+func (b *MigratedBackend) Greet(ctx context.Context, args GreetArgs) (string, error) {
+	// TODO(gouri-migrate): port logic from src/lib.rs:3
+	_ = ctx
+	_ = args
+	var zero string
+	return zero, fmt.Errorf("not implemented: greet")
 }</code></pre>
+          <p>Filled in:</p>
+<pre><code>func (b *MigratedBackend) Greet(ctx context.Context, args GreetArgs) (string, error) {
+	return fmt.Sprintf("Hello, %s! You've been greeted from Rust!", args.Name), nil
+}</code></pre>
+          <p>For large Rust cores, you can keep domain logic in a zero-Tauri/zero-WRY/zero-TAO/zero-WebKit C-ABI <code>cdylib</code> loaded via <code>purego.Dlopen</code> (Rung 2 Hybrid).</p>
         </article>
 
         <article class="step-card">
           <div class="step-header">
             <span class="step-num">4</span>
-            <h3>Choose Rung 1 (100% Pure Go) or Rung 2 (Hybrid <code>cdylib</code>)</h3>
+            <h3>Run the smoke test</h3>
           </div>
-          <p>Most Tauri v2 apps (up to ~150 commands) port cleanly to <strong>100% Pure Go</strong> using <code>ipc.BindStruct</code> and Gouri's built-in Zero-Cgo plugins (<code>opener</code>, <code>fs</code> + watch, <code>sql</code>, <code>dialog</code>, <code>clipboard</code>, <code>shell</code>, <code>tray</code>, <code>menu</code>, <code>autostart</code>, <code>deep-link</code>, <code>notification</code>, <code>updater</code>, <code>window-state</code>, <code>single-instance</code>).</p>
-          <p>For massive Rust codebases (hundreds of thousands of LOC), Gouri supports a <strong>Rung 2 Hybrid Architecture</strong>: replace the entire desktop shell (WebView, windowing, tray, menu, updater, capabilities) with Pure Go (<code>CGO_ENABLED=0</code>) while compiling only the pure-logic Rust domain into a zero-Tauri/zero-WRY/zero-TAO/zero-WebKit C-ABI <code>cdylib</code> loaded via <code>purego.Dlopen</code>.</p>
+          <p>In <code>v0.13.2</code>, <code>--smoke-test</code> loads built frontend assets without running <code>beforeBuildCommand</code>. Run <code>npm run build</code> first if your app has a build step. Plain HTML apps with <code>withGlobalTauri</code> need nothing else.</p>
+<pre><code># Skip on plain HTML apps with withGlobalTauri
+npm run build
+
+# Build + boot a real OS WebView + verify page load
+gouri dev --dir ./gouri-backend --smoke-test
+# Output: {"event":"smoke.pass","readyState":"complete","version":"0.1.0","title":"..."}</code></pre>
         </article>
 
         <article class="step-card">
           <div class="step-header">
             <span class="step-num">5</span>
-            <h3>Verify with <code>--smoke-test</code> and package with <code>gouri build</code></h3>
+            <h3>Build the app</h3>
           </div>
-          <p><code>gouri dev</code> and <code>gouri build</code> honor migrated <code>beforeDevCommand</code> and <code>beforeBuildCommand</code> hooks, wait on <code>devUrl</code> like <code>tauri dev</code>, and support <code>--config &lt;json|file&gt;</code> overrides.</p>
-<pre><code># Build + boot real native WebView + verify JSON IPC &amp; gouri:// binary streaming
-gouri dev --dir ./gouri-backend --smoke-test
-# Output: {"event":"smoke.pass","ipc":"pong: hello","binaryBytes":1048576}
+          <p><code>gouri build</code> runs <code>beforeBuildCommand</code>, embeds your frontend, and packages installers for the host OS.</p>
+          <p>On Windows, <code>v0.13.2</code> needs NSIS 3 for NSIS installers and WiX 3 for <code>.msi</code> installers when <code>bundle.targets</code> includes them (the default <code>"all"</code> does). Pass <code>--no-bundle</code> to build only the <code>.exe</code>.</p>
+<pre><code># Package app bundle and installers
+gouri build --dir ./gouri-backend
 
-# Package native installers (.app/.dmg, Windows .exe/.msi/NSIS, Linux .deb/.AppImage)
-gouri build --dir ./gouri-backend</code></pre>
+# Windows without NSIS 3 or WiX 3: build only the .exe
+gouri build --dir ./gouri-backend --no-bundle</code></pre>
         </article>
       </div>
+
+      <h2>When You Need <code>.gouri/tauri-compat</code></h2>
+      <p>The native bridge handles <code>@tauri-apps/api</code> and all translated plugins. You only need the generated <code>.gouri/tauri-compat/</code> directory when <code>gouri migrate</code> prints <code>Other plugins in main.go, for pages with tauri-compat</code>. Alias only those plugin packages to their flat <code>.js</code> files in <code>vite.config.ts</code> (or <code>vite.config.js</code>) using <code>import.meta.dirname</code>:</p>
+<pre><code>import path from "node:path";
+
+const compat = path.resolve(import.meta.dirname, ".gouri/tauri-compat");
+
+// Inside defineConfig({ ... }):
+resolve: {
+  alias: {
+    "@tauri-apps/plugin-clipboard-manager": path.join(compat, "plugin-clipboard.js"),
+  },
+}</code></pre>
+      <p>Check the file names in <code>.gouri/tauri-compat/</code> (for example, <code>.gouri/tauri-compat/plugin-clipboard.js</code> for <code>@tauri-apps/plugin-clipboard-manager</code>). Most apps do not need this step.</p>
 
       <h2>What <code>gouri migrate</code> Explicitly Warns About</h2>
       <p>Gouri prefers transparent diagnostics over silent drops. During migration, <code>gouri migrate</code> prints explicit warnings for every Tauri v2 configuration key or feature it does not implement:</p>

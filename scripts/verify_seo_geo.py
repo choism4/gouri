@@ -420,6 +420,27 @@ def main() -> int:
                     f"{rel}: broken internal {attr_name}={raw_ref!r} -> {resolved.relative_to(REPO_ROOT)}"
                 )
 
+    # Every .gouri/tauri-compat/<file> named in docs/ or README*.md must exist
+    # in the embedded compat assets written by `gouri migrate`.
+    compat_dir = REPO_ROOT / "pkg" / "migrate" / "compat_assets"
+    compat_ref_re = re.compile(r"\.gouri/tauri-compat/([A-Za-z0-9._/\-*]+)")
+    compat_checked = 0
+    doc_sources = sorted(DOCS_DIR.rglob("*")) + sorted(REPO_ROOT.glob("README*.md"))
+    for src_path in doc_sources:
+        if not src_path.is_file() or src_path.suffix.lower() not in {".html", ".md", ".txt"}:
+            continue
+        text = src_path.read_text(encoding="utf-8", errors="replace")
+        rel = src_path.relative_to(REPO_ROOT)
+        for match in compat_ref_re.finditer(text):
+            target = match.group(1)
+            if not target or target.endswith("/") or "*" in target:
+                continue
+            compat_checked += 1
+            if not (compat_dir / target).is_file():
+                errors.append(
+                    f"{rel}: .gouri/tauri-compat/{target} does not exist in pkg/migrate/compat_assets/"
+                )
+
     if errors:
         print(f"FAIL: verify_seo_geo.py found {len(errors)} error(s):", file=sys.stderr)
         for err in errors:
@@ -428,7 +449,8 @@ def main() -> int:
 
     print(
         f"PASS: verify_seo_geo.py verified {len(html_files)} HTML pages, "
-        f"{len(sitemap_locs)} sitemap URLs, and {len(REQUIRED_FILES)} crawl/AI assets with 0 errors."
+        f"{len(sitemap_locs)} sitemap URLs, {compat_checked} compat asset ref(s), "
+        f"and {len(REQUIRED_FILES)} crawl/AI assets with 0 errors."
     )
     return 0
 

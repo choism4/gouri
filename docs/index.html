@@ -102,7 +102,7 @@
             "name": "Can I migrate an existing Tauri v2 app without rewriting my frontend?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Yes. Running gouri migrate ./your-tauri-app generates a Pure Go backend and .gouri/tauri-compat shims for @tauri-apps/* APIs. Pointing Vite and TypeScript aliases at ./.gouri/tauri-compat let all 4 public MIT showcases migrate with 0 lines edited in src/."
+              "text": "Yes. Running gouri migrate ./your-tauri-app generates a Pure Go backend in gouri-backend/. Keep your existing @tauri-apps/api imports and translated plugin packages, port your command bodies in gouri-backend/backend_migrated.go, and verify with --smoke-test. All 4 public MIT showcases migrated with 0 lines edited in src/."
             }
           }
         ]
@@ -1991,7 +1991,7 @@
           <a class="hub-card" href="migrate-from-tauri/">
             <span class="hub-tag">How-To Guide</span>
             <h3>Migrate from Tauri v2 in 10 Minutes</h3>
-            <p>Step-by-step <code>gouri migrate</code>, <code>@gouri-apps/tauri-compat</code>, Vite/TS aliases, and 4 public MIT blueprints.</p>
+            <p>Step-by-step <code>gouri migrate</code>, porting <code>backend_migrated.go</code>, <code>--smoke-test</code>, and 4 public MIT blueprints.</p>
           </a>
           <a class="hub-card" href="architecture/">
             <span class="hub-tag">Internals</span>
@@ -2051,7 +2051,7 @@
           <details class="faq-home-item">
             <summary>Can I migrate an existing Tauri v2 app without rewriting my frontend?</summary>
             <div class="faq-home-body">
-              <p>Yes. Running <code>gouri migrate ./your-tauri-app</code> generates a Pure Go backend and <code>.gouri/tauri-compat</code> shims for <code>@tauri-apps/*</code> APIs. Pointing Vite and TypeScript aliases at <code>./.gouri/tauri-compat</code> let all 4 public MIT showcases migrate with <code>0</code> lines edited in <code>src/</code>.</p>
+              <p>Yes. Running <code>gouri migrate ./your-tauri-app</code> generates a Pure Go backend in <code>gouri-backend/</code>. Keep your existing <code>@tauri-apps/api</code> imports and translated plugin packages, port your command bodies in <code>gouri-backend/backend_migrated.go</code>, and verify with <code>--smoke-test</code>. All 4 public MIT showcases migrated with <code>0</code> lines edited in <code>src/</code>.</p>
             </div>
           </details>
         </div>

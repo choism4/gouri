@@ -1,6 +1,6 @@
 ---
 name: tauri-to-gouri
-description: Deterministic, vendor-neutral playbook for migrating Tauri v2 projects (src-tauri/) to Pure Go (CGO_ENABLED=0) Gouri apps via @gouri-apps/tauri-compat, the Ponytail Decision Ladder (zero stubs), Rung 2 cdylib bridging, and end-to-end WKWebView verification.
+description: Deterministic, vendor-neutral playbook for migrating Tauri v2 projects (src-tauri/) to Pure Go (CGO_ENABLED=0) Gouri apps via the native Tauri-compatible bridge, the Ponytail Decision Ladder (zero stubs), Rung 2 cdylib bridging, and end-to-end WKWebView verification.
 argument-hint: "<path-to-tauri-app> [--in-place] [--dest <path>]"
 ---
 

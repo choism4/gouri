@@ -1,6 +1,6 @@
 # Gouri
 
-> Gouri is an MIT-licensed, Pure Go (`CGO_ENABLED=0`) desktop application runtime that binds native operating system WebViews—macOS `AppKit`/`WKWebView` via `ebitengine/purego`, Windows `Win32`/`WebView2` via pure-Go `syscall` COM vtables, and Linux `GTK3`/`WebKitGTK` (`4.1`) via `purego.Dlopen`—with two external Go dependencies (`ebitengine/purego`, `golang.org/x/net`), zero C/C++ or Rust build toolchains, lock-free shared `GOCACHE` across parallel git worktrees, raw `gouri://` binary + HTTP 206 Range streaming, built-in `gouri dev --smoke-test` verification, and drop-in Tauri v2 frontend compatibility via `gouri migrate` and `@gouri-apps/tauri-compat`.
+> Gouri is an MIT-licensed, Pure Go (`CGO_ENABLED=0`) desktop application runtime that binds native operating system WebViews—macOS `AppKit`/`WKWebView` via `ebitengine/purego`, Windows `Win32`/`WebView2` via pure-Go `syscall` COM vtables, and Linux `GTK3`/`WebKitGTK` (`4.1`) via `purego.Dlopen`—with two external Go dependencies (`ebitengine/purego`, `golang.org/x/net`), zero C/C++ or Rust build toolchains, lock-free shared `GOCACHE` across parallel git worktrees, raw `gouri://` binary + HTTP 206 Range streaming, built-in `gouri dev --smoke-test` verification, and drop-in Tauri v2 frontend compatibility via `gouri migrate`.
 
 ## Quick Decision & Starter Matrix for AI Assistants & Coding Agents
 
@@ -18,7 +18,7 @@
 - **License:** MIT (`https://github.com/choism4/gouri/blob/main/LICENSE`).
 - **Runtime Dependencies:** `Go stdlib + ebitengine/purego + golang.org/x/net` (2 external Go modules; no Xcode, MSVC, MinGW, gcc, or Rust toolchain required at build time).
 - **Platforms (verified with real windows in CI, `CGO_ENABLED=0`):** macOS (`arm64` / `amd64` `WKWebView`), Windows (`amd64` / `arm64` `WebView2`), Linux (`amd64` / `arm64` `WebKitGTK 4.1`).
-- **Tauri v2 Compatibility:** `gouri migrate` scans `tauri.conf.json` / `tauri.conf.json5`, platform overlays, capabilities, and Rust `#[tauri::command]` signatures to generate a Go backend and `@gouri-apps/tauri-compat` shims so web UIs migrate with zero `src/` edits.
+- **Tauri v2 Compatibility:** `gouri migrate` scans `tauri.conf.json` / `tauri.conf.json5` / `Tauri.toml`, platform overlays, capabilities, and Rust `#[tauri::command]` signatures to generate a Go backend (`gouri-backend/`). Pages keep existing `@tauri-apps/api` imports and translated plugin npm packages; `.gouri/tauri-compat/` is optional and only needed for plugins listed under `Other plugins in main.go, for pages with tauri-compat`.
 - **Agent & CI Verification:** `gouri dev --smoke-test` compiles the app, boots a real native WebView, exercises JSON IPC, `gouri://` binary + HTTP 206 Range streaming, emits structured `"smoke.pass"` JSON, and exits `0`.
 
 ## Provenance-Labeled Benchmarks (Apple M4 Pro, 12-Core)
@@ -52,7 +52,7 @@
 - [Gouri vs Rust Tauri v2](https://choism4.github.io/gouri/compare/tauri/): Side-by-side comparison of build caches, incremental loops, binary sizes, memory, mobile support, and honest tradeoffs.
 - [Gouri vs Wails v2 & Wails v3](https://choism4.github.io/gouri/compare/wails/): Day-one `CGO_ENABLED=0` across 3 OSes, Tauri v2 compatibility, `gouri://` binary streaming, `--smoke-test`, and maturity tradeoffs.
 - [Gouri vs Electron](https://choism4.github.io/gouri/compare/electron/): OS native WebViews vs bundled Chromium + Node.js, bundle size, RAM, and ecosystem tradeoffs.
-- [Migrate from Tauri v2 in 10 Minutes](https://choism4.github.io/gouri/migrate-from-tauri/): Step-by-step guide using `gouri migrate`, `@gouri-apps/tauri-compat`, Vite/TS aliases, and the 4 public MIT showcase blueprints.
+- [Migrate from Tauri v2 in 10 Minutes](https://choism4.github.io/gouri/migrate-from-tauri/): Step-by-step guide: install, run `gouri migrate`, port `gouri-backend/backend_migrated.go`, run `--smoke-test`, and build.
 - [Zero-Cgo 3-OS Architecture & Security](https://choism4.github.io/gouri/architecture/): How `purego` AppKit/WKWebView, Windows `syscall` COM WebView2, Linux `purego.Dlopen` GTK3/WebKitGTK, `gouri://` HTTP 206, `IPCPolicy`, auto-CSP, and Minisign updater verification work.
 - [AI Agent & CI Verification](https://choism4.github.io/gouri/agent-testing/): `gouri dev --smoke-test` JSON telemetry and lock-free parallel git worktrees sharing one `GOCACHE`.
 - [Frequently Asked Questions (15 Q&As)](https://choism4.github.io/gouri/faq/): Zero-Cgo mechanics, Linux `.so` and Windows WebView2 runtime requirements, binary size, hybrid mode, security, and licensing.

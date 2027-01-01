@@ -380,7 +380,7 @@ gouri build --dir ./my-app</code></pre>
         <details class="faq-item" open>
           <summary>기존 Rust Tauri v2 앱을 프런트엔드 수정 없이 옮길 수 있나요?</summary>
           <div class="faq-answer">
-            <p>네. <code>gouri migrate ./your-tauri-app</code>을 실행하면 <code>gouri-backend/</code>와 <code>.gouri/tauri-compat/</code> 심(shim)이 자동 생성됩니다. Vite와 TypeScript 별칭만 연결하면 React/Vue/Svelte <code>src/</code>를 한 줄도 고치지 않고 마이그레이션할 수 있습니다. 자세한 절차는 <a href="../migrate-from-tauri/">10분 Tauri v2 마이그레이션 가이드(영문)</a>를 참고하세요.</p>
+            <p>네. <code>gouri migrate ./your-tauri-app</code>을 실행하면 <code>gouri-backend/</code>가 생성됩니다. 기존 <code>@tauri-apps/api</code>와 번역된 플러그인 패키지를 그대로 두고 <code>gouri-backend/backend_migrated.go</code>의 명령 본문을 Go로 옮기면 <code>src/</code>를 고치지 않고 실행할 수 있습니다. 자세한 절차는 <a href="../migrate-from-tauri/">Tauri v2 마이그레이션 가이드(영문)</a>를 참고하세요.</p>
           </div>
         </details>
         <details class="faq-item">

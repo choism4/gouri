@@ -180,7 +180,7 @@ gouri build --dir ./my-app
 ### 3. Rust Tauri에서 마이그레이션하기
 
 ```sh
-# gouri-backend/ (main.go, go.mod, gouri.conf.json, Go 바인딩) + .gouri/tauri-compat/ 생성
+# gouri-backend/ (main.go, go.mod, gouri.conf.json, backend_migrated.go)와 선택 사항인 .gouri/tauri-compat/ 생성
 gouri migrate ./your-tauri-app
 
 # 자율 마이그레이션용 내장 코딩 에이전트 스킬 설치
