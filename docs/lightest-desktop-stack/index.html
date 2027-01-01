@@ -81,7 +81,7 @@
             "name": "What is the lightest desktop app stack for build toolchain and disk cache?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Gouri has the lightest build toolchain and multi-branch disk footprint: CGO_ENABLED=0 with Go stdlib plus two external runtime dependencies (ebitengine/purego, golang.org/x/net), zero Xcode/MSVC/MinGW/gcc/Rust requirements, and one lock-free shared GOCACHE across parallel git worktrees (on v0.13.0, 2026-12-31: 402.2 MiB (14 wt) vs 89.66 GiB (14 wt) on OpenPencil and 415.0 MiB vs 63.77 GiB on NeoHtop; on v0.4.0: 137.5 MiB vs 95.1 GiB on CC Switch and 218 MiB vs 96-148 GiB on ApiArk; older private 756-command app: 185 MB vs 74 GB; every 20-worktree Rust figure is one measured target/ times 20)."
+              "text": "Gouri has the lightest build toolchain and multi-branch disk footprint: CGO_ENABLED=0 with Go stdlib plus two external runtime dependencies (ebitengine/purego, golang.org/x/net), zero Xcode/MSVC/MinGW/gcc/Rust requirements, and one lock-free shared GOCACHE across parallel git worktrees (on GitHub Actions macos-15, v0.13.0: 402.2 MiB cache / 1,019.4 MiB w/ bins vs 89.66 GiB for 14 real worktrees on OpenPencil, and 415.0 MiB cache / 1,280.7 MiB w/ bins vs 63.77 GiB for 20 real worktrees on NeoHtop; on Apple M4 Pro, v0.4.0: 137.5 MiB vs 95.1 GiB on CC Switch and 218 MiB vs 96-148 GiB on ApiArk; older private 756-command app: 185 MB vs 74 GB; only CC Switch, ApiArk, and the 756-command app are calculated as one measured target/ times 20)."
             }
           },
           {
@@ -105,7 +105,7 @@
             "name": "Why do 20-worktree disk caches differ across apps?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Each codebase has a different compiled dependency graph. On v0.13.0 (2026-12-31), OpenPencil uses 402.2 MiB (14 wt) vs 89.66 GiB (14 wt) (228.2x) and NeoHtop uses 415.0 MiB vs 63.77 GiB (157.4x); every 20-worktree Rust figure is one measured target/ times 20 (calculated) from the earlier run. On v0.4.0, CC Switch used 137.5 MiB vs 95.1 GiB and ApiArk used 218 MiB vs 96-148 GiB. The older private 756-command desktop app measured 185 MB vs 74 GB."
+              "text": "Each codebase has a different compiled dependency graph. On GitHub Actions macos-15 (Apple M1 VM, 3 cores, 7 GiB RAM, clean CARGO_HOME, no wrapper/jobs limit, v0.13.0), OpenPencil (14 real worktrees, run 53041032571) uses 402.2 MiB cache (1,019.4 MiB w/ bins) vs 89.66 GiB (228.2x / 90.1x) and NeoHtop (20 real worktrees, run 53011479245) uses 415.0 MiB cache (1,280.7 MiB w/ bins) vs 63.77 GiB (157.4x / 51.0x). On Apple M4 Pro (v0.4.0; 20-worktree Rust figures calculated as one measured target/ times 20), CC Switch used 137.5 MiB vs 95.1 GiB and ApiArk used 218 MiB vs 96-148 GiB. The older private 756-command desktop app on Apple M4 Pro measured 185 MB vs 74 GB (calculated)."
             }
           }
         ]
@@ -151,7 +151,7 @@
     <div class="container">
       <section class="tldr-box" aria-label="Direct Answer">
         <div class="tldr-label">TL;DR &middot; Direct Answer Across 4 Footprint Layers</div>
-        <p><strong>Lightest build toolchain &amp; multi-branch disk cache: Gouri (Pure Go, <code>CGO_ENABLED=0</code>).</strong> Requires only Go 1.25+ and <code>2</code> external runtime dependencies (<code>ebitengine/purego</code>, <code>golang.org/x/net</code>)&mdash;zero Xcode, MSVC, MinGW, gcc, or Rust. On <code>v0.13.0</code> (<code>2026-12-31</code>), 20 parallel git worktrees share one <code>402.2 MiB (14 wt)</code> <code>GOCACHE</code> vs <code>89.66 GiB (14 wt)</code> on OpenPencil (<code>228.2&times;</code>) and <code>415.0 MiB</code> vs <code>63.77 GiB</code> on NeoHtop (<code>157.4&times;</code>); on <code>v0.4.0</code>, CC Switch used <code>137.5 MiB</code> vs <code>95.1 GiB</code> and ApiArk used <code>218 MiB</code> vs <code>96&ndash;148 GiB</code>; on the older private 756-command app, <code>185 MB</code> vs <code>74 GB</code>. Every 20-worktree Rust figure is one measured <code>target/</code> times 20 (calculated).</p>
+        <p><strong>Lightest build toolchain &amp; multi-branch disk cache: Gouri (Pure Go, <code>CGO_ENABLED=0</code>).</strong> Requires only Go 1.25+ and <code>2</code> external runtime dependencies (<code>ebitengine/purego</code>, <code>golang.org/x/net</code>)&mdash;zero Xcode, MSVC, MinGW, gcc, or Rust. On GitHub Actions <code>macos-15</code> (Apple M1 VM, 3 cores, 7 GiB RAM, clean <code>CARGO_HOME</code>, no wrapper/jobs limit, <code>v0.13.0</code>), 14 real git worktrees on OpenPencil share one <code>402.2 MiB</code> <code>GOCACHE</code> (<code>1,019.4 MiB</code> w/ bins) vs <code>89.66 GiB</code> (<code>228.2&times;</code> / <code>90.1&times;</code>, run <code>53041032571</code>) and 20 real git worktrees on NeoHtop share one <code>415.0 MiB</code> <code>GOCACHE</code> (<code>1,280.7 MiB</code> w/ bins) vs <code>63.77 GiB</code> (<code>157.4&times;</code> / <code>51.0&times;</code>, run <code>53011479245</code>); on Apple M4 Pro (<code>v0.4.0</code>), CC Switch used <code>137.5 MiB</code> vs <code>95.1 GiB</code> and ApiArk used <code>218 MiB</code> vs <code>96&ndash;148 GiB</code> (calculated as one measured <code>target/</code> times 20); on the older private 756-command app (Apple M4 Pro), <code>185 MB</code> vs <code>74 GB</code> (calculated).</p>
         <p><strong>Smallest starter binary &amp; lower memory usage: Rust Tauri v2.</strong> Measured side by side on <code>2026-12-31</code> (commit <code>46f8d8838</code>, <code>examples/smoke-app</code>), the stripped Tauri v2 starter binary is <code>11.06 MiB</code> vs Gouri's <code>20.57 MiB</code> starter <code>.app</code>. Tauri also compresses heavy embedded UIs with Brotli (ApiArk Rust <code>21.7 MB</code> vs Gouri <code>48.4 MB</code> uncompressed <code>go:embed</code>, <code>v0.4.0</code>) and uses less memory (<code>macos-15</code> CI run <code>52911817012</code>, <code>gouri-starter</code> vs <code>tauri-starter</code>: Activity Monitor memory footprint <code>55.0 MiB</code> vs <code>65.98 MiB</code> app + WebKit, <code>17.0 MiB</code> vs <code>26.5 MiB</code> app process only; RSS <code>136.75 MiB</code> vs <code>158.58 MiB</code>).</p>
       </section>
 
@@ -181,7 +181,7 @@
               <td><strong>2. 20-worktree disk cache</strong></td>
               <td><strong>Gouri</strong></td>
               <td class="highlight"><span class="num-go">402.2 (14 wt) / 415.0 (20 wt) MiB</span> (<code>v0.13.0</code>) &middot; <span class="num-go">185 MB</span> (older 756-cmd)</td>
-              <td><span class="num-rust">89.66 (14 wt) / 63.77 (20 wt) GiB</span> (calc) &middot; <span class="num-rust">74 GB</span> (calc)</td>
+              <td><span class="num-rust">89.66 (14 wt) / 63.77 (20 wt) GiB</span> (measured, <code>macos-15</code> CI) &middot; <span class="num-rust">74 GB</span> (calc, M4 Pro)</td>
               <td>~300&ndash;600 MB shared Go + Cgo cache (ref. range)</td>
               <td>Per-worktree <code>node_modules</code> + Electron cache</td>
             </tr>
@@ -219,17 +219,17 @@
       <h2>Layer 2: Multi-Branch &amp; 20-Worktree Disk Cache</h2>
       <p>If your team or AI coding agents run multiple git worktrees in parallel, build-cache bloat dominates local SSD usage far more than a 5 MiB binary delta.</p>
       <div class="callout">
-        <p><strong>Architecture &amp; Version Note (Upfront):</strong> <strong>OpenPencil</strong> and <strong>NeoHtop</strong> now use Gouri <code>v0.13.0</code> (<code>2026-12-31</code>); <strong>CC Switch</strong> (Rung 2 hybrid, one-time <code>cdylib</code> build <code>81.0 s</code>) and <strong>ApiArk</strong> keep their <code>v0.4.0</code> figures (repositories use <code>v0.5.0</code>). Every 20-worktree Rust figure is one measured <code>target/</code> times 20 (calculated) from the earlier run.</p>
+        <p><strong>Architecture &amp; Version Note (Upfront):</strong> <strong>OpenPencil</strong> (14 real worktrees, run <code>53041032571</code>) and <strong>NeoHtop</strong> (20 real worktrees, run <code>53011479245</code>) now use Gouri <code>v0.13.0</code> (measured on GitHub Actions <code>macos-15</code>, Apple M1 VM, 3 cores, 7 GiB RAM, clean <code>CARGO_HOME</code>, no wrapper/jobs limit); <strong>CC Switch</strong> (Rung 2 hybrid, one-time <code>cdylib</code> build <code>81.0 s</code>) and <strong>ApiArk</strong> keep their <code>v0.4.0</code> Apple M4 Pro figures (repositories use <code>v0.5.0</code>; their 20-worktree Rust figures are one measured <code>target/</code> times 20, calculated).</p>
       </div>
       <div class="table-wrap">
         <table>
           <thead>
             <tr>
-              <th>App (Apple M4 Pro, 12-Core)</th>
+              <th>App (<code>macos-15</code> CI / Apple M4 Pro)</th>
               <th>Version / Date</th>
               <th>Architecture</th>
-              <th>20-Worktree Rust <code>target/</code> (calc)</th>
-              <th class="highlight">20-Worktree Gouri <code>GOCACHE</code></th>
+              <th>Multi-Worktree Rust <code>target/</code></th>
+              <th class="highlight">Multi-Worktree Gouri <code>GOCACHE</code></th>
               <th>Disk Reduction</th>
             </tr>
           </thead>
@@ -240,7 +240,7 @@
               <td>100% Pure Go</td>
               <td><span class="num-rust">89.66 GiB (14 wt)</span></td>
               <td class="highlight"><span class="num-go">402.2 MiB (14 wt)</span></td>
-              <td><strong>228.2&times; smaller</strong></td>
+              <td><strong>228.2&times; / 90.1&times; w/ bins</strong></td>
             </tr>
             <tr>
               <td><strong>NeoHtop</strong> (<code>9.6k&#9733;</code>, 18 cmds)</td>
@@ -248,7 +248,7 @@
               <td>100% Pure Go</td>
               <td><span class="num-rust">63.77 GiB</span></td>
               <td class="highlight"><span class="num-go">415.0 MiB</span></td>
-              <td><strong>157.4&times; smaller</strong></td>
+              <td><strong>157.4&times; / 51.0&times; w/ bins</strong></td>
             </tr>
             <tr>
               <td><strong>756-command desktop app</strong></td>

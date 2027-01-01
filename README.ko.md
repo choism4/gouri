@@ -33,7 +33,7 @@ Gouri는 `CGO_ENABLED=0` 상태에서 Go 코드로 각 운영체제의 네이티
 
 ## 공개 검증 가능 마이그레이션 쇼케이스 (클론 & 직접 검증)
 
-> **공개 MIT 쇼케이스 버전 안내:** [`choism4/open-pencil-gouri`](https://github.com/choism4/open-pencil-gouri)(`10.4k★`)와 [`choism4/neohtop-gouri`](https://github.com/choism4/neohtop-gouri)(`9.6k★`)는 이제 Gouri **`v0.13.0`**을 사용하며 **`2026-12-31`**에 재측정했습니다(Apple M4 Pro, 12코어, 3회 중앙값, 아래 배경 부하 참고). [`choism4/cc-switch-gouri`](https://github.com/choism4/cc-switch-gouri)(`160k★`)와 [`choism4/apiark-gouri`](https://github.com/choism4/apiark-gouri)(`1.3k★`)는 **`v0.4.0`** 수치를 유지합니다(저장소는 `v0.5.0` 사용). 아래 각 표의 Rust 열은 이전 언스로틀 실행 값이며, 20-워크트리 Rust 수치는 `target/` 1개 실측값 × 20(계산값)입니다. 각 표의 수치는 해당 앱별 측정 결과이며 756-커맨드 앱이나 다른 앱과 동일하지 않습니다.
+> **공개 MIT 쇼케이스 버전 안내:** [`choism4/open-pencil-gouri`](https://github.com/choism4/open-pencil-gouri)(`10.4k★`)와 [`choism4/neohtop-gouri`](https://github.com/choism4/neohtop-gouri)(`9.6k★`)는 이제 Gouri **`v0.13.0`**을 사용하며 GitHub Actions **`macos-15`**(Apple M1 VM, 3코어, 7 GiB RAM, 클린 `CARGO_HOME`, wrapper/jobs 제한 없음; OpenPencil: `14` 워크트리 실측, run `53041032571`; NeoHtop: `20` 워크트리 실측, run `53011479245`)에서 재측정했습니다. [`choism4/cc-switch-gouri`](https://github.com/choism4/cc-switch-gouri)(`160k★`)와 [`choism4/apiark-gouri`](https://github.com/choism4/apiark-gouri)(`1.3k★`)는 Apple M4 Pro(12코어)의 **`v0.4.0`** 수치를 유지합니다(저장소는 `v0.5.0` 사용, 두 앱의 20-워크트리 Rust 수치는 `target/` 1개 실측값 × 20 계산값). 각 표의 수치는 해당 앱별 측정 결과이며 756-커맨드 앱이나 다른 앱과 동일하지 않습니다.
 
 ### CC Switch (`farion1231/cc-switch`, 160k★ MIT — Claude Code / Codex / OpenCode 데스크톱 앱)
 
@@ -104,7 +104,7 @@ Gouri는 `CGO_ENABLED=0` 상태에서 Go 코드로 각 운영체제의 네이티
 
 *참고: 위 Rust 시간은 Cargo 2잡 제한이 적용되었을 수 있는 컴퓨터에서 측정된 값이며 확인되지 않았습니다.*
 
-> **쇼케이스 버전:** OpenPencil(`10.4k★`)과 NeoHtop(`9.6k★`)은 Gouri `v0.13.0`을 사용합니다(`2026-12-31` 측정). CC Switch(`160k★`)와 ApiArk(`1.3k★`)는 `v0.4.0` 수치를 유지합니다(저장소는 `v0.5.0` 사용). 위 수치는 모두 Apple M4 Pro 실측 기준입니다.
+> **쇼케이스 버전:** OpenPencil(`10.4k★`)과 NeoHtop(`9.6k★`)은 Gouri `v0.13.0`을 사용합니다(GitHub Actions `macos-15`, Apple M1 VM, 3코어, 7 GiB RAM 실측). CC Switch(`160k★`)와 ApiArk(`1.3k★`)는 Apple M4 Pro(12코어)의 `v0.4.0` 수치를 유지합니다(저장소는 `v0.5.0` 사용).
 
 ---
 

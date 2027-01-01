@@ -198,18 +198,18 @@
 
       <h2>Why Parallel Git Worktrees Expose Cargo's <code>target/</code> Bottleneck</h2>
       <p>Modern teams and AI coding agents routinely run 5 to 20 isolated git worktrees simultaneously to build, review, and test features in parallel. Under Cargo, each worktree defaults to its own <code>target/</code> directory. On the 756-command desktop app measured on Apple M4 Pro, 20 worktrees consume <strong>74 GB</strong> (<code>~3.7 GB &times; 20</code>). Pointing all worktrees at one shared <code>CARGO_TARGET_DIR</code> trades disk bloat for Cargo's global build-directory lock, serializing concurrent agents.</p>
-      <p>Go's <code>GOCACHE</code> is content-addressed and lock-free across processes. All 20 worktrees share one <strong>185 MB</strong> cache on the older private 756-command desktop app (<code>400&times;</code> less disk). Exact cache size depends on each app's dependency graph: on <code>v0.13.0</code> (<code>2026-12-31</code>), OpenPencil uses <code>402.2 MiB (14 wt)</code> vs <code>89.66 GiB (14 wt)</code> (<code>228.2&times;</code>) and NeoHtop uses <code>415.0 MiB</code> vs <code>63.77 GiB</code> (<code>157.4&times;</code>); on <code>v0.4.0</code>, CC Switch used <code>137.5 MiB</code> vs <code>95.1 GiB</code> and ApiArk used <code>218 MiB</code> vs <code>96&ndash;148 GiB</code>. Every 20-worktree Rust figure is one measured <code>target/</code> times 20 (calculated) from the earlier run.</p>
+      <p>Go's <code>GOCACHE</code> is content-addressed and lock-free across processes. All 20 worktrees share one <strong>185 MB</strong> cache on the older private 756-command desktop app (<code>400&times;</code> less disk, Apple M4 Pro, calculated <code>~3.7 GB &times; 20</code>). Exact cache size depends on each app's dependency graph: measured on GitHub Actions <code>macos-15</code> (Apple M1 VM, 3 cores, 7 GiB RAM, clean <code>CARGO_HOME</code>, no wrapper/jobs limit) on <code>v0.13.0</code>, OpenPencil (14 real worktrees, run <code>53041032571</code>) uses <code>402.2 MiB</code> (<code>1,019.4 MiB</code> w/ bins) vs <code>89.66 GiB</code> (<code>228.2&times;</code> / <code>90.1&times;</code>) and NeoHtop (20 real worktrees, run <code>53011479245</code>) uses <code>415.0 MiB</code> (<code>1,280.7 MiB</code> w/ bins) vs <code>63.77 GiB</code> (<code>157.4&times;</code> / <code>51.0&times;</code>); on <code>v0.4.0</code> (Apple M4 Pro, 12-core, Rust 20-worktree figures calculated as one measured <code>target/</code> times 20), CC Switch used <code>137.5 MiB</code> vs <code>95.1 GiB</code> and ApiArk used <code>218 MiB</code> vs <code>96&ndash;148 GiB</code>.</p>
 
       <h2>Real-World Benchmarks Across 4 Public MIT Showcases</h2>
       <div class="callout">
-        <p><strong>Architecture &amp; Version Note (Upfront):</strong> <strong>CC Switch</strong> (<code>160k&#9733;</code>, 433k LOC Rust) uses Gouri's <strong>Rung 2 hybrid architecture</strong> &mdash; a 100% Pure Go <code>CGO_ENABLED=0</code> desktop shell paired with a zero-Tauri C-ABI domain <code>cdylib</code> loaded via <code>purego.Dlopen</code> (one-time <code>cdylib</code> build: <code>81.0 s</code>). The other three showcases (<strong>OpenPencil</strong>, <strong>NeoHtop</strong>, and <strong>ApiArk</strong>) are <strong>100% Pure Go</strong> end-to-end. OpenPencil and NeoHtop now use Gouri <code>v0.13.0</code> (re-measured <code>2026-12-31</code>, 3-trial median, under background load: OpenPencil <code>5.75/8.60/7.74</code> &rarr; <code>11.33/9.66/8.23</code>; NeoHtop <code>10.50/9.52/8.19</code> &rarr; <code>13.47/10.64/8.73</code>). CC Switch and ApiArk keep their <code>v0.4.0</code> figures (repositories use <code>v0.5.0</code>).</p>
+        <p><strong>Architecture &amp; Version Note (Upfront):</strong> <strong>CC Switch</strong> (<code>160k&#9733;</code>, 433k LOC Rust) uses Gouri's <strong>Rung 2 hybrid architecture</strong> &mdash; a 100% Pure Go <code>CGO_ENABLED=0</code> desktop shell paired with a zero-Tauri C-ABI domain <code>cdylib</code> loaded via <code>purego.Dlopen</code> (one-time <code>cdylib</code> build: <code>81.0 s</code> on Apple M4 Pro). The other three showcases (<strong>OpenPencil</strong>, <strong>NeoHtop</strong>, and <strong>ApiArk</strong>) are <strong>100% Pure Go</strong> end-to-end. OpenPencil and NeoHtop now use Gouri <code>v0.13.0</code> (measured on GitHub Actions <code>macos-15</code>, Apple M1 VM, 3 cores, 7 GiB RAM, clean <code>CARGO_HOME</code>, no wrapper/jobs limit; runs <code>53041032571</code> and <code>53011479245</code>). CC Switch and ApiArk keep their <code>v0.4.0</code> figures from Apple M4 Pro (12-core; repositories use <code>v0.5.0</code>).</p>
       </div>
 
       <div class="table-wrap">
         <table>
           <thead>
             <tr>
-              <th>MIT Showcase (Apple M4 Pro, 12-Core)</th>
+              <th>MIT Showcase (<code>macos-15</code> CI / Apple M4 Pro)</th>
               <th>Version / Date</th>
               <th>Architecture</th>
               <th>Clean Release</th>
@@ -223,9 +223,9 @@
               <td><strong>OpenPencil</strong> (<code>10.4k&#9733;</code>, 57 cmds)</td>
               <td><code>v0.13.0</code> (<code>2026-12-31</code>)</td>
               <td>100% Pure Go</td>
-              <td><span class="num-rust">525.77 s</span> vs <span class="num-go">34.12 s</span> (<code>16.6&times;</code>)</td>
+              <td><span class="num-rust">525.77 s</span> vs <span class="num-go">34.12 s</span> (<code>15.4&times;</code>)</td>
               <td><span class="num-rust">7.71 s</span> vs <span class="num-go">2.62 s</span> (<code>2.9&times;</code>)</td>
-              <td><span class="num-rust">89.66 GiB (14 wt)</span> vs <span class="num-go">402.2 MiB (14 wt)</span> (<code>228.2&times;</code>)</td>
+              <td><span class="num-rust">89.66 GiB (14 wt)</span> vs <span class="num-go">402.2 MiB (14 wt)</span> (<code>228.2&times;</code> / <code>90.1&times;</code> w/ bins)</td>
               <td><code>18.12 MiB</code> stripped vs <code>12.66 MiB</code> Rust (<code>1.43&times;</code> larger); debug <code>34.98 s</code> vs <code>232.23 s</code></td>
             </tr>
             <tr>
@@ -234,14 +234,14 @@
               <td>100% Pure Go</td>
               <td><span class="num-rust">255.71 s</span> vs <span class="num-go">24.79 s</span> (<code>10.3&times;</code>)</td>
               <td><span class="num-rust">13.59 s</span> vs <span class="num-go">1.79 s</span> (<code>7.6&times;</code>)</td>
-              <td><span class="num-rust">63.77 GiB</span> vs <span class="num-go">415.0 MiB</span> (<code>157.4&times;</code>)</td>
+              <td><span class="num-rust">63.77 GiB</span> vs <span class="num-go">415.0 MiB</span> (<code>157.4&times;</code> / <code>51.0&times;</code> w/ bins)</td>
               <td><code>18.03 MiB</code> stripped vs <code>5.69 MiB</code> Rust (<code>3.17&times;</code> larger); debug <code>24.35 s</code> vs <code>152.88 s</code></td>
             </tr>
             <tr>
               <td><strong>CC Switch</strong> (<code>160k&#9733;</code>, 373 cmds)</td>
               <td><code>v0.4.0</code> figures</td>
               <td>Rung 2 Hybrid (Go shell + zero-Tauri <code>cdylib</code>)</td>
-              <td><span class="num-rust">175.97 s</span> vs <span class="num-go">3.55 s</span> Go shell (<code>410.3&times;</code>; <code>cdylib</code>: <code>81.0 s</code>)</td>
+              <td><span class="num-rust">175.97 s</span> vs <span class="num-go">3.55 s</span> Go shell (<code>49.6&times;</code>; <code>cdylib</code>: <code>81.0 s</code>)</td>
               <td><span class="num-rust">20.59 s</span> vs <span class="num-go">0.445 s</span> (<code>46.3&times;</code>)</td>
               <td><span class="num-rust">95.1 GiB</span> vs <span class="num-go">137.5 MiB</span> (<code>708&times;</code>)</td>
               <td><code>44 MB</code> combined (<code>17 MB</code> Go + <code>27 MB</code> <code>cdylib</code>) vs <code>49 MB</code> Rust</td>
@@ -265,7 +265,7 @@
         <li><strong>Large frontend bundles favor Tauri's Brotli compression:</strong> In <strong>ApiArk</strong> (<code>v0.4.0</code>, React 19 + Monaco Editor), Rust Tauri's Brotli asset compression yields a <strong>21.7 MB</strong> release executable versus Gouri's <strong>48.4 MB</strong> executable using uncompressed <code>go:embed</code>.</li>
         <li><strong>Minimal apps favor Tauri:</strong> Measured side by side on <code>2026-12-31</code>, the stripped Tauri v2 starter binary is <strong>11.06 MiB</strong>, whereas Gouri's stripped macOS starter <code>.app</code> (<code>examples/smoke-app</code>) is <strong>20.57 MiB</strong> (<code>1.86&times;</code> larger) due to Go's runtime, GC, reflection metadata, and the translated window code from <code>v0.6.0</code>.</li>
         <li><strong>Real-world <code>v0.13.0</code> apps also favor Tauri on binary size:</strong> On <strong>OpenPencil</strong> (<code>2026-12-31</code>), Gouri's stripped binary is <strong>18.12 MiB</strong> versus Rust Tauri's <strong>12.66 MiB</strong> (<code>1.43&times;</code> larger). On <strong>NeoHtop</strong> (<code>2026-12-31</code>), Gouri's stripped binary is <strong>18.03 MiB</strong> versus Rust's <strong>5.69 MiB</strong> (<code>3.17&times;</code> larger, <code>lto=fat</code>).</li>
-        <li><strong>Warm Rust incremental builds narrow the gap on small codebases:</strong> On <code>v0.13.0</code> (<code>2026-12-31</code>, under background load), OpenPencil takes <code>2.62 s</code> vs <code>7.71 s</code> (<code>2.9&times;</code> faster) and NeoHtop takes <code>1.79 s</code> vs <code>13.59 s</code> (<code>7.6&times;</code> faster); on <code>v0.4.0</code>, ApiArk took <code>1.30 s</code> vs <code>4.57 s</code> (<code>3.5&times;</code>). Go's widest speedup shows up on clean builds, parallel worktrees, and large multi-hundred-command workspaces (<code>31&ndash;46&times;</code> faster incremental).</li>
+        <li><strong>Warm Rust incremental builds narrow the gap on small codebases:</strong> On GitHub Actions <code>macos-15</code> CI (Apple M1 VM, 3 cores, 7 GiB RAM, clean <code>CARGO_HOME</code>, <code>v0.13.0</code>), OpenPencil takes <code>2.62 s</code> vs <code>7.71 s</code> (<code>2.9&times;</code> faster) and NeoHtop takes <code>1.79 s</code> vs <code>13.59 s</code> (<code>7.6&times;</code> faster); on Apple M4 Pro (<code>v0.4.0</code>), ApiArk took <code>1.30 s</code> vs <code>4.57 s</code> (<code>3.5&times;</code>). Go's widest speedup shows up on clean builds, parallel worktrees, and large multi-hundred-command workspaces (<code>31&ndash;46&times;</code> faster incremental on Apple M4 Pro).</li>
       </ul>
 
       <h2>Where Rust Tauri v2 Wins Today</h2>

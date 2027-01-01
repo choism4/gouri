@@ -33,7 +33,7 @@ Gouri calls native OS WebViews directly from Go with `CGO_ENABLED=0`: macOS `App
 
 ## Public verifiable migrations (clone & verify)
 
-> **Public MIT showcases:** [`choism4/open-pencil-gouri`](https://github.com/choism4/open-pencil-gouri) (`10.4k★`) and [`choism4/neohtop-gouri`](https://github.com/choism4/neohtop-gouri) (`9.6k★`) now use Gouri **`v0.13.0`** and were re-measured on **`2026-12-31`** (Apple M4 Pro, 12-core, 3-trial median, under background load noted below). [`choism4/cc-switch-gouri`](https://github.com/choism4/cc-switch-gouri) (`160k★`) and [`choism4/apiark-gouri`](https://github.com/choism4/apiark-gouri) (`1.3k★`) keep their **`v0.4.0`** figures; those two repositories still use `v0.5.0`. In every showcase table below, the Rust column is from the earlier unthrottled run, and the 20-worktree Rust figure is one measured `target/` times 20 (calculated). Cache and build figures are specific to each app and are not expected to match the 756-command app or each other.
+> **Public MIT showcases:** [`choism4/open-pencil-gouri`](https://github.com/choism4/open-pencil-gouri) (`10.4k★`) and [`choism4/neohtop-gouri`](https://github.com/choism4/neohtop-gouri) (`9.6k★`) now use Gouri **`v0.13.0`** and were re-measured on GitHub Actions **`macos-15`** (Apple M1 VM, 3 cores, 7 GiB RAM, clean `CARGO_HOME`, no wrapper/jobs limit; OpenPencil: `14` real worktrees, run `53041032571`; NeoHtop: `20` real worktrees, run `53011479245`). [`choism4/cc-switch-gouri`](https://github.com/choism4/cc-switch-gouri) (`160k★`) and [`choism4/apiark-gouri`](https://github.com/choism4/apiark-gouri) (`1.3k★`) keep their **`v0.4.0`** figures from Apple M4 Pro (12-core; those two repositories still use `v0.5.0`, and their 20-worktree Rust figure is one measured `target/` times 20, calculated). Cache and build figures are specific to each app and are not expected to match the 756-command app or each other.
 
 ### CC Switch (`farion1231/cc-switch`, 160k★ MIT — Claude Code / Codex / OpenCode Desktop App)
 
@@ -60,7 +60,7 @@ We migrated [`open-pencil/open-pencil`](https://github.com/open-pencil/open-penc
 
 ![OpenPencil running live on macOS WKWebView with Pure Go Gouri](docs/assets/open-pencil-gouri-live.png)
 
-| Metric (Apple M4 Pro, Gouri `v0.13.0`, `2026-12-31`) | Rust Tauri v2 (prior run) | Gouri (`CGO_ENABLED=0`) | Delta |
+| Metric (`macos-15` CI, Gouri `v0.13.0`, run `53041032571`) | Rust Tauri v2 | Gouri (`CGO_ENABLED=0`) | Delta |
 | --- | ---: | ---: | --- |
 | Clean release build (stripped, `macos-15` CI) | `525.77 s` | **`34.12 s`** | **`15.4×` faster** |
 | Clean debug build (`macos-15` CI) | `232.23 s` | **`34.98 s`** | **`6.6×` faster** |
@@ -77,7 +77,7 @@ We migrated [`Abdenasser/neohtop`](https://github.com/Abdenasser/neohtop) (18 Ta
 
 ![NeoHtop running live on macOS WKWebView with Pure Go Gouri](docs/assets/neohtop-gouri-live.png)
 
-| Metric (Apple M4 Pro, Gouri `v0.13.0`, `2026-12-31`) | Rust Tauri v2 (prior run) | Gouri (`CGO_ENABLED=0`) | Delta |
+| Metric (`macos-15` CI, Gouri `v0.13.0`, run `53011479245`) | Rust Tauri v2 | Gouri (`CGO_ENABLED=0`) | Delta |
 | --- | ---: | ---: | --- |
 | Clean release build (stripped, `macos-15` CI) | `255.71 s` | **`24.79 s`** | **`10.3×` faster** |
 | Clean debug build (`macos-15` CI) | `152.88 s` | **`24.35 s`** | **`6.3×` faster** |
@@ -104,7 +104,7 @@ We also migrated [`berbicanes/apiark`](https://github.com/berbicanes/apiark) (11
 
 *Note: the Rust times above come from a computer with a Cargo limit of two jobs that may have applied, and are not confirmed.*
 
-> **Showcase versions:** OpenPencil (`10.4k★`) and NeoHtop (`9.6k★`) now use Gouri `v0.13.0` (figures measured `2026-12-31`). CC Switch (`160k★`) and ApiArk (`1.3k★`) keep their `v0.4.0` figures (repositories use `v0.5.0`). All figures reflect Apple M4 Pro measurements.
+> **Showcase versions:** OpenPencil (`10.4k★`) and NeoHtop (`9.6k★`) now use Gouri `v0.13.0` (measured on GitHub Actions `macos-15`, Apple M1 VM, 3 cores, 7 GiB RAM). CC Switch (`160k★`) and ApiArk (`1.3k★`) keep their `v0.4.0` figures from Apple M4 Pro (12-core; repositories use `v0.5.0`).
 
 ---
 

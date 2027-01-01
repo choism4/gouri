@@ -33,7 +33,7 @@ Gouri 在 `CGO_ENABLED=0` 下直接从 Go 调用三大操作系统的原生 WebV
 
 ## 公开可复现的真实迁移案例（可克隆验证）
 
-> **公开 MIT 示范项目版本：** [`choism4/open-pencil-gouri`](https://github.com/choism4/open-pencil-gouri)（`10.4k★`）与 [`choism4/neohtop-gouri`](https://github.com/choism4/neohtop-gouri)（`9.6k★`）现已使用 Gouri **`v0.13.0`**，并于 **`2026-12-31`** 重新测量（Apple M4 Pro，12 核，3 次中位数，后台负载见下）。[`choism4/cc-switch-gouri`](https://github.com/choism4/cc-switch-gouri)（`160k★`）与 [`choism4/apiark-gouri`](https://github.com/choism4/apiark-gouri)（`1.3k★`）保留 **`v0.4.0`** 数据（仓库使用 `v0.5.0`）。下表中 Rust 列均沿用此前的无节流测量值，20 个 worktree 的 Rust 数值为单份实测 `target/` 乘以 20 的计算值。各表数据对应各自应用，不与 756 命令应用或彼此混同。
+> **公开 MIT 示范项目版本：** [`choism4/open-pencil-gouri`](https://github.com/choism4/open-pencil-gouri)（`10.4k★`）与 [`choism4/neohtop-gouri`](https://github.com/choism4/neohtop-gouri)（`9.6k★`）现已使用 Gouri **`v0.13.0`**，并在 GitHub Actions **`macos-15`**（Apple M1 VM，3 核，7 GiB RAM，干净 `CARGO_HOME`，无 wrapper/jobs 限制；OpenPencil：`14` 个 worktree 实测，run `53041032571`；NeoHtop：`20` 个 worktree 实测，run `53011479245`）重新测量。[`choism4/cc-switch-gouri`](https://github.com/choism4/cc-switch-gouri)（`160k★`）与 [`choism4/apiark-gouri`](https://github.com/choism4/apiark-gouri)（`1.3k★`）保留 Apple M4 Pro（12 核）的 **`v0.4.0`** 数据（仓库使用 `v0.5.0`，这两个应用的 20 个 worktree Rust 数值为单份实测 `target/` 乘以 20 的计算值）。各表数据对应各自应用，不与 756 命令应用或彼此混同。
 
 ### CC Switch（`farion1231/cc-switch`，160k★ MIT — Claude Code / Codex / OpenCode 桌面应用）
 
@@ -104,7 +104,7 @@ Gouri 在 `CGO_ENABLED=0` 下直接从 Go 调用三大操作系统的原生 WebV
 
 *注：上述 Rust 时间来自一台可能启用了 Cargo 双任务限制的电脑，尚未确认。*
 
-> **示范项目版本：** OpenPencil（`10.4k★`）与 NeoHtop（`9.6k★`）使用 Gouri `v0.13.0`（`2026-12-31` 测量）。CC Switch（`160k★`）与 ApiArk（`1.3k★`）保留 `v0.4.0` 数据（仓库使用 `v0.5.0`）。上述数据均基于 Apple M4 Pro 实测。
+> **示范项目版本：** OpenPencil（`10.4k★`）与 NeoHtop（`9.6k★`）使用 Gouri `v0.13.0`（GitHub Actions `macos-15`，Apple M1 VM，3 核，7 GiB RAM 实测）。CC Switch（`160k★`）与 ApiArk（`1.3k★`）保留 Apple M4 Pro（12 核）的 `v0.4.0` 数据（仓库使用 `v0.5.0`）。
 
 ---
 

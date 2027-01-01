@@ -110,15 +110,14 @@ Gouri really built 20 git worktrees (`examples/smoke-app`). Tauri really built
   stripped binary `7.50 MiB`. (The older single-process host RSS reading from
   that run is kept only in `historical_not_remeasured.v0_1_0_bootstrap` of
   [`results.json`](./results.json).)
-- **Public showcases (`v0.13.0`, `2026-12-31`, 3-trial median under background load):**
+- **Public showcases (`v0.13.0`, GitHub Actions `macos-15`, Apple M1 VM, 3 cores, 7 GiB RAM, clean `CARGO_HOME`, no wrapper/jobs limit):**
   OpenPencil `402.2 MiB (14 wt)` vs `89.66 GiB (14 wt)` (`228.2×` `a1`, `90.1×` `a2` w/ bins; 14 real worktrees on `macos-15` CI `53041032571`),
-  clean release `34.12 s` vs `525.77 s`, clean debug `34.98 s` vs `232.23 s`,
-  incremental `2.62 s` vs `7.71 s`, stripped release binary `18.12 MiB` vs
-  `12.66 MiB` (`1.43×` larger), load `5.75/8.60/7.74` → `11.33/9.66/8.23`;
+  clean release `34.12 s` vs `525.77 s` (`15.4×`), clean debug `34.98 s` vs `232.23 s` (`6.6×`),
+  incremental `2.62 s` vs `7.71 s` (`2.9×`), stripped release binary `18.12 MiB` vs
+  `12.66 MiB` (`1.43×` larger);
   NeoHtop `415.0 MiB` vs `63.77 GiB` (`157.4×` `a1`, `51.0×` `a2` w/ bins; 20 real worktrees on `macos-15` CI `53011479245`),
-  clean release `24.79 s` vs `255.71 s`, clean debug `24.35 s` vs `152.88 s`,
-  incremental `1.79 s` vs `13.59 s`, stripped release binary `18.03 MiB` vs
-  `5.69 MiB` (`3.17×` larger), load `10.50/9.52/8.19` → `13.47/10.64/8.73`.
-  Rust columns are from the earlier unthrottled runs.
+  clean release `24.79 s` vs `255.71 s` (`10.3×`), clean debug `24.35 s` vs `152.88 s` (`6.3×`),
+  incremental `1.79 s` vs `13.59 s` (`7.6×`), stripped release binary `18.03 MiB` vs
+  `5.69 MiB` (`3.17×` larger).
 - **Public showcases (figures from `v0.4.0`; repos use `v0.5.0`):** CC Switch
   (hybrid) `137.5 MiB` vs `95.1 GiB`, ApiArk `218 MiB` vs `96–148 GiB`.

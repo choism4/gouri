@@ -33,7 +33,7 @@ Gouri は `CGO_ENABLED=0` のまま Go から各 OS のネイティブ WebView �
 
 ## 公開・検証可能な移行ショーケース（クローンして再現可能）
 
-> **公開 MIT ショーケースのバージョン：** [`choism4/open-pencil-gouri`](https://github.com/choism4/open-pencil-gouri)（`10.4k★`）と [`choism4/neohtop-gouri`](https://github.com/choism4/neohtop-gouri)（`9.6k★`）は現在 Gouri **`v0.13.0`** を使用しており、**`2026-12-31`** に再計測しました（Apple M4 Pro、12 コア、3 回中央値、バックグラウンド負荷は下記参照）。[`choism4/cc-switch-gouri`](https://github.com/choism4/cc-switch-gouri)（`160k★`）と [`choism4/apiark-gouri`](https://github.com/choism4/apiark-gouri)（`1.3k★`）は **`v0.4.0`** の数値を維持しています（リポジトリは `v0.5.0` を使用）。各表の Rust 列は以前のスロットリングなし計測値であり、20 worktree の Rust 数値は計測した `target/` 1 個 × 20 の計算値です。各表の数値はアプリ固有のもので、756 コマンドアプリや他アプリ同士と一致するものではありません。
+> **公開 MIT ショーケースのバージョン：** [`choism4/open-pencil-gouri`](https://github.com/choism4/open-pencil-gouri)（`10.4k★`）と [`choism4/neohtop-gouri`](https://github.com/choism4/neohtop-gouri)（`9.6k★`）は現在 Gouri **`v0.13.0`** を使用しており、GitHub Actions **`macos-15`**（Apple M1 VM、3 コア、7 GiB RAM、クリーン `CARGO_HOME`、wrapper/jobs 制限なし；OpenPencil：`14` worktree 実測、run `53041032571`；NeoHtop：`20` worktree 実測、run `53011479245`）で再計測しました。[`choism4/cc-switch-gouri`](https://github.com/choism4/cc-switch-gouri)（`160k★`）と [`choism4/apiark-gouri`](https://github.com/choism4/apiark-gouri)（`1.3k★`）は Apple M4 Pro（12 コア）での **`v0.4.0`** の数値を維持しています（リポジトリは `v0.5.0` を使用し、この 2 アプリの 20 worktree の Rust 数値は計測した `target/` 1 個 × 20 の計算値）。各表の数値はアプリ固有のもので、756 コマンドアプリや他アプリ同士と一致するものではありません。
 
 ### CC Switch（`farion1231/cc-switch`、160k★ MIT — Claude Code / Codex / OpenCode デスクトップアプリ）
 
@@ -104,7 +104,7 @@ Gouri は `CGO_ENABLED=0` のまま Go から各 OS のネイティブ WebView �
 
 *注記：上記の Rust の時間は、Cargo の 2 ジョブ制限が適用された可能性があるコンピューターで計測されたものであり、未確認です。*
 
-> **ショーケースのバージョン：** OpenPencil（`10.4k★`）と NeoHtop（`9.6k★`）は Gouri `v0.13.0` を使用（`2026-12-31` 計測）。CC Switch（`160k★`）と ApiArk（`1.3k★`）は `v0.4.0` の数値を維持しています（リポジトリは `v0.5.0` を使用）。上記はいずれも Apple M4 Pro での計測結果です。
+> **ショーケースのバージョン：** OpenPencil（`10.4k★`）と NeoHtop（`9.6k★`）は Gouri `v0.13.0` を使用（GitHub Actions `macos-15`、Apple M1 VM、3 コア、7 GiB RAM で実測）。CC Switch（`160k★`）と ApiArk（`1.3k★`）は Apple M4 Pro（12 コア）での `v0.4.0` の数値を維持しています（リポジトリは `v0.5.0` を使用）。
 
 ---
 
