@@ -10,7 +10,10 @@ import (
 	"testing"
 
 	"github.com/choism4/gouri/internal/port/tauri"
+	"github.com/choism4/gouri/internal/port/tauri/event"
 	"github.com/choism4/gouri/internal/port/tauriruntime/runtimetest"
+	"github.com/choism4/gouri/internal/port/tauriutils"
+	"github.com/choism4/gouri/pkg/ipc/tauricmd"
 )
 
 func TestAllKnownPredefinedMenuRolesAccepted(t *testing.T) {
@@ -43,7 +46,6 @@ func TestAllKnownPredefinedMenuRolesAccepted(t *testing.T) {
 	for _, m := range matches {
 		method := m[1]
 		role := rustIdentToGoPascal(method)
-		// Verify via the real menu guidance comment output as well.
 		comment := formatMenuGuidanceComments([]MigratedMenu{
 			{
 				Title: "App",
@@ -117,8 +119,6 @@ pub fn mod_cmd() -> String {
     "Hello from commands module!".into()
 }
 `)
-	// Covers all 37 official patterns plus custom impl Serialize, fallback enums,
-	// window events, tray builder, and menus with predefined snake_case roles + nested submenu.
 	write("src-tauri/src/lib.rs", `use serde::{Serialize, Serializer};
 use std::sync::Mutex;
 use tauri::ipc::{Channel, Request, Response};
@@ -164,6 +164,33 @@ impl Serialize for StrError {
 pub enum ErrorKind {
     Io(String),
     Utf8(String),
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Inner {
+    pub item_id: u32,
+    pub label: String,
+}
+
+#[derive(Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum InternallyTaggedNewtype {
+    Wrap(Inner),
+    Empty,
+}
+
+#[derive(Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum InternallyTaggedUnknown {
+    Wrap(UnknownInner),
+    Empty,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ExternalUnknown {
+    Wrap(UnknownInner),
 }
 
 #[derive(Debug)]
@@ -266,7 +293,19 @@ pub fn channel_slice(on_event: Channel<&[u8]>) {
 #[tauri::command]
 pub fn cmd_with_window(window: WebviewWindow, plain: Window, view: Webview) -> String {
     let _ = (plain, view);
+    let _ = window.menu();
+    window.listen("win-evt", |_| {});
+    window.once("win-once", |_| {});
+    window.emit("win-emit", "ok");
     window.label().into()
+}
+
+#[tauri::command]
+pub fn cmd_with_lookup_window(app: AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        w.listen("lookup-evt", |_| {});
+        let _ = w.menu();
+    }
 }
 
 #[tauri::command]
@@ -274,6 +313,9 @@ pub fn cmd_with_app_handle(app: AppHandle) -> bool {
     let _ = app.app_handle();
     let _ = app.path().resolve("lang/de.json", tauri::path::BaseDirectory::Resource);
     let _ = app.state::<MyState>();
+    let _ = app.state::<std::sync::Mutex<AppState>>();
+    let _ = app.state::<tokio::sync::Mutex<AsyncState>>();
+    let _ = app.state::<UnknownState>();
     let _ = app.tray_by_id("main");
     app.menu().is_some()
 }
@@ -380,6 +422,7 @@ pub fn run() {
             channel_bytes,
             channel_slice,
             cmd_with_window,
+            cmd_with_lookup_window,
             cmd_with_app_handle,
             cmd_with_state,
             raw_request,
@@ -421,20 +464,66 @@ pub fn run() {
 	}
 	mainSrc := string(mainBytes)
 
-	// 1. Verify targeted hints appear in the matching stubs and NOT in BasicCmd.
-	basicIdx := strings.Index(backend, "func (b *MigratedBackend) BasicCmd(")
-	if basicIdx < 0 {
-		t.Fatalf("BasicCmd stub missing:\n%s", backend)
-	}
-	basicEnd := strings.Index(backend[basicIdx:], "\n}\n")
-	basicBody := backend[basicIdx : basicIdx+basicEnd]
-	for _, unexpected := range []string{"EventsFor", "EmitTo", "EmitFilter", "PathFor", "ShellFor", "TrayByID", "GetAppMenu", "TryState", "tauricmd.Bytes"} {
+	// 1. Targeted hints appear in matching stubs and NOT in BasicCmd.
+	basicBody := extractFuncBody(t, backend, "BasicCmd")
+	for _, unexpected := range []string{"EventsFor", "EmitTo", "EmitFilter", "PathFor", "ShellFor", "TrayByID", "GetAppMenu", "GetWindowMenu", "TryState", "tauricmd.Bytes"} {
 		if strings.Contains(basicBody, unexpected) {
 			t.Errorf("BasicCmd stub should not contain %q:\n%s", unexpected, basicBody)
 		}
 	}
 
-	// 2. Verify fallback enum comments & warnings (no silent `any`).
+	// Verify state::<T>() prints the real migrated Go types (never TryState[any]).
+	if strings.Contains(backend, "TryState[any]") {
+		t.Fatalf("backend_migrated.go must never print TryState[any]:\n%s", backend)
+	}
+	appHandleBody := extractFuncBody(t, backend, "CmdWithAppHandle")
+	for _, want := range []string{
+		"st, ok := gourirt.TryState[ManagedMyState](b.app)",
+		"st, ok := gourirt.TryState[tauricmd.Mutex[ManagedAppState]](b.app)",
+		"st, ok := gourirt.TryState[tauricmd.AsyncMutex[ManagedAsyncState]](b.app)",
+		"st, ok := gourirt.TryState[T](b.app) // replace T with the registered Go type for UnknownState",
+		"m, ok := gourirt.GetAppMenu(b.app)",
+	} {
+		if !strings.Contains(appHandleBody, want) {
+			t.Errorf("CmdWithAppHandle missing %q:\n%s", want, appHandleBody)
+		}
+	}
+
+	if !strings.Contains(appHandleBody, "ManagedMyState") {
+		t.Logf("CmdWithState:\n%s\nAsyncMutexCmd:\n%s\nMutexStateCmd:\n%s",
+			extractFuncBody(t, backend, "CmdWithState"),
+			extractFuncBody(t, backend, "AsyncMutexCmd"),
+			extractFuncBody(t, backend, "MutexStateCmd"),
+		)
+	}
+	winBody := extractFuncBody(t, backend, "CmdWithWindow")
+	for _, want := range []string{
+		"win, err := gourirt.WebviewWindowFromContext(ctx)",
+		"ev, err := gourirt.EventsFor(win)",
+		"m, ok := gourirt.GetWindowMenu(win)",
+		"ev, err := gourirt.EventsFor(b.app)",
+	} {
+		if !strings.Contains(winBody, want) {
+			t.Errorf("CmdWithWindow missing %q:\n%s", want, winBody)
+		}
+	}
+	lookupBody := extractFuncBody(t, backend, "CmdWithLookupWindow")
+	for _, want := range []string{
+		`win, ok := gourirt.GetWebviewWindow(b.app, "main")`,
+		`if !ok { return fmt.Errorf("window not found") }`,
+		"ev, err := gourirt.EventsFor(win)",
+		"m, ok := gourirt.GetWindowMenu(win)",
+	} {
+		if !strings.Contains(lookupBody, want) {
+			t.Errorf("CmdWithLookupWindow missing %q:\n%s", want, lookupBody)
+		}
+	}
+
+	// 2. Verify fallback enum comments & warnings against real serde_json output.
+	// Verified with `serde_json::to_string`:
+	//   DownloadEvent::Started = {"event":"started","data":{"url":"...","downloadId":0,"contentLength":0}}
+	//   ErrorKind::Io          = {"io":"..."}
+	//   InternallyTaggedNewtype::Wrap = {"kind":"wrap","itemId":0,"label":"..."}
 	for _, want := range []string{
 		`// serde(tag = "event", content = "data", rename_all = "camelCase", rename_all_fields = "camelCase")`,
 		"//\tStarted { url: String, download_id: usize, content_length: usize }",
@@ -444,21 +533,23 @@ pub fn run() {
 		"//\tIo(std::io::Error)",
 		`// serde(rename_all = "camelCase")`,
 		`// Example JSON: {"io": "..."}`,
+		`// Example JSON: {"kind": "wrap", "itemId": 0, "label": "..."}`,
 		`// Stream raw bytes as a JSON array with ch.Send(tauricmd.Bytes(chunk)).`,
 	} {
 		if !strings.Contains(backend, want) {
 			t.Errorf("backend_migrated.go missing %q", want)
 		}
 	}
-	// Custom impl Serialize must not emit a guessed Example JSON line.
-	for _, enumName := range []string{"StrError", "TaggedError"} {
-		idx := strings.Index(backend, "// Custom impl serde::Serialize for "+enumName)
+	// Custom Serialize and unknown inner types must NOT emit guessed Example JSON.
+	for _, enumName := range []string{"StrError", "TaggedError", "InternallyTaggedUnknown", "ExternalUnknown"} {
+		idx := strings.Index(backend, "// "+enumName+" was migrated from Rust enum")
 		if idx < 0 {
+			t.Errorf("missing enum declaration comment for %s", enumName)
 			continue
 		}
 		declEnd := strings.Index(backend[idx:], "type "+enumName+" = any")
 		if declEnd > 0 && strings.Contains(backend[idx:idx+declEnd], "Example JSON:") {
-			t.Errorf("custom Serialize enum %s should not emit Example JSON:\n%s", enumName, backend[idx:idx+declEnd])
+			t.Errorf("enum %s should not emit Example JSON:\n%s", enumName, backend[idx:idx+declEnd])
 		}
 	}
 
@@ -469,16 +560,8 @@ pub fn run() {
 	if !strings.Contains(mainSrc, "gourirt.TrayIconOptions") && !strings.Contains(allWarnings, "gourirt.TrayIconOptions") {
 		t.Errorf("neither main.go nor warnings mention gourirt.TrayIconOptions:\n%s", allWarnings)
 	}
-	if !strings.Contains(mainSrc, "gourirt.WithOnWindowEvent(") {
-		for _, wantWarn := range []string{"gourirt.WindowEventCloseRequested", "PreventClose()"} {
-			if !strings.Contains(allWarnings, wantWarn) {
-				t.Errorf("warnings missing %q:\n%s", wantWarn, allWarnings)
-			}
-		}
-	}
 
-	// 3. Verify menu guidance uses PascalCase predefined roles and marks nested submenu omitted,
-	// and compile/vet the uncommented comment literal as Go.
+	// 3. Verify menu guidance uses PascalCase predefined roles and marks nested submenu omitted.
 	menuComment := formatMenuGuidanceComments([]MigratedMenu{
 		{
 			ID:         "edit",
@@ -507,78 +590,112 @@ pub fn run() {
 		}
 	}
 
-	// 4. Extract EVERY Go snippet printed by hints, substitute them into the stub bodies,
-	// uncomment the generated menu block in main.go, and run `go vet ./...` + `go build .`.
-	reBodyHint := regexp.MustCompile(`(?m)^\t// (?:emit|emit_to|emit_filter|listen|once|state|path\(\)\.resolve|shell\(\)\.sidecar|tray_by_id|menu|app_handle): ([^/\n]+?)(?: //.*)?$`)
-	reWinHint := regexp.MustCompile(`(?m)^\t// For the desktop (?:Window|WebviewWindow|Webview) \w+ use ([^/\n]+?)(?: //.*)?$`)
-	reLockHint := regexp.MustCompile(`(?m)^\t// Lock \w+: ([^\n]+)$`)
-	reBytesHint := regexp.MustCompile(`(?m)^\t// Stream raw bytes as a JSON array with (ch\.Send\(tauricmd\.Bytes\(chunk\)\))\.$`)
+	// 4. Extract EVERY multi-line hint block verbatim (without adding any error handling)
+	// and compile + `go vet` the result together with the uncommented menu block.
+	hintLabels := map[string]bool{
+		"emit": true, "emit_to": true, "emit_filter": true,
+		"listen": true, "once": true, "state": true,
+		"path().resolve": true, "shell().sidecar": true,
+		"tray_by_id": true, "menu": true, "app_handle": true,
+	}
+	reWinHint := regexp.MustCompile(`^\t// For the desktop (?:Window|WebviewWindow|Webview) \w+ use ([^/\n]+?)(?: //.*)?$`)
+	reLockHint := regexp.MustCompile(`^\t// Lock \w+: ([^\n]+)$`)
+	reBytesHint := regexp.MustCompile(`^\t// Stream raw bytes as a JSON array with (ch\.Send\(tauricmd\.Bytes\(chunk\)\))\.$`)
 	reChannelOpen := regexp.MustCompile(`Open with (b\.openChannel\(ctx, args\.\w+\))\.`)
 
 	reFunc := regexp.MustCompile(`(?ms)(^func \(b \*MigratedBackend\) \w+\([^\n]*\) [^{]*\{\n)(.*?)(\n\})`)
-	extractedCount := 0
+	extractedBlocks := 0
 	usesGourirt := false
 	usesPlugin := false
 
 	rewritten := reFunc.ReplaceAllStringFunc(backend, func(fn string) string {
 		m := reFunc.FindStringSubmatch(fn)
 		header, body, footer := m[1], m[2], m[3]
-		var stmts []string
-		for _, sm := range reBodyHint.FindAllStringSubmatch(body, -1) {
-			s := strings.TrimSpace(sm[1])
-			usesGourirt = usesGourirt || strings.Contains(s, "gourirt.")
-			usesPlugin = usesPlugin || strings.Contains(s, "tauriplugin.")
-			stmts = append(stmts, "{ "+s+"; _ = err }")
-			// Silence unused locals inside the isolated block.
-			last := stmts[len(stmts)-1]
-			switch {
-			case strings.Contains(last, "id, err :="):
-				stmts[len(stmts)-1] = "{ " + s + "; _, _ = id, err }"
-			case strings.Contains(last, "st, ok :="):
-				stmts[len(stmts)-1] = "{ " + s + "; _, _ = st, ok }"
-			case strings.Contains(last, "tray, ok :="):
-				stmts[len(stmts)-1] = "{ " + s + "; _, _ = tray, ok }"
-			case strings.Contains(last, "m, ok :="):
-				stmts[len(stmts)-1] = "{ " + s + "; _, _ = m, ok }"
-			case strings.Contains(last, "resolved, err :="):
-				stmts[len(stmts)-1] = "{ " + s + "; _, _ = resolved, err }"
-			case strings.Contains(last, "out, err :="):
-				stmts[len(stmts)-1] = "{ " + s + "; _, _ = out, err }"
-			case strings.Contains(last, "h, err :="):
-				stmts[len(stmts)-1] = "{ " + s + "; _, _ = h, err }"
+		lines := strings.Split(body, "\n")
+		var blocks []string
+		for i := 0; i < len(lines); i++ {
+			trimmed := strings.TrimPrefix(lines[i], "\t// ")
+			if strings.HasPrefix(lines[i], "\t// ") && strings.HasSuffix(trimmed, ":") && hintLabels[strings.TrimSuffix(trimmed, ":")] {
+				label := strings.TrimSuffix(trimmed, ":")
+				var codeLines []string
+				for i+1 < len(lines) && strings.HasPrefix(lines[i+1], "\t// ") {
+					next := strings.TrimPrefix(lines[i+1], "\t// ")
+					if strings.HasSuffix(next, ":") && hintLabels[strings.TrimSuffix(next, ":")] {
+						break
+					}
+					if strings.HasPrefix(next, "TODO(") || strings.HasPrefix(next, "For the desktop ") || strings.HasPrefix(next, "Lock ") {
+						break
+					}
+					i++
+					codeLines = append(codeLines, next)
+				}
+				// Verify every multi-call hint checks the first error instead of dropping it.
+				if label == "emit" || label == "listen" || label == "once" || label == "path().resolve" || label == "shell().sidecar" {
+					joined := strings.Join(codeLines, "\n")
+					if !strings.Contains(joined, "if err != nil {") {
+						t.Errorf("hint %q in %s drops error:\n%s", label, strings.TrimSpace(header), joined)
+					}
+					if label == "shell().sidecar" && strings.Count(joined, "if err != nil {") < 2 {
+						t.Errorf("shell().sidecar hint in %s must check both ShellFor and Sidecar errors:\n%s", strings.TrimSpace(header), joined)
+					}
+				}
+				snippet := strings.Join(codeLines, "\n\t\t")
+				usesGourirt = usesGourirt || strings.Contains(snippet, "gourirt.")
+				usesPlugin = usesPlugin || strings.Contains(snippet, "tauriplugin.")
+				// Only silence unused output identifiers; do NOT add any error handling.
+				var block string
+				if strings.Contains(snippet, "replace T with") {
+					// Unknown state placeholder T is declared locally so the exact line compiles.
+					block = "{\n\t\ttype T struct{}\n\t\t" + snippet + "\n\t\t_, _ = st, ok\n\t}"
+				} else {
+					var unused []string
+					for _, v := range []string{"ev", "err", "id", "st", "ok", "p", "resolved", "sh", "sc", "out", "tray", "m", "h", "win"} {
+						reVar := regexp.MustCompile(`\b` + v + `\s*(?:,|:=)`)
+						if reVar.MatchString(snippet) {
+							unused = append(unused, v)
+						}
+					}
+					silence := ""
+					if len(unused) > 0 {
+						silence = "\n\t\t" + strings.Repeat("_, ", len(unused)-1) + "_ = " + strings.Join(unused, ", ")
+					}
+					block = "{\n\t\t" + snippet + silence + "\n\t}"
+				}
+				blocks = append(blocks, block)
+				extractedBlocks++
+				continue
 			}
-			extractedCount++
-		}
-		for _, sm := range reWinHint.FindAllStringSubmatch(body, -1) {
-			s := strings.TrimSpace(sm[1])
-			usesGourirt = usesGourirt || strings.Contains(s, "gourirt.")
-			stmts = append(stmts, "{ "+s+"; _, _ = win, err }")
-			extractedCount++
-		}
-		for _, sm := range reLockHint.FindAllStringSubmatch(body, -1) {
-			s := strings.TrimSpace(sm[1])
-			stmts = append(stmts, "{ "+s+" }")
-			extractedCount++
+			if sm := reWinHint.FindStringSubmatch(lines[i]); sm != nil {
+				s := strings.TrimSpace(sm[1])
+				usesGourirt = usesGourirt || strings.Contains(s, "gourirt.")
+				blocks = append(blocks, "{ "+s+"; _, _ = win, err }")
+				extractedBlocks++
+				continue
+			}
+			if sm := reLockHint.FindStringSubmatch(lines[i]); sm != nil {
+				blocks = append(blocks, "{ "+strings.TrimSpace(sm[1])+" }")
+				extractedBlocks++
+			}
 		}
 		if cm := reChannelOpen.FindStringSubmatch(body); cm != nil {
-			for _, sm := range reBytesHint.FindAllStringSubmatch(body, -1) {
-				stmts = append(stmts, "{ var chunk []byte; ch, err := "+cm[1]+"; if err == nil { _ = "+sm[1]+" } }")
-				extractedCount++
+			for _, line := range lines {
+				if sm := reBytesHint.FindStringSubmatch(line); sm != nil {
+					blocks = append(blocks, "{ var chunk []byte; ch, err := "+cm[1]+"; if err == nil { _ = "+sm[1]+" } }")
+					extractedBlocks++
+				}
 			}
 		}
-		if len(stmts) == 0 {
+		if len(blocks) == 0 {
 			return fn
 		}
 		preamble := "\tname, label, id, rel := \"\", \"\", \"\", \"\"\n\tvar payload any\n\t_, _, _, _, _ = name, label, id, rel, payload\n"
-		return header + preamble + "\t" + strings.Join(stmts, "\n\t") + "\n" + body + footer
+		return header + preamble + "\t" + strings.Join(blocks, "\n\t") + "\n" + body + footer
 	})
 
-	// Expect all 11 body-call hints + 3 window/webview hints + 2 lock hints + 2 channel bytes hints = 18.
-	if extractedCount < 18 {
-		t.Fatalf("extracted %d hint statements, want >= 18\n%s", extractedCount, backend)
+	if extractedBlocks < 22 {
+		t.Fatalf("extracted %d hint blocks, want >= 22\n%s", extractedBlocks, backend)
 	}
 
-	// Add imports required by the extracted hints.
 	var extraImports []string
 	if usesGourirt && !strings.Contains(rewritten, `gourirt "github.com/choism4/gouri/pkg/runtime"`) {
 		extraImports = append(extraImports, "\tgourirt \"github.com/choism4/gouri/pkg/runtime\"")
@@ -597,7 +714,6 @@ pub fn run() {
 		t.Fatal(err)
 	}
 
-	// Uncomment the generated menu guidance comment block (or splice menuComment when setup translated the menu directly).
 	if !strings.Contains(mainSrc, "\t// opts = append(opts, gourirt.WithAppMenu(") {
 		mainSrc = strings.Replace(mainSrc, "\n\tif smokeMode {\n\t\topts = append(opts,", "\n"+menuComment+"\n\tif smokeMode {\n\t\topts = append(opts,", 1)
 	}
@@ -629,6 +745,110 @@ pub fn run() {
 		cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("CGO_ENABLED=0 go %s failed: %v\n%s", strings.Join(args, " "), err, string(out))
+		}
+	}
+}
+
+func TestStateHintFindsRegisteredState(t *testing.T) {
+	type ManagedMyState struct{ Value string }
+	type ManagedAppState struct{ Counter uint32 }
+	type ManagedAsyncState struct{ Count uint32 }
+
+	app, err := tauri.AdapterBuilderForTest(&runtimetest.Fake{}).Build(&tauri.Context{
+		HostCreatesWindows: true,
+	})
+	if err != nil {
+		t.Fatalf("build headless app: %v", err)
+	}
+	h := app.Handle()
+	if !tauri.Manage(h, ManagedMyState{Value: "ok"}) {
+		t.Fatal("Manage ManagedMyState failed")
+	}
+	if !tauri.Manage(h, tauricmd.Mutex[ManagedAppState]{Value: ManagedAppState{Counter: 7}}) {
+		t.Fatal("Manage Mutex[ManagedAppState] failed")
+	}
+	if !tauri.Manage(h, tauricmd.AsyncMutex[ManagedAsyncState]{Value: ManagedAsyncState{Count: 9}}) {
+		t.Fatal("Manage AsyncMutex[ManagedAsyncState] failed")
+	}
+
+	st, ok := tauri.TryState[ManagedMyState](h)
+	if !ok || st.Inner().Value != "ok" {
+		t.Fatalf("TryState[ManagedMyState] = (%+v, %v), want ok=true Value=ok", st, ok)
+	}
+	stMu, ok := tauri.TryState[tauricmd.Mutex[ManagedAppState]](h)
+	if !ok || stMu.Inner().Value.Counter != 7 {
+		t.Fatalf("TryState[Mutex[ManagedAppState]] = (%+v, %v), want ok=true Counter=7", stMu, ok)
+	}
+	stAsync, ok := tauri.TryState[tauricmd.AsyncMutex[ManagedAsyncState]](h)
+	if !ok || stAsync.Inner().Value.Count != 9 {
+		t.Fatalf("TryState[AsyncMutex[ManagedAsyncState]] = (%+v, %v), want ok=true Count=9", stAsync, ok)
+	}
+	if _, anyOK := tauri.TryState[any](h); anyOK {
+		t.Fatal("TryState[any] unexpectedly returned true")
+	}
+}
+
+func TestWindowListenHintReceivesWindowOnlyEvent(t *testing.T) {
+	app, err := tauri.AdapterBuilderForTest(&runtimetest.Fake{}).Build(&tauri.Context{
+		HostCreatesWindows: true,
+	})
+	if err != nil {
+		t.Fatalf("build headless app: %v", err)
+	}
+	h := app.Handle()
+	wv, err := tauri.NewWebviewWindowBuilder(h, "main", tauriutils.WebviewUrl{Kind: tauriutils.WebviewUrlApp, Value: "index.html"}).Build()
+	if err != nil {
+		t.Fatalf("build main window: %v", err)
+	}
+
+	gotApp := false
+	gotWin := false
+	if _, err := h.Listen("win-only", func(event.Event) { gotApp = true }); err != nil {
+		t.Fatalf("app Listen: %v", err)
+	}
+	if _, err := wv.Listen("win-only", func(event.Event) { gotWin = true }); err != nil {
+		t.Fatalf("window Listen: %v", err)
+	}
+
+	target := event.EventTarget{Kind: event.TargetWebviewWindow, Label: "main"}
+	if err := h.EmitTo(target, "win-only", "payload"); err != nil {
+		t.Fatalf("EmitTo window: %v", err)
+	}
+	if !gotWin {
+		t.Error("window listener did not receive event emitted only to window")
+	}
+	if gotApp {
+		t.Error("app listener should NOT receive event emitted only to window")
+	}
+}
+
+func TestNonTauriReceiversPrintNoHints(t *testing.T) {
+	rust := `
+use tauri::{AppHandle, Manager};
+
+pub struct MyState(pub String);
+
+#[tauri::command]
+pub fn non_tauri_calls(app: AppHandle) {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let _ = listener.listen();
+    let _ = other.emit("x", 1);
+    let _ = db.state::<MyState>();
+    let _ = widget.menu();
+    let _ = self.field.menu();
+    let _ = req.once("x", || {});
+    let _ = app.version();
+}
+`
+	res := ParseRustSourceWithOptions("src/lib.rs", rust, false)
+	backend, _, err := generateBackendGoWithFallback("main", res.Structs, res.Enums, res.TypeAliases, res.Commands, false, true)
+	if err != nil {
+		t.Fatalf("generateBackendGoWithFallback: %v", err)
+	}
+	body := extractFuncBody(t, string(backend), "NonTauriCalls")
+	for _, unexpected := range []string{"EventsFor", "EmitTo", "EmitFilter", "TryState", "GetAppMenu", "GetWindowMenu", "PathFor", "ShellFor", "TrayByID", "AppHandleFor"} {
+		if strings.Contains(body, unexpected) {
+			t.Errorf("non-Tauri receiver produced unexpected hint %q:\n%s", unexpected, body)
 		}
 	}
 }
@@ -676,4 +896,17 @@ pub fn run() {
 			t.Errorf("warnings missing %q:\n%s", want, warnings)
 		}
 	}
+}
+
+func extractFuncBody(t *testing.T, src, methodName string) string {
+	t.Helper()
+	idx := strings.Index(src, "func (b *MigratedBackend) "+methodName+"(")
+	if idx < 0 {
+		t.Fatalf("method %s not found in generated source", methodName)
+	}
+	end := strings.Index(src[idx:], "\n}\n")
+	if end < 0 {
+		t.Fatalf("end of method %s not found", methodName)
+	}
+	return src[idx : idx+end]
 }

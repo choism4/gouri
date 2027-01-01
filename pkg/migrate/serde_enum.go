@@ -499,7 +499,7 @@ func parseFallbackEnumMeta(decl string, attrs []rustAttr) *rustEnumMeta {
 	return meta
 }
 
-func formatFallbackEnumComments(buf *bytes.Buffer, e RustEnum) {
+func formatFallbackEnumComments(buf *bytes.Buffer, e RustEnum, knownStructs map[string]RustStruct) {
 	if e.customSerialize {
 		fmt.Fprintf(buf, "// Custom impl serde::Serialize for %s: verify the exact JSON wire format manually.\n", e.RustName)
 	}
@@ -565,7 +565,7 @@ func formatFallbackEnumComments(buf *bytes.Buffer, e RustEnum) {
 			}
 		}
 		if !e.customSerialize {
-			if ex := exampleVariantJSON(meta); ex != "" {
+			if ex := exampleVariantJSON(meta, knownStructs); ex != "" {
 				fmt.Fprintf(buf, "// Example JSON: %s\n", ex)
 			}
 		}
@@ -573,7 +573,7 @@ func formatFallbackEnumComments(buf *bytes.Buffer, e RustEnum) {
 	buf.WriteString("// Port this enum to a concrete Go type before sending or decoding it.\n")
 }
 
-func exampleVariantJSON(meta *rustEnumMeta) string {
+func exampleVariantJSON(meta *rustEnumMeta, knownStructs map[string]RustStruct) string {
 	if meta == nil || len(meta.Variants) == 0 {
 		return ""
 	}
@@ -591,28 +591,36 @@ func exampleVariantJSON(meta *rustEnumMeta) string {
 	} else if meta.RenameAll != "" {
 		vJSON = serdeVariantName(v.Name, meta.RenameAll)
 	}
-	payloadJSON := func() string {
+	payloadJSON := func() (string, bool) {
 		switch v.Shape {
 		case "newtype":
 			if len(v.Fields) > 0 {
 				return exampleRustValueJSON(v.Fields[0].RustType)
 			}
-			return "null"
+			return "null", true
 		case "tuple":
 			var parts []string
 			for _, f := range v.Fields {
-				parts = append(parts, exampleRustValueJSON(f.RustType))
+				val, ok := exampleRustValueJSON(f.RustType)
+				if !ok {
+					return "", false
+				}
+				parts = append(parts, val)
 			}
-			return "[" + strings.Join(parts, ", ") + "]"
+			return "[" + strings.Join(parts, ", ") + "]", true
 		case "struct":
 			var parts []string
 			for _, f := range v.Fields {
+				val, ok := exampleRustValueJSON(f.RustType)
+				if !ok {
+					return "", false
+				}
 				key, _ := json.Marshal(f.JSONName)
-				parts = append(parts, string(key)+": "+exampleRustValueJSON(f.RustType))
+				parts = append(parts, string(key)+": "+val)
 			}
-			return "{" + strings.Join(parts, ", ") + "}"
+			return "{" + strings.Join(parts, ", ") + "}", true
 		default:
-			return ""
+			return "", true
 		}
 	}
 	tagJSON, _ := json.Marshal(meta.Tag)
@@ -620,53 +628,118 @@ func exampleVariantJSON(meta *rustEnumMeta) string {
 	nameJSON, _ := json.Marshal(vJSON)
 	switch {
 	case meta.Untagged:
-		if p := payloadJSON(); p != "" {
-			return p
+		if v.Shape == "unit" {
+			return "null"
 		}
-		return "null"
+		p, ok := payloadJSON()
+		if !ok {
+			return ""
+		}
+		return p
 	case meta.Tag != "" && meta.Content != "":
-		if p := payloadJSON(); p != "" {
-			return fmt.Sprintf("{%s: %s, %s: %s}", tagJSON, nameJSON, contentJSON, p)
+		if v.Shape == "unit" {
+			return fmt.Sprintf("{%s: %s}", tagJSON, nameJSON)
 		}
-		return fmt.Sprintf("{%s: %s}", tagJSON, nameJSON)
+		p, ok := payloadJSON()
+		if !ok {
+			return ""
+		}
+		return fmt.Sprintf("{%s: %s, %s: %s}", tagJSON, nameJSON, contentJSON, p)
 	case meta.Tag != "":
-		if v.Shape == "struct" {
-			var parts []string
-			parts = append(parts, fmt.Sprintf("%s: %s", tagJSON, nameJSON))
+		switch v.Shape {
+		case "unit":
+			return fmt.Sprintf("{%s: %s}", tagJSON, nameJSON)
+		case "struct":
+			parts := []string{fmt.Sprintf("%s: %s", tagJSON, nameJSON)}
 			for _, f := range v.Fields {
+				val, ok := exampleRustValueJSON(f.RustType)
+				if !ok {
+					return ""
+				}
 				key, _ := json.Marshal(f.JSONName)
-				parts = append(parts, string(key)+": "+exampleRustValueJSON(f.RustType))
+				parts = append(parts, string(key)+": "+val)
 			}
 			return "{" + strings.Join(parts, ", ") + "}"
+		case "newtype":
+			if len(v.Fields) != 1 {
+				return ""
+			}
+			inner, ok := lookupKnownRustStruct(v.Fields[0].RustType, knownStructs)
+			if !ok || inner.Shape != "" {
+				return ""
+			}
+			parts := []string{fmt.Sprintf("%s: %s", tagJSON, nameJSON)}
+			for _, f := range inner.Fields {
+				if f.Skipped || f.SkipSerializing {
+					continue
+				}
+				if f.Flatten {
+					return ""
+				}
+				val, valOK := exampleRustValueJSON(f.RustType)
+				if !valOK {
+					return ""
+				}
+				key, _ := json.Marshal(f.JSONName)
+				parts = append(parts, string(key)+": "+val)
+			}
+			return "{" + strings.Join(parts, ", ") + "}"
+		default:
+			return ""
 		}
-		return fmt.Sprintf("{%s: %s}", tagJSON, nameJSON)
 	default:
-		if p := payloadJSON(); p != "" {
-			return fmt.Sprintf("{%s: %s}", nameJSON, p)
+		if v.Shape == "unit" {
+			return string(nameJSON)
 		}
-		return string(nameJSON)
+		p, ok := payloadJSON()
+		if !ok {
+			return ""
+		}
+		return fmt.Sprintf("{%s: %s}", nameJSON, p)
 	}
 }
 
-func exampleRustValueJSON(rustType string) string {
+func lookupKnownRustStruct(rustType string, known map[string]RustStruct) (RustStruct, bool) {
+	if len(known) == 0 {
+		return RustStruct{}, false
+	}
+	t := stripRustRefAndLifetime(strings.TrimSpace(rustType))
+	if inner, ok := unwrapGenericType(t, "Box"); ok {
+		t = strings.TrimSpace(inner)
+	} else if inner, ok := unwrapGenericType(t, "std::boxed::Box"); ok {
+		t = strings.TrimSpace(inner)
+	}
+	if idx := strings.IndexByte(t, '<'); idx >= 0 {
+		t = strings.TrimSpace(t[:idx])
+	}
+	if s, ok := known[t]; ok {
+		return s, true
+	}
+	if s, ok := known[lastRustName(t)]; ok {
+		return s, true
+	}
+	return RustStruct{}, false
+}
+
+func exampleRustValueJSON(rustType string) (string, bool) {
 	t := strings.TrimSpace(rustType)
 	if idx := strings.LastIndex(t, "::"); idx >= 0 && !strings.Contains(t[:idx], "<") {
 		t = t[idx+2:]
 	}
 	switch {
 	case t == "String" || t == "&str" || t == "&'static str" || t == "str" || t == "char":
-		return `"..."`
+		return `"..."`, true
 	case t == "bool":
-		return "false"
+		return "false", true
 	case strings.HasPrefix(t, "Option<"):
-		return "null"
+		return "null", true
 	case strings.HasPrefix(t, "Vec<") || strings.HasPrefix(t, "&["):
-		return "[]"
+		return "[]", true
 	case t == "u8" || t == "u16" || t == "u32" || t == "u64" || t == "u128" || t == "usize" ||
 		t == "i8" || t == "i16" || t == "i32" || t == "i64" || t == "i128" || t == "isize" ||
 		t == "f32" || t == "f64":
-		return "0"
+		return "0", true
 	default:
-		return "{}"
+		return "", false
 	}
 }
