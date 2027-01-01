@@ -348,7 +348,11 @@ func buildMSI(appDir, outDir string, cfg core.Config, app builtApp, goarch strin
 	if err != nil {
 		return nil, err
 	}
-	candle, light, err := findWix()
+	tools, err := installerToolsDir(appDir, app.dir, cfg.Bundle)
+	if err != nil {
+		return nil, err
+	}
+	candle, light, err := resolveOrDownloadWix(tools, os.Stderr)
 	if err != nil {
 		return nil, err
 	}
