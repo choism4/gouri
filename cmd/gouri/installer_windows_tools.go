@@ -17,6 +17,7 @@ import (
 	"regexp"
 	"runtime"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -330,6 +331,59 @@ func extractZipSafely(data []byte, dst, stripPrefix string, maxTotalBytes int64)
 	return nil
 }
 
+const (
+	windowsToolRenameMaxWait   = 3 * time.Second
+	windowsToolRenamePause     = 100 * time.Millisecond
+	winErrAccessDenied         = syscall.Errno(5)
+	winErrSharingViolation     = syscall.Errno(32)
+)
+
+func isTransientRenameErr(err error) bool {
+	if runtime.GOOS == "windows" {
+		var errno syscall.Errno
+		if errors.As(err, &errno) {
+			return errno == winErrAccessDenied || errno == winErrSharingViolation
+		}
+	}
+	return false
+}
+
+// renameToolDir moves tmpDir to destDir, retrying transient Windows access-denied
+// or sharing-violation errors (for example, antivirus scanning freshly written
+// executables) for up to windowsToolRenameMaxWait. It never removes destDir if
+// verifyDest reports that another concurrent build already published a valid copy.
+func renameToolDir(
+	tmpDir, destDir string,
+	renameFn func(oldpath, newpath string) error,
+	transientFn func(error) bool,
+	sleepFn func(time.Duration),
+	verifyDest func(string) error,
+) error {
+	deadline := time.Now().Add(windowsToolRenameMaxWait)
+	for {
+		err := renameFn(tmpDir, destDir)
+		if err == nil || verifyDest(destDir) == nil {
+			return nil
+		}
+		if transientFn(err) && time.Now().Before(deadline) {
+			sleepFn(windowsToolRenamePause)
+			continue
+		}
+		// Another build may have finished while we waited; re-check right before RemoveAll.
+		if verifyDest(destDir) == nil {
+			return nil
+		}
+		if _, statErr := os.Stat(destDir); statErr == nil && verifyDest(destDir) != nil {
+			_ = os.RemoveAll(destDir)
+		}
+		retryErr := renameFn(tmpDir, destDir)
+		if retryErr == nil || verifyDest(destDir) == nil {
+			return nil
+		}
+		return retryErr
+	}
+}
+
 // ensureWindowsTool returns a verified cache directory for spec under toolsDir,
 // downloading and atomically unpacking it if missing or invalid.
 func ensureWindowsTool(toolsDir string, spec windowsToolSpec, client *http.Client, stderr io.Writer) (string, error) {
@@ -340,8 +394,11 @@ func ensureWindowsTool(toolsDir string, spec windowsToolSpec, client *http.Clien
 	if err := spec.verifyDir(destDir); err == nil {
 		return destDir, nil
 	} else if !errors.Is(err, os.ErrNotExist) {
-		// Remove stale/corrupt cache only if it exists.
-		if _, statErr := os.Stat(destDir); statErr == nil {
+		// Re-check immediately before removing in case another build finished first.
+		if spec.verifyDir(destDir) == nil {
+			return destDir, nil
+		}
+		if _, statErr := os.Stat(destDir); statErr == nil && spec.verifyDir(destDir) != nil {
 			_ = os.RemoveAll(destDir)
 		}
 	}
@@ -366,36 +423,27 @@ func ensureWindowsTool(toolsDir string, spec windowsToolSpec, client *http.Clien
 	if err := spec.verifyDir(tmpDir); err != nil {
 		return "", fmt.Errorf("verify extracted %s: %w", spec.name, err)
 	}
-	if err := os.Rename(tmpDir, destDir); err != nil {
-		// Another concurrent build may have published destDir first.
-		if spec.verifyDir(destDir) == nil {
-			return destDir, nil
-		}
-		// Dest may be a stale/partial directory; clear once and retry rename.
-		_ = os.RemoveAll(destDir)
-		if retryErr := os.Rename(tmpDir, destDir); retryErr != nil {
-			if spec.verifyDir(destDir) == nil {
-				return destDir, nil
-			}
-			return "", fmt.Errorf("publish %s into %s: %w", spec.name, destDir, retryErr)
-		}
+	if err := renameToolDir(tmpDir, destDir, os.Rename, isTransientRenameErr, time.Sleep, spec.verifyDir); err != nil {
+		return "", fmt.Errorf("publish %s into %s: %w", spec.name, destDir, err)
 	}
 	return destDir, nil
 }
 
-// resolveOrDownloadNSIS prefers an installed makensis (NSIS_PATH, PATH, or
-// Program Files\NSIS) and falls back to downloading tauri-bundler's pinned
-// NSIS 3.13 archive on Windows.
+// resolveOrDownloadNSIS prefers an installed makensis (NSIS_PATH first, then
+// PATH and Program Files\NSIS, matching tauri-bundler 2.11.1) and falls back
+// to downloading the pinned NSIS 3.13 archive on Windows.
 func resolveOrDownloadNSIS(toolsDir string, stderr io.Writer) (string, error) {
-	var dirs []string
 	if custom := strings.TrimSpace(os.Getenv("NSIS_PATH")); custom != "" {
-		dirs = append(dirs, custom)
+		for _, name := range []string{"makensis.exe", "makensis"} {
+			p := filepath.Join(custom, name)
+			if info, err := os.Stat(p); err == nil && !info.IsDir() {
+				return p, nil
+			}
+		}
 	}
-	dirs = append(dirs,
+	if makensis, err := findWindowsTool("makensis",
 		filepath.Join(os.Getenv("ProgramFiles(x86)"), "NSIS"),
-		filepath.Join(os.Getenv("ProgramFiles"), "NSIS"),
-	)
-	if makensis, err := findWindowsTool("makensis", dirs...); err == nil {
+		filepath.Join(os.Getenv("ProgramFiles"), "NSIS")); err == nil {
 		return makensis, nil
 	}
 	if runtime.GOOS != "windows" {

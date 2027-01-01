@@ -7,6 +7,7 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path"
@@ -339,7 +340,7 @@ func findWix() (candle, light string, err error) {
 
 // buildMSI writes <productName>_<version>_<arch>_<language>.msi into outDir for each
 // bundle.windows.wix.language (en-US by default) with WiX v3 candle and light.
-func buildMSI(appDir, outDir string, cfg core.Config, app builtApp, goarch string) ([]string, error) {
+func buildMSI(appDir, outDir string, cfg core.Config, app builtApp, goarch string, stderr io.Writer) ([]string, error) {
 	arch, err := windowsInstallerArch(goarch)
 	if err != nil {
 		return nil, err
@@ -352,7 +353,7 @@ func buildMSI(appDir, outDir string, cfg core.Config, app builtApp, goarch strin
 	if err != nil {
 		return nil, err
 	}
-	candle, light, err := resolveOrDownloadWix(tools, os.Stderr)
+	candle, light, err := resolveOrDownloadWix(tools, stderr)
 	if err != nil {
 		return nil, err
 	}

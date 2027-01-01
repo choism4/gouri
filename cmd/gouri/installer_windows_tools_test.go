@@ -3,6 +3,7 @@ package main
 import (
 	"archive/zip"
 	"bytes"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +13,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func buildTestZip(t *testing.T, entries []struct {
@@ -312,5 +314,118 @@ func TestDownloadVerifiedArchiveRejectsHTTPAndHTTPRedirect(t *testing.T) {
 
 	if _, err := downloadVerifiedArchive(tlsSrv.URL+"/a.zip", "", "", 1<<20, tlsSrv.Client()); err == nil || !strings.Contains(err.Error(), "non-HTTPS") {
 		t.Fatalf("expected non-HTTPS redirect rejection, got %v", err)
+	}
+}
+
+func TestDownloadVerifiedArchiveRejectsOversizedWithoutContentLength(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		flusher, ok := w.(http.Flusher)
+		if !ok {
+			http.Error(w, "no flusher", 500)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(bytes.Repeat([]byte("a"), 600))
+		flusher.Flush()
+		_, _ = w.Write(bytes.Repeat([]byte("b"), 600))
+		flusher.Flush()
+	}))
+	defer srv.Close()
+
+	if _, err := downloadVerifiedArchive(srv.URL+"/chunked.zip", "", "", 1024, srv.Client()); err == nil || !strings.Contains(err.Error(), "exceeds limit") {
+		t.Fatalf("expected chunked oversized error, got %v", err)
+	}
+}
+
+func TestExtractZipSafelyRejectsOversizedUnpackedArchive(t *testing.T) {
+	data := buildTestZip(t, []struct {
+		name string
+		body []byte
+		mode os.FileMode
+	}{
+		{name: "fake-1.0/a.bin", body: bytes.Repeat([]byte("x"), 600)},
+		{name: "fake-1.0/b.bin", body: bytes.Repeat([]byte("y"), 600)},
+	})
+	dst := filepath.Join(t.TempDir(), "out")
+	if err := extractZipSafely(data, dst, "fake-1.0", 1024); err == nil || !strings.Contains(err.Error(), "exceeds") {
+		t.Fatalf("expected unpacked size limit error, got %v", err)
+	}
+}
+
+func TestResolveOrDownloadNSISPrefersNSISPathOverPATH(t *testing.T) {
+	pathDir := t.TempDir()
+	nsisDir := t.TempDir()
+	for _, dir := range []string{pathDir, nsisDir} {
+		if err := os.WriteFile(filepath.Join(dir, "makensis.exe"), []byte("x"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "makensis"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", pathDir)
+	t.Setenv("NSIS_PATH", nsisDir)
+
+	got, err := resolveOrDownloadNSIS(t.TempDir(), nil)
+	if err != nil {
+		t.Fatalf("resolveOrDownloadNSIS: %v", err)
+	}
+	if filepath.Dir(got) != nsisDir {
+		t.Fatalf("got %q, want binary inside NSIS_PATH %q", got, nsisDir)
+	}
+}
+
+func TestRenameToolDirRetriesTransientErrorsAndKeepsValidConcurrentDest(t *testing.T) {
+	transient := errors.New("sharing violation")
+	var attempts int
+	var sleeps int
+	err := renameToolDir(
+		"/tmp/src", "/tmp/dst",
+		func(old, new string) error {
+			attempts++
+			if attempts < 3 {
+				return transient
+			}
+			return nil
+		},
+		func(err error) bool { return errors.Is(err, transient) },
+		func(time.Duration) { sleeps++ },
+		func(string) error { return os.ErrNotExist },
+	)
+	if err != nil || attempts != 3 || sleeps != 2 {
+		t.Fatalf("retry result: err=%v attempts=%d sleeps=%d, want nil/3/2", err, attempts, sleeps)
+	}
+
+	// If destDir becomes valid while retrying, do not remove it and succeed immediately.
+	root := t.TempDir()
+	dest := filepath.Join(root, "valid")
+	if err := os.MkdirAll(dest, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	marker := filepath.Join(dest, "keep.txt")
+	if err := os.WriteFile(marker, []byte("ok"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var calls int
+	err = renameToolDir(
+		filepath.Join(root, "src"), dest,
+		func(old, new string) error {
+			calls++
+			return transient
+		},
+		func(err error) bool { return errors.Is(err, transient) },
+		func(time.Duration) {},
+		func(d string) error {
+			if calls >= 2 {
+				return nil
+			}
+			return os.ErrNotExist
+		},
+	)
+	if err != nil || calls != 2 {
+		t.Fatalf("concurrent valid result: err=%v calls=%d, want nil/2", err, calls)
+	}
+	if _, err := os.Stat(marker); err != nil {
+		t.Fatalf("valid destDir was removed: %v", err)
 	}
 }
