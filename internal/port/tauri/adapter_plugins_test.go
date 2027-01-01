@@ -194,6 +194,50 @@ func TestAdapterPageEventIsOneScript(t *testing.T) {
 	})
 }
 
+// A page of the window that takes no script keeps the event from nobody else. If it is the page of
+// another window, the Go listeners do not get the event, as in Tauri.
+func TestAdapterPageTakesNoScript(t *testing.T) {
+	guitest.Headless(t, "events of memory windows")
+	onGlass(t, nil, func(d *desk, g *glass) {
+		labels := []string{"first", "other"}
+		for _, label := range labels {
+			d.create(label)
+		}
+		showOwn(g.pages[0], g.pages[1])
+		for _, label := range labels {
+			if _, err := d.handle.GetWebview(label).ListenJS(event.EventNameFromStatic("tauri://move"), event.TargetOfWindow("first"), 7); err != nil {
+				d.t.Fatal(err)
+			}
+		}
+		heard := 0
+		if _, err := d.handle.GetWindow("first").Listen("tauri://move", func(event.Event) { heard++ }); err != nil {
+			d.t.Fatal(err)
+		}
+		go func() {
+			defer d.Quit()
+			for i, want := range []int{1, 0} { // what the Go listener hears if this page takes none
+				var stop func()
+				_ = d.Call(func() {
+					heard, g.pages[0].log, g.pages[1].log = 0, nil, nil
+					stop = tauri.RefuseScripts(d.handle.GetWebview(labels[i]), errors.New("no script"))
+					g.panes[0].event(tao.WindowEventMoved{})
+				})
+				_ = d.Call(func() {}) // the loop has handled the event before this
+				_ = d.Call(func() {
+					stop()
+					if heard != want {
+						d.t.Errorf("%s takes no script: the Go listener heard %d events, want %d", labels[i], heard, want)
+					}
+					if refused, other := g.pages[i].log, g.pages[1-i].log; len(refused) != 0 || len(other) != 1 {
+						d.t.Errorf("%s takes no script: it got %q, the other page %q, want none and one", labels[i], refused, other)
+					}
+				})
+			}
+		}()
+		d.run(nil)
+	})
+}
+
 // Sending needs neither the loop nor the owner thread.
 func TestAdapterEmitAnywhere(t *testing.T) {
 	guitest.Headless(t, "events on the memory system before, during and after the loop")

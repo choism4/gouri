@@ -31,6 +31,10 @@ Events of a window (`tauri://resize`, `move`, `focus`, `blur`, `scale-change`, `
 `close-requested`) reach the callback IDs, then the DOM of that window, then the Go callbacks. Except for
 `close-requested`, both come to a page in one script, because every script costs time while the window
 changes. So promises that a callback resolves go on after the DOM event.
+An error inside a page is only logged. If a page of the window takes no script at all, that is logged too,
+and the other pages and the Go listeners still get the event. If it is the page of another window that
+listens to this one, the other pages still get it, but the Go listeners do not, as in Tauri.
+For `close-requested` this holds for every page.
 `tauri://destroyed` reaches the DOM of all remaining windows, once, after the Go callback.
 
 ## Differences
