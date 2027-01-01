@@ -253,6 +253,71 @@ jobs:
         shell: bash
         run: bash scripts/installers_smoke.sh
 
+  windows-auto-tools:
+    name: Windows installers auto-download NSIS and WiX (windows-latest)
+    needs: runners
+    if: github.event.action != 'closed' && needs.runners.outputs.run_full == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      CGO_ENABLED: "0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+      - name: Build NSIS and MSI without preinstalled NSIS or WiX, then install and remove NSIS
+        shell: bash
+        run: |
+          set -euo pipefail
+          WORK="$(mktemp -d)"
+          trap 'rm -rf "$WORK"' EXIT
+          WINWORK="$(cd "$WORK" && pwd -W)"
+          EMPTY_PF="$WINWORK/empty-pf"
+          mkdir -p "$EMPTY_PF"
+          REPO_WIN="$(pwd -W)"
+
+          go build -o "$WORK/gouri.exe" ./cmd/gouri
+          "$WORK/gouri.exe" init autodemo --dir "$WORK/app" --identifier com.example.autodemo --gouri-replace "$REPO_WIN" >/dev/null
+          python3 - "$WORK/app/gouri.conf.json" <<'PYEOF'
+          import json, sys
+          p = sys.argv[1]
+          c = json.load(open(p))
+          c["productName"] = "Auto Tools Demo"
+          c["version"] = "0.1.0"
+          c.setdefault("bundle", {})["publisher"] = "Example Co"
+          json.dump(c, open(p, "w"), indent=2)
+          PYEOF
+
+          # Hide any preinstalled NSIS or WiX so gouri must download both pinned archives.
+          FILTERED_PATH="$(echo "$PATH" | tr ':' '\n' | grep -viE 'nsis|wix' | paste -sd ':' -)"
+          (
+            cd "$WORK/app"
+            unset WIX || true
+            export PATH="$FILTERED_PATH"
+            ! command -v makensis >/dev/null 2>&1
+            ! command -v candle >/dev/null 2>&1
+            ! command -v light >/dev/null 2>&1
+            env "ProgramFiles=$EMPTY_PF" "ProgramFiles(x86)=$EMPTY_PF" "$WORK/gouri.exe" build --bundles nsis,msi
+          )
+
+          SETUP="$WORK/app/build/Auto Tools Demo_0.1.0_x64-setup.exe"
+          MSI="$WORK/app/build/Auto Tools Demo_0.1.0_x64_en-US.msi"
+          test -f "$SETUP"
+          test -f "$MSI"
+
+          # Silently install and uninstall the NSIS installer.
+          INST="$(cygpath -u "$(MSYS_NO_PATHCONV=1 cmd.exe /d /c "echo %LOCALAPPDATA%" | tr -d '\r')")/Auto Tools Demo"
+          MSYS_NO_PATHCONV=1 "$SETUP" /S
+          test -f "$INST/Auto-Tools-Demo.exe"
+          test -f "$INST/uninstall.exe"
+          MSYS_NO_PATHCONV=1 "$INST/uninstall.exe" /S
+          for _ in $(seq 1 60); do
+            [ ! -e "$INST" ] && break
+            sleep 1
+          done
+          test ! -e "$INST"
+
   windows-no-webview2:
     name: Windows installers without WebView2 Runtime (windows-latest)
     needs: runners

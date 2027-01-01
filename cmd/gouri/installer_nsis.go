@@ -221,14 +221,12 @@ func nsisTauriUtilsDir(target, work, tools string) (string, error) {
 		}
 	}
 	if zipData == nil {
-		data, err := httpGetLimited(nsisTauriUtilsURL, 8<<20)
+		data, err := downloadVerifiedArchive(nsisTauriUtilsURL, "", nsisTauriUtilsZipSHA, 8<<20, nil)
 		if err != nil {
 			return "", fmt.Errorf("download the nsis_tauri_utils NSIS plugin (set GOURI_NSIS_TAURI_UTILS to a local nsis_tauri_utils.zip): %w", err)
 		}
 		zipData = data
-		if sha256Hex(data) == nsisTauriUtilsZipSHA {
-			_ = saveInstallerTool(cached, data)
-		}
+		_ = saveInstallerTool(cached, data)
 	}
 	if got := sha256Hex(zipData); got != nsisTauriUtilsZipSHA {
 		return "", fmt.Errorf("nsis_tauri_utils.zip has SHA-256 %s, want %s", got, nsisTauriUtilsZipSHA)
@@ -296,10 +294,13 @@ func buildNSIS(appDir, outDir string, cfg core.Config, app builtApp, goarch stri
 	if err != nil {
 		return "", err
 	}
-	makensis, err := findWindowsTool("makensis",
-		filepath.Join(os.Getenv("ProgramFiles(x86)"), "NSIS"), filepath.Join(os.Getenv("ProgramFiles"), "NSIS"))
+	tools, err := installerToolsDir(appDir, app.dir, cfg.Bundle)
 	if err != nil {
-		return "", errors.New("building the NSIS installer needs makensis (NSIS 3) on PATH or in Program Files\\NSIS")
+		return "", err
+	}
+	makensis, err := resolveOrDownloadNSIS(tools, stderr)
+	if err != nil {
+		return "", err
 	}
 	work, err := os.MkdirTemp(outDir, ".gouri-nsis-*")
 	if err != nil {
@@ -307,10 +308,6 @@ func buildNSIS(appDir, outDir string, cfg core.Config, app builtApp, goarch stri
 	}
 	defer os.RemoveAll(work)
 	data, err := nsisTemplateData(appDir, work, cfg, app, arch, opts, stderr)
-	if err != nil {
-		return "", err
-	}
-	tools, err := installerToolsDir(appDir, app.dir, cfg.Bundle)
 	if err != nil {
 		return "", err
 	}

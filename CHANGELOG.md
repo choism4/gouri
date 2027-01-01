@@ -6,6 +6,7 @@ All notable changes to Gouri are documented in this file.
 
 ### Added
 
+- Download pinned NSIS 3.13 and WiX Toolset v3.14.1 automatically on Windows when they are not installed, matching `tauri-bundler` 2.11.1 and honoring `NSIS_PATH`, `bundle.useLocalToolsDir`, and mirror environment variables (#412).
 - Add typed `ipc.Handle*` command helpers in `pkg/ipc` (#406).
 - Add `scripts/size_budget.sh` and CI checks for stripped binary sizes, `reflect.Method` / `MethodByName`, and non-init `crypto/tls` symbols on macOS and Windows (#406, #407).
 
