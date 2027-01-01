@@ -374,7 +374,7 @@ func main() {
 		}),
 	}
 	if smokeMode {
-		timeout := 5 * time.Second
+		timeout := 30 * time.Second
 		if raw := strings.TrimSpace(os.Getenv("GOURI_SMOKE_TIMEOUT")); raw != "" {
 			if d, pErr := time.ParseDuration(raw); pErr == nil && d > 0 {
 				timeout = d

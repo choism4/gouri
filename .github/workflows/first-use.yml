@@ -32,7 +32,6 @@ jobs:
     env:
       CGO_ENABLED: "0"
       GOURI_GUI_TESTS: "1"
-      GOURI_SMOKE_TIMEOUT: "30s"
     steps:
       - name: Checkout
         uses: actions/checkout@v4

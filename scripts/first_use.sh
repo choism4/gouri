@@ -22,7 +22,6 @@ set -uo pipefail
 
 CREATE_TAURI_APP_VERSION="4.7.5"
 EXPECTED_GREET="Hello, Gouri! You've been greeted from Rust!"
-SMOKE_TIMEOUT="${GOURI_SMOKE_TIMEOUT:-30s}"
 STEP_TIMEOUT="${GOURI_FIRST_USE_STEP_TIMEOUT:-300}"
 GUI="${GOURI_GUI_TESTS:-}"
 
@@ -33,7 +32,6 @@ if [ "${GOURI_KEEP_WORK:-0}" != "1" ]; then
 fi
 
 export CGO_ENABLED=0
-export GOURI_SMOKE_TIMEOUT="$SMOKE_TIMEOUT"
 
 GOOS="$(go env GOOS)"
 EXE=""
@@ -329,7 +327,7 @@ if run_step "init-demo" "build-gouri" "$REPO_ROOT" "$STEP_TIMEOUT" 0 "" -- go bu
 
   if run_step "init-demo" "init" "$INIT_PARENT" 60 0 "" -- "$GOURI_BIN" init demo; then
     run_step "init-demo" "dev-smoke" "$INIT_PARENT" "$STEP_TIMEOUT" 1 "smoke.pass" -- \
-      "$GOURI_BIN" dev --dir "$INIT_APP" --smoke-test --timeout "$SMOKE_TIMEOUT" || true
+      "$GOURI_BIN" dev --dir "$INIT_APP" --smoke-test || true
 
     if run_step "init-demo" "build" "$INIT_PARENT" "$STEP_TIMEOUT" 0 "" -- \
       "$GOURI_BIN" build --dir "$INIT_APP" --json; then
@@ -420,7 +418,7 @@ PYEOF
 
   # Step 4: `gouri dev --dir ./gouri-backend --smoke-test` (runs beforeBuildCommand when dist is missing).
   run_step "$variant" "dev-smoke" "$app" "$STEP_TIMEOUT" 1 "smoke.pass" -- \
-    "$GOURI_BIN" dev --dir ./gouri-backend --smoke-test --timeout "$SMOKE_TIMEOUT" || true
+    "$GOURI_BIN" dev --dir ./gouri-backend --smoke-test || true
 
   # Step 5: `gouri build --dir ./gouri-backend --json`.
   local build_ok=0
