@@ -177,6 +177,8 @@ gouri dev --dir ./my-app
 gouri build --dir ./my-app
 ```
 
+On Linux containers and CI runners without a desktop session, run `--smoke-test` under `dbus-run-session -- xvfb-run -a`.
+
 ### 3. Coming from Rust Tauri?
 
 ```sh

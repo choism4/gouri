@@ -126,7 +126,7 @@ run_step() {
 
   local cmd=("$@")
   if [ "$is_gui" = "1" ] && [ "$GOOS" = "linux" ]; then
-    cmd=(xvfb-run -a "${cmd[@]}")
+    cmd=(dbus-run-session -- xvfb-run -a "${cmd[@]}")
   fi
 
   local py_out rc secs
