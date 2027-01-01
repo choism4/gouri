@@ -93,11 +93,38 @@ type RustEnum struct {
 	// Tagged describes payload variants and non-default tag layouts.
 	Tagged *RustTaggedEnum `json:"tagged,omitempty"`
 	// Variants is set only for supported externally tagged unit enums.
-	Variants   []RustVariant `json:"variants,omitempty"`
-	Name       string        `json:"name"`
-	RustName   string        `json:"rustName"`
-	SourceFile string        `json:"sourceFile"`
-	Line       int           `json:"line"`
+	Variants        []RustVariant `json:"variants,omitempty"`
+	rawMeta         *rustEnumMeta
+	customSerialize bool
+	Name            string `json:"name"`
+	RustName        string `json:"rustName"`
+	SourceFile      string `json:"sourceFile"`
+	Line            int    `json:"line"`
+}
+
+// rustEnumMeta records variant shapes and serde attributes for fallback `any`
+// enums so codegen can emit descriptive comments and an example JSON value.
+type rustEnumMeta struct {
+	Tag             string
+	Content         string
+	Untagged        bool
+	RenameAll       string
+	RenameAllFields string
+	Variants        []rustRawVariant
+}
+
+type rustRawVariant struct {
+	Name      string
+	Rename    string
+	RenameAll string
+	Shape     string // "unit", "newtype", "tuple", "struct"
+	Fields    []rustRawField
+}
+
+type rustRawField struct {
+	Name     string
+	JSONName string
+	RustType string
 }
 
 // RustTaggedEnum keeps the layout of a Serde sum type. A variant
@@ -220,6 +247,7 @@ type RustCommand struct {
 	ryu                bool        // serde_json before 1.0.147
 	bindingExpr        string      // binding type after resolving module imports
 	platform           string      // derived exclusively from platformExpr for generate_handler! entries
+	body               string      // comment-stripped Rust function body for targeted migration hints
 	Name               string      `json:"name"`
 	GoMethodName       string      `json:"goMethodName"`
 	SourceFile         string      `json:"sourceFile"`

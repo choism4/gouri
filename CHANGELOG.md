@@ -13,11 +13,14 @@ All notable changes to Gouri are documented in this file.
 
 ### Fixed
 
+- Emit PascalCase predefined menu roles (`CloseWindow`, `SelectAll`, `HideOthers`, `ShowAll`, etc.) instead of Rust snake_case method names in `gouri migrate`'s `main.go` menu guidance comment so `NewPredefinedMenuItem` accepts them, and note when nested submenu items are omitted.
 - Restore original `tauri.conf.json` `bundle.externalBin` names from `build.tauriConfigSource` in `internal/desktopadapter/config.go` so `Command.sidecar()` from the page works on migrated apps while the bundler and `gouri dev` keep using the rebased paths (#421).
 - Update `gouri migrate`'s `main.go` menu guidance comment to emit a commented `gourirt.WithAppMenu(gourirt.AppMenu{...})` literal and mention `gourirt.SetAppMenu` instead of `gourirt.WithMenu`.
 - Map `shell:allow-execute`, `shell:allow-spawn`, `shell:allow-kill`, `shell:allow-stdin-write`, and `shell:allow-open` to their real commands in `gouri migrate`'s capability summary.
 
 ### Changed
+
+- Emit targeted Go hints inside `gouri migrate` command stubs based on calls found in each Rust command body (`emit`, `emit_to`, `emit_filter`, `listen`, `once`, `state`, `path().resolve`, `shell().sidecar`, `tray_by_id`, `menu`, `app_handle`) with exact return signatures, add `Mutex`/`AsyncMutex` lock and `Channel<Vec<u8>>`/`&[u8]` `tauricmd.Bytes` hints, name `gourirt.WindowEventCloseRequested`/`PreventClose()` and `gourirt.TrayIconOptions` in manual-port warnings, document fallback `any` enums with serde attributes, variants, example JSON, and custom `impl serde::Serialize` notices plus a review-count warning, and compile/`go vet` every hint snippet and the menu comment in tests.
 
 - Register `gouri init` commands with `ipc.HandleValue` instead of `BindStruct` and load `./app.js` with `devMode` set to `false`. Compared with v0.13.2, stripped `gouri build` binaries drop from 20.72 to 14.83 MiB on macOS arm64, 22.76 to 16.27 MiB on Windows amd64, and 20.75 to 16.52 MiB on Linux amd64. An app made with `gouri init` before must switch its commands to `ipc.Handle*` and pass `false` to `protocol.NewFromConfig` to get this size (#407).
 - Switch `gouri migrate`'s `emitStructCommands` to `Bind(string, core.InvokeHandler)` without `BindStruct` or `MethodByName`. It binds `lowerCamelCase` names first and legacy aliases second, keeps missing or `null` alias payloads as zero values, registers only migrated commands (not extra exported methods), and imports `pkg/core` (#407).

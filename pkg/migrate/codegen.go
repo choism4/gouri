@@ -9,6 +9,7 @@ import (
 	"go/token"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -345,7 +346,7 @@ func Run(opts Options) (Report, error) {
 			warnings = append(warnings, "port the Rust application menu to gourirt.WithAppMenu in main.go, including conditional items and native IDs")
 		}
 		if pluginBlock.desktop.tray && (len(pluginBlock.desktop.steps) == 0 || len(mainWritten) == 0) {
-			warnings = append(warnings, "port Rust TrayIconBuilder calls with gourirt.AddTrayIcon inside gourirt.WithSetup, including native menu items, icons and handlers")
+			warnings = append(warnings, "port Rust TrayIconBuilder calls with gourirt.AddTrayIcon(app, gourirt.TrayIconOptions{...}) inside gourirt.WithSetup, including native menu items, icons and handlers")
 		}
 		if pluginBlock.desktop.setMenu && (len(pluginBlock.desktop.steps) == 0 || len(mainWritten) == 0) {
 			warnings = append(warnings, "port the Rust setup menu changes in main.go with gourirt.SetAppMenu or WebviewWindow.SetMenu inside gourirt.WithSetup, preserving the original order")
@@ -360,7 +361,7 @@ func Run(opts Options) (Report, error) {
 			warnings = append(warnings, "port the entire Rust App::run or App::run_return callback with gourirt.WithRunEvent, preserving exit conditions and the returned status with gourirt.RunReturn when needed")
 		}
 		if pluginBlock.desktop.manualEvents || len(mainWritten) == 0 && len(pluginBlock.desktop.events) > 0 {
-			warnings = append(warnings, "port Rust on_window_event handlers in registration order with gourirt.WithOnWindowEvent or WebviewWindow.OnWindowEvent, including any calls to prevent_close")
+			warnings = append(warnings, "port Rust on_window_event handlers in registration order with gourirt.WithOnWindowEvent or WebviewWindow.OnWindowEvent; match gourirt.WindowEventCloseRequested and call e.PreventClose() to prevent close")
 		}
 		if pluginBlock.desktop.nativeListeners && (len(pluginBlock.desktop.steps) == 0 || len(mainWritten) == 0) {
 			warnings = append(warnings, "port Rust event listeners in setup with gourirt.EventsFor inside gourirt.WithSetup, preserving the original targets, payloads and listener lifetimes")
@@ -936,6 +937,7 @@ func generateBackendGoWithFallback(
 	buf.WriteString("\t\"fmt\"\n")
 	buf.WriteString(")\n\n")
 
+	var fallbackEnums []string
 	for _, e := range plan.enums {
 		fmt.Fprintf(&buf, "// %s was migrated from Rust enum in %s:%d.\n", e.Name, e.SourceFile, e.Line)
 		if appCommands && e.Tagged != nil {
@@ -943,8 +945,13 @@ func generateBackendGoWithFallback(
 		} else if appCommands && len(e.Variants) > 0 {
 			emitUnitEnum(&buf, e)
 		} else {
+			formatFallbackEnumComments(&buf, e)
+			fallbackEnums = append(fallbackEnums, e.Name)
 			fmt.Fprintf(&buf, "type %s = any\n\n", e.Name)
 		}
+	}
+	if len(fallbackEnums) > 0 {
+		plan.warnings = append(plan.warnings, fmt.Sprintf("%d enum type(s) fell back to any and need review (%s)", len(fallbackEnums), strings.Join(fallbackEnums, ", ")))
 	}
 
 	for _, a := range plan.typeAliases {
@@ -1084,6 +1091,9 @@ func generateBackendGoWithFallback(
 				} else {
 					fmt.Fprintf(&buf, "\t// Pass args.%s to ipc.ParseChannel with the calling window as sender.\n", p.GoName)
 				}
+				if appCommands && isByteSliceChannelRustType(p.RustType) {
+					buf.WriteString("\t// Stream raw bytes as a JSON array with ch.Send(tauricmd.Bytes(chunk)).\n")
+				}
 			}
 		}
 		if appCommands && cmd.ReturnsResult {
@@ -1100,13 +1110,18 @@ func generateBackendGoWithFallback(
 			for _, ip := range cmd.InjectedParams {
 				if appCommands {
 					switch ip.injectedKind {
-					case "Request", "State", "CommandScope", "GlobalScope":
+					case "Request", "CommandScope", "GlobalScope":
+						continue
+					case "State":
+						if strings.HasPrefix(ip.GoType, "tauricmd.Mutex[") || strings.HasPrefix(ip.GoType, "tauricmd.AsyncMutex[") {
+							fmt.Fprintf(&buf, "\t// Lock %s: mu := %s.Inner(); mu.Lock(); defer mu.Unlock(); _ = mu.Value\n", ip.GoName, ip.GoName)
+						}
 						continue
 					case "AppHandle":
 						fmt.Fprintf(&buf, "\t// Use b.app for the injected AppHandle %s.\n", ip.RustName)
 						continue
 					case "Window", "WebviewWindow", "Webview":
-						fmt.Fprintf(&buf, "\t// For the desktop %s %s use gourirt.%sFromContext(ctx) from github.com/choism4/gouri/pkg/runtime.\n", ip.injectedKind, ip.RustName, ip.injectedKind)
+						fmt.Fprintf(&buf, "\t// For the desktop %s %s use win, err := gourirt.%sFromContext(ctx) // (%s, error)\n", ip.injectedKind, ip.RustName, ip.injectedKind, ip.injectedKind)
 						continue
 					}
 				}
@@ -1115,6 +1130,9 @@ func generateBackendGoWithFallback(
 			if len(skipped) > 0 {
 				fmt.Fprintf(&buf, "\t// Skipped Tauri runtime params: %s\n", strings.Join(skipped, ", "))
 			}
+		}
+		if appCommands {
+			writeBodyCallHints(&buf, cmd.body)
 		}
 		fmt.Fprintf(&buf, "\t// TODO(gouri-migrate): port logic from %s:%d\n", cmd.SourceFile, cmd.Line)
 		buf.WriteString("\t_ = ctx\n")
@@ -1506,4 +1524,38 @@ func isValidGoPackageName(name string) bool {
 		}
 	}
 	return true
+}
+
+var bodyCallHints = []struct {
+	re   *regexp.Regexp
+	hint string
+}{
+	{regexp.MustCompile(`\bemit\s*\(`), "emit: ev, err := gourirt.EventsFor(b.app); err = ev.Emit(name, payload) // (Events, error) / error"},
+	{regexp.MustCompile(`\bemit_to\s*\(`), "emit_to: err := gourirt.EmitTo(b.app, label, name, payload) // error"},
+	{regexp.MustCompile(`\bemit_filter\s*\(`), "emit_filter: err := gourirt.EmitFilter(b.app, name, payload, func(t gourirt.EventTarget) bool { return true }) // error"},
+	{regexp.MustCompile(`\blisten\s*\(`), "listen: ev, err := gourirt.EventsFor(b.app); id, err := ev.Listen(name, func(e gourirt.Event) { _ = e.Payload() }) // (EventID, error)"},
+	{regexp.MustCompile(`\bonce\s*\(`), "once: ev, err := gourirt.EventsFor(b.app); id, err := ev.Once(name, func(e gourirt.Event) { _ = e.Payload() }) // (EventID, error)"},
+	{regexp.MustCompile(`\.(?:try_state|state)\s*(?:::<|\()`), "state: st, ok := gourirt.TryState[any](b.app) // (State[T], bool)"},
+	{regexp.MustCompile(`\bpath\s*\([^)]*\)\s*\.resolve\s*\(`), "path().resolve: p, err := gourirt.PathFor(b.app); resolved, err := p.Resolve(rel, gourirt.BaseDirectoryResource) // (PathResolver, error) / (string, error)"},
+	{regexp.MustCompile(`\bshell\s*\([^)]*\)\s*\.sidecar\s*\(`), "shell().sidecar: sh, err := tauriplugin.ShellFor(b.app); sc, err := sh.Sidecar(name); out, err := sc.Output() // (*ShellService, error) / (*ShellCommand, error) / (ShellOutput, error)"},
+	{regexp.MustCompile(`\btray_by_id\s*\(`), "tray_by_id: tray, ok := gourirt.TrayByID(b.app, id) // (*TrayIcon, bool)"},
+	{regexp.MustCompile(`\.menu\s*\(\s*\)`), "menu: m, ok := gourirt.GetAppMenu(b.app) // (*Menu, bool)"},
+	{regexp.MustCompile(`\.app_handle\s*\(\s*\)`), "app_handle: h, err := gourirt.AppHandleFor(b.app) // (AppHandle, error)"},
+}
+
+func writeBodyCallHints(buf *bytes.Buffer, rawBody string) {
+	if rawBody == "" {
+		return
+	}
+	masked := maskRustLiterals(rawBody)
+	for _, entry := range bodyCallHints {
+		if entry.re.MatchString(masked) {
+			fmt.Fprintf(buf, "\t// %s\n", entry.hint)
+		}
+	}
+}
+
+func isByteSliceChannelRustType(rustType string) bool {
+	s := strings.ReplaceAll(rustType, " ", "")
+	return strings.Contains(s, "Vec<u8>") || strings.Contains(s, "&[u8]")
 }

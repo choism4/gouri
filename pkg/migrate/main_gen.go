@@ -511,13 +511,14 @@ func formatMenuGuidanceComments(menus []MigratedMenu) string {
 			case "separator":
 				b.WriteString("\t// \t\t\t{Role: \"Separator\"},\n")
 			case "predefined":
+				role := rustIdentToGoPascal(sanitizeCommentText(item.Predefined))
 				if item.Label != "" {
-					fmt.Fprintf(&b, "\t// \t\t\t{Role: %q, Label: %q},\n", sanitizeCommentText(item.Predefined), sanitizeCommentText(item.Label))
+					fmt.Fprintf(&b, "\t// \t\t\t{Role: %q, Label: %q},\n", role, sanitizeCommentText(item.Label))
 				} else {
-					fmt.Fprintf(&b, "\t// \t\t\t{Role: %q},\n", sanitizeCommentText(item.Predefined))
+					fmt.Fprintf(&b, "\t// \t\t\t{Role: %q},\n", role)
 				}
 			case "submenu":
-				fmt.Fprintf(&b, "\t// \t\t\t{Label: %q, Submenu: []core.MenuItem{}},\n", sanitizeCommentText(item.Label))
+				fmt.Fprintf(&b, "\t// \t\t\t{Label: %q, Submenu: []core.MenuItem{}}, // nested items omitted; port from Rust source\n", sanitizeCommentText(item.Label))
 			default:
 				var fields []string
 				if item.ID != "" {
