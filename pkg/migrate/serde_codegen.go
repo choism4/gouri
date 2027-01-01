@@ -90,10 +90,12 @@ func planSerde(plan *normalizedCodegenPlan, app bool) serdePlan {
 
 func (p serdePlan) methods(b *bytes.Buffer, s RustStruct) {
 	decode, encode := serdeMethods(s)
-	if p.needsFieldDecoder(s) {
-		p.fieldDecoder(b, s)
-	} else if decode {
-		p.unmarshal(b, s)
+	if !s.serializeOnly {
+		if p.needsFieldDecoder(s) {
+			p.fieldDecoder(b, s)
+		} else if decode {
+			p.unmarshal(b, s)
+		}
 	}
 	if encode {
 		p.marshal(b, s)

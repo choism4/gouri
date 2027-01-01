@@ -221,14 +221,7 @@ func Run(opts Options) (Report, error) {
 	warnings = append(warnings, capWarnings...)
 	warnings = append(warnings, scanRes.Warnings...)
 
-	backendBytes, backendWarnings, err := generateBackendGoWithFallback(
-		pkgName,
-		scanRes.Structs,
-		scanRes.Enums,
-		scanRes.TypeAliases,
-		scanRes.Commands,
-		true, shouldEmitMain, scanRes.sourcePlugins...,
-	)
+	backendBytes, backendWarnings, err := generateBackendGoForScan(pkgName, scanRes, true, shouldEmitMain)
 	warnings = append(warnings, backendWarnings...)
 	if err != nil {
 		return Report{}, fmt.Errorf("generate backend_migrated.go: %w", err)
@@ -468,18 +461,19 @@ func GenerateBackendGoWithTypes(pkgName string, structs []RustStruct, enums []Ru
 }
 
 type normalizedCodegenPlan struct {
-	plugins       []*sourcePlugin
-	storage       []RustStruct
-	states        []managedType
-	structs       []RustStruct
-	enums         []RustEnum
-	typeAliases   []RustTypeAlias
-	commands      []RustCommand
-	argsStructMap map[string]string
-	declaredTypes map[string]bool
-	unresolved    []string
-	channelID     bool
-	warnings      []string
+	plugins              []*sourcePlugin
+	customSerializeTypes map[string]bool
+	storage              []RustStruct
+	states               []managedType
+	structs              []RustStruct
+	enums                []RustEnum
+	typeAliases          []RustTypeAlias
+	commands             []RustCommand
+	argsStructMap        map[string]string
+	declaredTypes        map[string]bool
+	unresolved           []string
+	channelID            bool
+	warnings             []string
 }
 
 func normalizeCodegenInputs(structs []RustStruct, enums []RustEnum, aliases []RustTypeAlias, commands []RustCommand, appCommands bool) normalizedCodegenPlan {
@@ -584,7 +578,9 @@ func normalizeCodegenInputs(structs []RustStruct, enums []RustEnum, aliases []Ru
 	}
 
 	if appCommands {
+		guardSerializeOnlyEnums(cleanEnums, cleanStructs)
 		cleanStructs = bindTaggedEnums(cleanStructs, cleanEnums, declared)
+		bindUnitEnums(cleanEnums, declared)
 		cleanStructs = bindAppTuples(cleanStructs, cleanAliases, cleanCmds, declared)
 	}
 
@@ -846,6 +842,10 @@ func hasCommandChannels(commands []RustCommand) bool {
 	return false
 }
 
+func generateBackendGoForScan(pkgName string, res RustScanResult, allowUnformattedFallback, appCommands bool) ([]byte, []string, error) {
+	return generateBackendGoInternal(pkgName, res.Structs, res.Enums, res.TypeAliases, res.Commands, res.customSerializeTypes, allowUnformattedFallback, appCommands, res.sourcePlugins...)
+}
+
 func generateBackendGoWithFallback(
 	pkgName string,
 	structs []RustStruct,
@@ -855,7 +855,21 @@ func generateBackendGoWithFallback(
 	allowUnformattedFallback, appCommands bool,
 	plugins ...*sourcePlugin,
 ) ([]byte, []string, error) {
+	return generateBackendGoInternal(pkgName, structs, enums, typeAliases, commands, nil, allowUnformattedFallback, appCommands, plugins...)
+}
+
+func generateBackendGoInternal(
+	pkgName string,
+	structs []RustStruct,
+	enums []RustEnum,
+	typeAliases []RustTypeAlias,
+	commands []RustCommand,
+	customSerializeTypes map[string]bool,
+	allowUnformattedFallback, appCommands bool,
+	plugins ...*sourcePlugin,
+) ([]byte, []string, error) {
 	plan := normalizeCodegenInputs(structs, enums, typeAliases, commands, appCommands)
+	plan.customSerializeTypes = customSerializeTypes
 	if appCommands {
 		plan.plugins = plugins
 		if len(plan.plugins) == 0 {
@@ -872,7 +886,7 @@ func generateBackendGoWithFallback(
 		}
 	}
 	serde := planSerde(&plan, appCommands)
-	needsArgs = needsArgs || plan.channelID || serde.strict || (appCommands && slices.ContainsFunc(plan.enums, func(e RustEnum) bool { return len(e.Variants) > 0 || e.Tagged != nil }))
+	needsArgs = needsArgs || plan.channelID || serde.strict || (appCommands && slices.ContainsFunc(plan.enums, func(e RustEnum) bool { return (!e.serializeOnly && len(e.Variants) > 0) || e.Tagged != nil }))
 	var aliasedCommands []RustCommand
 	needsJSONDecode := false
 	needsRuntime := serde.target
@@ -955,7 +969,7 @@ func generateBackendGoWithFallback(
 		fmt.Fprintf(&buf, "// %s was migrated from Rust enum in %s:%d.\n", e.Name, e.SourceFile, e.Line)
 		if appCommands && e.Tagged != nil {
 			serde.taggedEnum(&buf, e)
-		} else if appCommands && len(e.Variants) > 0 {
+		} else if appCommands && (len(e.Variants) > 0 || len(e.serializeVariants) > 0) {
 			emitUnitEnum(&buf, e)
 		} else {
 			formatFallbackEnumComments(&buf, e, knownStructs)
@@ -976,7 +990,12 @@ func generateBackendGoWithFallback(
 		buf.WriteString("type JavaScriptChannelId = tauricmd.JavaScriptChannelID\n\n")
 	}
 	for _, ident := range plan.unresolved {
-		fmt.Fprintf(&buf, "// %s is an external or unresolved Rust type.\n", ident)
+		if plan.customSerializeTypes[ident] {
+			fmt.Fprintf(&buf, "// Custom impl serde::Serialize for %s: verify the exact JSON wire format manually.\n", ident)
+			plan.warnings = append(plan.warnings, fmt.Sprintf("type %q has a custom impl serde::Serialize and was mapped to any; port its JSON manually", ident))
+		} else {
+			fmt.Fprintf(&buf, "// %s is an external or unresolved Rust type.\n", ident)
+		}
 		fmt.Fprintf(&buf, "type %s = any\n\n", ident)
 	}
 
@@ -991,12 +1010,17 @@ func generateBackendGoWithFallback(
 		}
 		fmt.Fprintf(&buf, "\t%s %s `json:%q%s`%s\n", name, goType, tag, extra, comment)
 	}
+	var customFieldWarnings []string
 	for _, s := range plan.structs {
 		if s.tuple {
 			plan.emitTuple(&buf, s)
 			continue
 		}
 		fmt.Fprintf(&buf, "// %s was migrated from %s:%d.\n", s.Name, s.SourceFile, s.Line)
+		if s.customSerialize {
+			fmt.Fprintf(&buf, "// Custom impl serde::Serialize for %s: verify the exact JSON wire format manually.\n", s.Name)
+			plan.warnings = append(plan.warnings, fmt.Sprintf("struct %q has a custom impl serde::Serialize; verify its JSON output manually", s.Name))
+		}
 		if appCommands && s.Shape != "" {
 			serde.positionalStruct(&buf, s)
 			continue
@@ -1004,10 +1028,24 @@ func generateBackendGoWithFallback(
 		fmt.Fprintf(&buf, "type %s struct {\n", s.Name)
 		for _, f := range s.Fields {
 			goType := f.GoType
-			comment := ""
+			var comments []string
 			if !IsValidGoType(goType) {
-				comment = fmt.Sprintf(" // fallback from %s", f.RustType)
+				comments = append(comments, fmt.Sprintf("fallback from %s", f.RustType))
 				goType = "any"
+			}
+			if f.customOutput && !f.Skipped && !f.SkipSerializing {
+				attr := f.customOutputAttr
+				if attr == "" {
+					attr = "serialize_with/with"
+				}
+				comments = append(comments, fmt.Sprintf("custom serde %s; port JSON by hand", attr))
+				customFieldWarnings = append(customFieldWarnings, fmt.Sprintf("%s.%s (%s)", s.Name, f.GoName, attr))
+			} else if f.SkipSerializingIf != "" && !f.Skipped && !omitSerdeField(f) {
+				comments = append(comments, fmt.Sprintf("unsupported serde skip_serializing_if = %q; port JSON by hand", f.SkipSerializingIf))
+			}
+			comment := ""
+			if len(comments) > 0 {
+				comment = " // " + strings.Join(comments, "; ")
 			}
 			tag := f.JSONName
 			if f.Skipped || f.SkipSerializing || f.Flatten || f.platform != "" || f.explicitKey() {
@@ -1019,6 +1057,9 @@ func generateBackendGoWithFallback(
 		}
 		buf.WriteString("}\n\n")
 		serde.methods(&buf, s)
+	}
+	if len(customFieldWarnings) > 0 {
+		plan.warnings = append(plan.warnings, fmt.Sprintf("%d struct field(s) use custom serde serialize_with/with and need manual JSON (%s)", len(customFieldWarnings), strings.Join(customFieldWarnings, ", ")))
 	}
 
 	for _, s := range plan.storage {
@@ -1106,6 +1147,10 @@ func generateBackendGoWithFallback(
 				}
 				if appCommands && isByteSliceChannelRustType(p.RustType) {
 					buf.WriteString("\t// Stream raw bytes as a JSON array with ch.Send(tauricmd.Bytes(chunk)).\n")
+				} else if appCommands {
+					if hint := channelEnumSendHint(p.RustType, plan.enums); hint != "" {
+						fmt.Fprintf(&buf, "\t// %s\n", hint)
+					}
 				}
 			}
 		}
@@ -1128,6 +1173,14 @@ func generateBackendGoWithFallback(
 					case "State":
 						if strings.HasPrefix(ip.GoType, "tauricmd.Mutex[") || strings.HasPrefix(ip.GoType, "tauricmd.AsyncMutex[") {
 							fmt.Fprintf(&buf, "\t// Lock %s: mu := %s.Inner(); mu.Lock(); defer mu.Unlock(); _ = mu.Value\n", ip.GoName, ip.GoName)
+						} else if strings.HasPrefix(ip.GoType, "tauricmd.RwLock[") || strings.HasPrefix(ip.GoType, "tauricmd.AsyncRwLock[") {
+							hasRead, hasWrite := detectRwLockAccess(cmd.body, ip.RustName)
+							if hasRead {
+								fmt.Fprintf(&buf, "\t// Read lock %s: mu := %s.Inner(); mu.RLock(); defer mu.RUnlock(); _ = mu.Value\n", ip.GoName, ip.GoName)
+							}
+							if hasWrite {
+								fmt.Fprintf(&buf, "\t// Write lock %s: mu := %s.Inner(); mu.Lock(); defer mu.Unlock(); _ = mu.Value\n", ip.GoName, ip.GoName)
+							}
 						}
 						continue
 					case "AppHandle":
@@ -1409,86 +1462,59 @@ func generateBackendTests(pkgName string, structs []RustStruct, enums []RustEnum
 	}
 	samples := testSamples(&plan)
 
-	fmt.Fprintf(&buf, "// Generated by gouri migrate. Verifies migrated structs and command signatures.\n\n")
-	fmt.Fprintf(&buf, "package %s\n\n", pkgName)
-
-	needsJSON := len(plan.structs) > 0
-	for _, cmd := range plan.commands {
-		if len(cmd.Params) > 0 {
-			needsJSON = true
-			break
-		}
-	}
-
-	buf.WriteString("import (\n")
-	if len(plan.commands) > 0 {
-		buf.WriteString("\t\"context\"\n")
-	}
-	if inputs.target {
-		buf.WriteString("\"runtime\"\n")
-	}
-	if appCommands && !needsJSON && slices.ContainsFunc(plan.commands, RustCommand.hasBackendArgs) {
-		buf.WriteString("\"github.com/choism4/gouri/pkg/ipc/tauricmd\"\n")
-	}
-	if needsJSON {
-		if appCommands {
-			buf.WriteString("\"github.com/choism4/gouri/pkg/ipc\"\n\"github.com/choism4/gouri/pkg/ipc/tauricmd\"\n")
-		} else {
-			buf.WriteString("\t\"encoding/json\"\n")
-		}
-	}
-	buf.WriteString("\t\"testing\"\n")
-	buf.WriteString(")\n\n")
-
+	var bodyBuf bytes.Buffer
 	if len(plan.structs) == 0 && len(plan.commands) == 0 {
-		buf.WriteString("func TestMigratedBackendCompiles(t *testing.T) {\n")
-		buf.WriteString("\tvar _ MigratedBackend\n")
-		buf.WriteString("}\n")
+		bodyBuf.WriteString("func TestMigratedBackendCompiles(t *testing.T) {\n")
+		bodyBuf.WriteString("\tvar _ MigratedBackend\n")
+		bodyBuf.WriteString("}\n")
 	}
 
 	if len(plan.structs) > 0 {
-		buf.WriteString("func TestMigratedStructsJSON(t *testing.T) {\n")
+		serOnly := serializeOnlyStructSet(plan)
+		bodyBuf.WriteString("func TestMigratedStructsJSON(t *testing.T) {\n")
 		for _, s := range plan.structs {
-			fmt.Fprintf(&buf, "\tt.Run(%q, func(t *testing.T) {\n", s.Name)
-			fmt.Fprintf(&buf, "\t\tvar in %s\n", s.Name)
-			samples(&buf, "in", s.Name, "")
-			if appCommands {
-				inputs.roundTrip(&buf, "in", "out", s.Name)
+			fmt.Fprintf(&bodyBuf, "\tt.Run(%q, func(t *testing.T) {\n", s.Name)
+			fmt.Fprintf(&bodyBuf, "\t\tvar in %s\n", s.Name)
+			samples(&bodyBuf, "in", s.Name, "")
+			if appCommands && serOnly[s.Name] {
+				fmt.Fprintf(&bodyBuf, "\t\tif _, err := ipc.MarshalTauriJSON(in); err != nil {\n\t\t\tt.Fatalf(\"marshal %s: %%v\", err)\n\t\t}\n", s.Name)
+			} else if appCommands {
+				inputs.roundTrip(&bodyBuf, "in", "out", s.Name)
 			} else {
-				buf.WriteString("\t\traw, err := json.Marshal(in)\n")
-				buf.WriteString("\t\tif err != nil {\n")
-				fmt.Fprintf(&buf, "\t\t\tt.Fatalf(\"marshal %s: %%v\", err)\n", s.Name)
-				buf.WriteString("\t\t}\n")
-				fmt.Fprintf(&buf, "\t\tvar out %s\n", s.Name)
-				buf.WriteString("\t\tif err := json.Unmarshal(raw, &out); err != nil {\n")
-				fmt.Fprintf(&buf, "\t\t\tt.Fatalf(\"unmarshal %s: %%v\", err)\n", s.Name)
-				buf.WriteString("\t\t}\n")
+				bodyBuf.WriteString("\t\traw, err := json.Marshal(in)\n")
+				bodyBuf.WriteString("\t\tif err != nil {\n")
+				fmt.Fprintf(&bodyBuf, "\t\t\tt.Fatalf(\"marshal %s: %%v\", err)\n", s.Name)
+				bodyBuf.WriteString("\t\t}\n")
+				fmt.Fprintf(&bodyBuf, "\t\tvar out %s\n", s.Name)
+				bodyBuf.WriteString("\t\tif err := json.Unmarshal(raw, &out); err != nil {\n")
+				fmt.Fprintf(&bodyBuf, "\t\t\tt.Fatalf(\"unmarshal %s: %%v\", err)\n", s.Name)
+				bodyBuf.WriteString("\t\t}\n")
 			}
-			buf.WriteString("\t})\n")
+			bodyBuf.WriteString("\t})\n")
 		}
-		buf.WriteString("}\n\n")
+		bodyBuf.WriteString("}\n\n")
 	}
 
 	for _, cmd := range plan.commands {
-		fmt.Fprintf(&buf, "func Test%sCommand(t *testing.T) {\n", cmd.GoMethodName)
+		fmt.Fprintf(&bodyBuf, "func Test%sCommand(t *testing.T) {\n", cmd.GoMethodName)
 		params := "*MigratedBackend, context.Context"
 		if len(cmd.Params) > 0 {
 			argsStruct := plan.argsStructMap[cmd.GoMethodName]
-			fmt.Fprintf(&buf, "\tvar input %s\n", argsStruct)
+			fmt.Fprintf(&bodyBuf, "\tvar input %s\n", argsStruct)
 			for _, p := range cmd.Params {
-				samples(&buf, "input."+p.GoName, p.GoType, p.RustType)
+				samples(&bodyBuf, "input."+p.GoName, p.GoType, p.RustType)
 			}
 			if appCommands {
-				inputs.roundTrip(&buf, "input", "decoded", argsStruct)
+				inputs.roundTrip(&bodyBuf, "input", "decoded", argsStruct)
 			} else {
-				buf.WriteString("\traw, err := json.Marshal(input)\n")
-				buf.WriteString("\tif err != nil {\n")
-				fmt.Fprintf(&buf, "\t\tt.Fatalf(\"marshal %s: %%v\", err)\n", argsStruct)
-				buf.WriteString("\t}\n")
-				fmt.Fprintf(&buf, "\tvar decoded %s\n", argsStruct)
-				buf.WriteString("\tif err := json.Unmarshal(raw, &decoded); err != nil {\n")
-				fmt.Fprintf(&buf, "\t\tt.Fatalf(\"unmarshal %s: %%v\", err)\n", argsStruct)
-				buf.WriteString("\t}\n")
+				bodyBuf.WriteString("\traw, err := json.Marshal(input)\n")
+				bodyBuf.WriteString("\tif err != nil {\n")
+				fmt.Fprintf(&bodyBuf, "\t\tt.Fatalf(\"marshal %s: %%v\", err)\n", argsStruct)
+				bodyBuf.WriteString("\t}\n")
+				fmt.Fprintf(&bodyBuf, "\tvar decoded %s\n", argsStruct)
+				bodyBuf.WriteString("\tif err := json.Unmarshal(raw, &decoded); err != nil {\n")
+				fmt.Fprintf(&bodyBuf, "\t\tt.Fatalf(\"unmarshal %s: %%v\", err)\n", argsStruct)
+				bodyBuf.WriteString("\t}\n")
 			}
 			params += ", " + argsStruct
 		}
@@ -1505,9 +1531,33 @@ func generateBackendTests(pkgName string, structs []RustStruct, enums []RustEnum
 		if cmd.GoReturn != "" {
 			result = "(" + cmd.GoReturn + ", error)"
 		}
-		fmt.Fprintf(&buf, "\tvar _ func(%s) %s = (*MigratedBackend).%s\n", params, result, cmd.GoMethodName)
-		buf.WriteString("}\n\n")
+		fmt.Fprintf(&bodyBuf, "\tvar _ func(%s) %s = (*MigratedBackend).%s\n", params, result, cmd.GoMethodName)
+		bodyBuf.WriteString("}\n\n")
 	}
+
+	bodyBytes := bodyBuf.Bytes()
+	fmt.Fprintf(&buf, "// Generated by gouri migrate. Verifies migrated structs and command signatures.\n\n")
+	fmt.Fprintf(&buf, "package %s\n\n", pkgName)
+
+	buf.WriteString("import (\n")
+	if len(plan.commands) > 0 {
+		buf.WriteString("\t\"context\"\n")
+	}
+	if inputs.target && bytes.Contains(bodyBytes, []byte("runtime.")) {
+		buf.WriteString("\"runtime\"\n")
+	}
+	if appCommands && bytes.Contains(bodyBytes, []byte("ipc.")) {
+		buf.WriteString("\"github.com/choism4/gouri/pkg/ipc\"\n")
+	}
+	if appCommands && bytes.Contains(bodyBytes, []byte("tauricmd.")) {
+		buf.WriteString("\"github.com/choism4/gouri/pkg/ipc/tauricmd\"\n")
+	}
+	if !appCommands && bytes.Contains(bodyBytes, []byte("json.")) {
+		buf.WriteString("\t\"encoding/json\"\n")
+	}
+	buf.WriteString("\t\"testing\"\n")
+	buf.WriteString(")\n\n")
+	buf.Write(bodyBytes)
 
 	formatted, err := format.Source(buf.Bytes())
 	if err != nil {
@@ -2027,4 +2077,211 @@ func writeBodyCallHints(buf *bytes.Buffer, cmd RustCommand, stateHint stateHintR
 func isByteSliceChannelRustType(rustType string) bool {
 	s := strings.ReplaceAll(rustType, " ", "")
 	return strings.Contains(s, "Vec<u8>") || strings.Contains(s, "&[u8]")
+}
+
+func guardSerializeOnlyEnums(enums []RustEnum, structs []RustStruct) {
+	structByName := make(map[string]RustStruct, len(structs))
+	for _, s := range structs {
+		structByName[s.Name] = s
+	}
+	enumByName := make(map[string]*RustEnum, len(enums))
+	for i := range enums {
+		enumByName[enums[i].Name] = &enums[i]
+	}
+
+	// Iterate to a fixed point in case an internally tagged enum wraps another
+	// Serialize-only enum that gets downgraded to `any`.
+	for changed := true; changed; {
+		changed = false
+		for i := range enums {
+			e := &enums[i]
+			if !e.serializeOnly {
+				continue
+			}
+			if e.customSerialize {
+				if e.Tagged != nil || len(e.Variants) > 0 || len(e.serializeVariants) > 0 {
+					e.Tagged = nil
+					e.Variants = nil
+					e.serializeVariants = nil
+					changed = true
+				}
+				continue
+			}
+			if e.Tagged == nil {
+				continue
+			}
+			internal := e.Tagged.Tag != "" && e.Tagged.Content == ""
+			unsafe := false
+			for _, v := range e.Tagged.Variants {
+				if v.Payload == nil {
+					continue
+				}
+				if internal && v.Payload.Shape == "tuple" {
+					unsafe = true
+					break
+				}
+				for _, f := range v.Payload.Fields {
+					if f.Flatten || f.customOutput {
+						unsafe = true
+						break
+					}
+					if f.SkipSerializingIf != "" && !f.Skipped && !omitSerdeField(f) {
+						unsafe = true
+						break
+					}
+				}
+				if unsafe {
+					break
+				}
+				if internal && !v.Untagged && v.Payload.Shape == "newtype" && len(v.Payload.Fields) == 1 {
+					innerGo := strings.TrimSpace(v.Payload.Fields[0].GoType)
+					if s, ok := structByName[innerGo]; ok {
+						if s.Shape != "" {
+							unsafe = true
+						} else {
+							for _, sf := range s.Fields {
+								if sf.Flatten || sf.customOutput {
+									unsafe = true
+									break
+								}
+							}
+						}
+					} else if ie, ok := enumByName[innerGo]; ok {
+						if ie.Tagged == nil {
+							unsafe = true
+						}
+					} else if !strings.HasPrefix(innerGo, "map[") {
+						unsafe = true
+					}
+				}
+				if unsafe {
+					break
+				}
+			}
+			if unsafe {
+				e.Tagged = nil
+				e.Variants = nil
+				changed = true
+			}
+		}
+	}
+}
+
+func bindUnitEnums(enums []RustEnum, declared map[string]bool) {
+	for i := range enums {
+		e := &enums[i]
+		if e.Tagged != nil {
+			continue
+		}
+		var list []RustVariant
+		if len(e.Variants) > 0 {
+			list = slices.Clone(e.Variants)
+			e.Variants = list
+		} else if len(e.serializeVariants) > 0 {
+			list = slices.Clone(e.serializeVariants)
+			e.serializeVariants = list
+		} else {
+			continue
+		}
+		for j := range list {
+			v := &list[j]
+			base := e.Name + sanitizeGoIdent(rustIdentToGoPascal(v.RustName), "Variant")
+			name := base
+			for n := 2; declared[name]; n++ {
+				name = fmt.Sprintf("%s%d", base, n)
+			}
+			declared[name] = true
+			v.goName = name
+		}
+	}
+}
+
+func channelEnumSendHint(rustType string, enums []RustEnum) string {
+	s := strings.TrimSpace(rustType)
+	s = strings.TrimPrefix(s, "tauri::ipc::")
+	s = strings.TrimPrefix(s, "ipc::")
+	inner, ok := unwrapGenericType(s, "Channel")
+	if !ok {
+		return ""
+	}
+	inner = stripRustRefAndLifetime(strings.TrimSpace(inner))
+	goName := rustIdentToGoPascal(lastRustName(inner))
+	for _, e := range enums {
+		if e.Name != goName && e.RustName != lastRustName(inner) {
+			continue
+		}
+		if e.Tagged != nil && len(e.Tagged.Variants) > 0 {
+			// Prefer a unit variant so the one-line example is immediately valid Go.
+			v := e.Tagged.Variants[0]
+			for _, cand := range e.Tagged.Variants {
+				if cand.Payload == nil && cand.goName != "" {
+					v = cand
+					break
+				}
+			}
+			if v.goName == "" {
+				return ""
+			}
+			return fmt.Sprintf("Example send: err := ch.Send(%s{Variant: %s{}})", e.Name, v.goName)
+		}
+		variants := e.Variants
+		if len(variants) == 0 {
+			variants = e.serializeVariants
+		}
+		for _, v := range variants {
+			if v.goName != "" {
+				return fmt.Sprintf("Example send: err := ch.Send(%s)", v.goName)
+			}
+		}
+		return ""
+	}
+	return ""
+}
+
+func detectRwLockAccess(rawBody, paramName string) (hasRead, hasWrite bool) {
+	if rawBody == "" || paramName == "" {
+		return false, false
+	}
+	masked := maskRustLiterals(rawBody)
+	escaped := regexp.QuoteMeta(paramName)
+	hasRead = regexp.MustCompile(`\b` + escaped + `\s*\.\s*(?:try_)?read\s*\(`).MatchString(masked)
+	hasWrite = regexp.MustCompile(`\b` + escaped + `\s*\.\s*(?:try_)?write\s*\(`).MatchString(masked)
+	return hasRead, hasWrite
+}
+
+func serializeOnlyStructSet(plan normalizedCodegenPlan) map[string]bool {
+	serOnly := map[string]bool{}
+	serOnlyEnums := map[string]bool{}
+	for _, e := range plan.enums {
+		if e.serializeOnly {
+			serOnlyEnums[e.Name] = true
+		}
+	}
+	for _, s := range plan.structs {
+		hasSer := slices.ContainsFunc(s.Derives, func(d string) bool { return lastRustName(d) == "Serialize" })
+		hasDe := slices.ContainsFunc(s.Derives, func(d string) bool { return lastRustName(d) == "Deserialize" })
+		if hasSer && !hasDe {
+			serOnly[s.Name] = true
+		}
+	}
+	for changed := true; changed; {
+		changed = false
+		for _, s := range plan.structs {
+			if serOnly[s.Name] {
+				continue
+			}
+			refs := map[string]bool{}
+			for _, f := range s.Fields {
+				collectGoTypeIdents(f.GoType, refs)
+			}
+			for id := range refs {
+				if serOnly[id] || serOnlyEnums[id] {
+					serOnly[s.Name] = true
+					changed = true
+					break
+				}
+			}
+		}
+	}
+	return serOnly
 }
