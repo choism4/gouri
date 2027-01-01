@@ -289,6 +289,13 @@ type AppAPI struct {
 	passed    *atomic.Bool
 }
 
+// registerCommands binds every backend command without reflection so the Go
+// linker can drop unused methods. Add a line here for each new command.
+func registerCommands(router *ipc.Router, api *AppAPI) {
+	ipc.HandleValue(router, "ping", api.Ping)
+	ipc.HandleValue(router, "reportSmoke", api.ReportSmoke)
+}
+
 func (api *AppAPI) Ping(_ context.Context, args PingArgs) string {
 	return "pong: " + args.Msg
 }
@@ -350,7 +357,7 @@ func main() {
 	}
 	router.SetPolicy(ipcPolicy)
 
-	protoRouter, err := protocol.NewFromConfig(cfg, devMode, binaries)
+	protoRouter, err := protocol.NewFromConfig(cfg, false, binaries)
 	if err != nil {
 		logger.Error("protocol_router_failed", "error", err.Error())
 		os.Exit(1)
@@ -399,15 +406,12 @@ func main() {
 	}
 
 	var passed atomic.Bool
-	if err := router.BindStruct(&AppAPI{
+	registerCommands(router, &AppAPI{
 		app:       app,
 		logger:    logger,
 		smokeMode: smokeMode,
 		passed:    &passed,
-	}); err != nil {
-		logger.Error("bind_struct_failed", "error", err.Error())
-		os.Exit(1)
-	}
+	})
 
 	if err := app.Run(); err != nil {
 		logger.Error("app_run_failed", "error", err.Error())
@@ -463,7 +467,7 @@ func renderInitIndexHTML(appName string) string {
     <h1>%s</h1>
     <p id="status">Running IPC check...</p>
   </main>
-  <script src="gouri://localhost/app.js"></script>
+  <script src="./app.js"></script>
 </body>
 </html>
 `, safeName, safeName)

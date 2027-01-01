@@ -133,8 +133,12 @@ func TestMigrateLegacyFixtureAndRunGeneratedTests(t *testing.T) {
 
 	// Create a standalone go.mod in outDir and run `CGO_ENABLED=0 go test ./...`
 	// to prove generated backend_migrated.go + backend_migrated_test.go compile and pass.
-	goMod := "module example.com/gouri_migrated_smoke\n\ngo 1.25.0\n"
-	if err := os.WriteFile(filepath.Join(outDir, "go.mod"), []byte(goMod), 0o644); err != nil {
+	repoRoot, err := filepath.Abs(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatalf("resolve repo root: %v", err)
+	}
+	_ = os.Remove(filepath.Join(outDir, "go.mod"))
+	if _, _, _, err := ensureGoMod(outDir, "gouri_migrated_smoke", repoRoot, nil); err != nil {
 		t.Fatalf("write temp go.mod: %v", err)
 	}
 
@@ -332,7 +336,11 @@ pub async fn process_batch(
 		t.Fatalf("GenerateBackendTestGo failed: %v", err)
 	}
 
-	if err := os.WriteFile(filepath.Join(outDir, "go.mod"), []byte("module example.com/edge\n\ngo 1.25.0\n"), 0o644); err != nil {
+	repoRoot, err := filepath.Abs(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, err := ensureGoMod(outDir, "edge", repoRoot, nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(outDir, "backend_migrated.go"), backendBytes, 0o644); err != nil {
@@ -352,8 +360,12 @@ pub async fn process_batch(
 
 func runGoVetAndTestInDir(t *testing.T, dir string) {
 	t.Helper()
-	goMod := "module example.com/p0check\n\ngo 1.24\n"
-	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte(goMod), 0o644); err != nil {
+	repoRoot, err := filepath.Abs(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatalf("resolve repo root: %v", err)
+	}
+	_ = os.Remove(filepath.Join(dir, "go.mod"))
+	if _, _, _, err := ensureGoMod(dir, "p0check", repoRoot, nil); err != nil {
 		t.Fatalf("write go.mod: %v", err)
 	}
 	for _, args := range [][]string{{"vet", "./..."}, {"test", "-v", "./..."}} {

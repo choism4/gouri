@@ -876,18 +876,21 @@ func generateBackendGoWithFallback(
 	needsJSONDecode := false
 	needsRuntime := serde.target
 	needsProfile := false
-	for _, cmd := range plan.commands {
-		if appCommands {
-			needsProfile = needsProfile || strings.Contains(cmd.platform, developmentGuard)
-			needsRuntime = needsRuntime || strings.Contains(cmd.platform, "runtime.GOOS") || strings.Contains(cmd.preserveOrder, "runtime.GOOS") || strings.Contains(cmd.floatRoundtrip, "runtime.GOOS") || strings.Contains(cmd.arbitraryPrecision, "runtime.GOOS")
-			needsArgs = needsArgs || len(cmd.Params) > 0 || cmd.takesRequest() || cmd.webviewWindowIndex() >= 0 || cmd.hasBackendArgs() || cmd.ReturnsIPCResponse
-			continue
-		}
-		if cmd.Name != toLowerCamelCase(cmd.GoMethodName) {
-			aliasedCommands = append(aliasedCommands, cmd)
+	if !appCommands {
+		for _, cmd := range plan.commands {
+			if cmd.Name != toLowerCamelCase(cmd.GoMethodName) {
+				aliasedCommands = append(aliasedCommands, cmd)
+			}
 			if len(cmd.Params) > 0 {
 				needsJSONDecode = true
 			}
+		}
+	}
+	if appCommands {
+		for _, cmd := range plan.commands {
+			needsProfile = needsProfile || strings.Contains(cmd.platform, developmentGuard)
+			needsRuntime = needsRuntime || strings.Contains(cmd.platform, "runtime.GOOS") || strings.Contains(cmd.preserveOrder, "runtime.GOOS") || strings.Contains(cmd.floatRoundtrip, "runtime.GOOS") || strings.Contains(cmd.arbitraryPrecision, "runtime.GOOS")
+			needsArgs = needsArgs || len(cmd.Params) > 0 || cmd.takesRequest() || cmd.webviewWindowIndex() >= 0 || cmd.hasBackendArgs() || cmd.ReturnsIPCResponse
 		}
 	}
 
@@ -914,18 +917,16 @@ func generateBackendGoWithFallback(
 	if needsRuntime {
 		buf.WriteString("\t\"runtime\"\n")
 	}
-	if needsJSONDecode {
+	if needsJSONDecode || (!appCommands && len(plan.commands) > 0) {
 		buf.WriteString("\t\"bytes\"\n")
 	}
 	if len(plan.commands) > 0 {
 		buf.WriteString("\t\"context\"\n")
 	}
-	if len(aliasedCommands) > 0 || serde.decode || (appCommands && len(plan.commands) > 0) {
+	if serde.decode || len(plan.commands) > 0 {
 		buf.WriteString("\t\"encoding/json\"\n")
 	}
-	if appCommands {
-		buf.WriteString("\t\"github.com/choism4/gouri/pkg/core\"\n")
-	}
+	buf.WriteString("\t\"github.com/choism4/gouri/pkg/core\"\n")
 	if needsArgs {
 		buf.WriteString("\t\"github.com/choism4/gouri/pkg/ipc/tauricmd\"\n")
 	}
@@ -933,9 +934,6 @@ func generateBackendGoWithFallback(
 		buf.WriteString("\t\"github.com/choism4/gouri/pkg/ipc\"\n")
 	}
 	buf.WriteString("\t\"fmt\"\n")
-	if len(aliasedCommands) > 0 {
-		buf.WriteString("\t\"reflect\"\n")
-	}
 	buf.WriteString(")\n\n")
 
 	for _, e := range plan.enums {
@@ -1144,15 +1142,16 @@ func generateBackendGoWithFallback(
 	return formatted, plan.warnings, nil
 }
 
-// Standalone generated libraries also support a target with BindStruct alone.
+// Standalone generated libraries bind each command and alias directly through
+// Bind without BindStruct reflection or MethodByName.
 func emitStructCommands(buf *bytes.Buffer, plan normalizedCodegenPlan, aliasedCommands []RustCommand) {
 	buf.WriteString("// MigratedCommandTarget is satisfied by core.App and *ipc.Router.\n")
 	buf.WriteString("type MigratedCommandTarget interface {\n")
-	buf.WriteString("\tBindStruct(receiver any) error\n")
+	buf.WriteString("\tBind(command string, handler core.InvokeHandler)\n")
 	buf.WriteString("}\n\n")
 
 	buf.WriteString("// MigratedCommandAliases maps original Tauri command names (such as snake_case\n")
-	buf.WriteString("// identifiers) to the lowerCamelCase names registered by BindStruct.\n")
+	buf.WriteString("// identifiers) to the lowerCamelCase names registered by RegisterMigratedCommands.\n")
 	buf.WriteString("func MigratedCommandAliases() map[string]string {\n")
 	if len(aliasedCommands) == 0 {
 		buf.WriteString("\treturn map[string]string{}\n")
@@ -1165,59 +1164,141 @@ func emitStructCommands(buf *bytes.Buffer, plan normalizedCodegenPlan, aliasedCo
 	}
 	buf.WriteString("}\n\n")
 
-	buf.WriteString("// RegisterMigratedCommands binds all exported methods on backend via BindStruct\n")
-	buf.WriteString("// and registers legacy Tauri command aliases (such as snake_case names) when\n")
-	buf.WriteString("// target also exposes Bind(command, handler), so frontend invoke(...) calls\n")
-	buf.WriteString("// continue working with zero frontend edits.\n")
+	buf.WriteString("// RegisterMigratedCommands binds every migrated backend command under its\n")
+	buf.WriteString("// lowerCamelCase name first, then registers legacy Tauri aliases (such as\n")
+	buf.WriteString("// snake_case names) directly via target.Bind without reflection.\n")
 	buf.WriteString("func RegisterMigratedCommands(target MigratedCommandTarget, backend *MigratedBackend) error {\n")
 	buf.WriteString("\tif target == nil {\n")
 	buf.WriteString("\t\treturn fmt.Errorf(\"target must not be nil\")\n")
 	buf.WriteString("\t}\n")
-	buf.WriteString("\tif err := target.BindStruct(backend); err != nil {\n")
-	buf.WriteString("\t\treturn err\n")
+	buf.WriteString("\tif backend == nil {\n")
+	buf.WriteString("\t\treturn fmt.Errorf(\"ERR_INVALID_TARGET: receiver pointer must not be nil\")\n")
 	buf.WriteString("\t}\n")
-	if len(aliasedCommands) > 0 {
-		buf.WriteString("\tbindMethod := reflect.ValueOf(target).MethodByName(\"Bind\")\n")
-		buf.WriteString("\tif !bindMethod.IsValid() || bindMethod.Type().NumIn() != 2 || bindMethod.Type().In(0).Kind() != reflect.String {\n")
-		buf.WriteString("\t\treturn nil\n")
-		buf.WriteString("\t}\n")
-		buf.WriteString("\thandlerType := bindMethod.Type().In(1)\n")
-		buf.WriteString("\tbindAlias := func(cmd string, fn func(context.Context, json.RawMessage) (any, error)) {\n")
-		buf.WriteString("\t\tfnVal := reflect.ValueOf(fn)\n")
-		buf.WriteString("\t\tif !fnVal.Type().ConvertibleTo(handlerType) {\n")
-		buf.WriteString("\t\t\treturn\n")
-		buf.WriteString("\t\t}\n")
-		buf.WriteString("\t\tbindMethod.Call([]reflect.Value{reflect.ValueOf(cmd), fnVal.Convert(handlerType)})\n")
-		buf.WriteString("\t}\n")
-		for _, cmd := range aliasedCommands {
-			if len(cmd.Params) > 0 {
-				argsStruct := plan.argsStructMap[cmd.GoMethodName]
-				fmt.Fprintf(buf, "\tbindAlias(%q, func(ctx context.Context, payload json.RawMessage) (any, error) {\n", cmd.Name)
-				fmt.Fprintf(buf, "\t\tvar args %s\n", argsStruct)
-				buf.WriteString("\t\tif trimmed := bytes.TrimSpace(payload); len(trimmed) > 0 && !bytes.Equal(trimmed, []byte(\"null\")) {\n")
-				buf.WriteString("\t\t\tif err := json.Unmarshal(trimmed, &args); err != nil {\n")
-				buf.WriteString("\t\t\t\treturn nil, err\n")
-				buf.WriteString("\t\t\t}\n")
-				buf.WriteString("\t\t}\n")
-				if cmd.GoReturn != "" {
-					fmt.Fprintf(buf, "\t\treturn backend.%s(ctx, args)\n", cmd.GoMethodName)
-				} else {
-					fmt.Fprintf(buf, "\t\treturn nil, backend.%s(ctx, args)\n", cmd.GoMethodName)
-				}
-				buf.WriteString("\t})\n")
+	// Bind all lowerCamelCase names first, matching the historical BindStruct pass.
+	for _, cmd := range plan.commands {
+		camel := toLowerCamelCase(cmd.GoMethodName)
+		if len(cmd.Params) > 0 {
+			argsStruct := plan.argsStructMap[cmd.GoMethodName]
+			fmt.Fprintf(buf, "\ttarget.Bind(%q, func(ctx context.Context, payload json.RawMessage) (any, error) {\n", camel)
+			fmt.Fprintf(buf, "\t\targs, err := unmarshalMigratedArg[%s](%q, payload)\n", argsStruct, cmd.GoMethodName)
+			buf.WriteString("\t\tif err != nil {\n")
+			buf.WriteString("\t\t\treturn nil, err\n")
+			buf.WriteString("\t\t}\n")
+			if cmd.GoReturn != "" {
+				fmt.Fprintf(buf, "\t\treturn backend.%s(ctx, args)\n", cmd.GoMethodName)
 			} else {
-				fmt.Fprintf(buf, "\tbindAlias(%q, func(ctx context.Context, _ json.RawMessage) (any, error) {\n", cmd.Name)
-				if cmd.GoReturn != "" {
-					fmt.Fprintf(buf, "\t\treturn backend.%s(ctx)\n", cmd.GoMethodName)
-				} else {
-					fmt.Fprintf(buf, "\t\treturn nil, backend.%s(ctx)\n", cmd.GoMethodName)
-				}
-				buf.WriteString("\t})\n")
+				fmt.Fprintf(buf, "\t\treturn nil, backend.%s(ctx, args)\n", cmd.GoMethodName)
 			}
+			buf.WriteString("\t})\n")
+		} else {
+			fmt.Fprintf(buf, "\ttarget.Bind(%q, func(ctx context.Context, payload json.RawMessage) (any, error) {\n", camel)
+			fmt.Fprintf(buf, "\t\tif err := validateMigratedNoArgs(%q, payload); err != nil {\n", cmd.GoMethodName)
+			buf.WriteString("\t\t\treturn nil, err\n")
+			buf.WriteString("\t\t}\n")
+			if cmd.GoReturn != "" {
+				fmt.Fprintf(buf, "\t\treturn backend.%s(ctx)\n", cmd.GoMethodName)
+			} else {
+				fmt.Fprintf(buf, "\t\treturn nil, backend.%s(ctx)\n", cmd.GoMethodName)
+			}
+			buf.WriteString("\t})\n")
+		}
+	}
+	// Bind all legacy aliases second so aliases keep winning over camelCase collisions,
+	// and preserve the historical alias decoder (missing payload and null -> zero value).
+	for _, cmd := range aliasedCommands {
+		if len(cmd.Params) > 0 {
+			argsStruct := plan.argsStructMap[cmd.GoMethodName]
+			fmt.Fprintf(buf, "\ttarget.Bind(%q, func(ctx context.Context, payload json.RawMessage) (any, error) {\n", cmd.Name)
+			fmt.Fprintf(buf, "\t\tvar args %s\n", argsStruct)
+			buf.WriteString("\t\tif trimmed := bytes.TrimSpace(payload); len(trimmed) > 0 && !bytes.Equal(trimmed, []byte(\"null\")) {\n")
+			buf.WriteString("\t\t\tif err := json.Unmarshal(trimmed, &args); err != nil {\n")
+			buf.WriteString("\t\t\t\treturn nil, err\n")
+			buf.WriteString("\t\t\t}\n")
+			buf.WriteString("\t\t}\n")
+			if cmd.GoReturn != "" {
+				fmt.Fprintf(buf, "\t\treturn backend.%s(ctx, args)\n", cmd.GoMethodName)
+			} else {
+				fmt.Fprintf(buf, "\t\treturn nil, backend.%s(ctx, args)\n", cmd.GoMethodName)
+			}
+			buf.WriteString("\t})\n")
+		} else {
+			fmt.Fprintf(buf, "\ttarget.Bind(%q, func(ctx context.Context, _ json.RawMessage) (any, error) {\n", cmd.Name)
+			if cmd.GoReturn != "" {
+				fmt.Fprintf(buf, "\t\treturn backend.%s(ctx)\n", cmd.GoMethodName)
+			} else {
+				fmt.Fprintf(buf, "\t\treturn nil, backend.%s(ctx)\n", cmd.GoMethodName)
+			}
+			buf.WriteString("\t})\n")
 		}
 	}
 	buf.WriteString("\treturn nil\n")
 	buf.WriteString("}\n\n")
+
+	if len(plan.commands) > 0 {
+		buf.WriteString(`func validateMigratedNoArgs(methodName string, payload json.RawMessage) error {
+	raw := bytes.TrimSpace(payload)
+	if len(raw) == 0 || bytes.Equal(raw, []byte("null")) {
+		return nil
+	}
+	if raw[0] == '{' {
+		var obj map[string]json.RawMessage
+		if json.Unmarshal(raw, &obj) == nil && len(obj) == 0 {
+			return nil
+		}
+	}
+	if raw[0] == '[' {
+		var arr []json.RawMessage
+		if json.Unmarshal(raw, &arr) == nil && len(arr) == 0 {
+			return nil
+		}
+	}
+	return fmt.Errorf("ERR_INVALID_ARGS: method %s takes no arguments", methodName)
+}
+
+func unmarshalMigratedArg[Args any](methodName string, payload json.RawMessage) (Args, error) {
+	var zero Args
+	raw := bytes.TrimSpace(payload)
+	if len(raw) == 0 {
+		return zero, fmt.Errorf("ERR_INVALID_ARGS: method %s requires 1 argument", methodName)
+	}
+	var args Args
+	directErr := json.Unmarshal(raw, &args)
+	if directErr == nil {
+		return args, nil
+	}
+	if raw[0] == '[' {
+		var elems []json.RawMessage
+		if err := json.Unmarshal(raw, &elems); err == nil {
+			if len(elems) != 1 {
+				return zero, fmt.Errorf("ERR_INVALID_ARGS: method %s invalid argument: expected 1 element in array, got %d", methodName, len(elems))
+			}
+			var elemVal Args
+			if err := json.Unmarshal(elems[0], &elemVal); err != nil {
+				return zero, fmt.Errorf("ERR_INVALID_ARGS: method %s invalid argument: %w", methodName, err)
+			}
+			return elemVal, nil
+		}
+	}
+	if raw[0] == '{' {
+		var obj map[string]json.RawMessage
+		if err := json.Unmarshal(raw, &obj); err == nil {
+			if len(obj) != 1 {
+				return zero, fmt.Errorf("ERR_INVALID_ARGS: method %s invalid argument: expected single-field JSON object, got %d fields", methodName, len(obj))
+			}
+			for _, fieldRaw := range obj {
+				var fieldVal Args
+				if err := json.Unmarshal(fieldRaw, &fieldVal); err != nil {
+					return zero, fmt.Errorf("ERR_INVALID_ARGS: method %s invalid argument: %w", methodName, err)
+				}
+				return fieldVal, nil
+			}
+		}
+	}
+	return zero, fmt.Errorf("ERR_INVALID_ARGS: method %s invalid argument: %w", methodName, directErr)
+}
+
+`)
+	}
 }
 
 // None is serialized as JSON null by default. Unlike optional command

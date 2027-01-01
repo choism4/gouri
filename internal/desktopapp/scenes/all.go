@@ -616,11 +616,69 @@ func timeout() error {
 // reports serves a page that says, by a request, whether the script of the application ran and which objects of the
 // bridge it sees: a page without IPC has no other way.
 type reports struct {
-	mu  sync.Mutex
-	got map[string]string
+	start    time.Time
+	mu       sync.Mutex
+	got      map[string]string
+	created  map[string]time.Duration
+	asked    map[string]time.Duration
+	reported map[string]time.Duration
+}
+
+func newReports() *reports {
+	return &reports{
+		start:    time.Now(),
+		got:      map[string]string{},
+		created:  map[string]time.Duration{},
+		asked:    map[string]time.Duration{},
+		reported: map[string]time.Duration{},
+	}
+}
+
+func (r *reports) markCreated(label string) {
+	r.mu.Lock()
+	r.created[label] = time.Since(r.start)
+	r.mu.Unlock()
+}
+
+func (r *reports) diag(labels []string, elapsed time.Duration, loopRan bool, lastLoopTick time.Duration) string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	fmtDur := func(m map[string]time.Duration, label string) string {
+		d, ok := m[label]
+		if !ok {
+			return "never"
+		}
+		return fmt.Sprintf("%dms", d.Milliseconds())
+	}
+	var b strings.Builder
+	for _, label := range labels {
+		created := "no"
+		if d, ok := r.created[label]; ok {
+			created = fmt.Sprintf("yes (%dms)", d.Milliseconds())
+		}
+		fmt.Fprintf(&b, "window %q: created=%s page_first_asked=%s reported=%s value=%q\n",
+			label, created, fmtDur(r.asked, label), fmtDur(r.reported, label), r.got[label])
+	}
+	if loopRan {
+		fmt.Fprintf(&b, "event_loop_last_dispatched=%dms (%dms ago)",
+			lastLoopTick.Milliseconds(), (elapsed - lastLoopTick).Milliseconds())
+	} else {
+		b.WriteString("event_loop_last_dispatched=never")
+	}
+	return b.String()
 }
 
 func (r *reports) ServeAsset(p string) ([]byte, string, error) {
+	if rest, ok := strings.CutPrefix(p, "page-"); ok {
+		if label, ok := strings.CutSuffix(rest, ".html"); ok {
+			r.mu.Lock()
+			if _, seen := r.asked[label]; !seen {
+				r.asked[label] = time.Since(r.start)
+			}
+			r.mu.Unlock()
+			p = "index.html"
+		}
+	}
 	if p == "index.html" {
 		return []byte(`<!doctype html><script>
 new Image().src = "report-" + new URLSearchParams(location.search).get("w") + "-" + (typeof window.initRan) + "_" + ["__TAURI_INTERNALS__", "__GOURI_INTERNALS__", "__GOURI__", "isTauri"].map(function (k) { return k in window ? "1" : "0"; }).join("");
@@ -629,6 +687,9 @@ new Image().src = "report-" + new URLSearchParams(location.search).get("w") + "-
 	if rest, ok := strings.CutPrefix(p, "report-"); ok {
 		label, value, _ := strings.Cut(rest, "-")
 		r.mu.Lock()
+		if _, seen := r.reported[label]; !seen {
+			r.reported[label] = time.Since(r.start)
+		}
 		r.got[label] = value
 		r.mu.Unlock()
 		return nil, "image/png", nil
@@ -637,17 +698,48 @@ new Image().src = "report-" + new URLSearchParams(location.search).get("w") + "-
 }
 
 func scripts() error {
-	r := &reports{got: map[string]string{}}
+	r := newReports()
 	want := map[string]string{"with": "boolean_1111", "without": "boolean_0000", "configured": "boolean_0000"}
+	labels := []string{"configured", "with", "without"}
 	return Play(func(app *desktopapp.App) error {
 		// A window that the configuration keeps from the IPC stays so if the call does not repeat it.
 		return app.Configure(core.Config{App: core.AppConfig{Windows: []core.WindowOptions{{Label: "configured", DisableIPC: true}}}})
 	}, func(app *desktopapp.App) error {
-		for label := range want {
+		var loopRan atomic.Bool
+		var lastLoopTick atomic.Int64
+		var inFlight atomic.Bool
+		stop := make(chan struct{})
+		defer close(stop)
+		tickLoop := func() {
+			if !inFlight.CompareAndSwap(false, true) {
+				return
+			}
+			app.DispatchMainAsync(func() {
+				lastLoopTick.Store(int64(time.Since(r.start)))
+				loopRan.Store(true)
+				inFlight.Store(false)
+			})
+		}
+		tickLoop()
+		go func() {
+			t := time.NewTicker(500 * time.Millisecond)
+			defer t.Stop()
+			for {
+				select {
+				case <-stop:
+					return
+				case <-t.C:
+					tickLoop()
+				}
+			}
+		}()
+
+		for _, label := range labels {
 			if _, err := app.CreateWindow(core.WindowOptions{Label: label, Width: 240, Height: 160, Visible: Hidden(),
-				DisableIPC: label == "without", URL: "gouri://localhost/index.html?w=" + label}); err != nil {
+				DisableIPC: label == "without", URL: "gouri://localhost/page-" + label + ".html?w=" + label}); err != nil {
 				return err
 			}
+			r.markCreated(label)
 		}
 		err := Until("a report of every page", func() bool {
 			r.mu.Lock()
@@ -655,11 +747,14 @@ func scripts() error {
 			return len(r.got) == len(want)
 		})
 		r.mu.Lock()
-		defer r.mu.Unlock()
-		for label, w := range want {
-			if r.got[label] != w {
-				err = errors.Join(err, fmt.Errorf("window %q: %q, want %q", label, r.got[label], w))
+		for _, label := range labels {
+			if r.got[label] != want[label] {
+				err = errors.Join(err, fmt.Errorf("window %q: %q, want %q", label, r.got[label], want[label]))
 			}
+		}
+		r.mu.Unlock()
+		if err != nil {
+			err = fmt.Errorf("%w\n%s", err, r.diag(labels, time.Since(r.start), loopRan.Load(), time.Duration(lastLoopTick.Load())))
 		}
 		return err
 	}, desktopapp.WithInitScript(ipc.BridgeScript()), desktopapp.WithInitScript("window.initRan = true"), desktopapp.WithAssetProvider("gouri", r))

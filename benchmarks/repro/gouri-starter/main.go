@@ -57,7 +57,7 @@ func main() {
 	}
 	cfg.Assets = distFS
 
-	protoRouter, err := protocol.NewStaticFromConfig(cfg, nil)
+	protoRouter, err := protocol.NewFromConfig(cfg, false, nil)
 	if err != nil {
 		logger.Error("protocol_router_failed", "error", err.Error())
 		os.Exit(1)
@@ -92,7 +92,7 @@ func main() {
 		}),
 	}
 
-	app, err := gourirt.NewSlimApp(opts...)
+	app, err := gourirt.NewApp(opts...)
 	if err != nil {
 		logger.Error("new_app_failed", "error", err.Error())
 		os.Exit(1)

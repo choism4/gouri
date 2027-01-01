@@ -262,7 +262,7 @@ type AppMenu = core.AppMenu
 // it from WithSetup to mirror app.set_menu after the startup windows exist.
 // Existing window-specific menus are preserved. Use WithAppMenu instead
 // to provide the initial menu to the desktop builder.
-func SetAppMenu(app SlimApp, menu AppMenu) error {
+func SetAppMenu(app core.App, menu AppMenu) error {
 	a, ok := app.(interface {
 		SetNativeAppMenu(AppMenu) error
 	})
