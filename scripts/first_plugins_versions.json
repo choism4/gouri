@@ -1,0 +1,30 @@
+{
+  "create-tauri-app": "4.7.5",
+  "plugins": {
+    "autostart": "2.7.0",
+    "cli": "2.5.0",
+    "clipboard-manager": "2.5.0",
+    "deep-link": "2.6.3",
+    "dialog": "2.9.0",
+    "fs": "2.8.0",
+    "global-shortcut": "2.4.1",
+    "http": "2.10.0",
+    "log": "2.10.2",
+    "notification": "2.8.1",
+    "opener": "2.7.3",
+    "os": "2.4.0",
+    "positioner": "2.4.0",
+    "process": "2.4.0",
+    "shell": "2.6.0",
+    "sql": "2.7.0",
+    "store": "2.5.1",
+    "stronghold": "2.4.0",
+    "updater": "2.14.1",
+    "upload": "2.5.0",
+    "websocket": "2.5.1",
+    "window-state": "2.5.1"
+  },
+  "rustOnly": {
+    "single-instance": "2.5.5"
+  }
+}

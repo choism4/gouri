@@ -1,0 +1,5 @@
+{
+  "stronghold.loadInsertGetSave": {
+    "reason": "tauri-plugin-stronghold has no Gouri counterpart yet; gouri migrate warns explicitly."
+  }
+}
