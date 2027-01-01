@@ -519,21 +519,18 @@ pub fn run() {
 		}
 	}
 
-	// 2. Verify fallback enum comments & warnings against real serde_json output.
-	// Verified with `serde_json::to_string`:
-	//   DownloadEvent::Started = {"event":"started","data":{"url":"...","downloadId":0,"contentLength":0}}
-	//   ErrorKind::Io          = {"io":"..."}
-	//   InternallyTaggedNewtype::Wrap = {"kind":"wrap","itemId":0,"label":"..."}
+	// 2. Verify Serialize-only tagged enums are now real Go types (not `= any`),
+	// while custom impl Serialize and unknown internally tagged newtypes stay `= any`
+	// with comments and without guessed Example JSON.
+	for _, typed := range []string{"DownloadEvent", "ErrorKind", "InternallyTaggedNewtype"} {
+		if strings.Contains(backend, "type "+typed+" = any") {
+			t.Errorf("enum %s should be a typed Go enum, not any", typed)
+		}
+	}
 	for _, want := range []string{
-		`// serde(tag = "event", content = "data", rename_all = "camelCase", rename_all_fields = "camelCase")`,
-		"//\tStarted { url: String, download_id: usize, content_length: usize }",
-		`// Example JSON: {"event": "started", "data": {"url": "...", "downloadId": 0, "contentLength": 0}}`,
 		`// Custom impl serde::Serialize for StrError:`,
 		`// Custom impl serde::Serialize for TaggedError:`,
 		"//\tIo(std::io::Error)",
-		`// serde(rename_all = "camelCase")`,
-		`// Example JSON: {"io": "..."}`,
-		`// Example JSON: {"kind": "wrap", "itemId": 0, "label": "..."}`,
 		`// Stream raw bytes as a JSON array with ch.Send(tauricmd.Bytes(chunk)).`,
 	} {
 		if !strings.Contains(backend, want) {

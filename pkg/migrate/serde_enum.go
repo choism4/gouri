@@ -19,9 +19,12 @@ func parseSerdeVariants(e *RustEnum, decl string, attrs []rustAttr) []RustVarian
 		return nil
 	}
 	derives := extractDerives(attrs)
-	if !slices.ContainsFunc(derives, func(s string) bool { return lastRustName(s) == "Deserialize" }) {
+	hasDeserialize := slices.ContainsFunc(derives, func(s string) bool { return lastRustName(s) == "Deserialize" })
+	hasSerialize := slices.ContainsFunc(derives, func(s string) bool { return lastRustName(s) == "Serialize" })
+	if !hasDeserialize && !hasSerialize {
 		return nil
 	}
+	serializeOnly := hasSerialize && !hasDeserialize
 	var rule serdeRename
 	for _, a := range attrs {
 		attr := strings.TrimSpace(a.content)
@@ -136,6 +139,16 @@ func parseSerdeVariants(e *RustEnum, decl string, attrs []rustAttr) []RustVarian
 				fields[0].GoName = "Value"
 			}
 			v.Payload = &RustStruct{Shape: shape, Fields: fields, SourceFile: e.SourceFile, Line: e.Line, SerdeName: e.RustName + "::" + v.RustName, DenyUnknownFields: layout.DenyUnknownFields}
+			if serializeOnly {
+				if layout.Tag != "" && layout.Content == "" && shape == "tuple" {
+					return nil
+				}
+				for _, f := range fields {
+					if f.Flatten || f.customOutput {
+						return nil
+					}
+				}
+			}
 			hasPayload = true
 		}
 		v.JSONName, v.InputName = rename.names(v.RustName, rule, serdeVariantName)
@@ -149,6 +162,12 @@ func parseSerdeVariants(e *RustEnum, decl string, attrs []rustAttr) []RustVarian
 	if len(variants) > 0 && (layout.Tag != "" || hasPayload || variants[len(variants)-1].Untagged) {
 		layout.Variants = variants
 		e.Tagged = &layout
+		e.serializeOnly = serializeOnly
+		return nil
+	}
+	if len(variants) > 0 && serializeOnly {
+		e.serializeOnly = true
+		e.serializeVariants = variants
 		return nil
 	}
 	return variants
@@ -235,6 +254,9 @@ func emitVariantNames(b *bytes.Buffer, variants []RustVariant) {
 
 func emitUnitEnum(b *bytes.Buffer, e RustEnum) {
 	fmt.Fprintf(b, "type %s string\n\n", e.Name)
+	if e.serializeOnly || len(e.Variants) == 0 {
+		return
+	}
 	emitValueVisitor(b, e.Name)
 	b.WriteString("name,err:=tauricmd.UnitVariantValue(data,\n")
 	emitVariantNames(b, e.Variants)

@@ -889,6 +889,10 @@ func parseRustEnum(relFile string, enumLine int, src string, pos int, attrs []ru
 	e.Variants = parseSerdeVariants(&e, decl, attrs)
 	if len(e.Variants) == 0 && e.Tagged == nil {
 		e.rawMeta = parseFallbackEnumMeta(decl, attrs)
+	} else if e.serializeOnly {
+		// Preserve raw metadata so later safety checks (e.g. custom impl Serialize
+		// or unknown internally tagged newtype targets) can fall back with comments.
+		e.rawMeta = parseFallbackEnumMeta(decl, attrs)
 	}
 	return moduleEnum{RustEnum: e, parameters: params, generics: names}, endIdx, addedLines, true
 }
@@ -1411,6 +1415,10 @@ func finishRustScan(raw rawRustScan, forBackend bool) RustScanResult {
 		}
 		if raw.customSerialize[e.RustName] {
 			e.customSerialize = true
+			if e.serializeOnly {
+				e.Variants = nil
+				e.Tagged = nil
+			}
 		}
 		sortedEnums = append(sortedEnums, e.RustEnum)
 	}

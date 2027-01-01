@@ -93,13 +93,15 @@ type RustEnum struct {
 	// Tagged describes payload variants and non-default tag layouts.
 	Tagged *RustTaggedEnum `json:"tagged,omitempty"`
 	// Variants is set only for supported externally tagged unit enums.
-	Variants        []RustVariant `json:"variants,omitempty"`
-	rawMeta         *rustEnumMeta
-	customSerialize bool
-	Name            string `json:"name"`
-	RustName        string `json:"rustName"`
-	SourceFile      string `json:"sourceFile"`
-	Line            int    `json:"line"`
+	Variants          []RustVariant `json:"variants,omitempty"`
+	rawMeta           *rustEnumMeta
+	customSerialize   bool
+	serializeOnly     bool
+	serializeVariants []RustVariant
+	Name              string `json:"name"`
+	RustName          string `json:"rustName"`
+	SourceFile        string `json:"sourceFile"`
+	Line              int    `json:"line"`
 }
 
 // rustEnumMeta records variant shapes and serde attributes for fallback `any`
