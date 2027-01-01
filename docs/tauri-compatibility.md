@@ -1417,37 +1417,41 @@ For a port chosen at runtime, conditional startup, or an `on_request` hook,
 follow the migration warning and port the registration in `main.go`.
 Keep the original host, request callback and window URL.
 
-| Plugin | gouri status | Notes |
-|---|---|---|
-| `plugin-opener` | Implemented | `openUrl`/`openPath`/`revealItemInDir` with scheme validation |
-| `plugin-fs` | Partial | Scoped fs, recursive/debounced/immediate watch, `create`/`truncate`/`size`/`readTextFileLines`; no security-scoped bookmarks of macOS |
-| `plugin-dialog` | Partial | Built-in dialog plugin; audit message/ask/confirm/open/save option parity per OS |
-| `plugin-clipboard-manager` | Partial | Text, HTML and secrets (NSPasteboard / Win32 / Wayland+X11 tools). Images need the translated plugin, `tauriplugin.ClipboardManager()`, which also needs no tools on Linux |
-| `plugin-shell` | Partial | `open` plus `execute`/`spawn`/`kill`/`stdin_write` in the compat layer; permission scopes are enforced through the capability ACL, parity depth not yet fully audited |
-| `plugin-notification` | Partial | macOS native, Windows toast, Linux freedesktop; audit scheduling/channels/actions depth |
-| `plugin-global-shortcut` | Partial | Built-in. On Linux the keys come from the X server; a Wayland desktop needs a hook of `global_shortcut.SetLinuxHook` |
-| `plugin-autostart` | Partial | `tauriplugin.Autostart()` makes the same entry as Tauri, with the name of the application, so it finds the one of an earlier version made with Tauri. `pkg/plugin/autostart` names its entry after the identifier |
-| `plugin-window-state` | Partial | Migration keeps literal state flags, filenames, denylists and initial restore exclusions. For `map_label` it accepts a literal, the same label or a simple `if`/`else`. For `with_filter` and mapping conditions, use comparisons with fixed strings and `starts_with`, `ends_with` or `contains`. The filter tests the mapped label. Port other rules with `MapLabel` and `FilterWindows` before reopening an existing profile. |
-| `plugin-deep-link` | Partial | `tauriplugin.DeepLink()` makes the same entries in the registry and in `~/.local/share/applications` as Tauri. On Windows and Linux a URL starts a second process; add `tauriplugin.ForwardDeepLinks()` to `SingleInstance` to pass it to the first, as the feature `deep-link` of the crate does. macOS takes the schemes from the bundle |
-| `plugin-single-instance` | Partial | Simple launch callbacks keep the running app, window actions and payload. Check unsupported callback logic and version-specific forwarding behavior above. |
-| `plugin-updater` | Implemented | Minisign (Ed25519) signed updates via Tauri-format endpoints/`latest.json`; signatures are **mandatory** unless explicitly opted out via an unsafe API; keys interchangeable with `tauri signer`; updater artifacts verified in CI against tauri-plugin-updater's own code |
-| `plugin-store` | Partial | Built-in store; audit atomicity/options parity |
-| `plugin-sql` | Partial | `tauriplugin.SQL()` uses SQLite. `SQLDrivers` selects SQLite, MySQL and PostgreSQL in any combination. Uses SQLx 0.8.6 migration history and the original npm package. System SQLite versions can differ. Use `SQLLibrary` for the application’s own library and `OpenSQL` to access a pool from Go. Desktop coverage is described below. |
-| `plugin-http` | Implemented | `tauriplugin.HTTP()` for the original npm package: streams, redirects, proxies, `data:` addresses, and cookies in the same file as Tauri, so an application that was made with Tauri keeps them. Options include `dangerous-settings`, `unsafe-headers`, `cookies`, `gzip`, `brotli`, `deflate` and `zstd`. `pkg/plugin/http` has its own client |
-| `plugin-websocket` | Implemented | `connect`, `send`, `disconnect` and listeners over an RFC 6455 client in Go; `tauriplugin.WebSocket()` for the original npm package, or `pkg/plugin/websocket` with `WithWindowEval`, where a capability can limit the URLs |
-| `plugin-upload` | Implemented | Upload and download with progress. As in Tauri, `tauriplugin.Upload()` has no scope: a page with the permission can send and write every file that the application can |
-| `plugin-persisted-scope` | Implemented | `tauriplugin.PersistedScope()`, with `tauriplugin.PersistedAssetScope()` for the feature `protocol-asset`; the state was compared with the plugin in 22,000 random runs. It has no page side |
-| `plugin-localhost` | Implemented | `tauriplugin.Localhost(port)` serves the embedded assets. Starting with plugin 2.3.2, responses default to `Cache-Control: no-cache`. The application's `LocalhostOnRequest` hook can override it. There is no guest API. |
-| `plugin-log` | Partial | Built-in log plugin; audit targets/levels parity |
-| `plugin-os` | Partial | Built-in; audit field coverage |
-| `plugin-process` | Partial | Versioned exit status, argument forwarding and restart. Check the Linux restart caveat above |
-| `plugin-cli` | Implemented | `tauriplugin.CLI()` for the original npm package: `getMatches`, help and the texts of errors as with clap, compared in 180,000 random command lines. Go code uses `tauriplugin.CommandLine`. `pkg/plugin/cli` with `cli.FromAppConfig` is another parser, for `@gouri-apps/tauri-compat` |
-| `plugin-notification` (mobile channels etc.) | Not yet | Mobile-only surfaces wait for mobile targets |
-| `plugin-geolocation` | Desktop | As in Tauri, returns zero coordinates, reports `prompt` for both permissions and ends a watch without delivering positions. It never reads a device. |
-| `plugin-haptics` | Desktop | As in Tauri, validates the duration and feedback variants and resolves without producing vibration. |
-| `plugin-biometric` | Desktop | With plugin 2.5.0, `checkStatus` and `authenticate` use LocalAuthentication on macOS and report unavailable on Linux and Windows. Earlier releases publish only their JS on desktop. `biometricCipher` has no desktop command. |
-| Other official plugins (e.g. `plugin-barcode-scanner`, `plugin-nfc`, `plugin-stronghold`) | Not yet | Mostly mobile-oriented; no gouri equivalent today |
-| Community plugins (Rust crates) | Partial | Keep existing frontend calls and register Go implementations with [NewPluginBuilder](../pkg/runtime/plugin.go). The original Rust code requires a port. |
+Desktop only (macOS, Windows, Linux). Not every official plugin is supported; `plugin-stronghold` is not supported.
+
+| Plugin | gouri status | Checked against Tauri by | Notes |
+|---|---|---|---|
+| `plugin-opener` | Implemented | Parity `shellOpenerScenario` | `openUrl`/`openPath`/`revealItemInDir` with scheme validation |
+| `plugin-fs` | Partial | `scripts/first_plugins.sh` | Scoped fs, recursive/debounced/immediate watch, `create`/`truncate`/`size`/`readTextFileLines`; no security-scoped bookmarks of macOS |
+| `plugin-dialog` | Partial | Parity `dialogScenario` | Built-in dialog plugin; audit message/ask/confirm/open/save option parity per OS |
+| `plugin-clipboard-manager` | Partial | `scripts/first_plugins.sh` | Text, HTML and secrets (NSPasteboard / Win32 / Wayland+X11 tools). Images need the translated plugin, `tauriplugin.ClipboardManager()`, which also needs no tools on Linux |
+| `plugin-shell` | Partial | `scripts/first_plugins.sh`, Parity `shellOpenerScenario` | `open` plus `execute`/`spawn`/`kill`/`stdin_write` in the compat layer; permission scopes are enforced through the capability ACL, parity depth not yet fully audited |
+| `plugin-notification` | Partial | `scripts/first_plugins.sh`, Parity `notificationScenario` | macOS native, Windows toast, Linux freedesktop; audit scheduling/channels/actions depth |
+| `plugin-global-shortcut` | Partial | `scripts/first_plugins.sh` | Built-in. On Linux the keys come from the X server; a Wayland desktop needs a hook of `global_shortcut.SetLinuxHook` |
+| `plugin-autostart` | Partial | `scripts/first_plugins.sh` | `tauriplugin.Autostart()` makes the same entry as Tauri, with the name of the application, so it finds the one of an earlier version made with Tauri. `pkg/plugin/autostart` names its entry after the identifier |
+| `plugin-window-state` | Partial | `scripts/first_plugins.sh`, Parity `windowStateScenario` | Migration keeps literal state flags, filenames, denylists and initial restore exclusions. For `map_label` it accepts a literal, the same label or a simple `if`/`else`. For `with_filter` and mapping conditions, use comparisons with fixed strings and `starts_with`, `ends_with` or `contains`. The filter tests the mapped label. Port other rules with `MapLabel` and `FilterWindows` before reopening an existing profile. |
+| `plugin-deep-link` | Partial | `scripts/first_plugins.sh` | `tauriplugin.DeepLink()` makes the same entries in the registry and in `~/.local/share/applications` as Tauri. On Windows and Linux a URL starts a second process; add `tauriplugin.ForwardDeepLinks()` to `SingleInstance` to pass it to the first, as the feature `deep-link` of the crate does. macOS takes the schemes from the bundle |
+| `plugin-single-instance` | Partial | Parity `singleInstanceScenario` | Simple launch callbacks keep the running app, window actions and payload. Check unsupported callback logic and version-specific forwarding behavior above. |
+| `plugin-updater` | Implemented | `scripts/first_plugins.sh`, `scripts/updater_interop.sh`, Parity `updaterScenario` | Minisign (Ed25519) signed updates via Tauri-format endpoints/`latest.json`; signatures are **mandatory** unless explicitly opted out via an unsafe API; keys interchangeable with `tauri signer`; updater artifacts verified in CI against tauri-plugin-updater's own code |
+| `plugin-store` | Partial | `scripts/first_plugins.sh` | Built-in store; audit atomicity/options parity |
+| `plugin-sql` | Partial | `scripts/first_plugins.sh` | `tauriplugin.SQL()` uses SQLite. `SQLDrivers` selects SQLite, MySQL and PostgreSQL in any combination. Uses SQLx 0.8.6 migration history and the original npm package. System SQLite versions can differ. Use `SQLLibrary` for the application’s own library and `OpenSQL` to access a pool from Go. Desktop coverage is described below. |
+| `plugin-http` | Implemented | `scripts/first_plugins.sh` | `tauriplugin.HTTP()` for the original npm package: streams, redirects, proxies, `data:` addresses, and cookies in the same file as Tauri, so an application that was made with Tauri keeps them. Options include `dangerous-settings`, `unsafe-headers`, `cookies`, `gzip`, `brotli`, `deflate` and `zstd`. `pkg/plugin/http` has its own client |
+| `plugin-websocket` | Implemented | `scripts/first_plugins.sh` | `connect`, `send`, `disconnect` and listeners over an RFC 6455 client in Go; `tauriplugin.WebSocket()` for the original npm package, or `pkg/plugin/websocket` with `WithWindowEval`, where a capability can limit the URLs |
+| `plugin-upload` | Implemented | `scripts/first_plugins.sh` | Upload and download with progress. As in Tauri, `tauriplugin.Upload()` has no scope: a page with the permission can send and write every file that the application can |
+| `plugin-positioner` | Implemented | `scripts/first_plugins.sh` | `moveWindow` and `moveWindowConstrained` |
+| `plugin-persisted-scope` | Implemented |  | `tauriplugin.PersistedScope()`, with `tauriplugin.PersistedAssetScope()` for the feature `protocol-asset`; the state was compared with the plugin in 22,000 random runs. It has no page side |
+| `plugin-localhost` | Implemented |  | `tauriplugin.Localhost(port)` serves the embedded assets. Starting with plugin 2.3.2, responses default to `Cache-Control: no-cache`. The application's `LocalhostOnRequest` hook can override it. There is no guest API. |
+| `plugin-log` | Partial | `scripts/first_plugins.sh` | Built-in log plugin; audit targets/levels parity |
+| `plugin-os` | Partial | `scripts/first_plugins.sh` | Built-in; audit field coverage |
+| `plugin-process` | Partial | Parity `processExitScenario`, `processRelaunchScenario` | Versioned exit status, argument forwarding and restart. Check the Linux restart caveat above |
+| `plugin-cli` | Implemented | `scripts/first_plugins.sh` | `tauriplugin.CLI()` for the original npm package: `getMatches`, help and the texts of errors as with clap, compared in 180,000 random command lines. Go code uses `tauriplugin.CommandLine`. `pkg/plugin/cli` with `cli.FromAppConfig` is another parser, for `@gouri-apps/tauri-compat` |
+| `plugin-stronghold` | Not supported |  | Not supported. `gouri migrate` warns. On the GitHub Windows runner, the real Tauri build with `tauri-plugin-stronghold` `2.4.0` crashed with `0xC0000005` ([run 53098024443](https://github.com/choism4/gouri/actions/runs/53098024443/job/164424341287)). |
+| `plugin-notification` (mobile channels etc.) | Not yet |  | Mobile-only surfaces wait for mobile targets |
+| `plugin-geolocation` | Desktop |  | As in Tauri, returns zero coordinates, reports `prompt` for both permissions and ends a watch without delivering positions. It never reads a device. |
+| `plugin-haptics` | Desktop |  | As in Tauri, validates the duration and feedback variants and resolves without producing vibration. |
+| `plugin-biometric` | Desktop |  | With plugin 2.5.0, `checkStatus` and `authenticate` use LocalAuthentication on macOS and report unavailable on Linux and Windows. Earlier releases publish only their JS on desktop. `biometricCipher` has no desktop command. |
+| Other official plugins (e.g. `plugin-barcode-scanner`, `plugin-nfc`) | Not yet |  | Mostly mobile-oriented; no gouri equivalent today |
+| Community plugins (Rust crates) | Partial |  | Keep existing frontend calls and register Go implementations with [NewPluginBuilder](../pkg/runtime/plugin.go). The original Rust code requires a port. |
 
 For macOS authentication, a fresh context is created for each request.
 Device credentials are allowed only when requested. A preflight failure

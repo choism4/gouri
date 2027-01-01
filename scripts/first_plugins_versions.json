@@ -1,0 +1,30 @@
+{
+  "create-tauri-app": "4.7.5",
+  "plugins": {
+    "autostart": { "npm": "2.7.0", "crate": "2.7.0" },
+    "cli": { "npm": "2.5.0", "crate": "2.5.0" },
+    "clipboard-manager": { "npm": "2.5.0", "crate": "2.5.0" },
+    "deep-link": { "npm": "2.6.3", "crate": "2.6.3" },
+    "dialog": { "npm": "2.9.0", "crate": "2.9.0" },
+    "fs": { "npm": "2.8.0", "crate": "2.8.0" },
+    "global-shortcut": { "npm": "2.4.1", "crate": "2.4.1" },
+    "http": { "npm": "2.10.0", "crate": "2.10.0" },
+    "log": { "npm": "2.10.2", "crate": "2.10.2" },
+    "notification": { "npm": "2.8.1", "crate": "2.8.1" },
+    "opener": { "npm": "2.7.3", "crate": "2.7.3" },
+    "os": { "npm": "2.4.0", "crate": "2.4.0" },
+    "positioner": { "npm": "2.4.0", "crate": "2.4.0" },
+    "process": { "npm": "2.4.0", "crate": "2.4.0" },
+    "shell": { "npm": "2.6.0", "crate": "2.6.0" },
+    "sql": { "npm": "2.7.0", "crate": "2.7.0" },
+    "store": { "npm": "2.5.1", "crate": "2.5.1" },
+    "stronghold": { "npm": "2.4.0", "crate": "2.4.0" },
+    "updater": { "npm": "2.14.1", "crate": "2.14.1" },
+    "upload": { "npm": "2.5.0", "crate": "2.5.0" },
+    "websocket": { "npm": "2.5.1", "crate": "2.5.1" },
+    "window-state": { "npm": "2.5.1", "crate": "2.5.1" }
+  },
+  "rustOnly": {
+    "single-instance": "2.5.5"
+  }
+}
