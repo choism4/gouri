@@ -1,0 +1,371 @@
+{
+  "generated_utc": "2026-12-31T18:51:44Z",
+  "meta": {
+    "kind": "meta",
+    "timestamp_utc": "2026-12-31T18:24:53Z",
+    "git_sha": "e3c57f1",
+    "git_describe": "e3c57f1",
+    "host": {
+      "os": "Darwin",
+      "arch": "arm64",
+      "cpu_cores": 3,
+      "runner_os": "macOS",
+      "runner_arch": "ARM64",
+      "runner_environment": "github-hosted",
+      "github_run_id": "53011479245",
+      "os_version": "15.8.3",
+      "os_build": "24H241",
+      "cpu": "Apple M1 (Virtual)",
+      "memory_bytes": 7516192768
+    },
+    "toolchain": {
+      "go_version": "go version go1.26.12 darwin/arm64",
+      "go_profile": "dev",
+      "go_flags": "CGO_ENABLED=0 -trimpath",
+      "cargo_version": "cargo 1.101.0 (6b5fa4792 2026-12-16)",
+      "rustc_version": "rustc 1.101.0 (4fe83d837 2026-12-22)",
+      "cargo_profile": "debug"
+    },
+    "apps": {
+      "gouri_pkg": "./benchmarks/repro/gouri-starter",
+      "tauri_manifest": "benchmarks/repro/tauri-starter/Cargo.toml"
+    },
+    "sccache": {
+      "installed": false,
+      "version": null,
+      "measured": false
+    },
+    "cargo_home_isolated": true,
+    "gomaxprocs_effective": null,
+    "cgo_enabled_effective": "0",
+    "cargo_config": {
+      "rustc_wrapper_configured": false,
+      "rustc_wrapper_is_sccache": false,
+      "rustc_wrapper_env_set": false,
+      "rustc_workspace_wrapper_env_set": false,
+      "cargo_build_jobs": null,
+      "cargo_build_jobs_env": null,
+      "cargo_incremental_env": null,
+      "cargo_target_dir_config_set": false,
+      "cargo_target_dir_env_set": false,
+      "cargo_config_files_in_cargo_home": [],
+      "cargo_config_files_in_repo": []
+    }
+  },
+  "module_caches": {
+    "kind": "module_caches",
+    "time_utc": "2026-12-31T18:25:00Z",
+    "counted_in_disk_totals": false,
+    "gomodcache_du_bytes": 178925568,
+    "cargo_registry_du_bytes": 708960256,
+    "cargo_git_du_bytes": 0,
+    "cargo_modcache_total_du_bytes": 708960256
+  },
+  "part1_side_summaries": {},
+  "part1_disk_table": [],
+  "part2_time_summary": {
+    "a": {
+      "setup": "gouri_shared_gocache",
+      "rounds": 3,
+      "worktrees": 10,
+      "first_s_values": [
+        6.011,
+        5.967,
+        6.908
+      ],
+      "first_s_median": 6.011,
+      "median_s_values": [
+        6.375,
+        6.828,
+        7.856
+      ],
+      "median_s_median": 6.828,
+      "last_s_values": [
+        6.722,
+        7.364,
+        8.384
+      ],
+      "last_s_median": 7.364,
+      "lock_wait_worktrees_per_round": [
+        0,
+        0,
+        0
+      ],
+      "lock_wait_type_counts_total": {},
+      "lock_wait_sample": null,
+      "unique_output_paths_after_all": [
+        10,
+        10,
+        10
+      ],
+      "own_marker_at_finish_per_round": [
+        10,
+        10,
+        10
+      ],
+      "other_marker_at_finish_per_round": [
+        0,
+        0,
+        0
+      ],
+      "own_marker_after_all_per_round": [
+        10,
+        10,
+        10
+      ],
+      "other_marker_after_all_per_round": [
+        0,
+        0,
+        0
+      ],
+      "missing_own_marker_after_all_per_round": [
+        0,
+        0,
+        0
+      ],
+      "failures_per_round": [
+        0,
+        0,
+        0
+      ],
+      "load_avg_before_per_round": [
+        [
+          23.47,
+          19.78,
+          18.56
+        ],
+        [
+          24.55,
+          20.07,
+          18.67
+        ],
+        [
+          24.06,
+          20.1,
+          18.69
+        ]
+      ],
+      "load_avg_after_per_round": [
+        [
+          24.55,
+          20.07,
+          18.67
+        ],
+        [
+          24.06,
+          20.1,
+          18.69
+        ],
+        [
+          24.06,
+          20.24,
+          18.76
+        ]
+      ]
+    },
+    "b": {
+      "setup": "tauri_per_worktree_target",
+      "rounds": 3,
+      "worktrees": 10,
+      "first_s_values": [
+        133.312,
+        94.611,
+        69.899
+      ],
+      "first_s_median": 94.611,
+      "median_s_values": [
+        133.587,
+        95.285,
+        74.287
+      ],
+      "median_s_median": 95.285,
+      "last_s_values": [
+        133.697,
+        96.141,
+        74.821
+      ],
+      "last_s_median": 96.141,
+      "lock_wait_worktrees_per_round": [
+        10,
+        10,
+        10
+      ],
+      "lock_wait_type_counts_total": {
+        "package cache": 30
+      },
+      "lock_wait_sample": "Blocking waiting for file lock on package cache",
+      "unique_output_paths_after_all": [
+        10,
+        10,
+        10
+      ],
+      "own_marker_at_finish_per_round": [
+        10,
+        10,
+        10
+      ],
+      "other_marker_at_finish_per_round": [
+        0,
+        0,
+        0
+      ],
+      "own_marker_after_all_per_round": [
+        10,
+        10,
+        10
+      ],
+      "other_marker_after_all_per_round": [
+        0,
+        0,
+        0
+      ],
+      "missing_own_marker_after_all_per_round": [
+        0,
+        0,
+        0
+      ],
+      "failures_per_round": [
+        0,
+        0,
+        0
+      ],
+      "load_avg_before_per_round": [
+        [
+          28.26,
+          24.27,
+          22.47
+        ],
+        [
+          52.47,
+          36.5,
+          27.71
+        ],
+        [
+          47.51,
+          39.72,
+          29.94
+        ]
+      ],
+      "load_avg_after_per_round": [
+        [
+          52.47,
+          36.5,
+          27.71
+        ],
+        [
+          50.08,
+          40.08,
+          30.01
+        ],
+        [
+          35.57,
+          37.73,
+          30.01
+        ]
+      ]
+    },
+    "c": {
+      "setup": "tauri_shared_target",
+      "rounds": 3,
+      "worktrees": 10,
+      "first_s_values": [
+        9.24,
+        6.668,
+        9.701
+      ],
+      "first_s_median": 9.24,
+      "median_s_values": [
+        32.938,
+        32.292,
+        43.865
+      ],
+      "median_s_median": 32.938,
+      "last_s_values": [
+        59.53,
+        58.492,
+        69.935
+      ],
+      "last_s_median": 59.53,
+      "lock_wait_worktrees_per_round": [
+        10,
+        10,
+        10
+      ],
+      "lock_wait_type_counts_total": {
+        "build directory": 27,
+        "package cache": 30
+      },
+      "lock_wait_sample": "Blocking waiting for file lock on package cache",
+      "unique_output_paths_after_all": [
+        1,
+        1,
+        1
+      ],
+      "own_marker_at_finish_per_round": [
+        10,
+        10,
+        10
+      ],
+      "other_marker_at_finish_per_round": [
+        0,
+        0,
+        0
+      ],
+      "own_marker_after_all_per_round": [
+        1,
+        1,
+        1
+      ],
+      "other_marker_after_all_per_round": [
+        9,
+        9,
+        9
+      ],
+      "missing_own_marker_after_all_per_round": [
+        9,
+        9,
+        9
+      ],
+      "failures_per_round": [
+        0,
+        0,
+        0
+      ],
+      "load_avg_before_per_round": [
+        [
+          20.58,
+          21.29,
+          19.49
+        ],
+        [
+          16.07,
+          20.01,
+          19.15
+        ],
+        [
+          16.1,
+          19.41,
+          18.98
+        ]
+      ],
+      "load_avg_after_per_round": [
+        [
+          16.07,
+          20.01,
+          19.15
+        ],
+        [
+          16.1,
+          19.41,
+          18.98
+        ],
+        [
+          20.46,
+          20.11,
+          19.28
+        ]
+      ]
+    }
+  },
+  "part2_stopped": {}
+}

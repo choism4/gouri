@@ -1,0 +1,167 @@
+{
+  "meta": {
+    "kind": "meta",
+    "time_utc": "2026-12-31T20:33:08Z",
+    "app": "neohtop",
+    "app_commit": "8385885",
+    "host": {
+      "os": "Darwin",
+      "os_version": "15.8.3",
+      "os_build": "24H241",
+      "arch": "arm64",
+      "cpu": "Apple M1 (Virtual)",
+      "cpu_cores": 3,
+      "memory_bytes": 7516192768,
+      "github_run_id": "53011479245"
+    },
+    "toolchain": {
+      "go_version": "go version go1.26.12 darwin/arm64",
+      "cargo_version": "cargo 1.101.0 (6b5fa4792 2026-12-16)",
+      "rustc_version": "rustc 1.101.0 (4fe83d837 2026-12-22)"
+    },
+    "cargo_home_isolated": true,
+    "cargo_term_color": "never",
+    "cgo_enabled": "0"
+  },
+  "single": {
+    "gouri": {
+      "clean_debug_s": [
+        28.658,
+        24.348,
+        24.262
+      ],
+      "clean_debug_median_s": 24.348,
+      "incremental_s": [
+        3.469,
+        1.583,
+        1.793
+      ],
+      "incremental_median_s": 1.793,
+      "clean_release_s": [
+        30.424,
+        22.949,
+        24.792
+      ],
+      "clean_release_median_s": 24.792,
+      "debug_binary_bytes": 26476194,
+      "release_binary_bytes": 18907170,
+      "gocache_debug_bytes": 328888320
+    },
+    "tauri": {
+      "clean_debug_s": [
+        168.227,
+        152.883,
+        117.564
+      ],
+      "clean_debug_median_s": 152.883,
+      "incremental_s": [
+        14.7,
+        12.484,
+        13.589
+      ],
+      "incremental_median_s": 13.589,
+      "clean_release_s": [
+        356.137,
+        255.71,
+        242.17
+      ],
+      "clean_release_median_s": 255.71,
+      "debug_binary_bytes": 85273832,
+      "release_binary_bytes": 5965856,
+      "target_debug_du_bytes": 2271498240,
+      "target_debug_and_release_du_bytes": 3432423424
+    }
+  },
+  "disk_summaries": {
+    "a": {
+      "kind": "showcase_disk_summary",
+      "time_utc": "2026-12-31T20:59:43Z",
+      "app": "neohtop",
+      "side": "a",
+      "setup": "gouri_shared_gocache",
+      "target_n": 20,
+      "largest_n_built": 20,
+      "stopped_reason": null,
+      "completed_all": true
+    },
+    "c": {
+      "kind": "showcase_disk_summary",
+      "time_utc": "2026-12-31T21:46:57Z",
+      "app": "neohtop",
+      "side": "c",
+      "setup": "tauri_shared_target",
+      "target_n": 20,
+      "largest_n_built": 20,
+      "stopped_reason": null,
+      "completed_all": true
+    },
+    "b": {
+      "kind": "showcase_disk_summary",
+      "time_utc": "2026-12-31T23:57:22Z",
+      "app": "neohtop",
+      "side": "b",
+      "setup": "tauri_per_worktree_target",
+      "target_n": 20,
+      "largest_n_built": 20,
+      "stopped_reason": null,
+      "completed_all": true
+    }
+  },
+  "disk_table": [
+    {
+      "n": 1,
+      "a_cache_bytes": 308969472,
+      "a_cache_plus_release_bins_bytes": 327880704,
+      "a_cache_plus_all_bins_bytes": 354357248,
+      "b_per_wt_bytes": 3424317440,
+      "c_shared_bytes": 3419340800,
+      "ratio_b_over_a_cache": 11.08,
+      "ratio_b_over_a_all_bins": 9.66,
+      "ratio_c_over_a_cache": 11.07
+    },
+    {
+      "n": 5,
+      "a_cache_bytes": 335527936,
+      "a_cache_plus_release_bins_bytes": 430084096,
+      "a_cache_plus_all_bins_bytes": 562466816,
+      "b_per_wt_bytes": 17134858240,
+      "c_shared_bytes": 3431874560,
+      "ratio_b_over_a_cache": 51.07,
+      "ratio_b_over_a_all_bins": 30.46,
+      "ratio_c_over_a_cache": 10.23
+    },
+    {
+      "n": 10,
+      "a_cache_bytes": 368742400,
+      "a_cache_plus_release_bins_bytes": 557854720,
+      "a_cache_plus_all_bins_bytes": 822620160,
+      "b_per_wt_bytes": 34239754240,
+      "c_shared_bytes": 3431874560,
+      "ratio_b_over_a_cache": 92.86,
+      "ratio_b_over_a_all_bins": 41.62,
+      "ratio_c_over_a_cache": 9.31
+    },
+    {
+      "n": 15,
+      "a_cache_bytes": 401940480,
+      "a_cache_plus_release_bins_bytes": 685608960,
+      "a_cache_plus_all_bins_bytes": 1082757120,
+      "b_per_wt_bytes": 51360690176,
+      "c_shared_bytes": 3431874560,
+      "ratio_b_over_a_cache": 127.78,
+      "ratio_b_over_a_all_bins": 47.44,
+      "ratio_c_over_a_cache": 8.54
+    },
+    {
+      "n": 20,
+      "a_cache_bytes": 435138560,
+      "a_cache_plus_release_bins_bytes": 813363200,
+      "a_cache_plus_all_bins_bytes": 1342894080,
+      "b_per_wt_bytes": 68471693312,
+      "c_shared_bytes": 3431874560,
+      "ratio_b_over_a_cache": 157.36,
+      "ratio_b_over_a_all_bins": 50.99,
+      "ratio_c_over_a_cache": 7.89
+    }
+  ]
+}

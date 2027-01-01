@@ -1,0 +1,336 @@
+name: Benchmark dev profile and showcase apps
+
+on:
+  workflow_dispatch:
+    inputs:
+      n:
+        description: 'Part 1 dev disk worktree count'
+        type: string
+        default: '40'
+      part2_n:
+        description: 'Part 2 dev large-N concurrent worktree count'
+        type: string
+        default: '20'
+      rounds:
+        description: 'Part 2 concurrent rounds per setup'
+        type: string
+        default: '3'
+      showcase_n:
+        description: 'Showcase worktree count'
+        type: string
+        default: '20'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bench-dev-showcases-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  dev-single-and-time-5-10:
+    runs-on: macos-15
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+          cache: false
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Free unused simulators and older Xcode versions on runner
+        run: |
+          df -h
+          if [ "${RUNNER_ENVIRONMENT:-}" = "github-hosted" ]; then
+            xcrun simctl runtime delete all || true
+            ACTIVE_DEV="$(xcode-select -p)"
+            for xapp in /Applications/Xcode*.app; do
+              [ -d "$xapp" ] || continue
+              case "$ACTIVE_DEV" in
+                "$xapp"*) echo "Keeping active $xapp" ;;
+                *) echo "Removing unused $xapp"; sudo rm -rf "$xapp" || true ;;
+              esac
+            done
+          fi
+          df -h
+      - name: Print host, toolchains, and Cargo/Go environment
+        run: |
+          sw_vers; uname -a
+          echo "cores=$(sysctl -n hw.ncpu) mem_bytes=$(sysctl -n hw.memsize)"
+          go version; cargo --version; rustc --version; git --version
+          env | grep -E '^(RUSTC|CARGO|GO)' | sort || true
+      - name: Run dev-profile starter pair (5 alternating) and Part 2 (N=5, N=10)
+        run: |
+          OUT="$RUNNER_TEMP/bench-out"
+          WORK="$RUNNER_TEMP/swarm-work"
+          CLEAN_CARGO="$RUNNER_TEMP/cargo-home-clean"
+          mkdir -p "$OUT" "$WORK" "$CLEAN_CARGO"
+          for sub in registry git; do
+            if [ -e "$HOME/.cargo/$sub" ]; then ln -s "$HOME/.cargo/$sub" "$CLEAN_CARGO/$sub"; fi
+          done
+          unset RUSTC_WRAPPER RUSTC_WORKSPACE_WRAPPER CARGO_BUILD_RUSTC_WRAPPER CARGO_BUILD_JOBS CARGO_TARGET_DIR CARGO_INCREMENTAL GOMAXPROCS
+          export CARGO_TERM_COLOR=never
+
+          python3 benchmarks/repro/compare-pair.py \
+            --name starter-dev-ci \
+            --work-dir "$RUNNER_TEMP/pair-work" \
+            --out-json "$OUT/starter_pair_dev_5.json" \
+            --runs 5 \
+            --min-free-gib 5 \
+            --gouri-dir . \
+            --gouri-pkg ./examples/smoke-app \
+            --gouri-edit examples/smoke-app/main.go \
+            --gouri-profile dev \
+            --tauri-dir benchmarks/repro/tauri-starter \
+            --tauri-edit src/main.rs \
+            --tauri-bin tauri-starter \
+            --tauri-profile debug \
+            --cargo-home "$CLEAN_CARGO"
+
+          ROUNDS="${{ inputs.rounds || '3' }}"
+          python3 benchmarks/repro/swarm-bench.py 5 \
+            --part time \
+            --sides a,c,b \
+            --part2-n 5 \
+            --part2-rounds "$ROUNDS" \
+            --cargo-profile debug \
+            --gouri-profile dev \
+            --min-free-gib 5 \
+            --nice-part1 0 \
+            --nice-part2 0 \
+            --work-dir "$WORK/n5" \
+            --jsonl "$OUT/swarm_dev_time_n5.jsonl" \
+            --summary-json "$OUT/swarm_dev_time_n5_summary.json"
+
+          python3 benchmarks/repro/swarm-bench.py 10 \
+            --part time \
+            --sides a,c,b \
+            --part2-n 10 \
+            --part2-rounds "$ROUNDS" \
+            --cargo-profile debug \
+            --gouri-profile dev \
+            --min-free-gib 5 \
+            --nice-part1 0 \
+            --nice-part2 0 \
+            --work-dir "$WORK/n10" \
+            --jsonl "$OUT/swarm_dev_time_n10.jsonl" \
+            --summary-json "$OUT/swarm_dev_time_n10_summary.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bench-dev-single-time-5-10
+          path: ${{ runner.temp }}/bench-out
+
+  dev-time-20:
+    runs-on: macos-15
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+          cache: false
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Free unused simulators and older Xcode versions on runner
+        run: |
+          df -h
+          if [ "${RUNNER_ENVIRONMENT:-}" = "github-hosted" ]; then
+            xcrun simctl runtime delete all || true
+            ACTIVE_DEV="$(xcode-select -p)"
+            for xapp in /Applications/Xcode*.app; do
+              [ -d "$xapp" ] || continue
+              case "$ACTIVE_DEV" in
+                "$xapp"*) echo "Keeping active $xapp" ;;
+                *) echo "Removing unused $xapp"; sudo rm -rf "$xapp" || true ;;
+              esac
+            done
+          fi
+          df -h
+      - name: Print host, toolchains, and Cargo/Go environment
+        run: |
+          sw_vers; uname -a
+          echo "cores=$(sysctl -n hw.ncpu) mem_bytes=$(sysctl -n hw.memsize)"
+          go version; cargo --version; rustc --version; git --version
+          env | grep -E '^(RUSTC|CARGO|GO)' | sort || true
+      - name: Run dev-profile Part 2 (N=part2_n, a/c/b)
+        run: |
+          OUT="$RUNNER_TEMP/bench-out"
+          WORK="$RUNNER_TEMP/swarm-work"
+          mkdir -p "$OUT" "$WORK"
+          unset RUSTC_WRAPPER RUSTC_WORKSPACE_WRAPPER CARGO_BUILD_RUSTC_WRAPPER CARGO_BUILD_JOBS CARGO_TARGET_DIR CARGO_INCREMENTAL GOMAXPROCS
+          export CARGO_TERM_COLOR=never
+          PART2_N="${{ inputs.part2_n || '20' }}"
+          ROUNDS="${{ inputs.rounds || '3' }}"
+          python3 benchmarks/repro/swarm-bench.py "$PART2_N" \
+            --part time \
+            --sides a,c,b \
+            --part2-n "$PART2_N" \
+            --part2-rounds "$ROUNDS" \
+            --cargo-profile debug \
+            --gouri-profile dev \
+            --min-free-gib 5 \
+            --nice-part1 0 \
+            --nice-part2 0 \
+            --work-dir "$WORK/n20" \
+            --jsonl "$OUT/swarm_dev_time_n20.jsonl" \
+            --summary-json "$OUT/swarm_dev_time_n20_summary.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bench-dev-time-20
+          path: ${{ runner.temp }}/bench-out
+
+  dev-disk-40:
+    runs-on: macos-15
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+          cache: false
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Free unused simulators and older Xcode versions on runner
+        run: |
+          df -h
+          if [ "${RUNNER_ENVIRONMENT:-}" = "github-hosted" ]; then
+            xcrun simctl runtime delete all || true
+            ACTIVE_DEV="$(xcode-select -p)"
+            for xapp in /Applications/Xcode*.app; do
+              [ -d "$xapp" ] || continue
+              case "$ACTIVE_DEV" in
+                "$xapp"*) echo "Keeping active $xapp" ;;
+                *) echo "Removing unused $xapp"; sudo rm -rf "$xapp" || true ;;
+              esac
+            done
+          fi
+          df -h
+      - name: Print host, toolchains, and Cargo/Go environment
+        run: |
+          sw_vers; uname -a
+          echo "cores=$(sysctl -n hw.ncpu) mem_bytes=$(sysctl -n hw.memsize)"
+          go version; cargo --version; rustc --version; git --version
+          env | grep -E '^(RUSTC|CARGO|GO)' | sort || true
+      - name: Run dev-profile Part 1 disk (N=n, a/c/b)
+        run: |
+          OUT="$RUNNER_TEMP/bench-out"
+          WORK="$RUNNER_TEMP/swarm-work"
+          mkdir -p "$OUT" "$WORK"
+          unset RUSTC_WRAPPER RUSTC_WORKSPACE_WRAPPER CARGO_BUILD_RUSTC_WRAPPER CARGO_BUILD_JOBS CARGO_TARGET_DIR CARGO_INCREMENTAL GOMAXPROCS
+          export CARGO_TERM_COLOR=never
+          PART1_N="${{ inputs.n || '40' }}"
+          python3 benchmarks/repro/swarm-bench.py "$PART1_N" \
+            --part disk \
+            --sides a,c,b \
+            --part1-n "$PART1_N" \
+            --cargo-profile debug \
+            --gouri-profile dev \
+            --min-free-gib 5 \
+            --nice-part1 0 \
+            --nice-part2 0 \
+            --work-dir "$WORK/n40" \
+            --jsonl "$OUT/swarm_dev_disk_n40.jsonl" \
+            --summary-json "$OUT/swarm_dev_disk_n40_summary.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bench-dev-disk-40
+          path: ${{ runner.temp }}/bench-out
+
+  showcase-neohtop:
+    needs: [dev-single-and-time-5-10, dev-time-20, dev-disk-40]
+    runs-on: macos-15
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+          cache: false
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Free unused simulators and older Xcode versions on runner
+        run: |
+          df -h
+          if [ "${RUNNER_ENVIRONMENT:-}" = "github-hosted" ]; then
+            xcrun simctl runtime delete all || true
+            ACTIVE_DEV="$(xcode-select -p)"
+            for xapp in /Applications/Xcode*.app; do
+              [ -d "$xapp" ] || continue
+              case "$ACTIVE_DEV" in
+                "$xapp"*) echo "Keeping active $xapp" ;;
+                *) echo "Removing unused $xapp"; sudo rm -rf "$xapp" || true ;;
+              esac
+            done
+          fi
+          df -h
+      - name: Clone NeoHtop (pinned commit) and run 20-worktree + single-build bench
+        run: |
+          REPO="$RUNNER_TEMP/neohtop-gouri"
+          OUT="$RUNNER_TEMP/bench-out"
+          WORK="$RUNNER_TEMP/showcase-work"
+          mkdir -p "$OUT" "$WORK"
+          git clone https://github.com/choism4/neohtop-gouri.git "$REPO"
+          git -C "$REPO" checkout 83858851e
+          python3 benchmarks/repro/showcase-swarm-bench.py \
+            --app neohtop \
+            --repo-dir "$REPO" \
+            --work-dir "$WORK" \
+            --out-dir "$OUT" \
+            --worktrees "${{ inputs.showcase_n || '20' }}" \
+            --runs 3 \
+            --min-free-gib 5
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bench-showcase-neohtop
+          path: ${{ runner.temp }}/bench-out
+
+  showcase-open-pencil:
+    needs: [dev-single-and-time-5-10, dev-time-20, dev-disk-40]
+    runs-on: macos-15
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+          cache: false
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Free unused simulators and older Xcode versions on runner
+        run: |
+          df -h
+          if [ "${RUNNER_ENVIRONMENT:-}" = "github-hosted" ]; then
+            xcrun simctl runtime delete all || true
+            ACTIVE_DEV="$(xcode-select -p)"
+            for xapp in /Applications/Xcode*.app; do
+              [ -d "$xapp" ] || continue
+              case "$ACTIVE_DEV" in
+                "$xapp"*) echo "Keeping active $xapp" ;;
+                *) echo "Removing unused $xapp"; sudo rm -rf "$xapp" || true ;;
+              esac
+            done
+          fi
+          df -h
+      - name: Clone OpenPencil (pinned commit) and run 20-worktree + single-build bench
+        run: |
+          REPO="$RUNNER_TEMP/open-pencil-gouri"
+          OUT="$RUNNER_TEMP/bench-out"
+          WORK="$RUNNER_TEMP/showcase-work"
+          mkdir -p "$OUT" "$WORK"
+          git clone https://github.com/choism4/open-pencil-gouri.git "$REPO"
+          git -C "$REPO" checkout daa099745
+          # Check active toolchain installed by rust-toolchain.toml
+          (cd "$REPO" && rustc --version && cargo --version)
+          python3 benchmarks/repro/showcase-swarm-bench.py \
+            --app open-pencil \
+            --repo-dir "$REPO" \
+            --work-dir "$WORK" \
+            --out-dir "$OUT" \
+            --worktrees "${{ inputs.showcase_n || '20' }}" \
+            --runs 3 \
+            --min-free-gib 5
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bench-showcase-open-pencil
+          path: ${{ runner.temp }}/bench-out

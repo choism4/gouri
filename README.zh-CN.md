@@ -20,7 +20,7 @@ Gouri 在 `CGO_ENABLED=0` 下直接从 Go 调用三大操作系统的原生 WebV
 
 ![Gouri Hero Demo](docs/assets/demo.gif)
 
-1. **共享一份 `GOCACHE`，零 Rust / C 工具链。** Gouri 以 `CGO_ENABLED=0` 绑定 macOS `AppKit`/`WKWebView`（`purego`）、Windows `Win32`/`WebView2`（纯 Go `syscall` COM vtable）和 Linux `GTK3`/`WebKitGTK`（`purego`），构建期无需安装 Xcode、MSVC、MinGW 或 gcc。在任何人都可以自行验证的两个公开示例应用（`v0.13.0`，`2026-12-31`）中，20 个并行 worktree 在 OpenPencil 上共享一份 `609.4 MiB` 的 `GOCACHE`（对比 `134.5 GiB`，`226×`），在 NeoHtop 上共享一份 `584.5 MiB` 的 `GOCACHE`（对比 `77.6 GiB`，`136×`）；Tauri 一侧为此前单份实测 `target/` 乘以 20 的计算值。在可复现的入门对比中，20 个 worktree 共享一份 `290.95 MiB` 的 `GOCACHE`（对比 `16.26 GiB`，`57×`，`0.813 GiB × 20` 计算值）；在更早、更大的私有 756 命令应用中，则共享一份 `185 MB` 的 `GOCACHE`（对比 `74 GB`，`400×`，`~3.7 GB × 20` 计算值）。
+1. **共享一份 `GOCACHE`，零 Rust / C 工具链。** Gouri 以 `CGO_ENABLED=0` 绑定 macOS `AppKit`/`WKWebView`（`purego`）、Windows `Win32`/`WebView2`（纯 Go `syscall` COM vtable）和 Linux `GTK3`/`WebKitGTK`（`purego`），构建期无需安装 Xcode、MSVC、MinGW 或 gcc。在任何人都可以自行验证的两个公开示例应用（`v0.13.0`，GitHub Actions `macos-15` CI 实测，干净 `CARGO_HOME`，无 wrapper/jobs 限制）中，OpenPencil 14 个 worktree 共享一份 `402.2 MiB` 的 `GOCACHE`（含全部二进制 `1,019.4 MiB`，对比 `89.66 GiB`，`228.2×` / `90.1×`，run `53041032571`），NeoHtop 20 个 worktree 共享一份 `415.0 MiB` 的 `GOCACHE`（含全部二进制 `1,280.7 MiB`，对比 `63.77 GiB`，`157.4×` / `51.0×`，run `53011479245`）。在可复现的入门对比中，20 个 worktree 共享一份 `290.95 MiB` 的 `GOCACHE`（对比 `16.26 GiB`，`57×`，`0.813 GiB × 20` 计算值）；在更早、更大的私有 756 命令应用中，则共享一份 `185 MB` 的 `GOCACHE`（对比 `74 GB`，`400×`，`~3.7 GB × 20` 计算值）。
 2. **1 秒内完成真实 WebView 端到端验证。** `gouri dev --smoke-test` 会编译应用、启动原生 WebView（`WKWebView`、`WebView2` 或 `WebKitGTK`）、依次验证 JSON IPC、`gouri://` 二进制传输与 HTTP 206 Range 请求以及插件调用，输出结构化 JSON（`"smoke.pass"`）并以退出码 `0` 结束（旧 `v0.1.0-bootstrap`，`2026-12-06`：macOS **0.631 s**，待 CI 重测；Windows **0.80 s**）。
 3. **通过 `gouri://` 进行原始二进制流式传输。** `pkg/ipc.BinaryRegistry` 借助原生自定义协议处理器（`WKURLSchemeHandler`、`WebView2` `WebResourceRequested`、`WebKitGTK` URI scheme）将 `[]byte` 负载直接送入前端 `ArrayBuffer`，支持 RFC 7233 HTTP 206 Range 分段读取，完全绕过 JSON 序列化与 base64 编码开销。macOS 上 1 MiB WebView 拉取触及 `performance.now()` **1.00 ms** 计时下限；进程内 `pkg/protocol` 路由处理 4 MiB 中位数耗时 **6.917 µs**。
 4. **迁移 Tauri 应用**。`gouri migrate` 读取现有配置、权限和 Rust 命令签名，生成 `gouri.conf.json`、Go 绑定和 `package main` 后端。保留原有前端，将命令实现移植到 Go。
@@ -33,7 +33,7 @@ Gouri 在 `CGO_ENABLED=0` 下直接从 Go 调用三大操作系统的原生 WebV
 
 ## 公开可复现的真实迁移案例（可克隆验证）
 
-> **公开 MIT 示范项目版本：** [`choism4/open-pencil-gouri`](https://github.com/choism4/open-pencil-gouri)（`10.4k★`）与 [`choism4/neohtop-gouri`](https://github.com/choism4/neohtop-gouri)（`9.6k★`）现已使用 Gouri **`v0.13.0`**，并于 **`2026-12-31`** 重新测量（Apple M4 Pro，12 核，3 次中位数，后台负载见下）。[`choism4/cc-switch-gouri`](https://github.com/choism4/cc-switch-gouri)（`160k★`）与 [`choism4/apiark-gouri`](https://github.com/choism4/apiark-gouri)（`1.3k★`）保留 **`v0.4.0`** 数据（仓库使用 `v0.5.0`）。下表中 Rust 列均沿用此前的无节流测量值，20 个 worktree 的 Rust 数值为单份实测 `target/` 乘以 20 的计算值。各表数据对应各自应用，不与 756 命令应用或彼此混同。
+> **公开 MIT 示范项目版本：** [`choism4/open-pencil-gouri`](https://github.com/choism4/open-pencil-gouri)（`10.4k★`）与 [`choism4/neohtop-gouri`](https://github.com/choism4/neohtop-gouri)（`9.6k★`）现已使用 Gouri **`v0.13.0`**，并在 GitHub Actions **`macos-15`**（Apple M1 VM，3 核，7 GiB RAM，干净 `CARGO_HOME`，无 wrapper/jobs 限制；OpenPencil：`14` 个 worktree 实测，run `53041032571`；NeoHtop：`20` 个 worktree 实测，run `53011479245`）重新测量。[`choism4/cc-switch-gouri`](https://github.com/choism4/cc-switch-gouri)（`160k★`）与 [`choism4/apiark-gouri`](https://github.com/choism4/apiark-gouri)（`1.3k★`）保留 Apple M4 Pro（12 核）的 **`v0.4.0`** 数据（仓库使用 `v0.5.0`，这两个应用的 20 个 worktree Rust 数值为单份实测 `target/` 乘以 20 的计算值）。各表数据对应各自应用，不与 756 命令应用或彼此混同。
 
 ### CC Switch（`farion1231/cc-switch`，160k★ MIT — Claude Code / Codex / OpenCode 桌面应用）
 
@@ -52,22 +52,24 @@ Gouri 在 `CGO_ENABLED=0` 下直接从 Go 调用三大操作系统的原生 WebV
 | 合并 Release 产物（`49 MB` vs `17 MB` Go + `27 MB` `cdylib`） | `49 MB` | **`44 MB`** | 合计 `-5 MB` |
 | 命令与 UI 兼容度 | `373` 命令 | **`373/373` 已移植 · `src/` `0` 改动** | 零 UI 重写 |
 
+*注：上述 Rust 时间来自一台可能启用了 Cargo 双任务限制的电脑，尚未确认。*
+
 ### OpenPencil（`open-pencil/open-pencil`，10.4k★ MIT 开源 Figma 替代品）
 
 我们将 [`open-pencil/open-pencil`](https://github.com/open-pencil/open-pencil)（57 个 macOS Tauri 命令，Vue + CanvasKit WebGL/WASM 设计编辑器）100% 迁移为纯 Go（`CGO_ENABLED=0`），发布在 [`choism4/open-pencil-gouri`](https://github.com/choism4/open-pencil-gouri)（现使用 `v0.13.0`），实现 **`src/` 0 行改动**、**57/57 命令完整移植**（涵盖 `pkg/plugin/menu` 原生菜单、`pkg/plugin/updater` Minisign 更新器、522 款 macOS 系统字体枚举、`.fig` zstd 压缩与二进制 IPC 通道）：
 
 ![OpenPencil running live on macOS WKWebView with Pure Go Gouri](docs/assets/open-pencil-gouri-live.png)
 
-| 指标（Apple M4 Pro，Gouri `v0.13.0`，`2026-12-31`） | Rust Tauri v2（此前运行） | Gouri (`CGO_ENABLED=0`) | 对比 |
+| 指标（`macos-15` CI，Gouri `v0.13.0`，run `53041032571`） | Rust Tauri v2 | Gouri (`CGO_ENABLED=0`) | 对比 |
 | --- | ---: | ---: | --- |
-| 全新 Release 构建（strip 后） | `236.87 s` | **`9.67 s`** | **快 `24.5×`** |
-| 全新 Debug 构建 | `56.66 s` | **`10.46 s`** | **快 `5.4×`** |
-| 修改 1 行代码的增量重建（3 次中位数） | `3.32 s` | **`1.20 s`** | **快 `2.8×`** |
-| 20 个 worktree 缓存，debug + release（`20 × target/` 计算值 vs 共享 `GOCACHE`） | `134.5 GiB` | **`609.4 MiB`** | **节省 `226×` 磁盘** |
-| Strip 后 Release 二进制体积 | `12.65 MiB` | `18.06 MiB` | **大 `1.43×`** |
+| 全新 Release 构建（strip 后） | `525.77 s` | **`34.12 s`** | **快 `15.4×`** |
+| 全新 Debug 构建 | `232.23 s` | **`34.98 s`** | **快 `6.6×`** |
+| 修改 1 行代码的增量重建（3 次中位数） | `7.71 s` | **`2.62 s`** | **快 `2.9×`** |
+| 14 个 worktree 缓存，debug + release（实测） | `89.66 GiB` | **`402.2 MiB`**（含全部二进制 `1,019.4 MiB`） | **节省 `228.2×` / `90.1×`** |
+| Strip 后 Release 二进制体积 | `12.66 MiB` | `18.12 MiB` | **大 `1.43×`** |
 | 命令与 UI 兼容度 | `57` 命令 | **`57/57` 已移植 · `src/` `0` 改动** | 零 UI 重写 |
 
-*`v0.13.0` 构建耗时在后台负载下测得（`5.75 / 8.60 / 7.74` → `11.33 / 9.66 / 8.23`）。在 `v0.6.0` 窗口运行时重写之后，strip 后的 Release 二进制已大于 Rust（`12.65 MiB`）。*
+*在 GitHub Actions `macos-15`（[run `53041032571`](https://github.com/choism4/gouri/actions/runs/53041032571)，Apple M1 VM，3 核，7 GiB RAM，干净 `CARGO_HOME`，`rustc 1.98.1`，`go1.26.12`，无 wrapper/jobs 限制）实测。`b` 在 350 分钟超时前完成 `14` 个 worktree（剩余 `113.57 GiB`）；`a`（`446.1 MiB` / 含全部二进制 `1,327.8 MiB`）与共享 `CARGO_TARGET_DIR`（`9.68 GiB`）完成 `20` 个。*
 
 ### NeoHtop（`Abdenasser/neohtop`，9.6k★ MIT Tauri v2 系统监控应用）
 
@@ -75,16 +77,16 @@ Gouri 在 `CGO_ENABLED=0` 下直接从 Go 调用三大操作系统的原生 WebV
 
 ![NeoHtop running live on macOS WKWebView with Pure Go Gouri](docs/assets/neohtop-gouri-live.png)
 
-| 指标（Apple M4 Pro，Gouri `v0.13.0`，`2026-12-31`） | Rust Tauri v2（此前运行） | Gouri (`CGO_ENABLED=0`) | 对比 |
+| 指标（`macos-15` CI，Gouri `v0.13.0`，run `53011479245`） | Rust Tauri v2 | Gouri (`CGO_ENABLED=0`) | 对比 |
 | --- | ---: | ---: | --- |
-| 全新 Release 构建（strip 后） | `99.47 s` | **`10.39 s`** | **快 `9.6×`** |
-| 全新 Debug 构建 | `37.36 s` | **`10.51 s`** | **快 `3.6×`** |
-| 修改 1 行代码的增量重建（3 次中位数） | `5.54 s` | **`0.90 s`** | **快 `6.1×`** |
-| 20 个 worktree 缓存，debug + release（`20 × target/` 计算值 vs 共享 `GOCACHE`） | `77.6 GiB` | **`584.5 MiB`** | **节省 `136×` 磁盘** |
-| Strip 后 Release 二进制体积（含内嵌前端） | `5.75 MiB` | `17.98 MiB` | **大 `3.13×`** |
+| 全新 Release 构建（strip 后） | `255.71 s` | **`24.79 s`** | **快 `10.3×`** |
+| 全新 Debug 构建 | `152.88 s` | **`24.35 s`** | **快 `6.3×`** |
+| 修改 1 行代码的增量重建（3 次中位数） | `13.59 s` | **`1.79 s`** | **快 `7.6×`** |
+| 20 个 worktree 缓存，debug + release（实测） | `63.77 GiB` | **`415.0 MiB`**（含全部二进制 `1,280.7 MiB`） | **节省 `157.4×` / `51.0×`** |
+| Strip 后 Release 二进制体积（含内嵌前端） | `5.69 MiB` | `18.03 MiB` | **大 `3.17×`** |
 | 命令与 UI 兼容度 | `18` 命令 | **`18/18` 已移植 · `src/` `0` 改动** | 零 UI 重写 |
 
-*`v0.13.0` 构建耗时在后台负载下测得（`10.50 / 9.52 / 8.19` → `13.47 / 10.64 / 8.73`）。在 `v0.6.0` 窗口运行时重写之后，strip 后的 Release 二进制已大于 Rust（`5.75 MiB`，`lto=fat`）。*
+*在 GitHub Actions `macos-15`（[run `53011479245`](https://github.com/choism4/gouri/actions/runs/53011479245)，Apple M1 VM，3 核，7 GiB RAM，干净 `CARGO_HOME`，`rustc 1.101.0`，`go1.26.12`，无 wrapper/jobs 限制）实测；`a`、`b` 与共享 `CARGO_TARGET_DIR`（`3.20 GiB`，`7.9×` `a1` / `2.6×` `a2`）均完成 `20` 个 worktree。*
 
 ### ApiArk（`berbicanes/apiark`，1.3k★ MIT Tauri v2 API 客户端）
 
@@ -100,7 +102,9 @@ Gouri 在 `CGO_ENABLED=0` 下直接从 Go 调用三大操作系统的原生 WebV
 | 20 个 worktree 缓存（`20 × target/` vs 共享 `GOCACHE`） | `96–148 GiB` | **`218 MiB`** | **节省 `451–695×` 磁盘** |
 | 命令与 UI 兼容度 | `117` 命令 | **`117/117` 已移植 · `apps/desktop/src/` `0` 改动** | 零 UI 重写 |
 
-> **示范项目版本：** OpenPencil（`10.4k★`）与 NeoHtop（`9.6k★`）使用 Gouri `v0.13.0`（`2026-12-31` 测量）。CC Switch（`160k★`）与 ApiArk（`1.3k★`）保留 `v0.4.0` 数据（仓库使用 `v0.5.0`）。上述数据均基于 Apple M4 Pro 实测。
+*注：上述 Rust 时间来自一台可能启用了 Cargo 双任务限制的电脑，尚未确认。*
+
+> **示范项目版本：** OpenPencil（`10.4k★`）与 NeoHtop（`9.6k★`）使用 Gouri `v0.13.0`（GitHub Actions `macos-15`，Apple M1 VM，3 核，7 GiB RAM 实测）。CC Switch（`160k★`）与 ApiArk（`1.3k★`）保留 Apple M4 Pro（12 核）的 `v0.4.0` 数据（仓库使用 `v0.5.0`）。
 
 ---
 

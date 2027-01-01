@@ -1595,14 +1595,14 @@
       <div class="container">
         <div class="section-head">
           <h2>Public verifiable migrations (clone &amp; verify)</h2>
-          <p>4 real open-source MIT Tauri v2 apps &mdash; over 181k combined GitHub stars &mdash; migrated with <strong>0 lines changed in <code>src/</code></strong> and measured on Apple M4 Pro (12-core). <strong>OpenPencil</strong> and <strong>NeoHtop</strong> now use Gouri <code>v0.13.0</code> (re-measured <code>2026-12-31</code>, 3-trial median under background load); <strong>CC Switch</strong> and <strong>ApiArk</strong> keep their <code>v0.4.0</code> figures (repositories use <code>v0.5.0</code>). Rust columns are from earlier unthrottled runs, and 20-worktree Rust figures are one measured <code>target/</code> times 20 (calculated). <strong>Architecture note upfront:</strong> CC Switch uses Gouri's Rung 2 hybrid mode (Pure Go <code>CGO_ENABLED=0</code> shell + zero-Tauri C-ABI <code>cdylib</code> loaded via <code>purego.Dlopen</code>; one-time <code>cdylib</code> build <code>81.0 s</code>), while OpenPencil, NeoHtop, and ApiArk are <strong>100% Pure Go</strong> end-to-end.</p>
+          <p>4 real open-source MIT Tauri v2 apps &mdash; over 181k combined GitHub stars &mdash; migrated with <strong>0 lines changed in <code>src/</code></strong>. <strong>OpenPencil</strong> and <strong>NeoHtop</strong> now use Gouri <code>v0.13.0</code> (measured on GitHub Actions <code>macos-15</code>, Apple M1 VM, 3 cores, 7 GiB RAM, clean <code>CARGO_HOME</code>, no wrapper/jobs limit: OpenPencil <code>14</code> real worktrees, run <code>53041032571</code>; NeoHtop <code>20</code> real worktrees, run <code>53011479245</code>); <strong>CC Switch</strong> and <strong>ApiArk</strong> keep their <code>v0.4.0</code> figures from Apple M4 Pro (12-core; repositories use <code>v0.5.0</code>, and their 20-worktree Rust figures are one measured <code>target/</code> times 20, calculated). <strong>Architecture note upfront:</strong> CC Switch uses Gouri's Rung 2 hybrid mode (Pure Go <code>CGO_ENABLED=0</code> shell + zero-Tauri C-ABI <code>cdylib</code> loaded via <code>purego.Dlopen</code>; one-time <code>cdylib</code> build <code>81.0 s</code>), while OpenPencil, NeoHtop, and ApiArk are <strong>100% Pure Go</strong> end-to-end.</p>
         </div>
 
-        <div class="compare-card" aria-label="4-app Apple M4 Pro benchmark comparison">
+        <div class="compare-card" aria-label="4-app benchmark comparison">
           <div class="compare-head">
             <div>
-              <h3 class="compare-title">Apple M4 Pro Side-by-Side Comparison</h3>
-              <p class="compare-sub">Rust Tauri v2 baseline (terracotta, prior run) vs Gouri Pure Go (blue): OpenPencil &amp; NeoHtop on <code>v0.13.0</code> (<code>2026-12-31</code>); CC Switch &amp; ApiArk on <code>v0.4.0</code></p>
+              <h3 class="compare-title">Showcase Side-by-Side Comparison</h3>
+              <p class="compare-sub">Rust Tauri v2 (terracotta) vs Gouri Pure Go (blue): OpenPencil &amp; NeoHtop on <code>v0.13.0</code> (<code>macos-15</code> CI); CC Switch &amp; ApiArk on <code>v0.4.0</code> (Apple M4 Pro, 12-core)</p>
             </div>
             <div class="compare-tabs" role="tablist" aria-label="Benchmark metric selector">
               <button type="button" class="compare-tab" role="tab" aria-selected="true" data-metric="cache">20-Worktree Cache</button>
@@ -1634,18 +1634,18 @@
             <div class="compare-row" data-app="open-pencil">
               <div class="compare-row-top">
                 <div class="compare-app">OpenPencil <span>10.4k&#9733; &middot; 57/57 cmds &middot; v0.13.0</span></div>
-                <div class="compare-delta" data-field="delta">226&times; smaller</div>
+                <div class="compare-delta" data-field="delta">228.2&times; smaller (90.1&times; w/ bins)</div>
               </div>
               <div class="bar-pair">
                 <div class="bar-line">
                   <span class="bar-lbl">Tauri</span>
                   <div class="bar-track"><div class="bar-fill rust" style="width: 100%;"></div></div>
-                  <span class="bar-val" data-field="rust">134.5 GiB</span>
+                  <span class="bar-val" data-field="rust">89.66 GiB (14 wt)</span>
                 </div>
                 <div class="bar-line">
                   <span class="bar-lbl">Gouri</span>
                   <div class="bar-track"><div class="bar-fill gouri" data-field="bar" style="width: 2%;"></div></div>
-                  <span class="bar-val gouri-val" data-field="gouri">609.4 MiB</span>
+                  <span class="bar-val gouri-val" data-field="gouri">402.2 MiB (14 wt)</span>
                 </div>
               </div>
             </div>
@@ -1653,18 +1653,18 @@
             <div class="compare-row" data-app="neohtop">
               <div class="compare-row-top">
                 <div class="compare-app">NeoHtop <span>9.6k&#9733; &middot; 18/18 cmds &middot; v0.13.0</span></div>
-                <div class="compare-delta" data-field="delta">136&times; smaller</div>
+                <div class="compare-delta" data-field="delta">157.4&times; smaller (51.0&times; w/ bins)</div>
               </div>
               <div class="bar-pair">
                 <div class="bar-line">
                   <span class="bar-lbl">Tauri</span>
                   <div class="bar-track"><div class="bar-fill rust" style="width: 100%;"></div></div>
-                  <span class="bar-val" data-field="rust">77.6 GiB</span>
+                  <span class="bar-val" data-field="rust">63.77 GiB</span>
                 </div>
                 <div class="bar-line">
                   <span class="bar-lbl">Gouri</span>
                   <div class="bar-track"><div class="bar-fill gouri" data-field="bar" style="width: 2%;"></div></div>
-                  <span class="bar-val gouri-val" data-field="gouri">584.5 MiB</span>
+                  <span class="bar-val gouri-val" data-field="gouri">415.0 MiB</span>
                 </div>
               </div>
             </div>
@@ -1755,23 +1755,23 @@
               <div class="bench-rows">
                 <div class="bench-cell">
                   <div class="lbl">Clean release (stripped)</div>
-                  <div class="num">9.67 s (24.5&times; faster)</div>
-                  <div class="cmp">vs 236.87 s Rust (bg load)</div>
+                  <div class="num">34.12 s (15.4&times; faster)</div>
+                  <div class="cmp">vs 525.77 s Rust (macos-15 CI)</div>
                 </div>
                 <div class="bench-cell">
-                  <div class="lbl">20-wt cache (dbg+rel)</div>
-                  <div class="num">609.4 MiB (226&times; smaller)</div>
-                  <div class="cmp">vs 134.5 GiB (20&times; target/ calc)</div>
+                  <div class="lbl">14-wt cache (dbg+rel)</div>
+                  <div class="num">402.2 MiB (228.2&times; / 90.1&times; w/ bins)</div>
+                  <div class="cmp">vs 89.66 GiB (14 real worktrees, 1,019.4 MiB w/ bins, macos-15 CI 53041032571)</div>
                 </div>
                 <div class="bench-cell">
                   <div class="lbl">Stripped release binary</div>
-                  <div class="num">18.06 MiB (1.43&times; larger)</div>
-                  <div class="cmp">vs 12.65 MiB Rust Tauri</div>
+                  <div class="num">18.12 MiB (1.43&times; larger)</div>
+                  <div class="cmp">vs 12.66 MiB Rust Tauri</div>
                 </div>
                 <div class="bench-cell">
                   <div class="lbl">1-line incremental &amp; parity</div>
-                  <div class="num">1.20 s (2.8&times; faster)</div>
-                  <div class="cmp">vs 3.32 s &middot; 57/57 cmds &middot; 0 src/ edits</div>
+                  <div class="num">2.62 s (2.9&times; faster)</div>
+                  <div class="cmp">vs 7.71 s &middot; 57/57 cmds &middot; 0 src/ edits</div>
                 </div>
               </div>
               <div class="showcase-links">
@@ -1800,23 +1800,23 @@
               <div class="bench-rows">
                 <div class="bench-cell">
                   <div class="lbl">Clean release (stripped)</div>
-                  <div class="num">10.39 s (9.6&times; faster)</div>
-                  <div class="cmp">vs 99.47 s Rust (bg load)</div>
+                  <div class="num">24.79 s (10.3&times; faster)</div>
+                  <div class="cmp">vs 255.71 s Rust (macos-15 CI)</div>
                 </div>
                 <div class="bench-cell">
                   <div class="lbl">1-line incremental</div>
-                  <div class="num">0.90 s (6.1&times; faster)</div>
-                  <div class="cmp">vs 5.54 s Rust (bg load)</div>
+                  <div class="num">1.79 s (7.6&times; faster)</div>
+                  <div class="cmp">vs 13.59 s Rust (macos-15 CI)</div>
                 </div>
                 <div class="bench-cell">
                   <div class="lbl">20-wt cache (dbg+rel)</div>
-                  <div class="num">584.5 MiB (136&times; smaller)</div>
-                  <div class="cmp">vs 77.6 GiB (20&times; target/ calc)</div>
+                  <div class="num">415.0 MiB (157.4&times; / 51.0&times; w/ bins)</div>
+                  <div class="cmp">vs 63.77 GiB (20 real worktrees, 1,280.7 MiB w/ bins, macos-15 CI 53011479245)</div>
                 </div>
                 <div class="bench-cell">
                   <div class="lbl">Stripped release binary</div>
-                  <div class="num">17.98 MiB (3.13&times; larger)</div>
-                  <div class="cmp">vs 5.75 MiB Rust (lto=fat)</div>
+                  <div class="num">18.03 MiB (3.17&times; larger)</div>
+                  <div class="cmp">vs 5.69 MiB Rust (lto=fat)</div>
                 </div>
               </div>
               <div class="showcase-links">
@@ -1873,7 +1873,7 @@
         </div>
 
         <div class="showcase-v040-note">
-          <strong>Provenance &amp; Honest Tradeoffs:</strong> OpenPencil and NeoHtop now use <code>v0.13.0</code> (measured <code>2026-12-31</code> under background load: OpenPencil <code>5.75/8.60/7.74</code> &rarr; <code>11.33/9.66/8.23</code>; NeoHtop <code>10.50/9.52/8.19</code> &rarr; <code>13.47/10.64/8.73</code>). CC Switch and ApiArk keep their <code>v0.4.0</code> figures (repositories use <code>v0.5.0</code>). Starter pair measured <code>2026-12-31</code> on Apple M4 Pro vs Tauri <code>2.12.7</code> (<code>tauri-plugin-fs =2.7.1</code>, release, <code>examples/smoke-app</code>). Memory &amp; start-up measured on GitHub Actions <code>macos-15</code> (<a href="https://github.com/choism4/gouri/actions/runs/52911817012" target="_blank" rel="noopener" style="color: var(--go-blue); text-decoration: underline;">run <code>52911817012</code></a>, <code>2026-12-31</code>, <code>v0.13.0</code> plus 26 later commits, <code>benchmarks/repro/gouri-starter</code> vs <code>tauri-starter</code> <code>2.12.7</code>; Apple M1 VM, 3 cores, 7 GiB). <strong>Where Rust Tauri v2 &amp; Wails win today:</strong> iOS/Android mobile support (Tauri v2), larger third-party ecosystems, smaller release binaries (starter <code>11.06 MiB</code> Tauri vs <code>20.57 MiB</code> Gouri <code>.app</code>; OpenPencil <code>12.65 MiB</code> vs <code>18.06 MiB</code>; NeoHtop <code>5.75 MiB</code> vs <code>17.98 MiB</code>), lower memory usage (Tauri uses less memory: Activity Monitor memory footprint <code>55.0 MiB</code> vs <code>65.98 MiB</code> app + WebKit, <code>1.20&times;</code> more; <code>17.0 MiB</code> vs <code>26.5 MiB</code> app process only, <code>1.56&times;</code> more; RSS <code>136.75 MiB</code> vs <code>158.58 MiB</code>, <code>1.16&times;</code> more), and zero-GC CPU/DSP loops. Start-up to first ping on that VM is about the same, Gouri slightly slower on this machine (<code>1.28 s</code> vs <code>1.23 s</code> position 1; <code>1.40 s</code> vs <code>1.35 s</code> position 2). See <a href="compare/tauri/" style="color: var(--go-blue); text-decoration: underline;">Gouri vs Rust Tauri v2</a>.
+          <strong>Provenance &amp; Honest Tradeoffs:</strong> OpenPencil and NeoHtop now use <code>v0.13.0</code> (measured on GitHub Actions <code>macos-15</code>, Apple M1 VM, 3 cores, 7 GiB RAM, clean <code>CARGO_HOME</code>, no wrapper/jobs limit: OpenPencil run <code>53041032571</code>, <code>14</code> real worktrees; NeoHtop run <code>53011479245</code>, <code>20</code> real worktrees; with all kept binaries, <code>90.1&times;</code> and <code>51.0&times;</code> smaller respectively). CC Switch and ApiArk keep their <code>v0.4.0</code> figures from Apple M4 Pro (12-core; repositories use <code>v0.5.0</code>). Starter pair measured <code>2026-12-31</code> on Apple M4 Pro vs Tauri <code>2.12.7</code> (<code>tauri-plugin-fs =2.7.1</code>, release, <code>examples/smoke-app</code>). Memory &amp; start-up measured on GitHub Actions <code>macos-15</code> (<a href="https://github.com/choism4/gouri/actions/runs/52911817012" target="_blank" rel="noopener" style="color: var(--go-blue); text-decoration: underline;">run <code>52911817012</code></a>, <code>2026-12-31</code>, <code>v0.13.0</code> plus 26 later commits, <code>benchmarks/repro/gouri-starter</code> vs <code>tauri-starter</code> <code>2.12.7</code>; Apple M1 VM, 3 cores, 7 GiB). <strong>Where Rust Tauri v2 &amp; Wails win today:</strong> iOS/Android mobile support (Tauri v2), larger third-party ecosystems, smaller release binaries (starter <code>11.06 MiB</code> Tauri vs <code>20.57 MiB</code> Gouri <code>.app</code>; OpenPencil <code>12.66 MiB</code> vs <code>18.12 MiB</code>; NeoHtop <code>5.69 MiB</code> vs <code>18.03 MiB</code>), lower memory usage (Tauri uses less memory: Activity Monitor memory footprint <code>55.0 MiB</code> vs <code>65.98 MiB</code> app + WebKit, <code>1.20&times;</code> more; <code>17.0 MiB</code> vs <code>26.5 MiB</code> app process only, <code>1.56&times;</code> more; RSS <code>136.75 MiB</code> vs <code>158.58 MiB</code>, <code>1.16&times;</code> more), and zero-GC CPU/DSP loops. Start-up to first ping on that VM is about the same, Gouri slightly slower on this machine (<code>1.28 s</code> vs <code>1.23 s</code> position 1; <code>1.40 s</code> vs <code>1.35 s</code> position 2). See <a href="compare/tauri/" style="color: var(--go-blue); text-decoration: underline;">Gouri vs Rust Tauri v2</a>.
         </div>
       </div>
     </section>
@@ -2202,20 +2202,20 @@
       var benchData = {
         cache: {
           "cc-switch":   { rust: "95.1 GiB",   gouri: "137.5 MiB", delta: "708\u00d7 smaller",          pct: 2 },
-          "open-pencil": { rust: "134.5 GiB",  gouri: "609.4 MiB", delta: "226\u00d7 smaller",          pct: 2 },
-          "neohtop":     { rust: "77.6 GiB",   gouri: "584.5 MiB", delta: "136\u00d7 smaller",          pct: 2 },
+          "open-pencil": { rust: "89.66 GiB (14 wt)",  gouri: "402.2 MiB (14 wt)", delta: "228.2\u00d7 smaller (90.1\u00d7 w/ bins)", pct: 2 },
+          "neohtop":     { rust: "63.77 GiB",   gouri: "415.0 MiB", delta: "157.4\u00d7 smaller (51.0\u00d7 w/ bins)", pct: 2 },
           "apiark":      { rust: "96\u2013148 GiB", gouri: "218 MiB", delta: "451\u2013695\u00d7 smaller", pct: 2 }
         },
         release: {
-          "cc-switch":   { rust: "175.97 s", gouri: "3.55 s",  delta: "49.6\u00d7 faster (shell)", pct: 2.2 },
-          "open-pencil": { rust: "236.87 s", gouri: "9.67 s",  delta: "24.5\u00d7 faster",         pct: 4.1 },
-          "neohtop":     { rust: "99.47 s",  gouri: "10.39 s", delta: "9.6\u00d7 faster",          pct: 10.4 },
+          "cc-switch":   { rust: "175.97 s", gouri: "3.55 s",  delta: "49.6\u00d7 faster (shell)", pct: 2.0 },
+          "open-pencil": { rust: "525.77 s", gouri: "34.12 s",  delta: "15.4\u00d7 faster",         pct: 6.5 },
+          "neohtop":     { rust: "255.71 s",  gouri: "24.79 s", delta: "10.3\u00d7 faster",          pct: 9.7 },
           "apiark":      { rust: "173.88 s", gouri: "10.07 s", delta: "17.3\u00d7 faster",         pct: 5.8 }
         },
         incr: {
           "cc-switch":   { rust: "20.59 s", gouri: "0.445 s", delta: "46.3\u00d7 faster", pct: 2.2 },
-          "open-pencil": { rust: "3.32 s",  gouri: "1.20 s",  delta: "2.8\u00d7 faster",  pct: 36.1 },
-          "neohtop":     { rust: "5.54 s",  gouri: "0.90 s",  delta: "6.1\u00d7 faster",  pct: 16.2 },
+          "open-pencil": { rust: "7.71 s",  gouri: "2.62 s",  delta: "2.9\u00d7 faster",  pct: 34.0 },
+          "neohtop":     { rust: "13.59 s",  gouri: "1.79 s",  delta: "7.6\u00d7 faster",  pct: 13.2 },
           "apiark":      { rust: "4.57 s",  gouri: "1.30 s",  delta: "3.5\u00d7 faster",  pct: 28.4 }
         }
       };
