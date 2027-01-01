@@ -16,10 +16,68 @@ import (
 // global shortcuts, driven with real pointer and keyboard input.
 
 // createTray creates the harness tray icon and returns the centre of the status
-// item in input coordinates, once the menu bar has laid it out.
+// item in input coordinates, once the menu bar has laid it out and macOS sends the
+// app pointer events for it. The pointer ends on the page's click target.
 func createTray(t *testing.T, a *App, showMenuOnLeftClick bool) Point {
 	t.Helper()
+	a.trayPointer() // starts the count
 	a.MustCall("main", "tray-create", map[string]any{"showMenuOnLeftClick": showMenuOnLeftClick})
+	p := trayCentre(t, a)
+	wakeTrayItem(t, a, p)
+	return trayCentre(t, a)
+}
+
+// wakeTrayItem waits until macOS sends the app a mouseEntered for its new status
+// item, and then moves the pointer off it again.
+//
+// On macOS 26 another process (Control Center) shows status items. About one new
+// item in six gets no pointer events there, however often the pointer crosses it,
+// until the menu bar is laid out again; a Tauri app has the same (#428). A new title
+// makes the menu bar do that. The wait ends on AppKit's own event, not on a tray
+// event of the runtime: what the runtime makes of it is for the scenario to check,
+// once.
+func wakeTrayItem(t *testing.T, a *App, p Point) {
+	t.Helper()
+	away := a.Locate("main", "#click-target")
+	movePath(t, a, away.X, away.Y, p.X, p.Y)
+	titles := []string{"G5", "G4"}
+	deadline := time.Now().Add(5 * time.Second)
+	for n := 0; ; n++ {
+		a.MustCall("main", "tray-title", map[string]any{"title": titles[n%len(titles)]})
+		for next := time.Now().Add(500 * time.Millisecond); time.Now().Before(next); time.Sleep(20 * time.Millisecond) {
+			if a.trayPointer().Entered == 0 {
+				continue
+			}
+			movePath(t, a, p.X, p.Y, away.X, away.Y)
+			Eventually(t, 5*time.Second, "macOS to report the pointer off the tray icon", func() bool {
+				c := a.trayPointer()
+				return c.Exited >= c.Entered
+			})
+			t.Logf("macOS serves the tray icon after %d title changes", n+1)
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("macOS sent the app no mouseEntered for its status item at (%.0f,%.0f) after %d title changes; the runtime had nothing to report", p.X, p.Y, n+1)
+		}
+	}
+}
+
+// trayPointerCount is how often macOS told the app that the pointer entered and
+// left its status item, read from AppKit without the runtime.
+type trayPointerCount struct{ Entered, Exited int }
+
+func (a *App) trayPointer() trayPointerCount {
+	a.t.Helper()
+	var c trayPointerCount
+	if err := jsonInto(a.MustCall("main", "tray-pointer", nil), &c); err != nil {
+		a.t.Fatal(err)
+	}
+	return c
+}
+
+// trayCentre waits for the status item's final place and returns its centre.
+func trayCentre(t *testing.T, a *App) Point {
+	t.Helper()
 	// The menu bar places a new status item, then may move it as it settles; wait until
 	// two reads 100ms apart agree.
 	var r, prev Rect
@@ -43,9 +101,8 @@ func createTray(t *testing.T, a *App, showMenuOnLeftClick bool) Point {
 
 // trayClickTarget starts each app outside the menu bar. The previous app
 // can leave the pointer at exactly the spot the next status item occupies.
-// A stable NSStatusBarWindow frame alone does not mean the new view has
-// received any mouse input. Require an actual entry and a move before the
-// first press. The click itself is sent once and must produce a fresh event.
+// Require an entry and a move from the runtime before the first press. The
+// click itself is sent once and must produce a fresh event.
 func trayClickTarget(t *testing.T, a *App, menuOnLeft bool) Point {
 	t.Helper()
 	away := a.Locate("main", "#click-target")
@@ -66,9 +123,16 @@ func trayClickTarget(t *testing.T, a *App, menuOnLeft bool) Point {
 
 // trayEvent waits for a native tray event of type typ (and button, if set).
 func trayEvent(a *App, since int, typ, button string) Msg {
-	return a.WaitNative(since, "tray", func(m Msg) bool {
-		return strField(m, "type") == typ && (button == "" || strField(m, "button") == button)
+	a.t.Helper()
+	m, ok := a.waitMsg(since, func(m Msg) bool {
+		return m.Kind == "native" && m.Event == "tray" && strField(m, "type") == typ && (button == "" || strField(m, "button") == button)
 	}, 5*time.Second)
+	if !ok {
+		a.AssertAlive()
+		c := a.trayPointer()
+		a.t.Fatalf("timed out after 5s waiting for tray event %s %s; so far macOS sent the app %d mouseEntered and %d mouseExited for its status item", typ, button, c.Entered, c.Exited)
+	}
+	return m
 }
 
 // chooseTrayItem picks the n-th item (1-based) of the open tray menu with the

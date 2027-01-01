@@ -164,10 +164,19 @@ func (c *chooserAX) readListSelection(axApp uintptr) (role string, children, sel
 	return role, children, selected, firstPos, 0
 }
 
-// NSOpenPanel runs in a separate XPC service and can ignore key events sent
-// right after the panel becomes key window. Prove the service is acting on
+// macOS drops an Escape that reaches an open panel too soon after the panel came
+// on the screen, in a Tauri app too (#428): of 312 panels, no Escape was lost later than
+// 0.215 s after that moment. Nothing that AppKit, Accessibility or the window server
+// shows changes when this time ends, so the age of the panel on the screen is what
+// the test can observe. Its age as key window says less: a panel becomes key 0.1 to
+// 0.5 s before it is on the screen.
+const chooserSettledAge = 500 * time.Millisecond
+
+// NSOpenPanel runs in a separate XPC service. Prove that the service acts on
 // keyboard input by sending ArrowDown until the file list's selection visibly
-// changes in Accessibility, then let the caller send exactly one Escape.
+// changes in Accessibility. That says nothing about Escape yet, so also wait
+// until the panel has been on the screen for chooserSettledAge. Then let the
+// caller send exactly one Escape.
 func waitFileChooserAcceptsKeys(t *testing.T, a *App) {
 	t.Helper()
 	ax, err := openChooserAX()
@@ -179,6 +188,16 @@ func waitFileChooserAcceptsKeys(t *testing.T, a *App) {
 		t.Fatalf("AXUIElementCreateApplication(%d) returned 0", a.cmd.Process.Pid)
 	}
 	defer ax.release(axApp)
+
+	onScreen := func() bool {
+		var on bool
+		if err := jsonInto(a.MustCall("main", "file-chooser-on-screen", nil), &on); err != nil {
+			t.Fatal(err)
+		}
+		return on
+	}
+	Eventually(t, 10*time.Second, "file chooser on the screen", onScreen)
+	shown := time.Now()
 
 	start := time.Now()
 	deadline := start.Add(10 * time.Second)
@@ -204,6 +223,11 @@ func waitFileChooserAcceptsKeys(t *testing.T, a *App) {
 				initSel = selected
 				initFirstPos = firstPos
 			} else if presses > 0 && ((initSel == 0 && selected > 0) || (initSel > 0 && firstPos != "" && firstPos != initFirstPos)) {
+				time.Sleep(time.Until(shown.Add(chooserSettledAge)))
+				if !onScreen() {
+					t.Fatal("the file chooser left the screen before Escape was sent")
+				}
+				t.Logf("Escape follows %s after the chooser came on the screen", time.Since(shown).Round(time.Millisecond))
 				t.Logf("chooser reacted to ArrowDown: presses=%d elapsed=%s sel=%d->%d children=%d lastAXErr=%d",
 					presses, time.Since(start).Round(time.Millisecond), initSel, selected, children, lastAXErr)
 				return

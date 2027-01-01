@@ -27,6 +27,15 @@ func (h *harness) viewRect(label string) (x, y, w, hgt float64, err error) {
 	return h.contentRect(label)
 }
 
+// fileChooserOnScreen and trayPointer are only needed on macOS.
+func (h *harness) fileChooserOnScreen() (bool, error) {
+	return false, errors.New("file-chooser-on-screen is only implemented on macOS")
+}
+
+func (h *harness) trayPointer() (entered, exited int, err error) {
+	return 0, 0, errors.New("tray-pointer is only implemented on macOS")
+}
+
 // trayRect is only implemented on macOS; the tray scenarios are macOS-only.
 func (h *harness) trayRect() (x, y, w, hgt float64, err error) {
 	return 0, 0, 0, 0, errors.New("tray-rect is only implemented on macOS")
