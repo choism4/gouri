@@ -24,6 +24,7 @@ All notable changes to Gouri are documented in this file.
 
 ### Changed
 
+- Emit receiver-aware, error-checked setup hints in `main.go` for unported `.setup(...)` closures and named setup callbacks, covering `manage`, `get_webview_window`, `listen`/`once`, `path().*_dir()` with `create_dir_all`, and spawned `emit` calls (#427). Skip decoders on positional `Serialize`-only enum variant wrappers and keep constants for non-skipped variants of `#[serde(skip)]` unit enums (#427).
 - Generate typed Go structs and `MarshalJSON` methods without decoders for `#[derive(Serialize)]`-only enums (and their payload structs) whose JSON is certain, plus typed wire-name constants for unit enums (#427). Warn on custom `impl serde::Serialize` structs and `serialize_with`/`with` or unsupported `skip_serializing_if` fields, and emit `Channel` enum send hints and `RwLock`/`AsyncRwLock` lock hints (#427).
 - Emit targeted, receiver-aware Go hints with error checks and resolved state types inside `gouri migrate` command stubs, add mutex/bytes hints and clearer manual-port warnings, and document fallback `any` enums with serde metadata, verified example JSON, and a review-count warning.
 - Raise the default `--smoke-test` timeout from `5s` to `30s` in `gouri dev`, `gouri init`, and `gouri migrate` generated `main.go` (respecting an explicit `--timeout` or `GOURI_SMOKE_TIMEOUT`), and on timeout suggest a longer `--timeout` (plus `dbus-run-session -- xvfb-run -a` on Linux).

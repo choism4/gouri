@@ -306,6 +306,10 @@ func Run(opts Options) (Report, error) {
 
 	var mainGoPath string
 	if shouldEmitMain {
+		if len(pluginBlock.desktop.steps) == 0 && pluginBlock.desktop.setupBody != "" {
+			hintPlan := normalizeCodegenInputs(scanRes.Structs, scanRes.Enums, scanRes.TypeAliases, scanRes.Commands, true)
+			pluginBlock.desktop.setupHints = formatSetupCallHints(pluginBlock.desktop, newStateHintResolver(hintPlan))
+		}
 		var mainWritten []string
 		mainGoPath, mainWritten, err = ensureMainGo(outDir, cfg, scanRes.Menus, pluginBlock, scanRes.Commands)
 		if err != nil {
@@ -1751,6 +1755,7 @@ func (r tauriReceiver) isWindowLike() bool {
 
 var (
 	reLetAppHandle   = regexp.MustCompile(`\blet\s+(?:mut\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*([A-Za-z_][A-Za-z0-9_]*)\s*\.\s*app_handle\s*\(\s*\)`)
+	reLetSetupHandle = regexp.MustCompile(`\blet\s+(?:mut\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*([A-Za-z_][A-Za-z0-9_]*)\s*\.\s*(?:app_)?handle\s*\(\s*\)`)
 	reLetGetWindow   = regexp.MustCompile(`(?:let\s+(?:mut\s+)?|if\s+let\s+Some\s*\()\s*([A-Za-z_][A-Za-z0-9_]*)\s*\)?\s*=\s*([A-Za-z_][A-Za-z0-9_]*)\s*\.\s*(get_webview_window|get_window|get_webview)\s*\(([^)]*)\)`)
 	reHintEmit       = regexp.MustCompile(`\bemit\s*\(`)
 	reHintEmitTo     = regexp.MustCompile(`\bemit_to\s*\(`)
@@ -1760,10 +1765,17 @@ var (
 	reHintState      = regexp.MustCompile(`\b(?:try_state|state)\s*::<\s*([^;]+?)\s*>\s*\(\s*\)`)
 	reHintStateCall  = regexp.MustCompile(`\b(?:try_state|state)\s*\(`)
 	reHintPathRes    = regexp.MustCompile(`\bpath\s*\([^)]*\)\s*\.resolve\s*\(`)
+	reHintPathDir    = regexp.MustCompile(`\bpath\s*\([^)]*\)\s*\.\s*([a-z_]+_dir)\s*\(\s*\)`)
 	reHintSidecar    = regexp.MustCompile(`\bshell\s*\([^)]*\)\s*\.sidecar\s*\(`)
 	reHintTrayByID   = regexp.MustCompile(`\btray_by_id\s*\(`)
 	reHintMenu       = regexp.MustCompile(`\bmenu\s*\(\s*\)`)
 	reHintAppHandle  = regexp.MustCompile(`\bapp_handle\s*\(\s*\)`)
+	reHintManage     = regexp.MustCompile(`\bmanage\s*\(`)
+	reHintDefaultArg = regexp.MustCompile(`^([A-Za-z_][A-Za-z0-9_:]*)\s*::\s*default\s*\(\s*\)$`)
+	reHintSpawn      = regexp.MustCompile(`\b(?:(?:std\s*::\s*)?thread|(?:tauri\s*::\s*)?async_runtime)\s*::\s*spawn\s*\(`)
+	reHintWinOp      = regexp.MustCompile(`\b(show|hide|set_title|eval)\s*\(`)
+	reLetBeforeVar   = regexp.MustCompile(`\blet\s+(?:mut\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*$`)
+	reHintIntLit     = regexp.MustCompile(`^-?[0-9]+$`)
 )
 
 func collectTauriReceivers(cmd RustCommand, rawBody, masked string) map[string]tauriReceiver {
@@ -1776,10 +1788,21 @@ func collectTauriReceivers(cmd RustCommand, rawBody, masked string) map[string]t
 			recvs[ip.RustName] = tauriReceiver{kind: ip.injectedKind}
 		}
 	}
+	return collectTauriReceiversFrom(recvs, rawBody, masked, false)
+}
+
+func collectTauriReceiversFrom(recvs map[string]tauriReceiver, rawBody, masked string, allowHandleMethod bool) map[string]tauriReceiver {
+	if len(recvs) == 0 {
+		return recvs
+	}
+	letHandle := reLetAppHandle
+	if allowHandleMethod {
+		letHandle = reLetSetupHandle
+	}
 	// Resolve chained bindings (e.g. let h = window.app_handle(); let w = h.get_webview_window("x")).
 	for pass := 0; pass < 3; pass++ {
 		changed := false
-		for _, m := range reLetAppHandle.FindAllStringSubmatch(masked, -1) {
+		for _, m := range letHandle.FindAllStringSubmatch(masked, -1) {
 			name, src := m[1], m[2]
 			if _, ok := recvs[src]; ok {
 				if _, exists := recvs[name]; !exists {
@@ -1826,6 +1849,10 @@ func collectTauriReceivers(cmd RustCommand, rawBody, masked string) map[string]t
 // startIdx in masked. If the call is on a non-Tauri receiver (e.g. TcpListener,
 // widget, or self.field), ok is false.
 func callReceiver(masked string, startIdx, endIdx int, recvs map[string]tauriReceiver) (tauriReceiver, bool) {
+	return callReceiverWithOptions(masked, startIdx, endIdx, recvs, false)
+}
+
+func callReceiverWithOptions(masked string, startIdx, endIdx int, recvs map[string]tauriReceiver, allowHandleMethod bool) (tauriReceiver, bool) {
 	p := startIdx
 	for p > 0 && isSpace(masked[p-1]) {
 		p--
@@ -1835,11 +1862,17 @@ func callReceiver(masked string, startIdx, endIdx int, recvs map[string]tauriRec
 		for p > 0 && isSpace(masked[p-1]) {
 			p--
 		}
-		// Handle `<known>.app_handle().listen(...)` as a call on the app.
+		// Handle `<known>.app_handle().listen(...)` (and in setup `<known>.handle().listen(...)`) as a call on the app.
 		if p > 0 && masked[p-1] == ')' {
 			if strings.HasSuffix(masked[:p], "app_handle()") {
 				hp := strings.LastIndex(masked[:p], "app_handle")
-				if _, ok := callReceiver(masked, hp, p, recvs); ok {
+				if _, ok := callReceiverWithOptions(masked, hp, p, recvs, allowHandleMethod); ok {
+					return tauriReceiver{kind: "app"}, true
+				}
+			}
+			if allowHandleMethod && strings.HasSuffix(masked[:p], "handle()") {
+				hp := strings.LastIndex(masked[:p], "handle")
+				if _, ok := callReceiverWithOptions(masked, hp, p, recvs, allowHandleMethod); ok {
 					return tauriReceiver{kind: "app"}, true
 				}
 			}
@@ -1886,6 +1919,415 @@ func callReceiver(masked string, startIdx, endIdx int, recvs map[string]tauriRec
 
 func isIdentChar(b byte) bool {
 	return (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '_'
+}
+
+func isKnownPathDirMethod(goMethod string) bool {
+	switch goMethod {
+	case "AudioDir", "CacheDir", "ConfigDir", "DataDir", "LocalDataDir",
+		"DocumentDir", "DownloadDir", "PictureDir", "PublicDir", "VideoDir",
+		"ResourceDir", "TempDir", "AppConfigDir", "AppDataDir", "AppLocalDataDir",
+		"AppCacheDir", "AppLogDir", "DesktopDir", "ExecutableDir", "FontDir",
+		"HomeDir", "RuntimeDir", "TemplateDir":
+		return true
+	}
+	return false
+}
+
+func callArgs(rawBody string, openParenIdx int) ([]string, int) {
+	end, _ := matchBalanced(rawBody, openParenIdx, '(', ')')
+	if end <= openParenIdx+1 || end > len(rawBody) || rawBody[end-1] != ')' {
+		return nil, -1
+	}
+	inner := strings.TrimSpace(rawBody[openParenIdx+1 : end-1])
+	if inner == "" {
+		return nil, end
+	}
+	parts := splitTopLevel(inner, ',')
+	for i := range parts {
+		parts[i] = strings.TrimSpace(parts[i])
+	}
+	return parts, end
+}
+
+func hintStringOrDefault(arg, fallback string) string {
+	if lit, ok := extractRustStringLiteral(strings.TrimSpace(arg)); ok {
+		return fmt.Sprintf("%q", lit)
+	}
+	return fallback
+}
+
+func hintPayloadExpr(arg string, dirVars map[string]string) string {
+	a := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(arg), "&"))
+	if lit, ok := extractRustStringLiteral(a); ok {
+		return fmt.Sprintf("%q", lit)
+	}
+	if reHintIntLit.MatchString(a) || a == "true" || a == "false" {
+		return a
+	}
+	if v, ok := dirVars[a]; ok {
+		return v
+	}
+	return "nil"
+}
+
+func formatSetupCallHints(s desktopSetup, stateHint stateHintResolver) string {
+	if s.setupBody == "" || s.setupApp == "" {
+		return ""
+	}
+	var buf bytes.Buffer
+	masked := maskRustLiterals(s.setupBody)
+	recvs := collectTauriReceiversFrom(
+		map[string]tauriReceiver{s.setupApp: {kind: "app"}},
+		s.setupBody, masked, true,
+	)
+	writeSetupCallHints(&buf, s.setupBody, masked, recvs, stateHint)
+	if buf.Len() == 0 {
+		return ""
+	}
+	file := sanitizeCommentText(s.setupFile)
+	if file == "" {
+		file = "Rust setup"
+	}
+	var out strings.Builder
+	fmt.Fprintf(&out, "\n\t// Setup hints from %s (port into one gourirt.WithSetup callback; do not add a second one):\n", file)
+	out.Write(buf.Bytes())
+	return out.String()
+}
+
+func writeSetupCallHints(buf *bytes.Buffer, rawBody, masked string, recvs map[string]tauriReceiver, stateHint stateHintResolver) {
+	writeLines := func(label string, lines ...string) {
+		fmt.Fprintf(buf, "\t// %s:\n", label)
+		for _, line := range lines {
+			fmt.Fprintf(buf, "\t// %s\n", line)
+		}
+	}
+
+	var (
+		evReady  bool
+		idReady  bool
+		errReady bool
+		pReady   bool
+		winVars  = map[string]string{}
+		dirVars  = map[string]string{}
+		usedVars = map[string]bool{"app": true, "logger": true, "cfg": true, "opts": true, "router": true}
+		manageN  int
+		winN     int
+	)
+	ensureEvents := func(lines *[]string) {
+		if evReady {
+			return
+		}
+		evReady = true
+		if errReady {
+			*lines = append(*lines, "var ev gourirt.Events", "ev, err = gourirt.EventsFor(app)", "if err != nil { return err }")
+		} else {
+			errReady = true
+			*lines = append(*lines, "ev, err := gourirt.EventsFor(app)", "if err != nil { return err }")
+		}
+	}
+	idAssign := func() string {
+		if idReady {
+			if errReady {
+				return "id, err ="
+			}
+			errReady = true
+			return "var err error; id, err ="
+		}
+		idReady = true
+		errReady = true
+		return "id, err :="
+	}
+	ensureWinVar := func(r tauriReceiver, lines *[]string) string {
+		key := r.kind + "|" + r.lookupFunc + "|" + r.labelExpr
+		if existing, ok := winVars[key]; ok {
+			return existing
+		}
+		winN++
+		name := "win"
+		if winN > 1 {
+			name = fmt.Sprintf("win%d", winN)
+		}
+		winVars[key] = name
+		usedVars[name] = true
+		lookup := r.lookupFunc
+		if lookup == "" {
+			lookup = "GetWebviewWindow"
+		}
+		label := r.labelExpr
+		if label == "" {
+			label = `"main"`
+		}
+		*lines = append(*lines,
+			fmt.Sprintf("%s, ok := gourirt.%s(app, %s)", name, lookup, label),
+			`if !ok { return fmt.Errorf("window not found") }`,
+		)
+		return name
+	}
+
+	// 1. app.manage(...) — recommend WithState before NewApp so state exists before any command runs.
+	for _, m := range reHintManage.FindAllStringIndex(masked, -1) {
+		r, ok := callReceiverWithOptions(masked, m[0], m[1], recvs, true)
+		if !ok || r.kind != "app" {
+			continue
+		}
+		args, _ := callArgs(rawBody, m[1]-1)
+		if len(args) != 1 {
+			writeLines("manage", "register the Go value with WithState before NewApp (or Manage in setup) so it exists before any command runs.")
+			continue
+		}
+		if dm := reHintDefaultArg.FindStringSubmatch(args[0]); dm != nil {
+			if goType, ok := stateHint.resolve(dm[1]); ok {
+				manageN++
+				stVar := fmt.Sprintf("st%d", manageN)
+				writeLines("manage (prefer WithState before NewApp so state exists before any command runs)",
+					fmt.Sprintf("var %s %s", stVar, goType),
+					fmt.Sprintf("if !gourirt.Manage(app, %s) { return fmt.Errorf(\"manage %s failed\") }", stVar, goType),
+				)
+				continue
+			}
+			writeLines("manage", fmt.Sprintf("port %s::default() and register the Go value with WithState before NewApp (or Manage in setup) so it exists before any command runs.", dm[1]))
+			continue
+		}
+		writeLines("manage", "register the Go value with WithState before NewApp (or Manage in setup) so it exists before any command runs.")
+	}
+
+	// 2. app.path().<name>_dir() + optional create_dir_all(&dir).
+	for _, m := range reHintPathDir.FindAllStringSubmatchIndex(masked, -1) {
+		if _, ok := callReceiverWithOptions(masked, m[0], m[1], recvs, true); !ok {
+			continue
+		}
+		rustMethod := masked[m[2]:m[3]]
+		goMethod := rustIdentToGoPascal(rustMethod)
+		if !isKnownPathDirMethod(goMethod) {
+			continue
+		}
+		rustVar := ""
+		if lm := reLetBeforeVar.FindStringSubmatch(masked[:m[0]]); lm != nil {
+			// Guard against `let dir = app.path().app_data_dir()` where `app.` is between `=` and `path(`.
+			rustVar = lm[1]
+		} else if dotIdx := strings.LastIndexByte(masked[:m[0]], '.'); dotIdx >= 0 {
+			beforeDot := strings.TrimSpace(masked[:dotIdx])
+			idStart := len(beforeDot)
+			for idStart > 0 && isIdentChar(beforeDot[idStart-1]) {
+				idStart--
+			}
+			if lm := reLetBeforeVar.FindStringSubmatch(beforeDot[:idStart]); lm != nil {
+				rustVar = lm[1]
+			}
+		}
+		if rustVar == "_" {
+			rustVar = ""
+		}
+		goVar := "dir"
+		if rustVar != "" && !usedVars[rustVar] && rustVar != "ev" && rustVar != "id" && rustVar != "err" && rustVar != "p" && rustVar != "ok" {
+			goVar = rustVar
+		} else {
+			for n := 2; usedVars[goVar]; n++ {
+				goVar = fmt.Sprintf("dir%d", n)
+			}
+		}
+		usedVars[goVar] = true
+		if rustVar != "" {
+			dirVars[rustVar] = goVar
+		}
+		var lines []string
+		if !pReady {
+			pReady = true
+			if errReady {
+				lines = append(lines, "var p gourirt.PathResolver", "p, err = gourirt.PathFor(app)", "if err != nil { return err }")
+			} else {
+				errReady = true
+				lines = append(lines, "p, err := gourirt.PathFor(app)", "if err != nil { return err }")
+			}
+		}
+		if errReady {
+			lines = append(lines, fmt.Sprintf("%s, err := p.%s()", goVar, goMethod), "if err != nil { return err }")
+		} else {
+			errReady = true
+			lines = append(lines, fmt.Sprintf("%s, err := p.%s()", goVar, goMethod), "if err != nil { return err }")
+		}
+		hasMkdir := rustVar != "" && regexp.MustCompile(`\bcreate_dir_all\s*\(\s*&?\s*`+regexp.QuoteMeta(rustVar)+`\b`).MatchString(masked)
+		if hasMkdir {
+			lines = append(lines, fmt.Sprintf("if err := os.MkdirAll(%s, 0o755); err != nil { return err }", goVar))
+		} else {
+			lines = append(lines, fmt.Sprintf("_ = %s", goVar))
+		}
+		writeLines("path()."+rustMethod+"()", lines...)
+	}
+
+	// 3. Collect spawn blocks so emit inside spawn renders as a goroutine with logger.Error.
+	var spawnSpans [][2]int
+	for _, m := range reHintSpawn.FindAllStringIndex(masked, -1) {
+		open := m[1] - 1
+		end, _ := matchBalanced(masked, open, '(', ')')
+		if end <= open+1 || end > len(masked) {
+			continue
+		}
+		spawnSpans = append(spawnSpans, [2]int{open, end})
+		spawnRaw := rawBody[open+1 : end-1]
+		spawnMask := masked[open+1 : end-1]
+		for _, em := range reHintEmit.FindAllStringIndex(spawnMask, -1) {
+			if _, ok := callReceiverWithOptions(spawnMask, em[0], em[1], recvs, true); !ok {
+				continue
+			}
+			args, _ := callArgs(spawnRaw, em[1]-1)
+			evName := `""`
+			payload := "nil"
+			if len(args) >= 1 {
+				evName = hintStringOrDefault(args[0], `""`)
+			}
+			if len(args) >= 2 {
+				payload = hintPayloadExpr(args[1], dirVars)
+			}
+			writeLines("spawn + emit",
+				"go func() {",
+				"\tev, err := gourirt.EventsFor(app)",
+				"\tif err != nil {",
+				"\t\tlogger.Error(\"events_failed\", \"error\", err.Error())",
+				"\t\treturn",
+				"\t}",
+				fmt.Sprintf("\tif err := ev.Emit(%s, %s); err != nil {", evName, payload),
+				"\t\tlogger.Error(\"emit_failed\", \"error\", err.Error())",
+				"\t}",
+				"}()",
+			)
+		}
+	}
+	inSpawn := func(pos int) bool {
+		for _, sp := range spawnSpans {
+			if pos >= sp[0] && pos < sp[1] {
+				return true
+			}
+		}
+		return false
+	}
+
+	// 4. Direct emit / emit_to / emit_filter outside spawn.
+	for _, em := range reHintEmit.FindAllStringIndex(masked, -1) {
+		if inSpawn(em[0]) {
+			continue
+		}
+		if _, ok := callReceiverWithOptions(masked, em[0], em[1], recvs, true); !ok {
+			continue
+		}
+		args, _ := callArgs(rawBody, em[1]-1)
+		evName, payload := `""`, "nil"
+		if len(args) >= 1 {
+			evName = hintStringOrDefault(args[0], `""`)
+		}
+		if len(args) >= 2 {
+			payload = hintPayloadExpr(args[1], dirVars)
+		}
+		var lines []string
+		ensureEvents(&lines)
+		lines = append(lines, fmt.Sprintf("if err := ev.Emit(%s, %s); err != nil { return err }", evName, payload))
+		writeLines("emit", lines...)
+	}
+
+	// 5. Window operations grouped per receiver variable.
+	type winOpEntry struct {
+		r    tauriReceiver
+		op   string
+		line string
+	}
+	var winOrder []string
+	winOps := map[string][]winOpEntry{}
+	for _, wm := range reHintWinOp.FindAllStringSubmatchIndex(masked, -1) {
+		if inSpawn(wm[0]) {
+			continue
+		}
+		r, ok := callReceiverWithOptions(masked, wm[0], wm[1], recvs, true)
+		if !ok || !r.isWindowLike() {
+			continue
+		}
+		method := masked[wm[2]:wm[3]]
+		args, _ := callArgs(rawBody, wm[1]-1)
+		var call string
+		switch method {
+		case "show":
+			call = "Show()"
+		case "hide":
+			call = "Hide()"
+		case "set_title":
+			call = fmt.Sprintf("SetTitle(%s)", hintStringOrDefault(firstOrEmpty(args), `""`))
+		case "eval":
+			call = fmt.Sprintf("Eval(%s)", hintStringOrDefault(firstOrEmpty(args), `""`))
+		}
+		if call == "" {
+			continue
+		}
+		key := r.kind + "|" + r.lookupFunc + "|" + r.labelExpr
+		if _, seen := winOps[key]; !seen {
+			winOrder = append(winOrder, key)
+		}
+		winOps[key] = append(winOps[key], winOpEntry{r: r, op: method, line: call})
+	}
+	for _, key := range winOrder {
+		entries := winOps[key]
+		var lines []string
+		wVar := ensureWinVar(entries[0].r, &lines)
+		for _, e := range entries {
+			lines = append(lines, fmt.Sprintf("if err := %s.%s; err != nil { return err }", wVar, e.line))
+		}
+		label := "window"
+		if entries[0].r.lookupFunc != "" {
+			label = fmt.Sprintf("%s(%s)", "get_webview_window", entries[0].r.labelExpr)
+		}
+		writeLines(label, lines...)
+	}
+
+	// 6. listen / once on app or window receivers.
+	writeSetupListener := func(label, method string, re *regexp.Regexp) {
+		seenWin := map[string]bool{}
+		for _, m := range re.FindAllStringIndex(masked, -1) {
+			if inSpawn(m[0]) {
+				continue
+			}
+			r, ok := callReceiverWithOptions(masked, m[0], m[1], recvs, true)
+			if !ok {
+				continue
+			}
+			args, _ := callArgs(rawBody, m[1]-1)
+			evName := hintStringOrDefault(firstOrEmpty(args), `""`)
+			if r.isWindowLike() {
+				key := r.kind + "|" + r.lookupFunc + "|" + r.labelExpr + "|" + evName
+				if seenWin[key] {
+					continue
+				}
+				seenWin[key] = true
+				var lines []string
+				wVar := ensureWinVar(r, &lines)
+				evVar := wVar + "Ev"
+				idVar := wVar + "ID"
+				lines = append(lines,
+					fmt.Sprintf("%s, err := gourirt.EventsFor(%s)", evVar, wVar),
+					"if err != nil { return err }",
+					fmt.Sprintf("%s, err := %s.%s(%s, func(e gourirt.Event) { _ = e.Payload() })", idVar, evVar, method, evName),
+					"if err != nil { return err }",
+					fmt.Sprintf("_ = %s", idVar),
+				)
+				writeLines(label+" (register before first emit so the listener receives it)", lines...)
+			} else {
+				var lines []string
+				ensureEvents(&lines)
+				lines = append(lines,
+					fmt.Sprintf("%s ev.%s(%s, func(e gourirt.Event) { _ = e.Payload() })", idAssign(), method, evName),
+					"if err != nil { return err }",
+					"_ = id",
+				)
+				writeLines(label+" (register before first emit so the listener receives it)", lines...)
+			}
+		}
+	}
+	writeSetupListener("listen", "Listen", reHintListen)
+	writeSetupListener("once", "Once", reHintOnce)
+}
+
+func firstOrEmpty(args []string) string {
+	if len(args) == 0 {
+		return ""
+	}
+	return args[0]
 }
 
 func writeBodyCallHints(buf *bytes.Buffer, cmd RustCommand, stateHint stateHintResolver) {

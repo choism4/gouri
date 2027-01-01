@@ -1053,6 +1053,9 @@ func (s desktopSetup) option() string {
 		fmt.Fprintf(&code, "\nopts=append(opts,gourirt.WithOnWindowEvent(%s))\n", handler)
 	}
 	if len(s.steps) == 0 {
+		if s.setupHints != "" {
+			code.WriteString(s.setupHints)
+		}
 		return code.String()
 	}
 	code.WriteString(`

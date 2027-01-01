@@ -47,6 +47,10 @@ type desktopSetup struct {
 	setupMenuEvents  bool
 	setupMenu        bool
 	menuEvents       []string
+	setupApp         string
+	setupBody        string
+	setupFile        string
+	setupHints       string
 }
 
 type setupWindow struct {
@@ -129,6 +133,7 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 			fn.conditional = !allDesktops
 			builders++
 			hasSetupCall := strings.Contains(ops, "setup")
+			hasSetupInvocation := hasSetupCall && setupInvocation.MatchString(masked)
 			tray := hasSetupCall && mentionsSetupTray(m, masked)
 			if cb := fn.callback; cb != nil {
 				tray = tray || mentionsSetupTray(cb.scope, ops[len(masked)+1:])
@@ -145,7 +150,7 @@ func resolveDesktopSetup(modules []*rustModule, project string, records *stateRe
 			pages += hooks
 			run := runBuildContext.MatchString(masked) && runAfterBuild.MatchString(masked)
 			needsRun = needsRun || run
-			if channels == 0 && options == 0 && registrations == 0 && len(fn.setupPlugins) == 0 && !run && hooks == 0 && count == 0 && !startup && !native && !tray && !trayEvents && !setMenu && !listeners && !menu && !menuEvents {
+			if channels == 0 && options == 0 && registrations == 0 && len(fn.setupPlugins) == 0 && !run && hooks == 0 && count == 0 && !startup && !native && !tray && !trayEvents && !setMenu && !listeners && !menu && !menuEvents && !hasSetupInvocation {
 				continue
 			}
 			hasTray = hasTray || tray
@@ -290,14 +295,22 @@ func (b *pluginBuilder) directDesktopSetup(fn pluginFunction, masked string, bui
 				return desktopSetup{}
 			}
 			setup = true
+			rawSetupArg := fn.body[open+1 : end-1]
 			body := masked[open+1 : end-1]
 			if cb := fn.callback; cb != nil {
 				body = cb.fn.applicationMask()[cb.open:]
+				plan.setupApp = cb.app
+				plan.setupBody = cb.fn.body[cb.open+1:]
+				plan.setupFile = cb.fn.file
+			} else if prefix := setupClosure.FindStringSubmatch(rawSetupArg); prefix != nil {
+				plan.setupApp = prefix[1]
+				plan.setupBody = rawSetupArg[len(prefix[0]):]
+				plan.setupFile = b.file
 			}
 			// A menu supplied to a tray or window inside setup must not
 			// trigger advice to install that menu on the whole application.
 			plan.setupMenu = appMenuCall.MatchString(body)
-			plan.steps = b.setupWindowCalls(fn.body[open+1:end-1], fn, entry.arcVars)
+			plan.steps = b.setupWindowCalls(rawSetupArg, fn, entry.arcVars)
 			if len(plan.steps) > 0 {
 				plan.setupResources = len(resourceRequest.FindAllStringIndex(body, -1))
 				pendingPages -= len(pageCallback.FindAllStringIndex(body, -1))
