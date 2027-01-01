@@ -319,6 +319,18 @@ func startDevFrontend(ctx context.Context, proj devProject, flagDevURL string, s
 		session.devURL = strings.TrimSpace(cfg.Build.DevURL)
 	}
 	if smoke && strings.TrimSpace(flagDevURL) == "" {
+		if cfg.Build.FrontendURL() == "" && len(cfg.Build.FrontendDistFiles) == 0 && strings.TrimSpace(cfg.Build.FrontendDist) != "" {
+			distDir := strings.TrimSpace(cfg.Build.FrontendDist)
+			if !filepath.IsAbs(distDir) {
+				distDir = filepath.Join(absDir, distDir)
+			}
+			if _, statErr := os.Stat(distDir); errors.Is(statErr, os.ErrNotExist) && !cfg.Build.BeforeBuildCommand.IsEmpty() {
+				fmt.Fprintf(stderr, "gouri: frontendDist %q not found; running beforeBuildCommand\n", cfg.Build.FrontendDist)
+				if err := project.runBlockingHook(ctx, "beforeBuildCommand", absDir, cfg.Build.BeforeBuildCommand, false, stderr, stderr); err != nil {
+					return nil, err
+				}
+			}
+		}
 		return session, nil
 	}
 	if hook := cfg.Build.BeforeDevCommand; !hook.IsEmpty() {
@@ -569,6 +581,9 @@ func devChildEnv(smoke bool, timeout time.Duration, devURL string) []string {
 		} else {
 			env = removeEnv(env, "GOURI_DEV")
 		}
+		if shouldDisableATBridge(runtime.GOOS, os.LookupEnv, hasLinuxAccessibilityBus) {
+			env = upsertEnv(env, "NO_AT_BRIDGE", "1")
+		}
 		return env
 	}
 	env = upsertEnv(env, "GOURI_DEV", "1")
@@ -576,6 +591,70 @@ func devChildEnv(smoke bool, timeout time.Duration, devURL string) []string {
 		env = upsertEnv(env, "GOURI_DEV_URL", trimmedDevURL)
 	}
 	return env
+}
+
+func shouldDisableATBridge(goos string, lookupEnv func(string) (string, bool), hasBus func() bool) bool {
+	if goos != "linux" {
+		return false
+	}
+	if _, set := lookupEnv("NO_AT_BRIDGE"); set {
+		return false
+	}
+	if addr, ok := lookupEnv("AT_SPI_BUS_ADDRESS"); ok && strings.TrimSpace(addr) != "" {
+		return false
+	}
+	return !hasBus()
+}
+
+func hasLinuxAccessibilityBus() bool {
+	if strings.TrimSpace(os.Getenv("DBUS_SESSION_BUS_ADDRESS")) == "" {
+		return false
+	}
+	if dbusSend, err := exec.LookPath("dbus-send"); err == nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+		defer cancel()
+		if out, err := exec.CommandContext(ctx, dbusSend, "--session", "--print-reply",
+			"--dest=org.freedesktop.DBus", "/org/freedesktop/DBus",
+			"org.freedesktop.DBus.NameHasOwner", "string:org.a11y.Bus").Output(); err == nil &&
+			strings.Contains(string(out), "boolean true") {
+			return true
+		}
+		if out, err := exec.CommandContext(ctx, dbusSend, "--session", "--print-reply",
+			"--dest=org.freedesktop.DBus", "/org/freedesktop/DBus",
+			"org.freedesktop.DBus.ListActivatableNames").Output(); err == nil &&
+			strings.Contains(string(out), `"org.a11y.Bus"`) {
+			return true
+		}
+		return false
+	}
+	// Fallback when dbus-send is absent: check standard D-Bus service directories.
+	var dirs []string
+	if home := strings.TrimSpace(os.Getenv("XDG_DATA_HOME")); home != "" {
+		dirs = append(dirs, filepath.Join(home, "dbus-1", "services"))
+	} else if userHome, err := os.UserHomeDir(); err == nil {
+		dirs = append(dirs, filepath.Join(userHome, ".local", "share", "dbus-1", "services"))
+	}
+	dataDirs := strings.TrimSpace(os.Getenv("XDG_DATA_DIRS"))
+	if dataDirs == "" {
+		dataDirs = "/usr/local/share:/usr/share"
+	}
+	for _, d := range strings.Split(dataDirs, string(os.PathListSeparator)) {
+		if d != "" {
+			dirs = append(dirs, filepath.Join(d, "dbus-1", "services"))
+		}
+	}
+	for _, dir := range dirs {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			continue
+		}
+		for _, e := range entries {
+			if strings.Contains(e.Name(), "org.a11y.Bus") {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func removeEnv(env []string, key string) []string {

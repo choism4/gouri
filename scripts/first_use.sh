@@ -170,7 +170,13 @@ run_step() {
 record_skip() {
   local variant="$1" step="$2" reason="$3"
   printf '%s\t%s\t%s\t%s\t%s\n' "$variant" "$step" "skip" "0.00" "$reason" >> "$RESULTS_TSV"
-  printf '[%-18s] %-14s SKIP   (  0.00s) %s\n' "$variant" "$step" "$reason"
+  printf '[%-12s] %-14s SKIP   (  0.00s) %s\n' "$variant" "$step" "$reason"
+}
+
+record_fail() {
+  local variant="$1" step="$2" reason="$3"
+  printf '%s\t%s\t%s\t%s\t%s\n' "$variant" "$step" "fail" "0.00" "$reason" >> "$RESULTS_TSV"
+  printf '[%-12s] %-14s FAIL   (  0.00s) %s\n' "$variant" "$step" "$reason"
 }
 
 read_binary_path() {
@@ -334,12 +340,12 @@ if run_step "init-demo" "build-gouri" "$REPO_ROOT" "$STEP_TIMEOUT" 0 "" -- go bu
         run_step "init-demo" "run-built" "$INIT_APP" 10 0 "" -- "$PY_BIN" -c "import sys; print('missing binaryPath from build report'); sys.exit(1)" || true
       fi
     else
-      record_skip "init-demo" "run-built" "build failed"
+      record_fail "init-demo" "run-built" "blocked: build failed"
     fi
   else
-    record_skip "init-demo" "dev-smoke" "init failed"
-    record_skip "init-demo" "build" "init failed"
-    record_skip "init-demo" "run-built" "init failed"
+    record_fail "init-demo" "dev-smoke" "blocked: init failed"
+    record_fail "init-demo" "build" "blocked: init failed"
+    record_fail "init-demo" "run-built" "blocked: init failed"
   fi
 else
   echo "FATAL: failed to build gouri CLI from checkout" >&2
@@ -350,12 +356,12 @@ fi
 echo ""
 
 # ==============================================================================
-# Part B: Real `npm create tauri-app` templates
+# Part B: Real `npm create tauri-app` templates (following docs/migrate-from-tauri)
 # ==============================================================================
-run_template_variant() {
-  local tpl="$1" mode="$2"
-  local variant="${tpl}:${mode}"
-  local slug="${tpl}_${mode}"
+run_template() {
+  local tpl="$1"
+  local variant="$tpl"
+  local slug="$tpl"
   local parent="$WORK/t_${slug}"
   local app="$parent/tauri-demo"
   mkdir -p "$parent"
@@ -364,8 +370,8 @@ run_template_variant() {
   if ! run_step "$variant" "scaffold" "$parent" 180 0 "" -- \
     npx --yes "create-tauri-app@${CREATE_TAURI_APP_VERSION}" "tauri-demo" \
     --template "$tpl" --manager npm --yes --identifier "com.example.demo"; then
-    for s in npm-install migrate aliases port-greet dev-smoke build run-built greet-webview src-unchanged; do
-      record_skip "$variant" "$s" "scaffold failed"
+    for s in npm-install migrate port-greet dev-smoke build run-built greet-webview src-unchanged; do
+      record_fail "$variant" "$s" "blocked: scaffold failed"
     done
     return
   fi
@@ -383,74 +389,13 @@ run_template_variant() {
   run_step "$variant" "npm-install" "$app" 240 0 "" -- npm install --no-audit --no-fund || true
 
   if ! run_step "$variant" "migrate" "$app" 120 0 "" -- "$GOURI_BIN" migrate .; then
-    for s in aliases port-greet dev-smoke build run-built greet-webview src-unchanged; do
-      record_skip "$variant" "$s" "migrate failed"
+    for s in port-greet dev-smoke build run-built greet-webview src-unchanged; do
+      record_fail "$variant" "$s" "blocked: migrate failed"
     done
     return
   fi
 
-  # Step 3 of docs/migrate-from-tauri/index.html: Vite and TypeScript aliases.
-  if [ "$mode" = "guide" ] && { [ -f "$app/vite.config.ts" ] || [ -f "$app/vite.config.js" ] || [ -f "$app/tsconfig.json" ]; }; then
-    local alias_script="$WORK/apply_aliases_${slug}.py"
-    cat > "$alias_script" <<'PYEOF'
-import os, re, sys
-app_dir = sys.argv[1]
-vite_path = None
-for cand in ("vite.config.ts", "vite.config.js"):
-    p = os.path.join(app_dir, cand)
-    if os.path.exists(p):
-        vite_path = p
-        break
-if vite_path:
-    src = open(vite_path, "r", encoding="utf-8").read()
-    alias_header = (
-        'import path from "node:path";\n'
-        'const compat = path.resolve(__dirname, ".gouri/tauri-compat");\n'
-    )
-    alias_block = (
-        '  resolve: {\n'
-        '    alias: {\n'
-        '      "@tauri-apps/api/core": path.join(compat, "api/core.ts"),\n'
-        '      "@tauri-apps/api/event": path.join(compat, "api/event.ts"),\n'
-        '      "@tauri-apps/api": path.join(compat, "api/index.ts"),\n'
-        '      "@tauri-apps/plugin-opener": path.join(compat, "plugin-opener.ts"),\n'
-        '      "@tauri-apps/plugin-dialog": path.join(compat, "plugin-dialog.ts"),\n'
-        '      "@tauri-apps/plugin-fs": path.join(compat, "plugin-fs.ts"),\n'
-        '      "@tauri-apps/plugin-clipboard-manager": path.join(compat, "plugin-clipboard.ts")\n'
-        '    }\n'
-        '  },\n'
-    )
-    m = re.search(r"export\s+default\s+defineConfig\s*\(\s*\(\s*\)\s*=>\s*\(\s*\{", src)
-    if not m:
-        raise SystemExit(f"could not locate defineConfig object in {vite_path}")
-    src = alias_header + src[:m.end()] + "\n" + alias_block + src[m.end():]
-    open(vite_path, "w", encoding="utf-8").write(src)
-    print(f"updated {os.path.basename(vite_path)}")
-tsconfig_path = os.path.join(app_dir, "tsconfig.json")
-if os.path.exists(tsconfig_path):
-    ts = open(tsconfig_path, "r", encoding="utf-8").read()
-    paths_block = (
-        '\n    "paths": {\n'
-        '      "@tauri-apps/api": ["./.gouri/tauri-compat/api/index.ts"],\n'
-        '      "@tauri-apps/api/*": ["./.gouri/tauri-compat/api/*"],\n'
-        '      "@tauri-apps/plugin-*": ["./.gouri/tauri-compat/plugin-*.ts"]\n'
-        '    },'
-    )
-    m = re.search(r'"compilerOptions"\s*:\s*\{', ts)
-    if not m:
-        raise SystemExit(f"could not locate compilerOptions in {tsconfig_path}")
-    ts = ts[:m.end()] + paths_block + ts[m.end():]
-    open(tsconfig_path, "w", encoding="utf-8").write(ts)
-    print("updated tsconfig.json")
-PYEOF
-    run_step "$variant" "aliases" "$app" 30 0 "" -- "$PY_BIN" "$alias_script" "$app" || true
-  elif [ "$mode" = "no-alias" ]; then
-    record_skip "$variant" "aliases" "skipped (CLI output says keep original imports)"
-  else
-    record_skip "$variant" "aliases" "no vite.config or tsconfig.json"
-  fi
-
-  # Step 4: Port the one command `greet` in gouri-backend/backend_migrated.go.
+  # Step 3: Port the one command `greet` in gouri-backend/backend_migrated.go.
   local port_script="$WORK/port_greet_${slug}.py"
   cat > "$port_script" <<'PYEOF'
 import sys
@@ -473,11 +418,11 @@ print(f"ported Greet in {path}")
 PYEOF
   run_step "$variant" "port-greet" "$app" 30 0 "" -- "$PY_BIN" "$port_script" "$app/gouri-backend/backend_migrated.go" || true
 
-  # Step 5: `gouri dev --dir ./gouri-backend --smoke-test` (verbatim from docs).
+  # Step 4: `gouri dev --dir ./gouri-backend --smoke-test` (runs beforeBuildCommand when dist is missing).
   run_step "$variant" "dev-smoke" "$app" "$STEP_TIMEOUT" 1 "smoke.pass" -- \
     "$GOURI_BIN" dev --dir ./gouri-backend --smoke-test --timeout "$SMOKE_TIMEOUT" || true
 
-  # Step 6: `gouri build --dir ./gouri-backend --json`.
+  # Step 5: `gouri build --dir ./gouri-backend --json`.
   local build_ok=0
   if run_step "$variant" "build" "$app" "$STEP_TIMEOUT" 0 "" -- \
     "$GOURI_BIN" build --dir ./gouri-backend --json; then
@@ -491,7 +436,7 @@ PYEOF
         "$PY_BIN" -c "import sys; print('missing binaryPath from build report'); sys.exit(1)" || true
     fi
   else
-    record_skip "$variant" "run-built" "build failed"
+    record_fail "$variant" "run-built" "blocked: build failed"
   fi
 
   # Real-webview proof: in a temporary copy of gouri-backend (only if staged dist exists),
@@ -503,13 +448,13 @@ PYEOF
       if run_step "$variant" "greet-build" "$probe_dir" "$STEP_TIMEOUT" 0 "" -- go build -o "$probe_bin" .; then
         run_step "$variant" "greet-webview" "$probe_dir" 60 1 "$EXPECTED_GREET" -- "$probe_bin" --smoke-test || true
       else
-        record_skip "$variant" "greet-webview" "probe build failed"
+        record_fail "$variant" "greet-webview" "blocked: probe build failed"
       fi
     else
-      record_skip "$variant" "greet-webview" "probe preparation failed"
+      record_fail "$variant" "greet-webview" "blocked: probe preparation failed"
     fi
   else
-    record_skip "$variant" "greet-webview" "no built dist/index.html"
+    record_fail "$variant" "greet-webview" "blocked: no built dist/index.html"
   fi
 
   # Verify template src/ is untouched.
@@ -518,13 +463,10 @@ PYEOF
   echo ""
 }
 
-run_template_variant "vanilla"   "guide"
-run_template_variant "react-ts"  "guide"
-run_template_variant "react-ts"  "no-alias"
-run_template_variant "vue-ts"    "guide"
-run_template_variant "vue-ts"    "no-alias"
-run_template_variant "svelte-ts" "guide"
-run_template_variant "svelte-ts" "no-alias"
+run_template "vanilla"
+run_template "react-ts"
+run_template "vue-ts"
+run_template "svelte-ts"
 
 # ==============================================================================
 # Summary table

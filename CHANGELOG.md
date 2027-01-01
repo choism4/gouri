@@ -4,6 +4,11 @@ All notable changes to Gouri are documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- Run `build.beforeBuildCommand` when `gouri dev --smoke-test` is invoked without `--dev-url` and the configured `frontendDist` directory does not yet exist, and list next steps (`beforeBuildCommand` / `--dev-url`) in the missing-assets error (#411).
+- Set `NO_AT_BRIDGE=1` on Linux for the child process of `gouri dev --smoke-test` when the user has not set `NO_AT_BRIDGE` and no accessibility bus (`AT_SPI_BUS_ADDRESS` or D-Bus `org.a11y.Bus`) is reachable (#411).
+
 ### Added
 
 - Add typed `ipc.Handle*` command helpers in `pkg/ipc` (#406).
