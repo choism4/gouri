@@ -24,7 +24,10 @@ import (
 	"github.com/choism4/gouri/pkg/migrate"
 )
 
-const devPollInterval = 400 * time.Millisecond
+const (
+	devPollInterval     = 400 * time.Millisecond
+	defaultSmokeTimeout = 30 * time.Second
+)
 
 // RunDev executes the `gouri dev` subcommand.
 func RunDev(args []string, stdout, stderr io.Writer) error {
@@ -33,7 +36,7 @@ func RunDev(args []string, stdout, stderr io.Writer) error {
 
 	dir := fs.String("dir", ".", "Path to the Gouri application directory")
 	smokeTest := fs.Bool("smoke-test", false, "Build and run the app in --smoke-test mode, exiting 0 on pass")
-	timeout := fs.Duration("timeout", 5*time.Second, "Timeout for --smoke-test execution")
+	timeout := fs.Duration("timeout", defaultSmokeTimeout, "Timeout for --smoke-test execution (overrides GOURI_SMOKE_TIMEOUT)")
 	devURL := fs.String("dev-url", "", "Optional frontend dev server URL passed to the running app (overrides build.devUrl)")
 	waitEnv := os.Getenv("TAURI_CLI_NO_DEV_SERVER_WAIT")
 	noDevServerWait := fs.Bool("no-dev-server-wait", waitEnv != "" && waitEnv != "false" && waitEnv != "0", "Do not wait for the dev server (build.devUrl) to accept connections before launching the app")
@@ -61,7 +64,7 @@ func RunDev(args []string, stdout, stderr io.Writer) error {
 	fs.Var(&configOverrides, "c", "Alias for --config")
 
 	fs.Usage = func() {
-		fmt.Fprintln(stderr, "Usage: gouri dev [--dir <path>] [--runner <command>] [--smoke-test] [--timeout 5s] [--dev-url <url>] [--no-dev-server-wait] [--no-dev-server] [--port <port>] [--no-watch] [--additional-watch-folders <path>] [--config <json|file>]")
+		fmt.Fprintln(stderr, "Usage: gouri dev [--dir <path>] [--runner <command>] [--smoke-test] [--timeout 30s] [--dev-url <url>] [--no-dev-server-wait] [--no-dev-server] [--port <port>] [--no-watch] [--additional-watch-folders <path>] [--config <json|file>]")
 		fs.PrintDefaults()
 	}
 
@@ -120,7 +123,14 @@ func RunDev(args []string, stdout, stderr io.Writer) error {
 
 	proj.requireDist = session.devURL == ""
 	if *smokeTest {
-		return runDevSmokeTest(ctx, proj, *timeout, *devURL, stdout, stderr)
+		explicit := false
+		fs.Visit(func(f *flag.Flag) {
+			if f.Name == "timeout" {
+				explicit = true
+			}
+		})
+		smokeTimeout := resolveSmokeTimeout(*timeout, explicit, os.Getenv("GOURI_SMOKE_TIMEOUT"))
+		return runDevSmokeTest(ctx, proj, smokeTimeout, *devURL, stdout, stderr)
 	}
 	proj.noWatch = *noWatch
 	proj.watchFolders = folders
@@ -319,6 +329,18 @@ func startDevFrontend(ctx context.Context, proj devProject, flagDevURL string, s
 		session.devURL = strings.TrimSpace(cfg.Build.DevURL)
 	}
 	if smoke && strings.TrimSpace(flagDevURL) == "" {
+		if cfg.Build.FrontendURL() == "" && len(cfg.Build.FrontendDistFiles) == 0 && strings.TrimSpace(cfg.Build.FrontendDist) != "" {
+			distDir := strings.TrimSpace(cfg.Build.FrontendDist)
+			if !filepath.IsAbs(distDir) {
+				distDir = filepath.Join(absDir, distDir)
+			}
+			if _, statErr := os.Stat(distDir); errors.Is(statErr, os.ErrNotExist) && !cfg.Build.BeforeBuildCommand.IsEmpty() {
+				fmt.Fprintf(stderr, "gouri: frontendDist %q not found; running beforeBuildCommand\n", cfg.Build.FrontendDist)
+				if err := project.runBlockingHook(ctx, "beforeBuildCommand", absDir, cfg.Build.BeforeBuildCommand, false, stderr, stderr); err != nil {
+					return nil, err
+				}
+			}
+		}
 		return session, nil
 	}
 	if hook := cfg.Build.BeforeDevCommand; !hook.IsEmpty() {
@@ -406,9 +428,27 @@ func (p devProject) launchCommand(bin string, env []string, args ...string) (*ex
 	return cmd, func() {}, nil
 }
 
+func resolveSmokeTimeout(flagVal time.Duration, explicit bool, envRaw string) time.Duration {
+	if explicit {
+		if flagVal > 0 {
+			return flagVal
+		}
+		return defaultSmokeTimeout
+	}
+	if raw := strings.TrimSpace(envRaw); raw != "" {
+		if d, err := time.ParseDuration(raw); err == nil && d > 0 {
+			return d
+		}
+	}
+	if flagVal > 0 {
+		return flagVal
+	}
+	return defaultSmokeTimeout
+}
+
 func runDevSmokeTest(parent context.Context, proj devProject, timeout time.Duration, devURL string, stdout, stderr io.Writer) error {
 	if timeout <= 0 {
-		timeout = 5 * time.Second
+		timeout = defaultSmokeTimeout
 	}
 
 	tmpDir, err := os.MkdirTemp("", "gouri-dev-smoke-*")
@@ -433,12 +473,20 @@ func runDevSmokeTest(parent context.Context, proj devProject, timeout time.Durat
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
 	if err := proctree.Run(ctx, cmd); err != nil {
-		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			return fmt.Errorf("smoke test timed out after %s: %w", timeout, err)
-		}
-		return fmt.Errorf("smoke test failed: %w", err)
+		return smokeTestFailureError(timeout, errors.Is(ctx.Err(), context.DeadlineExceeded), runtime.GOOS, err)
 	}
 	return nil
+}
+
+func smokeTestFailureError(timeout time.Duration, timedOut bool, goos string, err error) error {
+	if !timedOut {
+		return fmt.Errorf("smoke test failed: %w", err)
+	}
+	hint := "Try a longer --timeout (for example --timeout 60s)."
+	if goos == "linux" {
+		hint += " On Linux without a desktop session, run under dbus-run-session -- xvfb-run -a."
+	}
+	return fmt.Errorf("smoke test timed out after %s: %w\n%s", timeout, err, hint)
 }
 
 func runDevWatch(sigCtx context.Context, proj devProject, devURL string, stdout, stderr io.Writer) error {
