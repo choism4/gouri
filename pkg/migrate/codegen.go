@@ -1785,11 +1785,13 @@ func callReceiver(masked string, startIdx, endIdx int, recvs map[string]tauriRec
 		for p > 0 && isSpace(masked[p-1]) {
 			p--
 		}
-		// Handle `<known>.app_handle().emit(...)`.
+		// Handle `<known>.app_handle().listen(...)` as a call on the app.
 		if p > 0 && masked[p-1] == ')' {
 			if strings.HasSuffix(masked[:p], "app_handle()") {
 				hp := strings.LastIndex(masked[:p], "app_handle")
-				return callReceiver(masked, hp, p, recvs)
+				if _, ok := callReceiver(masked, hp, p, recvs); ok {
+					return tauriReceiver{kind: "app"}, true
+				}
 			}
 			return tauriReceiver{}, false
 		}

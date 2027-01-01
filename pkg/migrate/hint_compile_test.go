@@ -853,6 +853,59 @@ pub fn non_tauri_calls(app: AppHandle) {
 	}
 }
 
+func TestChainedAppHandleReceiver(t *testing.T) {
+	rust := `
+use tauri::{Listener, WebviewWindow};
+
+#[tauri::command]
+pub fn chained_app_handle(window: WebviewWindow) {
+    let _ = window.app_handle().listen("a", |_| {});
+    let _ = window.app_handle()
+        .listen("b", |_| {});
+    let _ = window.app_handle().once("c", |_| {});
+    let _ = window.app_handle().menu();
+}
+
+#[tauri::command]
+pub fn chained_non_tauri(window: WebviewWindow) {
+    let _ = window.label();
+    let _ = other.app_handle().listen("x", |_| {});
+    let _ = other.app_handle().once("y", |_| {});
+    let _ = other.app_handle().menu();
+}
+`
+	res := ParseRustSourceWithOptions("src/lib.rs", rust, false)
+	backend, _, err := generateBackendGoWithFallback("main", res.Structs, res.Enums, res.TypeAliases, res.Commands, false, true)
+	if err != nil {
+		t.Fatalf("generateBackendGoWithFallback: %v", err)
+	}
+	src := string(backend)
+
+	appBody := extractFuncBody(t, src, "ChainedAppHandle")
+	for _, want := range []string{
+		"ev, err := gourirt.EventsFor(b.app)",
+		"ev.Listen(",
+		"ev.Once(",
+		"m, ok := gourirt.GetAppMenu(b.app)",
+	} {
+		if !strings.Contains(appBody, want) {
+			t.Errorf("ChainedAppHandle missing %q:\n%s", want, appBody)
+		}
+	}
+	for _, forbidden := range []string{"EventsFor(win)", "GetWindowMenu(win)"} {
+		if strings.Contains(appBody, forbidden) {
+			t.Errorf("ChainedAppHandle must not contain %q:\n%s", forbidden, appBody)
+		}
+	}
+
+	otherBody := extractFuncBody(t, src, "ChainedNonTauri")
+	for _, unexpected := range []string{"EventsFor", "GetAppMenu", "GetWindowMenu"} {
+		if strings.Contains(otherBody, unexpected) {
+			t.Errorf("ChainedNonTauri produced unexpected hint %q:\n%s", unexpected, otherBody)
+		}
+	}
+}
+
 func TestManualWindowEventAndTrayWarnings(t *testing.T) {
 	proj := t.TempDir()
 	srcTauri := filepath.Join(proj, "src-tauri")
