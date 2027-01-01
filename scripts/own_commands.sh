@@ -467,15 +467,15 @@ fn read_resource_hello(handle: AppHandle) -> Result<String, String> {
 }
 
 #[tauri::command]
-async fn call_my_sidecar(app: AppHandle) -> String {
+async fn call_my_sidecar(app: AppHandle) -> Result<String, String> {
     let output = app
         .shell()
         .sidecar("my-sidecar")
-        .unwrap()
+        .map_err(|e| e.to_string())?
         .output()
         .await
-        .unwrap();
-    String::from_utf8_lossy(&output.stdout).trim().to_string()
+        .map_err(|e| e.to_string())?;
+    Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -890,6 +890,8 @@ else
     TAURI_BIN="$CACHED_TAURI"
   fi
 fi
+cp "$APP/src-tauri/binaries/my-sidecar-${TARGET_TRIPLE}" "$(dirname "$TAURI_BIN")/my-sidecar"
+chmod +x "$(dirname "$TAURI_BIN")/my-sidecar"
 
 echo "==> Running real Tauri ($TAURI_BIN)..."
 "$PY_BIN" "$HARNESS" run --app tauri --binary "$TAURI_BIN" --port "$PORT" --out-dir "$OUT_DIR" || true
