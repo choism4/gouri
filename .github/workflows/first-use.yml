@@ -52,6 +52,21 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq libgtk-3-0 libwebkit2gtk-4.1-0 xvfb dbus-x11 desktop-file-utils
 
+      - name: Check pre-installed Windows installer tools
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          for tool in makensis candle light; do
+            echo "$tool on PATH: $(command -v "$tool" || echo MISSING)"
+          done
+          ls -d "/c/Program Files (x86)/NSIS" "/c/Program Files/NSIS" "/c/Program Files (x86)/WiX Toolset v3"* "/c/Program Files/WiX Toolset v3"* 2>/dev/null || echo "No NSIS/WiX in Program Files"
+
       - name: Run first-use newcomer check
         shell: bash
         run: bash scripts/first_use.sh
+
+      - name: Check Windows tool cache after run
+        if: always() && runner.os == 'Windows'
+        shell: bash
+        run: |
+          find "$LOCALAPPDATA/gouri" "$LOCALAPPDATA/tauri" -maxdepth 3 2>/dev/null || echo "No cached tools under LOCALAPPDATA/gouri or tauri"

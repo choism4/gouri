@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/choism4/gouri/internal/guitest"
 	"github.com/choism4/gouri/pkg/migrate"
 )
 
@@ -36,6 +37,7 @@ func writeHeadlessSmokeProject(t *testing.T, mainSrc string) string {
 }
 
 func TestRunDevSmokeTestDefaultTimeoutReachesChild(t *testing.T) {
+	guitest.Require(t)
 	t.Setenv("GOURI_SMOKE_TIMEOUT", "")
 	appDir := writeHeadlessSmokeProject(t, `package main
 import (
@@ -56,6 +58,7 @@ func main() {
 }
 
 func TestRunDevSmokeTestRespectsEnvAndExplicitFlag(t *testing.T) {
+	guitest.Require(t)
 	appDir := writeHeadlessSmokeProject(t, `package main
 import (
 	"fmt"
@@ -104,6 +107,7 @@ func TestResolveSmokeTimeout(t *testing.T) {
 }
 
 func TestRunDevSmokeTestFailureHint(t *testing.T) {
+	guitest.Require(t)
 	t.Run("non-zero exit has no timeout or dbus hint", func(t *testing.T) {
 		appDir := writeHeadlessSmokeProject(t, `package main
 import "os"
