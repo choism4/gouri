@@ -19,6 +19,8 @@ const (
 	// still tell a value that every second Gouri run has from one that none has. All
 	// runs of both have to fit into a word.
 	fewestRepeated, mostRepeated = 12, 32
+	// mostOdd is how many Tauri runs may be unusable if one of them is odd, see Rules.odd.
+	mostOdd = 4
 	// draws is how often the runs are divided at random.
 	draws = 9999
 )
@@ -100,8 +102,9 @@ func (res *Result) compareRates(rules *Rules, known knownList, tauri, gouri []*T
 	rep := &Repeat{}
 	res.Repeat = rep
 	var good, goodGouri []*Trace
+	odd := rules.odd(tauri)
 	for _, t := range tauri {
-		if why := bad[t]; why != nil {
+		if why := slices.Concat(bad[t], odd[t]); why != nil {
 			rep.Unusable = append(rep.Unusable, why[0])
 		} else {
 			good = append(good, t)
@@ -113,7 +116,7 @@ func (res *Result) compareRates(rules *Rules, known knownList, tauri, gouri []*T
 		}
 	}
 	rep.Tauri, rep.Gouri = len(good), len(goodGouri)
-	if len(good) < fewestRepeated {
+	if len(good) < fewestRepeated || len(odd) > 0 && len(rep.Unusable) > mostOdd {
 		res.Reasons = append(res.Reasons, fmt.Sprintf("only %d of %d Tauri runs can be used: %s", len(good), len(tauri), rep.Unusable[0]))
 		res.Status = Inconclusive
 		return false

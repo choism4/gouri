@@ -1,0 +1,8 @@
+[
+{"app": "tauri", "run": 1, "steps": {"scale-up": {"size": [804, 528], "resizes": [[1004, 659], [1004, 659], [804, 528]]}, "scale-back": {"size": [900, 640], "resizes": [[720, 512], [720, 512], [900, 640]]}}},
+{"app": "tauri", "run": 2, "steps": {"scale-up": {"size": [804, 528], "resizes": [[1004, 659], [1004, 659], [804, 528]]}, "scale-back": {"size": [900, 640], "resizes": [[900, 640]]}}},
+{"app": "tauri", "run": 3, "steps": {"scale-up": {"size": [804, 528], "resizes": [[1004, 659], [804, 528]]}, "scale-back": {"size": [900, 640], "resizes": [[720, 512], [900, 640]]}}},
+{"app": "gouri", "run": 1, "steps": {"scale-up": {"size": [804, 528], "resizes": [[1004, 659], [1004, 659], [804, 528]]}, "scale-back": {"size": [900, 640], "resizes": [[720, 512], [900, 640]]}}},
+{"app": "gouri", "run": 2, "steps": {"scale-up": {"size": [804, 528], "resizes": [[1004, 659], [1004, 659], [804, 528]]}, "scale-back": {"size": [900, 640], "resizes": [[720, 512], [900, 640]]}}},
+{"app": "gouri", "run": 3, "steps": {"scale-up": {"size": [804, 528], "resizes": [[1004, 659], [804, 528]]}, "scale-back": {"size": [900, 640], "resizes": [[720, 512], [900, 640]]}}}
+]
