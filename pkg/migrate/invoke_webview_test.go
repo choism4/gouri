@@ -500,12 +500,10 @@ version = "`+version+`"
 		cmd.Env = append(os.Environ(), "HOME="+home, "XDG_CONFIG_HOME="+home+"/config", "XDG_DATA_HOME="+home+"/data", "XDG_CACHE_HOME="+home+"/cache", "GDK_SCALE=1")
 	}
 	cmd.WaitDelay = 2 * time.Second
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	out, err := cmd.Output()
+	out, stderr, err := runOutputFiles(t, cmd)
 	_, body, found := bytes.Cut(out, []byte("__WIRE__"))
 	if err != nil || !found {
-		t.Fatalf("run: %v\n%s\n%s", err, out, stderr.Bytes())
+		t.Fatalf("run: %v\n%s\n%s", err, out, stderr)
 	}
 	body, _, _ = bytes.Cut(body, []byte("\n"))
 	var got, want []map[string]any
