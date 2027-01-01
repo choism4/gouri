@@ -131,6 +131,69 @@ func TestAdapterPageEvents(t *testing.T) {
 	})
 }
 
+// A page that listens to its window in both ways gets one script for an event, as in Tauri: first the
+// callback IDs, then the DOM. Each script costs time while the window changes. Go listeners come after
+// both, so what they send to the page comes after the event.
+func TestAdapterPageEventIsOneScript(t *testing.T) {
+	guitest.Headless(t, "events of memory windows")
+	onGlass(t, nil, func(d *desk, g *glass) {
+		d.create("first")
+		d.create("other")
+		showOwn(g.pages[0], g.pages[1])
+		for _, name := range []string{"tauri://resize", "tauri://move"} {
+			for _, label := range []string{"first", "other"} { // the other page listens to this window too
+				if _, err := d.handle.GetWebview(label).ListenJS(event.EventNameFromStatic(name), event.TargetOfWindow("first"), 7); err != nil {
+					d.t.Fatal(err)
+				}
+			}
+		}
+		if _, err := d.handle.GetWindow("first").Listen("tauri://resize", func(event.Event) {
+			_ = d.handle.GetWebview("first").Eval("from Go")
+		}); err != nil {
+			d.t.Fatal(err)
+		}
+		size := dpi.PhysicalSize{Width: 30, Height: 20}
+		const ids, page = "window['_", `window.dispatchEvent(new CustomEvent("gouri://`
+		go func() {
+			defer d.Quit()
+			for _, s := range []struct {
+				name string
+				do   func()
+				want [2][]string // what the scripts of each page have, in this order
+			}{
+				{"resize", func() { g.panes[0].size = size; g.panes[0].event(tao.WindowEventResized{Size: size}) },
+					[2][]string{{ids + "|" + page, "from Go"}, {ids}}},
+				{"no size", func() { g.panes[0].size = dpi.PhysicalSize{}; g.panes[0].event(tao.WindowEventResized{}) },
+					[2][]string{{ids, "from Go"}, {ids}}},
+				{"move", func() { g.panes[0].event(tao.WindowEventMoved{}) }, [2][]string{{ids + "|" + page}, {ids}}},
+				{"only the DOM", func() { g.panes[0].event(tao.WindowEventThemeChanged{Theme: tao.ThemeDark}) }, [2][]string{{page}, nil}},
+			} {
+				_ = d.Call(func() { g.pages[0].log, g.pages[1].log = nil, nil; s.do() })
+				_ = d.Call(func() {}) // the loop has handled the event before this
+				_ = d.Call(func() {
+					for i, want := range s.want {
+						got := g.pages[i].log
+						ok := len(got) == len(want)
+						for j := 0; ok && j < len(got); j++ {
+							rest := got[j]
+							for _, part := range []string{ids, page, "from Go"} {
+								_, after, found := strings.Cut(rest, part)
+								if ok = ok && found == strings.Contains(want[j], part); found {
+									rest = after
+								}
+							}
+						}
+						if !ok {
+							d.t.Errorf("%s, page %d: %q, want %q", s.name, i, got, want)
+						}
+					}
+				})
+			}
+		}()
+		d.run(nil)
+	})
+}
+
 // Sending needs neither the loop nor the owner thread.
 func TestAdapterEmitAnywhere(t *testing.T) {
 	guitest.Headless(t, "events on the memory system before, during and after the loop")
