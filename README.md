@@ -18,7 +18,7 @@ Gouri calls native OS WebViews directly from Go with `CGO_ENABLED=0`: macOS `App
 
 ## Why Gouri?
 
-![Gouri Hero Demo](docs/assets/demo.gif)
+![Gouri](docs/assets/swarm-replay.gif)
 
 1. **One `GOCACHE`, zero Rust or C toolchain.** Gouri binds macOS `AppKit`/`WKWebView` (`purego`), Windows `Win32`/`WebView2` (pure-Go `syscall` COM vtables), and Linux `GTK3`/`WebKitGTK` (`purego`) with `CGO_ENABLED=0` — no Xcode, MSVC, MinGW, or gcc required at build time. On the two public example apps updated to `v0.13.0` and measured on GitHub Actions `macos-15` (clean `CARGO_HOME`, no wrapper/jobs limit), fourteen real worktrees on OpenPencil use `402.2 MiB` shared `GOCACHE` (`1,019.4 MiB` with all kept binaries) vs `89.66 GiB` (`228.2×` / `90.1×`, run `53041032571`), and twenty real worktrees on NeoHtop use `415.0 MiB` shared `GOCACHE` (`1,280.7 MiB` with all kept binaries) vs `63.77 GiB` (`157.4×` / `51.0×`, run `53011479245`). On the reproducible starter pair, twenty worktrees share one `290.95 MiB` `GOCACHE` vs `16.26 GiB` (`57×`, `0.813 GiB × 20` calculated). On an older, larger private 756-command app, twenty worktrees shared one `185 MB` `GOCACHE` instead of `74 GB` (`400×`, `~3.7 GB × 20` calculated).
 2. **Verify a real WebView in under a second.** `gouri dev --smoke-test` compiles the app, boots a real native WebView (`WKWebView`, `WebView2`, or `WebKitGTK`), runs JSON IPC, `gouri://` binary + HTTP 206 Range, and plugin checks, emits structured JSON (`"smoke.pass"`), and exits `0` (older `v0.1.0-bootstrap`, `2026-12-06`: **0.631 s** on macOS, pending CI re-measurement; **0.80 s** on Windows).

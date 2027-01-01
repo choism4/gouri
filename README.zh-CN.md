@@ -18,7 +18,7 @@ Gouri 在 `CGO_ENABLED=0` 下直接从 Go 调用三大操作系统的原生 WebV
 
 ## 为什么选择 Gouri？
 
-![Gouri Hero Demo](docs/assets/demo.gif)
+![Gouri](docs/assets/swarm-replay.gif)
 
 1. **共享一份 `GOCACHE`，零 Rust / C 工具链。** Gouri 以 `CGO_ENABLED=0` 绑定 macOS `AppKit`/`WKWebView`（`purego`）、Windows `Win32`/`WebView2`（纯 Go `syscall` COM vtable）和 Linux `GTK3`/`WebKitGTK`（`purego`），构建期无需安装 Xcode、MSVC、MinGW 或 gcc。在任何人都可以自行验证的两个公开示例应用（`v0.13.0`，GitHub Actions `macos-15` CI 实测，干净 `CARGO_HOME`，无 wrapper/jobs 限制）中，OpenPencil 14 个 worktree 共享一份 `402.2 MiB` 的 `GOCACHE`（含全部二进制 `1,019.4 MiB`，对比 `89.66 GiB`，`228.2×` / `90.1×`，run `53041032571`），NeoHtop 20 个 worktree 共享一份 `415.0 MiB` 的 `GOCACHE`（含全部二进制 `1,280.7 MiB`，对比 `63.77 GiB`，`157.4×` / `51.0×`，run `53011479245`）。在可复现的入门对比中，20 个 worktree 共享一份 `290.95 MiB` 的 `GOCACHE`（对比 `16.26 GiB`，`57×`，`0.813 GiB × 20` 计算值）；在更早、更大的私有 756 命令应用中，则共享一份 `185 MB` 的 `GOCACHE`（对比 `74 GB`，`400×`，`~3.7 GB × 20` 计算值）。
 2. **1 秒内完成真实 WebView 端到端验证。** `gouri dev --smoke-test` 会编译应用、启动原生 WebView（`WKWebView`、`WebView2` 或 `WebKitGTK`）、依次验证 JSON IPC、`gouri://` 二进制传输与 HTTP 206 Range 请求以及插件调用，输出结构化 JSON（`"smoke.pass"`）并以退出码 `0` 结束（旧 `v0.1.0-bootstrap`，`2026-12-06`：macOS **0.631 s**，待 CI 重测；Windows **0.80 s**）。
