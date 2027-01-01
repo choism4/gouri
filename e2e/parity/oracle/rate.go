@@ -193,23 +193,48 @@ func (t *Trace) webView() string {
 
 // words says of each run in which steps of the rule it sent the event.
 func (r *Rule) words(runs []*Trace) (out []string) {
-	stream, _, _ := strings.Cut(r.Keys[0], ".")
 	for _, t := range runs {
-		word := ""
-		for _, step := range r.steps() {
-			for _, s := range t.Steps {
-				if s.Name != step {
-					continue
-				}
-				if _, sent, ok := r.skip(t.Scenario+"/"+step, stream, s.Streams[stream]); ok && sent {
-					word += "1"
-				} else if ok {
-					word += "0"
-				}
+		if word, _ := r.word(t); len(word) == len(r.At) {
+			out = append(out, word)
+		}
+	}
+	return out
+}
+
+// word has a digit for each step of the rule, and odd the steps with another sequence.
+func (r *Rule) word(t *Trace) (word string, odd []string) {
+	stream, _, _ := strings.Cut(r.Keys[0], ".")
+	for _, step := range r.steps() {
+		for _, s := range t.Steps {
+			if s.Name != step {
+				continue
+			}
+			if _, sent, ok := r.skip(t.Scenario+"/"+step, stream, s.Streams[stream]); ok && sent {
+				word += "1"
+			} else if ok {
+				word += "0"
+			} else {
+				odd = append(odd, step)
 			}
 		}
-		if len(word) == len(r.At) {
-			out = append(out, word)
+	}
+	return word, odd
+}
+
+// odd are the Tauri runs in which a "skipped" rule does not describe the events, and why.
+// The page hears only of the last size, for example, if it is held up while the scale
+// changes. Such a run cannot say how often Tauri sends the event.
+func (r *Rules) odd(tauri []*Trace) map[*Trace][]string {
+	out := map[*Trace][]string{}
+	for _, t := range tauri {
+		for _, rule := range r.List {
+			if scenario, _, _ := strings.Cut(rule.At[0], "/"); rule.Kind != KindSkipped || scenario != t.Scenario {
+				continue
+			}
+			if _, steps := rule.word(t); len(steps) > 0 {
+				out[t] = append(out[t], fmt.Sprintf("tauri run %d: %s: another sequence of %s than the %d recorded runs of %s",
+					t.Run, strings.Join(steps, ", "), rule.Keys[0], rule.recorded.Runs, rule.ID))
+			}
 		}
 	}
 	return out
