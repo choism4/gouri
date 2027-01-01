@@ -81,28 +81,48 @@ serde = { version = "1", features = ["derive"] }
 
 func vetAndBuildWithSetupHints(t *testing.T, outDir, mainGo string) {
 	t.Helper()
-	hintLines := extractSetupHintLines(t, mainGo)
+	var optCodeLines []string
+	for _, line := range strings.Split(mainGo, "\n") {
+		if strings.HasPrefix(line, "\t// var st") || strings.HasPrefix(line, "\t// opts = append(opts, gourirt.WithState(") {
+			optCodeLines = append(optCodeLines, strings.Replace(line, "\t// ", "\t", 1))
+		}
+	}
 	var codeLines []string
-	for _, l := range hintLines {
-		// Skip descriptive prose lines that are not Go statements.
-		if strings.HasSuffix(l, ":") && !strings.Contains(l, ":=") {
-			continue
+	if strings.Contains(mainGo, "// Setup hints from ") {
+		hintLines := extractSetupHintLines(t, mainGo)
+		needsPayload := false
+		for _, l := range hintLines {
+			if strings.HasSuffix(l, ":") && !strings.Contains(l, ":=") {
+				continue
+			}
+			if strings.HasPrefix(l, "No hint for:") || strings.HasPrefix(l, "manage:") || strings.HasPrefix(l, "note:") || strings.HasPrefix(l, "port ") || strings.HasPrefix(l, "register ") {
+				continue
+			}
+			if strings.Contains(l, "payload") {
+				needsPayload = true
+			}
+			codeLines = append(codeLines, "\t\t"+l)
 		}
-		if strings.HasPrefix(l, "manage:") || strings.HasPrefix(l, "note:") || strings.HasPrefix(l, "port ") || strings.HasPrefix(l, "register ") {
-			continue
+		if needsPayload {
+			codeLines = append([]string{"\t\tvar payload any\n\t\t_ = payload"}, codeLines...)
 		}
-		codeLines = append(codeLines, "\t\t"+l)
 	}
-	if len(codeLines) == 0 {
-		t.Fatalf("no executable Go hint lines found in:\n%s", strings.Join(hintLines, "\n"))
+	if len(codeLines) == 0 && len(optCodeLines) == 0 {
+		t.Fatalf("no executable Go hint lines found in main.go:\n%s", mainGo)
 	}
-	setupBlock := "\topts = append(opts, gourirt.WithSetup(func(app core.App) error {\n" +
-		strings.Join(codeLines, "\n") + "\n\t\treturn nil\n\t}))\n"
+	var injected strings.Builder
+	if len(optCodeLines) > 0 {
+		injected.WriteString(strings.Join(optCodeLines, "\n") + "\n")
+	}
+	if len(codeLines) > 0 {
+		injected.WriteString("\topts = append(opts, gourirt.WithSetup(func(app core.App) error {\n")
+		injected.WriteString(strings.Join(codeLines, "\n") + "\n\t\treturn nil\n\t}))\n")
+	}
 	target := "\n\tapp, err := gourirt.NewApp(opts...)"
 	if !strings.Contains(mainGo, target) {
 		t.Fatalf("main.go missing %q anchor", target)
 	}
-	rewritten := strings.Replace(mainGo, target, "\n"+setupBlock+target, 1)
+	rewritten := strings.Replace(mainGo, target, "\n"+injected.String()+target, 1)
 	formatted, err := format.Source([]byte(rewritten))
 	if err != nil {
 		t.Fatalf("gofmt rewritten main.go failed: %v\n%s", err, rewritten)
@@ -148,7 +168,7 @@ pub fn run() {
         .run(tauri::generate_context!())
         .expect("error");
 }`,
-			wantSub:   []string{"WithState", "gourirt.Manage(app,", "AppState", "return fmt.Errorf("},
+			wantSub:   []string{"opts = append(opts, gourirt.WithState(", "ManagedAppState"},
 			forbidSub: []string{"gourirt.WithSetup("},
 		},
 		{
@@ -292,7 +312,8 @@ pub fn run() {
 				"p.AppDataDir()",
 				"os.MkdirAll(dir, 0o755)",
 				"go func() {",
-				`ev.Emit("started", dir)`,
+				`ev.Emit("started", payload)`,
+				"// Rust: dir",
 				"logger.Error(",
 			},
 			forbidSub: []string{"gourirt.WithSetup("},
@@ -367,4 +388,174 @@ pub fn run() {
 		t.Errorf("win.listen must hint EventsFor(win):\n%s", mainRecv)
 	}
 	vetAndBuildWithSetupHints(t, outDir, mainRecv)
+}
+
+func TestSetupHintsRealisticOrderedClosure(t *testing.T) {
+	repoRoot, err := filepath.Abs(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	libRS := `use tauri::{Emitter, Listener, Manager, State};
+use tauri::path::BaseDirectory;
+
+#[derive(Default)]
+pub struct AppState { pub count: u32 }
+
+#[tauri::command]
+pub fn get_count(state: State<'_, AppState>) -> u32 { state.count }
+
+pub fn run() {
+    tauri::Builder::default()
+        .setup(|app| {
+            app.manage(AppState::default());
+            app.listen("progress", |event| {
+                let _p = event.payload();
+            });
+            let res = app.path().resolve("data/words.json", BaseDirectory::Resource)?;
+            let win = app.get_webview_window("main").unwrap();
+            win.listen("one", |_| {});
+            win.listen("two", |_| {});
+            let version = "1.0.0";
+            win.set_title(&format!("Demo {}", version))?;
+            win.eval(&format!("window.V = '{}'", version))?;
+            app.emit("progress", res.display().to_string())?;
+            let _st = app.state::<AppState>();
+            app.emit_to("main", "hello", 1)?;
+            let _ = app.package_info();
+            let h = app.handle().clone();
+            std::thread::spawn(move || {
+                let _ = h.emit("started", ());
+                std::thread::sleep(std::time::Duration::from_secs(1));
+                let _ = h.emit("finished", version);
+                let _ = h.package_info();
+            });
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![get_count])
+        .run(tauri::generate_context!())
+        .expect("error");
+}`
+	outDir, rep, mainGo := migrateTempProject(t, repoRoot, libRS)
+
+	// Point 8: setup warning notes that main.go shows the Go calls.
+	allWarnings := strings.Join(rep.Warnings, "\n")
+	if !strings.Contains(allWarnings, "port the Rust setup callback") || !strings.Contains(allWarnings, "main.go shows the Go calls") {
+		t.Errorf("expected setup warning mentioning 'main.go shows the Go calls', got:\n%s", allWarnings)
+	}
+
+	// Point 7: WithState appears in the opts section (before NewApp), not Manage inside setup.
+	optsIdx := strings.Index(mainGo, "opts = append(opts, gourirt.WithState(")
+	newAppIdx := strings.Index(mainGo, "app, err := gourirt.NewApp(opts...)")
+	if optsIdx < 0 || newAppIdx < 0 || optsIdx > newAppIdx {
+		t.Fatalf("expected commented WithState line in opts section before NewApp:\n%s", mainGo)
+	}
+
+	// Point 1: no "" or nil standing in for non-literal expressions; () becomes nil; Rust expr shown.
+	hintLines := extractSetupHintLines(t, mainGo)
+	joined := strings.Join(hintLines, "\n")
+	for _, want := range []string{
+		`p.Resolve("data/words.json", gourirt.BaseDirectoryResource)`,
+		`win.SetTitle(title)`,
+		`// Rust: &format!("Demo {}", version)`,
+		`win.Eval(script)`,
+		`// Rust: &format!("window.V = '{}'", version)`,
+		`ev.Emit("progress", payload)`,
+		`// Rust: res.display().to_string()`,
+		`gourirt.TryState[ManagedAppState](app)`,
+		`gourirt.EmitTo(app, "main", "hello", 1)`,
+		`ev.Emit("started", nil)`,
+		`std::thread::sleep(std::time::Duration::from_secs(1))`,
+		`ev.Emit("finished", payload)`,
+		`// Rust: version`,
+		`No hint for: `,
+		`app.package_info()`,
+		`h.package_info()`,
+	} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("setup hints missing %q:\n%s", want, joined)
+		}
+	}
+	for _, bad := range []string{
+		`SetTitle("")`,
+		`Eval("")`,
+		`Emit("progress", nil)`,
+		`Emit("finished", nil)`,
+	} {
+		if strings.Contains(joined, bad) {
+			t.Errorf("setup hints must not replace non-literal expression with %q:\n%s", bad, joined)
+		}
+	}
+
+	// Point 2: source order preserved (listen("progress") before resolve before win.listen before emit("progress") before state before emit_to before spawn).
+	order := []string{
+		`ev.Listen("progress"`,
+		`p.Resolve("data/words.json"`,
+		`winEv.Listen("one"`,
+		`winEv.Listen("two"`,
+		`win.SetTitle(title)`,
+		`win.Eval(script)`,
+		`ev.Emit("progress"`,
+		`gourirt.TryState[ManagedAppState](app)`,
+		`gourirt.EmitTo(app, "main", "hello", 1)`,
+		`go func() {`,
+		`ev.Emit("started", nil)`,
+		`std::thread::sleep`,
+		`ev.Emit("finished", payload)`,
+	}
+	prev := -1
+	for _, tok := range order {
+		idx := strings.Index(joined, tok)
+		if idx < 0 {
+			t.Fatalf("missing ordered token %q:\n%s", tok, joined)
+		}
+		if idx < prev {
+			t.Errorf("out of source order: %q appeared before previous item:\n%s", tok, joined)
+		}
+		prev = idx
+	}
+
+	// Point 3: ONE goroutine for the single spawn block.
+	if got := strings.Count(joined, "go func() {"); got != 1 {
+		t.Errorf("expected exactly 1 goroutine for single spawn, got %d:\n%s", got, joined)
+	}
+
+	// Point 4: EventsFor(win) printed at most once for the two listens on the same window.
+	if got := strings.Count(joined, "gourirt.EventsFor(win)"); got != 1 {
+		t.Errorf("expected gourirt.EventsFor(win) once, got %d:\n%s", got, joined)
+	}
+
+	// Verbatim compile + vet + build with WithState and placeholders declared (like #424 command hint test).
+	var optLines []string
+	for _, line := range strings.Split(mainGo, "\n") {
+		if strings.HasPrefix(line, "\t// var st") || strings.HasPrefix(line, "\t// opts = append(opts, gourirt.WithState(") {
+			optLines = append(optLines, strings.Replace(line, "\t// ", "\t", 1))
+		}
+	}
+	var codeLines []string
+	codeLines = append(codeLines, "\t\tvar title, script string\n\t\tvar payload any\n\t\t_, _, _ = title, script, payload")
+	for _, l := range hintLines {
+		if strings.HasPrefix(l, "No hint for:") || strings.HasPrefix(l, "manage:") || strings.HasPrefix(l, "port ") || strings.HasPrefix(l, "register ") || (strings.HasSuffix(l, ":") && !strings.Contains(l, ":=")) {
+			continue
+		}
+		codeLines = append(codeLines, "\t\t"+l)
+	}
+	setupBlock := strings.Join(optLines, "\n") + "\n\topts = append(opts, gourirt.WithSetup(func(app core.App) error {\n" +
+		strings.Join(codeLines, "\n") + "\n\t\treturn nil\n\t}))\n"
+	target := "\n\tapp, err := gourirt.NewApp(opts...)"
+	rewritten := strings.Replace(mainGo, target, "\n"+setupBlock+target, 1)
+	formatted, err := format.Source([]byte(rewritten))
+	if err != nil {
+		t.Fatalf("gofmt rewritten main.go failed: %v\n%s", err, rewritten)
+	}
+	if err := os.WriteFile(filepath.Join(outDir, "main.go"), formatted, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"vet", "./..."}, {"build", "."}} {
+		cmd := exec.Command("go", args...)
+		cmd.Dir = outDir
+		cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("CGO_ENABLED=0 go %s failed: %v\n%s\n--- main.go ---\n%s", strings.Join(args, " "), err, string(out), string(formatted))
+		}
+	}
 }

@@ -50,6 +50,7 @@ type desktopSetup struct {
 	setupApp         string
 	setupBody        string
 	setupFile        string
+	setupOptHints    string
 	setupHints       string
 }
 

@@ -1027,6 +1027,9 @@ func (s desktopSetup) option() string {
 	for _, value := range s.managed {
 		fmt.Fprintf(&code, "\nopts=append(opts,gourirt.WithState(%s))\n", value)
 	}
+	if s.setupOptHints != "" {
+		code.WriteString(s.setupOptHints)
+	}
 	code.WriteString(s.menu)
 	if s.runHandler != "" {
 		fmt.Fprintf(&code, "\nopts=append(opts,gourirt.WithRunEvent(%s))\n", s.runHandler)
