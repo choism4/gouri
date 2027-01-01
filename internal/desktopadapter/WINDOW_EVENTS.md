@@ -28,7 +28,9 @@ event that a Go listener sends therefore comes after the one it answers, everywh
 meanwhile is no error. The Tauri side refuses names outside its grammar; those reach the DOM only.
 
 Events of a window (`tauri://resize`, `move`, `focus`, `blur`, `scale-change`, `theme-changed`, `drag-*`,
-`close-requested`) reach the callback IDs, then the DOM of that window, then the Go callbacks.
+`close-requested`) reach the callback IDs, then the DOM of that window, then the Go callbacks. Except for
+`close-requested`, both come to a page in one script, because every script costs time while the window
+changes. So promises that a callback resolves go on after the DOM event.
 `tauri://destroyed` reaches the DOM of all remaining windows, once, after the Go callback.
 
 ## Differences

@@ -11,7 +11,7 @@ import (
 // connectWindows. A live resize comes from Native, because a stream of sizes has no beginning and no end.
 func (a *App) connectEvents(b *tauri.Builder) (*tauri.Builder, error) {
 	b, err := b.BeforeCloseRequested(a.closeRequested, func(w *tauri.Window, payload any) {
-		a.tellPage(w, "close-requested", payload)
+		a.tellPage(w, "close-requested", payload, nil)
 	})
 	if err != nil {
 		return nil, err

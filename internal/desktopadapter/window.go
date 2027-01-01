@@ -242,8 +242,13 @@ func (a *App) connectWindows(b *tauri.Builder) (*tauri.Builder, error) {
 		if _, ok := e.(tauriruntime.WindowEventDestroyed); ok {
 			a.destroyed(window)
 		}
+	})
+	if err != nil {
+		return nil, err
+	}
+	b, err = b.TellPages(func(window *tauri.Window, e tauri.WindowEvent, scripts tauri.PageScripts) {
 		if name, payload := pageEvent(e); name != "" {
-			a.tellPage(window, name, payload)
+			a.tellPage(window, name, payload, scripts)
 		}
 	})
 	if err != nil {

@@ -747,14 +747,22 @@ func (w *Webview) UnlistenJS(name event.EventName, id event.EventId) error {
 	return nil
 }
 func (w *Webview) EmitJS(args event.EmitArgs, ids []event.EventId) error {
+	script, e := emitScript(w, args, ids)
+	if e != nil {
+		return e
+	}
+	return w.Eval(script)
+}
+
+func emitScript(w *Webview, args event.EmitArgs, ids []event.EventId) (string, error) {
 	if ids == nil {
 		ids = []event.EventId{}
 	}
 	data, e := json.Marshal(ids)
 	if e != nil {
-		return e
+		return "", e
 	}
-	return w.Eval(event.EmitJSScript(w.manager().listeners.FunctionName(), args, string(data)))
+	return event.EmitJSScript(w.manager().listeners.FunctionName(), args, string(data)), nil
 }
 func WebviewFromCommand(item ipc.CommandItem) (*Webview, error) {
 	if item.Message != nil {
