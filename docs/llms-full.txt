@@ -104,15 +104,14 @@ Gouri enforces four architectural invariants via `scripts/gate1.sh`:
    - Reads `tauri.conf.json` / `tauri.conf.json5` and `tauri.<platform>.conf.json` overlays, capabilities, and Rust `#[tauri::command]` definitions.
    - Generates `gouri-backend/` (`main.go`, `go.mod`, `gouri.conf.json`, Go command bindings) and `.gouri/tauri-compat/` JS/TS shims.
    - Prints explicit warnings for any Tauri configuration keys that Gouri does not implement.
-3. **Keep your original `@tauri-apps/*` imports (zero `src/` edits):**
-   - Do not add Vite or TypeScript aliases. `gouri migrate` writes `.gouri/tauri-compat/core.js` (no `api/` folder, no `.ts` shim), and `@tauri-apps/api`, `@tauri-apps/api/core`, `@tauri-apps/api/event`, and `@tauri-apps/plugin-*` imports stay exactly as they are.
+3. **Alias `@tauri-apps/*` in Vite & TypeScript (zero `src/` edits):**
+   - Point `@tauri-apps/api`, `@tauri-apps/api/core`, `@tauri-apps/api/event`, `@tauri-apps/plugin-opener`, `@tauri-apps/plugin-dialog`, `@tauri-apps/plugin-fs`, and `@tauri-apps/plugin-clipboard-manager` to `./.gouri/tauri-compat` in `vite.config.ts` and `tsconfig.json`.
 4. **Choose Pure Go (Rung 1) or Hybrid `cdylib` (Rung 2):**
    - **Pure Go (used by OpenPencil, NeoHtop, ApiArk):** Port domain commands directly into Go `BindStruct` services for 100% `CGO_ENABLED=0` builds.
    - **Rung 2 Hybrid (used by CC Switch, 433k LOC Rust):** Keep heavy Rust domain crates in a zero-Tauri/zero-WRY/zero-TAO/zero-WebKit C-ABI `cdylib` loaded via `purego.Dlopen` while replacing the entire desktop shell (`WKWebView`, window, tray, menu, autostart, deep-link, updater, log) with Pure Go.
 5. **Verify live WebView & package:**
-   - Build the frontend first (e.g. `npm run build`); `gouri dev --smoke-test` uses the built frontend and does not build it.
    - `gouri dev --dir ./gouri-backend --smoke-test` (boots real WebView, runs IPC & binary checks, outputs `{"event":"smoke.pass",...}`).
-   - `gouri build --dir ./gouri-backend` (packages macOS `.app`/`.dmg`, Windows `.exe`/`.msi`/NSIS, Linux ELF/pure-Go `.deb`/`.rpm`/`.AppImage`). On Windows the NSIS installer needs NSIS 3 installed (WiX 3 for MSI); Gouri does not download them, so use `gouri build --no-bundle` for the executable alone.
+   - `gouri build --dir ./gouri-backend` (packages macOS `.app`/`.dmg`, Windows `.exe`/`.msi`/NSIS, Linux ELF/pure-Go `.deb`/`.rpm`/`.AppImage`).
    - Optional autonomous coding-agent workflow: `gouri skill install` then `/tauri-to-gouri ./your-tauri-app`.
 
 ---
@@ -209,7 +208,7 @@ Running `gouri dev --dir ./my-app --smoke-test` executes an end-to-end check aga
 11. **What exact flags cross-compile Gouri apps from any OS?**
     Set `CGO_ENABLED=0` with standard Go target variables: `CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build ./...`, `CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build ./cmd/... ./pkg/...`, and `CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build ./cmd/... ./pkg/...`.
 12. **How do I migrate an existing Tauri v2 app without rewriting my React/Vue/Svelte frontend?**
-    Run `gouri migrate ./your-tauri-app` to generate `gouri-backend/` and `.gouri/tauri-compat/`, keep your original `@tauri-apps/*` imports (no Vite/TypeScript aliases), build the frontend first (e.g. `npm run build`), and run `gouri dev --dir ./gouri-backend --smoke-test`. All 4 public MIT showcases migrated with `0` lines changed in `src/`.
+    Run `gouri migrate ./your-tauri-app` to generate `gouri-backend/` and `.gouri/tauri-compat/`, point `@tauri-apps/*` imports to `./.gouri/tauri-compat` in `vite.config.ts` and `tsconfig.json`, and run `gouri dev --dir ./gouri-backend --smoke-test`. All 4 public MIT showcases migrated with `0` lines changed in `src/`.
 13. **How does `gouri://` binary streaming avoid JSON and base64 overhead?**
     Backend Go code registers `[]byte` buffers in `pkg/ipc.BinaryRegistry`. The frontend fetches `gouri://*/binary/*` directly into an `ArrayBuffer` through each OS WebView's native custom scheme handler with RFC 7233 HTTP 206 Range support.
 14. **How do AI coding agents verify desktop changes in CI or parallel worktrees?**

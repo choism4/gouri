@@ -52,7 +52,7 @@
 - [Gouri vs Rust Tauri v2](https://choism4.github.io/gouri/compare/tauri/): Side-by-side comparison of build caches, incremental loops, binary sizes, memory, mobile support, and honest tradeoffs.
 - [Gouri vs Wails v2 & Wails v3](https://choism4.github.io/gouri/compare/wails/): Day-one `CGO_ENABLED=0` across 3 OSes, Tauri v2 compatibility, `gouri://` binary streaming, `--smoke-test`, and maturity tradeoffs.
 - [Gouri vs Electron](https://choism4.github.io/gouri/compare/electron/): OS native WebViews vs bundled Chromium + Node.js, bundle size, RAM, and ecosystem tradeoffs.
-- [Migrate from Tauri v2 in 10 Minutes](https://choism4.github.io/gouri/migrate-from-tauri/): Step-by-step guide using `gouri migrate` and `@gouri-apps/tauri-compat`, keeping your original `@tauri-apps` imports (no Vite/TypeScript aliases), with the 4 public MIT showcase blueprints.
+- [Migrate from Tauri v2 in 10 Minutes](https://choism4.github.io/gouri/migrate-from-tauri/): Step-by-step guide using `gouri migrate`, `@gouri-apps/tauri-compat`, Vite/TS aliases, and the 4 public MIT showcase blueprints.
 - [Zero-Cgo 3-OS Architecture & Security](https://choism4.github.io/gouri/architecture/): How `purego` AppKit/WKWebView, Windows `syscall` COM WebView2, Linux `purego.Dlopen` GTK3/WebKitGTK, `gouri://` HTTP 206, `IPCPolicy`, auto-CSP, and Minisign updater verification work.
 - [AI Agent & CI Verification](https://choism4.github.io/gouri/agent-testing/): `gouri dev --smoke-test` JSON telemetry and lock-free parallel git worktrees sharing one `GOCACHE`.
 - [Frequently Asked Questions (15 Q&As)](https://choism4.github.io/gouri/faq/): Zero-Cgo mechanics, Linux `.so` and Windows WebView2 runtime requirements, binary size, hybrid mode, security, and licensing.

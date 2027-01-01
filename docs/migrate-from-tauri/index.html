@@ -22,7 +22,7 @@
   <meta property="og:site_name" content="Gouri" />
   <meta property="og:url" content="https://choism4.github.io/gouri/migrate-from-tauri/" />
   <meta property="og:title" content="Migrate from Tauri v2 to Gouri in 10 Minutes (Pure Go)" />
-  <meta property="og:description" content="Step-by-step Tauri v2 to Pure Go Gouri migration guide using gouri migrate and @gouri-apps/tauri-compat, keeping your original @tauri-apps imports, and 4 public MIT showcase blueprints." />
+  <meta property="og:description" content="Step-by-step Tauri v2 to Pure Go Gouri migration guide using gouri migrate, @gouri-apps/tauri-compat, Vite/TS aliases, and 4 public MIT showcase blueprints." />
   <meta property="og:image" content="https://choism4.github.io/gouri/assets/social-preview.png" />
   <meta property="og:image:width" content="1280" />
   <meta property="og:image:height" content="640" />
@@ -79,8 +79,8 @@
           {
             "@type": "HowToStep",
             "position": 3,
-            "name": "Keep your original @tauri-apps imports",
-            "text": "Do not add Vite or TypeScript aliases: gouri migrate writes .gouri/tauri-compat/core.js (there is no api/ folder or .ts shim to point at) and the original @tauri-apps/api and @tauri-apps/plugin-* imports stay as they are, so your frontend src/ stays untouched."
+            "name": "Alias @tauri-apps/* to .gouri/tauri-compat",
+            "text": "Point @tauri-apps/api and @tauri-apps/plugin-* imports to ./.gouri/tauri-compat in vite.config.ts and tsconfig.json so your frontend src/ stays untouched."
           },
           {
             "@type": "HowToStep",
@@ -137,7 +137,7 @@
     <div class="container">
       <section class="tldr-box" aria-label="Direct Answer">
         <div class="tldr-label">TL;DR &middot; Direct Answer</div>
-        <p>Run <code>gouri migrate ./your-tauri-app</code> to generate <code>gouri-backend/</code> (<code>main.go</code>, <code>go.mod</code>, <code>gouri.conf.json</code>, Go command stubs) and <code>.gouri/tauri-compat/</code>. Keep your original <code>@tauri-apps/*</code> imports as they are (no Vite/TypeScript aliases), port your command logic (100% Pure Go or Rung 2 Hybrid <code>cdylib</code>), and verify with <code>gouri dev --dir ./gouri-backend --smoke-test</code>.</p>
+        <p>Run <code>gouri migrate ./your-tauri-app</code> to generate <code>gouri-backend/</code> (<code>main.go</code>, <code>go.mod</code>, <code>gouri.conf.json</code>, Go command stubs) and <code>.gouri/tauri-compat/</code>. Alias <code>@tauri-apps/*</code> in <code>vite.config.ts</code> and <code>tsconfig.json</code>, port your command logic (100% Pure Go or Rung 2 Hybrid <code>cdylib</code>), and verify with <code>gouri dev --dir ./gouri-backend --smoke-test</code>.</p>
         <p>All 4 public MIT showcases &mdash; <strong>CC Switch</strong> (Rung 2 Hybrid, 373 cmds), <strong>OpenPencil</strong> (Pure Go, 57 cmds), <strong>NeoHtop</strong> (Pure Go, 18 cmds), and <strong>ApiArk</strong> (Pure Go, 117 cmds) &mdash; migrated with <strong>0 lines changed in <code>src/</code></strong>.</p>
       </section>
 
@@ -172,9 +172,37 @@ gouri skill install
         <article class="step-card">
           <div class="step-header">
             <span class="step-num">3</span>
-            <h3>Keep your original <code>@tauri-apps/*</code> imports (Zero <code>src/</code> edits)</h3>
+            <h3>Wire Vite and TypeScript aliases (Zero <code>src/</code> edits)</h3>
           </div>
-          <p>Do <strong>not</strong> add Vite or TypeScript aliases for <code>@tauri-apps/*</code>. <code>gouri migrate</code> writes <code>.gouri/tauri-compat/core.js</code> &mdash; there is no <code>api/</code> folder and no <code>.ts</code> shim to point an alias at, and the original imports stay as they are. Your React, Vue, or Svelte components keep calling <code>invoke()</code>, <code>listen()</code>, <code>emit()</code>, and the official plugin modules without editing a single line under <code>src/</code>, and without touching <code>vite.config.ts</code> or <code>tsconfig.json</code> for this.</p>
+          <p>Point your frontend bundler and TypeScript resolver from <code>@tauri-apps/*</code> to the generated <code>./.gouri/tauri-compat</code> shim directory. Your React, Vue, or Svelte components continue calling <code>invoke()</code>, <code>listen()</code>, <code>emit()</code>, and official plugin modules without editing a single line under <code>src/</code>.</p>
+<pre><code>// vite.config.ts
+import path from "node:path";
+
+const compat = path.resolve(__dirname, ".gouri/tauri-compat");
+
+export default {
+  resolve: {
+    alias: {
+      "@tauri-apps/api/core": path.join(compat, "api/core.ts"),
+      "@tauri-apps/api/event": path.join(compat, "api/event.ts"),
+      "@tauri-apps/api": path.join(compat, "api/index.ts"),
+      "@tauri-apps/plugin-opener": path.join(compat, "plugin-opener.ts"),
+      "@tauri-apps/plugin-dialog": path.join(compat, "plugin-dialog.ts"),
+      "@tauri-apps/plugin-fs": path.join(compat, "plugin-fs.ts"),
+      "@tauri-apps/plugin-clipboard-manager": path.join(compat, "plugin-clipboard.ts")
+    }
+  }
+};</code></pre>
+<pre><code>// tsconfig.json (compilerOptions.paths)
+{
+  "compilerOptions": {
+    "paths": {
+      "@tauri-apps/api": ["./.gouri/tauri-compat/api/index.ts"],
+      "@tauri-apps/api/*": ["./.gouri/tauri-compat/api/*"],
+      "@tauri-apps/plugin-*": ["./.gouri/tauri-compat/plugin-*.ts"]
+    }
+  }
+}</code></pre>
         </article>
 
         <article class="step-card">
@@ -191,7 +219,6 @@ gouri skill install
             <span class="step-num">5</span>
             <h3>Verify with <code>--smoke-test</code> and package with <code>gouri build</code></h3>
           </div>
-          <p>Build the frontend first (for example <code>npm run build</code>): <code>gouri dev --smoke-test</code> uses the built frontend and does not build it for you, so in a fresh project it stops until the web assets exist. On Windows, <code>gouri build</code> also needs NSIS 3 installed for the NSIS installer (and WiX 3 for MSI) &mdash; unlike <code>tauri build</code>, it does not download them; use <code>gouri build --no-bundle</code> for the executable alone.</p>
           <p><code>gouri dev</code> and <code>gouri build</code> honor migrated <code>beforeDevCommand</code> and <code>beforeBuildCommand</code> hooks, wait on <code>devUrl</code> like <code>tauri dev</code>, and support <code>--config &lt;json|file&gt;</code> overrides.</p>
 <pre><code># Build + boot real native WebView + verify JSON IPC &amp; gouri:// binary streaming
 gouri dev --dir ./gouri-backend --smoke-test
