@@ -2,8 +2,10 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -102,7 +104,7 @@ func TestResolveSmokeTimeout(t *testing.T) {
 }
 
 func TestRunDevSmokeTestFailureHint(t *testing.T) {
-	t.Run("non-zero exit", func(t *testing.T) {
+	t.Run("non-zero exit has no timeout or dbus hint", func(t *testing.T) {
 		appDir := writeHeadlessSmokeProject(t, `package main
 import "os"
 func main() { os.Exit(1) }
@@ -112,14 +114,14 @@ func main() { os.Exit(1) }
 		if err == nil {
 			t.Fatal("expected smoke test failure")
 		}
-		for _, want := range []string{"--timeout", "dbus-run-session -- xvfb-run -a"} {
-			if !strings.Contains(err.Error(), want) {
-				t.Errorf("error %q missing %q", err.Error(), want)
+		for _, forbidden := range []string{"--timeout", "dbus-run-session"} {
+			if strings.Contains(err.Error(), forbidden) {
+				t.Errorf("error %q must not contain %q on non-timeout failure", err.Error(), forbidden)
 			}
 		}
 	})
 
-	t.Run("timeout", func(t *testing.T) {
+	t.Run("timeout suggests longer timeout and dbus only on linux", func(t *testing.T) {
 		appDir := writeHeadlessSmokeProject(t, `package main
 import "time"
 func main() { time.Sleep(5 * time.Second) }
@@ -129,12 +131,38 @@ func main() { time.Sleep(5 * time.Second) }
 		if err == nil {
 			t.Fatal("expected smoke test timeout")
 		}
-		for _, want := range []string{"timed out after 200ms", "--timeout", "dbus-run-session -- xvfb-run -a"} {
+		for _, want := range []string{"timed out after 200ms", "--timeout"} {
 			if !strings.Contains(err.Error(), want) {
 				t.Errorf("error %q missing %q", err.Error(), want)
 			}
 		}
+		hasDBus := strings.Contains(err.Error(), "dbus-run-session -- xvfb-run -a")
+		if runtime.GOOS == "linux" && !hasDBus {
+			t.Errorf("linux timeout error %q missing dbus-run-session hint", err.Error())
+		}
+		if runtime.GOOS != "linux" && hasDBus {
+			t.Errorf("non-linux timeout error %q must not contain dbus-run-session hint", err.Error())
+		}
 	})
+}
+
+func TestSmokeTestFailureErrorMatrix(t *testing.T) {
+	base := errors.New("exit status 1")
+	for _, goos := range []string{"darwin", "windows", "linux"} {
+		err := smokeTestFailureError(30*time.Second, false, goos, base)
+		if strings.Contains(err.Error(), "--timeout") || strings.Contains(err.Error(), "dbus-run-session") {
+			t.Errorf("goos=%s non-timeout error must have no hints: %q", goos, err.Error())
+		}
+
+		terr := smokeTestFailureError(30*time.Second, true, goos, base)
+		if !strings.Contains(terr.Error(), "--timeout") {
+			t.Errorf("goos=%s timeout error missing --timeout hint: %q", goos, terr.Error())
+		}
+		hasDBus := strings.Contains(terr.Error(), "dbus-run-session -- xvfb-run -a")
+		if (goos == "linux") != hasDBus {
+			t.Errorf("goos=%s timeout error hasDBus=%v: %q", goos, hasDBus, terr.Error())
+		}
+	}
 }
 
 func TestInitAndMigrateDefaultSmokeTimeout(t *testing.T) {

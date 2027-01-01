@@ -332,10 +332,10 @@ func extractZipSafely(data []byte, dst, stripPrefix string, maxTotalBytes int64)
 }
 
 const (
-	windowsToolRenameMaxWait   = 3 * time.Second
-	windowsToolRenamePause     = 100 * time.Millisecond
-	winErrAccessDenied         = syscall.Errno(5)
-	winErrSharingViolation     = syscall.Errno(32)
+	windowsToolRenameMaxWait = 3 * time.Second
+	windowsToolRenamePause   = 100 * time.Millisecond
+	winErrAccessDenied       = syscall.Errno(5)
+	winErrSharingViolation   = syscall.Errno(32)
 )
 
 func isTransientRenameErr(err error) bool {

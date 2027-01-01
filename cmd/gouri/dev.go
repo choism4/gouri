@@ -473,13 +473,20 @@ func runDevSmokeTest(parent context.Context, proj devProject, timeout time.Durat
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
 	if err := proctree.Run(ctx, cmd); err != nil {
-		const hint = "Try a longer --timeout (for example --timeout 60s). On Linux without a desktop session, run under dbus-run-session -- xvfb-run -a."
-		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			return fmt.Errorf("smoke test timed out after %s: %w\n%s", timeout, err, hint)
-		}
-		return fmt.Errorf("smoke test failed: %w\n%s", err, hint)
+		return smokeTestFailureError(timeout, errors.Is(ctx.Err(), context.DeadlineExceeded), runtime.GOOS, err)
 	}
 	return nil
+}
+
+func smokeTestFailureError(timeout time.Duration, timedOut bool, goos string, err error) error {
+	if !timedOut {
+		return fmt.Errorf("smoke test failed: %w", err)
+	}
+	hint := "Try a longer --timeout (for example --timeout 60s)."
+	if goos == "linux" {
+		hint += " On Linux without a desktop session, run under dbus-run-session -- xvfb-run -a."
+	}
+	return fmt.Errorf("smoke test timed out after %s: %w\n%s", timeout, err, hint)
 }
 
 func runDevWatch(sigCtx context.Context, proj devProject, devURL string, stdout, stderr io.Writer) error {

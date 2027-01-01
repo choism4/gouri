@@ -222,18 +222,7 @@ gouri build --dir ./gouri-backend --no-bundle</code></pre>
       </div>
 
       <h2>When You Need <code>.gouri/tauri-compat</code></h2>
-      <p>The native bridge handles <code>@tauri-apps/api</code> and all translated plugins. You only need the generated <code>.gouri/tauri-compat/</code> directory when <code>gouri migrate</code> prints <code>Other plugins in main.go, for pages with tauri-compat</code>. Alias only those plugin packages to their flat <code>.js</code> files in <code>vite.config.ts</code> (or <code>vite.config.js</code>) using <code>import.meta.dirname</code>:</p>
-<pre><code>import path from "node:path";
-
-const compat = path.resolve(import.meta.dirname, ".gouri/tauri-compat");
-
-// Inside defineConfig({ ... }):
-resolve: {
-  alias: {
-    "@tauri-apps/plugin-clipboard-manager": path.join(compat, "plugin-clipboard.js"),
-  },
-}</code></pre>
-      <p>Check the file names in <code>.gouri/tauri-compat/</code> (for example, <code>.gouri/tauri-compat/plugin-clipboard.js</code> for <code>@tauri-apps/plugin-clipboard-manager</code>). Most apps do not need this step.</p>
+      <p>The native bridge handles <code>@tauri-apps/api</code> and all translated plugins. You only need <code>.gouri/tauri-compat/</code> when <code>gouri migrate</code> prints <code>Other plugins in main.go, for pages with tauri-compat</code>. Follow that output and alias only the listed packages to their flat <code>.js</code> files in <code>.gouri/tauri-compat/</code>. Most apps do not need this step.</p>
 
       <h2>What <code>gouri migrate</code> Explicitly Warns About</h2>
       <p>Gouri prefers transparent diagnostics over silent drops. During migration, <code>gouri migrate</code> prints explicit warnings for every Tauri v2 configuration key or feature it does not implement:</p>
