@@ -452,14 +452,18 @@ fn get_diagnostics(app: AppHandle, state: State<'_, Mutex<AppState>>) -> serde_j
 }
 
 #[tauri::command]
-fn read_resource_hello(handle: AppHandle) -> String {
+fn read_resource_hello(handle: AppHandle) -> Result<String, String> {
     let resource_path = handle
         .path()
         .resolve("lang/de.json", BaseDirectory::Resource)
-        .unwrap();
-    let json = std::fs::read_to_string(&resource_path).unwrap();
-    let lang_de: serde_json::Value = serde_json::from_str(&json).unwrap();
-    lang_de.get("hello").unwrap().as_str().unwrap().to_string()
+        .map_err(|e| e.to_string())?;
+    let json = std::fs::read_to_string(&resource_path).map_err(|e| e.to_string())?;
+    let lang_de: serde_json::Value = serde_json::from_str(&json).map_err(|e| e.to_string())?;
+    lang_de
+        .get("hello")
+        .and_then(|v| v.as_str())
+        .map(|s| s.to_string())
+        .ok_or_else(|| "missing hello".to_string())
 }
 
 #[tauri::command]
