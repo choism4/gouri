@@ -173,7 +173,7 @@ func TestCreationOrder(t *testing.T) {
 	s.sys.calls = nil
 	_ = w.Close()
 	equal(t, "calls of Close", s.sys.calls, []string{
-		"RevokeDragDrop", "Controller.Close", "SendMessageW(0x465)", "RemoveWindowSubclass", "DefSubclassProc", "RemoveWindowSubclass",
+		"RevokeDragDrop", "Controller.Close", "SendMessageW(0x465)", "DefSubclassProc",
 	})
 	if s.sys.windows[w.HWND()] == nil {
 		t.Error("Close destroyed the container, which belongs to the parent")
@@ -719,7 +719,7 @@ func TestFailureOfOperations(t *testing.T) {
 				s.sys.fail[op] = want
 				err := o.run(s, w, other)
 				switch name {
-				case "ShowWindow", "SendMessageW", "RemoveWindowSubclass", "SetWindowSubclass", "GetDpiForWindow", "MapWindowPoints":
+				case "ShowWindow", "SendMessageW", "SetWindowSubclass", "GetDpiForWindow", "MapWindowPoints":
 					equal(t, o.name+"/"+op, err, nil)
 				default:
 					equal(t, o.name+"/"+op, err, error(wry.WebView2Error{Err: want}))
@@ -860,6 +860,17 @@ func TestSubclassFailures(t *testing.T) {
 		_ = w.Close()
 		s.sys.checkReleased(t)
 	})
+	// Nobody would notice the end of the parent and drop the box.
+	t.Run("not watched", func(t *testing.T) {
+		s := newScene(false)
+		s.sys.noWatch = true
+		w := s.mustOpen(t)
+		equal(t, "slots", s.sys.slots(s.parent), 0)
+		equal(t, "references", s.controller().refs, 1)
+		s.sys.destroy(s.parent)
+		_ = w.Close()
+		s.sys.checkReleased(t)
+	})
 	t.Run("not removed", func(t *testing.T) {
 		s := newScene(false)
 		w := s.mustOpen(t)
@@ -891,15 +902,18 @@ func TestBoxWhenTheParentEnds(t *testing.T) {
 		s := newScene(false)
 		w := s.mustOpen(t)
 		p, c := s.sys.windows[s.parent], s.controller()
-		if swallowed {
-			p.subclasses = slices.DeleteFunc(p.subclasses, func(sub fakeSubclass) bool { return sub.proc == parentSubclassProc })
-		}
 		refs := 0
-		p.parentProc = func(msg uint32, _, _ uintptr) {
-			if msg == WM_DESTROY {
-				refs = c.refs
-			}
-		}
+		p.subclasses = append(p.subclasses, fakeSubclass{proc: &SubclassProc{
+			Fn: func(sys Sys, hwnd HWND, msg uint32, wparam, lparam, _, _ uintptr) uintptr {
+				if msg != WM_DESTROY || !swallowed {
+					sys.DefSubclassProc(hwnd, msg, wparam, lparam)
+				}
+				if msg == WM_DESTROY {
+					refs = c.refs
+				}
+				return 0
+			},
+		}})
 		s.sys.destroy(s.parent)
 		equal(t, "references in WM_DESTROY", refs, map[bool]int{false: 1, true: 2}[swallowed])
 		equal(t, "references", c.refs, 1)
@@ -991,7 +1005,7 @@ func TestWatchingEnds(t *testing.T) {
 	s.sys.classes["WRY_WEBVIEW"] = WNDCLASSEXW{LpfnWndProc: &WndProc{Fn: func(Sys, HWND, uint32, uintptr, uintptr) uintptr { return 0 }}}
 	s.sys.fail["UnregisterClassW"] = WindowsError{}
 	first, second := s.mustOpen(t), s.mustOpen(t)
-	watched := func(hwnd HWND) int { return len(s.sys.windows[hwnd].subclasses) - s.sys.slots(hwnd) }
+	watched := func(hwnd HWND) int { return len(s.sys.windows[hwnd].subclasses) }
 	equal(t, "container", watched(first.HWND()), 1)
 	equal(t, "parent", watched(s.parent), 1)
 
@@ -1027,7 +1041,7 @@ func TestReparent(t *testing.T) {
 			equal(t, "calls", s.sys.calls, []string{"SetParent"})
 		} else {
 			equal(t, "calls", s.sys.calls, []string{
-				"SetParent", "SendMessageW(0x465)", "RemoveWindowSubclass", "DefSubclassProc", "RemoveWindowSubclass",
+				"SetParent", "SendMessageW(0x465)", "DefSubclassProc",
 				"SetWindowSubclass", "GetClientRect", "Controller.SetBounds", "SetWindowPos",
 			})
 			equal(t, "bounds", s.controller().bounds, RECT{Right: 300, Bottom: 200})

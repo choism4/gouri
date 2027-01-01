@@ -112,7 +112,7 @@ type fakeSubclass struct {
 
 type fakeFrame struct {
 	hwnd HWND
-	proc *SubclassProc
+	sub  fakeSubclass
 	rest []fakeSubclass
 }
 
@@ -205,10 +205,11 @@ func (s *fakeSys) adopt(hwnd HWND) *fakeWindow {
 	return w
 }
 
-// slots is the number of parent subclasses of a window.
+// slots is the number of parent subclasses of a window that have a box. Without one the
+// subclass only reports the end of the window.
 func (s *fakeSys) slots(hwnd HWND) (n int) {
 	for _, sub := range s.windows[hwnd].subclasses {
-		if sub.proc == parentSubclassProc {
+		if sub.proc == parentSubclassProc && lookupSubclassEntry(sub.ref) != nil {
 			n++
 		}
 	}
@@ -245,7 +246,7 @@ func (s *fakeSys) send(hwnd HWND, msg uint32, wparam, lparam uintptr) uintptr {
 
 func (s *fakeSys) dispatch(hwnd HWND, chain []fakeSubclass, msg uint32, wparam, lparam uintptr) uintptr {
 	if len(chain) > 0 {
-		s.chain = append(s.chain, fakeFrame{hwnd, chain[0].proc, chain[1:]})
+		s.chain = append(s.chain, fakeFrame{hwnd, chain[0], chain[1:]})
 		defer func() { s.chain = s.chain[:len(s.chain)-1] }()
 		return chain[0].proc.Fn(s, hwnd, msg, wparam, lparam, chain[0].uid, chain[0].ref)
 	}
@@ -556,25 +557,24 @@ func (s *fakeSys) DispatchMessageA(msg *MSG) uintptr {
 
 func (s *fakeSys) SetWindowSubclass(hwnd HWND, proc *SubclassProc, uid, ref uintptr) bool {
 	window := s.at("SetWindowSubclass", hwnd)
-	// The calls of windowLife send no message and are not upstream, so they do not show.
-	refused := s.noWatch
-	if proc != lifeSubclassProc {
-		refused = s.noSubclass
-		if proc == mainThreadDispatcherProc {
-			_ = s.call("SetDispatcher")
-		} else {
-			_ = s.call("SetWindowSubclass")
-		}
+	same := func(sub fakeSubclass) bool { return sub.proc == proc && sub.uid == uid }
+	refused := s.noSubclass
+	switch {
+	case proc == mainThreadDispatcherProc:
+		_ = s.call("SetDispatcher")
+	case ref != 0:
+		_ = s.call("SetWindowSubclass")
+	default:
+		// The calls of windowLife send no message and are not upstream, so they do not show.
+		refused = s.noWatch
 	}
 	w, err := window()
 	if err != nil || refused {
 		return false
 	}
-	for i, sub := range w.subclasses {
-		if sub.proc == proc && sub.uid == uid {
-			w.subclasses[i].ref = ref
-			return true
-		}
+	if i := slices.IndexFunc(w.subclasses, same); i >= 0 {
+		w.subclasses[i].ref = ref
+		return true
 	}
 	w.subclasses = append(w.subclasses, fakeSubclass{proc, uid, ref})
 	return true
@@ -582,7 +582,7 @@ func (s *fakeSys) SetWindowSubclass(hwnd HWND, proc *SubclassProc, uid, ref uint
 
 func (s *fakeSys) RemoveWindowSubclass(hwnd HWND, proc *SubclassProc, uid uintptr) bool {
 	window := s.at("RemoveWindowSubclass", hwnd)
-	if proc != lifeSubclassProc {
+	if proc != parentSubclassProc { // that is windowLife, see SetWindowSubclass
 		_ = s.call("RemoveWindowSubclass")
 	}
 	w, err := window()
@@ -601,7 +601,7 @@ func (s *fakeSys) DefSubclassProc(hwnd HWND, msg uint32, wparam, lparam uintptr)
 		panic("DefSubclassProc outside a subclass procedure")
 	}
 	_ = s.at("DefSubclassProc", hwnd)
-	if s.chain[len(s.chain)-1].proc != lifeSubclassProc {
+	if sub := s.chain[len(s.chain)-1].sub; sub.proc != parentSubclassProc || sub.ref != 0 {
 		s.calls = append(s.calls, "DefSubclassProc")
 	}
 	return s.dispatch(hwnd, s.chain[len(s.chain)-1].rest, msg, wparam, lparam)

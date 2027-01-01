@@ -814,6 +814,21 @@ func TestNativeParentNumberUsedAgain(t *testing.T) {
 	s.checkTables()
 }
 
+// The subclass of the parent has lost its box, and still reports the end for the child.
+func TestNativeEndOfParentWithEmptySlot(t *testing.T) {
+	guitest.Require(t)
+	s := newNativeScene(t)
+	fills, child := s.mustOpen(false), s.mustOpen(true)
+	_ = fills.Close()
+	equal(t, "watched", child.parent.watched, true)
+	equal(t, "gone", child.parent.gone, false)
+	equal(t, "DestroyWindow", s.sys.DestroyWindow(s.parent), nil)
+	equal(t, "gone", child.parent.gone, true)
+	equal(t, "FocusParent", child.FocusParent(), ErrWebViewClosed)
+	_ = child.Close()
+	s.checkTables()
+}
+
 // CreateWindowExW returns 0 if the window ends inside it, whatever the message, so the
 // number cannot be that of another child. It also keeps the number from being used again
 // until it returns. containerLife relies on the first.

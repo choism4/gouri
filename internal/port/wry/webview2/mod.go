@@ -866,8 +866,12 @@ var parentSubclassProc = &SubclassProc{}
 func init() { parentSubclassProc.Fn = parentSubclass }
 
 // Not upstream: the messages use a reference of their own, as a call can close the web
-// view and drop the box, and stop when that has happened. Data without a box, left by a
-// RemoveWindowSubclass that failed, forwards the message.
+// view and drop the box, and stop when that has happened. Data without a box forwards the
+// message.
+//
+// Not upstream: the subclass is there as long as the window is watched, see watchWindow. So
+// WM_DESTROY only drops the box, and the subclass goes with WM_NCDESTROY, which reports the
+// end of the window.
 func parentSubclass(sys Sys, hwnd HWND, msg uint32, wparam, lparam, _, dwRefData uintptr) uintptr {
 	entry := lookupSubclassEntry(dwRefData)
 	switch msg {
@@ -893,8 +897,12 @@ func parentSubclass(sys Sys, hwnd HWND, msg uint32, wparam, lparam, _, dwRefData
 		}
 
 	case WM_DESTROY, parentDestroyMessage:
-		sys.RemoveWindowSubclass(hwnd, parentSubclassProc, parentSubclassID)
 		dropSubclassEntry(dwRefData)
+
+	case WM_NCDESTROY:
+		windowDestroyed(sys, hwnd)
+		sys.RemoveWindowSubclass(hwnd, parentSubclassProc, parentSubclassID)
+		return sys.DefSubclassProc(hwnd, msg, wparam, lparam)
 	}
 
 	if entry != nil && entry.parent.gone {
@@ -925,9 +933,12 @@ func resizeWithParent(sys Sys, parent HWND, controller Controller, overtaken fun
 //
 // Upstream quirk: a window has one slot. A second web view that fills the same parent
 // takes it, and the first does not follow the size of the parent anymore.
+//
+// The subclass is there already. This gives it the data, so the system refuses it only on a
+// parent that is not watched.
 func attachParentSubclass(parent, container *windowLife, controller Controller) uintptr {
 	data := newSubclassEntry(parent, container, controller)
-	if !parent.sys.SetWindowSubclass(parent.hwnd, parentSubclassProc, parentSubclassID, data) {
+	if !parent.watched || !parent.sys.SetWindowSubclass(parent.hwnd, parentSubclassProc, parentSubclassID, data) {
 		dropSubclassEntry(data)
 		return 0
 	}
@@ -946,10 +957,7 @@ func detachParentSubclass(parent *windowLife) {
 	if parent.watched && !parent.gone {
 		parent.sys.SendMessageW(parent.hwnd, parentDestroyMessage, 0, 0)
 	}
-	if parent.watched && !parent.gone {
-		parent.sys.RemoveWindowSubclass(parent.hwnd, parentSubclassProc, parentSubclassID)
-	}
-	// Not upstream: the message may not have arrived.
+	// Not upstream: the message may not have arrived. unwatch removes the subclass.
 	dropSubclassEntry(parent.slot)
 }
 
