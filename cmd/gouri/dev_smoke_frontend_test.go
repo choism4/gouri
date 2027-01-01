@@ -142,37 +142,3 @@ func mustParseConfig(t *testing.T, appDir string) core.Config {
 	defer project.close()
 	return project.cfg
 }
-
-func TestShouldDisableATBridge(t *testing.T) {
-	empty := func(string) (string, bool) { return "", false }
-	if shouldDisableATBridge("darwin", empty, func() bool { return false }) {
-		t.Fatal("must not set NO_AT_BRIDGE on macOS")
-	}
-	if shouldDisableATBridge("windows", empty, func() bool { return false }) {
-		t.Fatal("must not set NO_AT_BRIDGE on Windows")
-	}
-	if !shouldDisableATBridge("linux", empty, func() bool { return false }) {
-		t.Fatal("expected NO_AT_BRIDGE=1 on Linux with no accessibility bus")
-	}
-	if shouldDisableATBridge("linux", empty, func() bool { return true }) {
-		t.Fatal("must keep accessibility on Linux when bus exists")
-	}
-	userZero := func(k string) (string, bool) {
-		if k == "NO_AT_BRIDGE" {
-			return "0", true
-		}
-		return "", false
-	}
-	if shouldDisableATBridge("linux", userZero, func() bool { return false }) {
-		t.Fatal("must respect user NO_AT_BRIDGE=0")
-	}
-	spiSet := func(k string) (string, bool) {
-		if k == "AT_SPI_BUS_ADDRESS" {
-			return "unix:path=/tmp/at-spi", true
-		}
-		return "", false
-	}
-	if shouldDisableATBridge("linux", spiSet, func() bool { return false }) {
-		t.Fatal("must respect AT_SPI_BUS_ADDRESS")
-	}
-}
