@@ -116,7 +116,7 @@
     <div class="container">
       <section class="tldr-box" aria-label="Direct Answer">
         <div class="tldr-label">TL;DR &middot; Direct Answer</div>
-        <p><strong>Choose Gouri</strong> if you want CI-enforced <code>CGO_ENABLED=0</code> builds across macOS, Windows, and Linux today (zero Xcode, gcc, MinGW, or MSVC), drop-in Tauri v2 migration via <code>@gouri-apps/tauri-compat</code>, raw <code>gouri://</code> binary + HTTP 206 Range streaming, per-window/per-origin <code>IPCPolicy</code> capabilities, and built-in sub-second <code>gouri dev --smoke-test</code> verification.</p>
+        <p><strong>Choose Gouri</strong> if you want CI-enforced <code>CGO_ENABLED=0</code> builds across macOS, Windows, and Linux today (zero Xcode, gcc, MinGW, or MSVC), drop-in Tauri v2 migration via <code>gouri migrate</code> (keeping existing <code>@tauri-apps/api</code> imports), raw <code>gouri://</code> binary + HTTP 206 Range streaming, per-window/per-origin <code>IPCPolicy</code> capabilities, and built-in sub-second <code>gouri dev --smoke-test</code> verification.</p>
         <p><strong>Choose Wails v2</strong> if you prioritize years of production battle-testing, a larger Go desktop community, mature templates, and do not mind Cgo toolchains (or are already adopting Wails v3's evolving multi-window APIs).</p>
       </section>
 
@@ -152,7 +152,7 @@
             </tr>
             <tr>
               <td><strong>Tauri v2 Frontend Compatibility</strong></td>
-              <td class="highlight"><strong>Yes</strong> (<code>gouri migrate</code> + <code>@gouri-apps/tauri-compat</code>, 0 <code>src/</code> edits)</td>
+              <td class="highlight"><strong>Yes</strong> (<code>gouri migrate</code> + native bridge, 0 <code>src/</code> edits)</td>
               <td>No (Wails-specific JS runtime)</td>
               <td>No (Wails v3 JS bindings)</td>
             </tr>
@@ -190,7 +190,7 @@
       <p>While Wails v3 has introduced an experimental <code>WAILS_PUREGO=1</code> flag, Gouri was built from its first commit around strict <code>CGO_ENABLED=0</code>. Every commit in Gouri's CI runs <code>scripts/gate1.sh</code> to reject any Cgo bridge code and cross-compiles <code>darwin/arm64</code>, <code>linux/amd64</code>, and <code>windows/amd64</code> in a single pure-Go step. On macOS, <code>ebitengine/purego</code> calls <code>AppKit</code> and <code>WKWebView</code> directly; on Windows, pure-Go <code>syscall</code> drives Win32 and Edge <code>WebView2</code> COM vtables; on Linux, <code>purego.Dlopen</code> loads system <code>libgtk-3</code> and <code>libwebkit2gtk-4.1</code> at runtime.</p>
 
       <h2>Drop-In Tauri v2 Compatibility vs Wails Bindings</h2>
-      <p>If you are migrating an existing Tauri v2 application (or want to reuse frontend code written against <code>@tauri-apps/api</code> and official Tauri plugins), Wails requires rewriting frontend IPC calls to Wails' generated runtime. Gouri ships <code>gouri migrate</code> and <code>@gouri-apps/tauri-compat</code>, letting teams move 4 public MIT Tauri v2 apps &mdash; <strong>CC Switch</strong> (Rung 2 hybrid Go shell + zero-Tauri <code>cdylib</code>, 373 cmds), <strong>OpenPencil</strong> (100% Pure Go, 57 cmds), <strong>NeoHtop</strong> (100% Pure Go, 18 cmds), and <strong>ApiArk</strong> (100% Pure Go, 117 cmds) &mdash; with <strong>zero lines edited in <code>src/</code></strong>.</p>
+      <p>If you are migrating an existing Tauri v2 application (or want to reuse frontend code written against <code>@tauri-apps/api</code> and official Tauri plugins), Wails requires rewriting frontend IPC calls to Wails' generated runtime. Gouri ships <code>gouri migrate</code> and a Tauri-compatible native bridge, letting teams move 4 public MIT Tauri v2 apps &mdash; <strong>CC Switch</strong> (Rung 2 hybrid Go shell + zero-Tauri <code>cdylib</code>, 373 cmds), <strong>OpenPencil</strong> (100% Pure Go, 57 cmds), <strong>NeoHtop</strong> (100% Pure Go, 18 cmds), and <strong>ApiArk</strong> (100% Pure Go, 117 cmds) &mdash; with <strong>zero lines edited in <code>src/</code></strong>.</p>
       <p>For greenfield Go apps, Gouri also offers native Go reflection bindings (<code>BindStruct</code> with automatic <code>.d.ts</code> generation) and <code>@gouri-apps/api</code>, plus built-in Zero-Cgo plugins covering <code>opener</code>, <code>fs</code> (with recursive/debounced watch), <code>sql</code>, <code>dialog</code>, <code>clipboard</code>, <code>shell</code>, <code>tray</code>, <code>menu</code>, <code>global-shortcut</code>, <code>autostart</code>, <code>deep-link</code>, <code>notification</code>, <code>single-instance</code>, and Minisign Ed25519 <code>updater</code>.</p>
 
       <h2>Binary Fast-Path &amp; Agent Verification</h2>

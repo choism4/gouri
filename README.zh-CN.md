@@ -180,7 +180,7 @@ gouri build --dir ./my-app
 ### 3. 从 Rust Tauri 迁移
 
 ```sh
-# 生成 gouri-backend/（main.go、go.mod、gouri.conf.json、Go 绑定）+ .gouri/tauri-compat/
+# 生成 gouri-backend/（main.go、go.mod、gouri.conf.json、backend_migrated.go）和可选的 .gouri/tauri-compat/
 gouri migrate ./your-tauri-app
 
 # 安装内置编码 Agent 迁移技能以完成全自动迁移

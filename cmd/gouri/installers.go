@@ -413,7 +413,7 @@ func buildInstallers(appDir, outDir string, cfg core.Config, app builtApp, goos 
 			p, err = buildNSIS(appDir, outDir, cfg, app, goarch, stderr)
 		case core.BundleTargetMSI:
 			// One MSI per bundle.windows.wix.language.
-			paths, err = buildMSI(appDir, outDir, cfg, app, goarch)
+			paths, err = buildMSI(appDir, outDir, cfg, app, goarch, stderr)
 		default:
 			continue
 		}

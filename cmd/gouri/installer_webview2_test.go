@@ -140,7 +140,7 @@ func TestBuildMSIAllOptionsFixedRuntime(t *testing.T) {
 		t.Skip(err)
 	}
 	dir, app, cfg := fixedRuntimeFixture(t)
-	if _, err := buildMSI(dir, t.TempDir(), cfg, app, "amd64"); err != nil {
+	if _, err := buildMSI(dir, t.TempDir(), cfg, app, "amd64", nil); err != nil {
 		t.Fatal(err)
 	}
 }

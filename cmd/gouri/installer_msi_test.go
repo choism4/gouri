@@ -248,7 +248,7 @@ func TestBuildMSIAllOptions(t *testing.T) {
 		},
 	}
 	out := t.TempDir()
-	paths, err := buildMSI(appDir, out, cfg, app, "amd64")
+	paths, err := buildMSI(appDir, out, cfg, app, "amd64", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -418,7 +418,7 @@ func TestBuildMSIAllOptionsMergeModule(t *testing.T) {
 			t.Fatalf("%s: %v\n%s", cmd.Path, err, out)
 		}
 	}
-	packages, err := buildMSI(appDir, t.TempDir(), installerTestConfig(), app, "amd64")
+	packages, err := buildMSI(appDir, t.TempDir(), installerTestConfig(), app, "amd64", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -182,7 +182,7 @@ On Linux containers and CI runners without a desktop session, run `--smoke-test`
 ### 3. Coming from Rust Tauri?
 
 ```sh
-# Generate gouri-backend/ (main.go, go.mod, gouri.conf.json, Go bindings) + .gouri/tauri-compat/
+# Generate gouri-backend/ (main.go, go.mod, gouri.conf.json, backend_migrated.go) and optional .gouri/tauri-compat/
 gouri migrate ./your-tauri-app
 
 # Install the built-in coding-agent skill for full autonomous migration
@@ -202,7 +202,7 @@ With an HTTP(S) URL in `build.frontendDist`, the release loads the page from tha
 
 `gouri dev` watches paths from `build.additionalWatchFolders`, including changes to data files. To replace that list, repeat `--additional-watch-folders <path>`. Relative paths resolve from the backend directory. Use `--no-watch` to run once.
 
-Keep `@tauri-apps/api` imports and the original npm packages for translated plugins. The generated `main.go` registers those plugins on the native bridge. `--no-compat` skips extraction of the optional JavaScript shim. Test the same frontend with `gouri dev --dir ./gouri-backend --smoke-test` and `gouri build --dir ./gouri-backend`.
+Keep `@tauri-apps/api` imports and the original npm packages for translated plugins. The generated `main.go` registers those plugins on the native bridge. `--no-compat` skips extraction of the optional JavaScript shim. Port command bodies in `gouri-backend/backend_migrated.go`. On `v0.13.2`, run `npm run build` before `gouri dev --dir ./gouri-backend --smoke-test` (plain HTML apps with `withGlobalTauri` skip this). On Windows, `v0.13.2` needs NSIS 3 (and WiX 3 for `.msi`) when `bundle.targets` includes installers, or pass `--no-bundle` to `gouri build --dir ./gouri-backend` for the `.exe` alone.
 
 ### 4. Verification gates (repo checkout)
 
