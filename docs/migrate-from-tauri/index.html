@@ -222,7 +222,7 @@ gouri build --dir ./gouri-backend --no-bundle</code></pre>
       </div>
 
       <h2>When You Need <code>.gouri/tauri-compat</code></h2>
-      <p>The native bridge handles <code>@tauri-apps/api</code> and all translated plugins. You only need <code>.gouri/tauri-compat/</code> when <code>gouri migrate</code> prints <code>Other plugins in main.go, for pages with tauri-compat</code>. Follow that output and alias only the listed packages to their flat <code>.js</code> files in <code>.gouri/tauri-compat/</code>. Most apps do not need this step.</p>
+      <p>The native bridge handles <code>@tauri-apps/api</code> and the translated desktop plugins listed in the <a href="https://github.com/choism4/gouri/blob/main/docs/tauri-compatibility.md#official-plugins-tauri-appsplugin-">compatibility table</a> (for example, <code>plugin-stronghold</code> is not supported). You only need <code>.gouri/tauri-compat/</code> when <code>gouri migrate</code> prints <code>Other plugins in main.go, for pages with tauri-compat</code>. Follow that output and alias only the listed packages to their flat <code>.js</code> files in <code>.gouri/tauri-compat/</code>. Most apps do not need this step.</p>
 
       <h2>What <code>gouri migrate</code> Explicitly Warns About</h2>
       <p>Gouri prefers transparent diagnostics over silent drops. During migration, <code>gouri migrate</code> prints explicit warnings for every Tauri v2 configuration key or feature it does not implement:</p>
@@ -235,13 +235,13 @@ gouri build --dir ./gouri-backend --no-bundle</code></pre>
 
       <h2>4 Public MIT Showcases You Can Clone &amp; Inspect</h2>
       <div class="callout">
-        <p><strong>Upfront Architecture &amp; Version Distinction:</strong> <strong>CC Switch</strong> uses Gouri's <strong>Rung 2 Hybrid</strong> architecture (Pure Go <code>CGO_ENABLED=0</code> shell + zero-Tauri C-ABI domain <code>cdylib</code> loaded via <code>purego.Dlopen</code>; one-time <code>cdylib</code> build <code>81.0 s</code>). <strong>OpenPencil</strong>, <strong>NeoHtop</strong>, and <strong>ApiArk</strong> are <strong>100% Pure Go</strong> end-to-end. OpenPencil and NeoHtop now use Gouri <code>v0.13.0</code> (re-measured <code>2026-12-31</code>, 3-trial median under background load); CC Switch and ApiArk keep their <code>v0.4.0</code> figures (repositories use <code>v0.5.0</code>). Rust columns are from earlier unthrottled runs, and 20-worktree Rust figures are one measured <code>target/</code> times 20 (calculated).</p>
+        <p><strong>Upfront Architecture &amp; Version Distinction:</strong> <strong>CC Switch</strong> uses Gouri's <strong>Rung 2 Hybrid</strong> architecture (Pure Go <code>CGO_ENABLED=0</code> shell + zero-Tauri C-ABI domain <code>cdylib</code> loaded via <code>purego.Dlopen</code>; one-time <code>cdylib</code> build <code>81.0 s</code> on Apple M4 Pro). <strong>OpenPencil</strong>, <strong>NeoHtop</strong>, and <strong>ApiArk</strong> are <strong>100% Pure Go</strong> end-to-end. OpenPencil (<code>14</code> real worktrees, run <code>53041032571</code>) and NeoHtop (<code>20</code> real worktrees, run <code>53011479245</code>) now use Gouri <code>v0.13.0</code> (measured on GitHub Actions <code>macos-15</code>, Apple M1 VM, 3 cores, 7 GiB RAM, clean <code>CARGO_HOME</code>, no wrapper/jobs limit); CC Switch and ApiArk keep their <code>v0.4.0</code> Apple M4 Pro figures (repositories use <code>v0.5.0</code>; their 20-worktree Rust figures are one measured <code>target/</code> times 20, calculated).</p>
       </div>
       <div class="table-wrap">
         <table>
           <thead>
             <tr>
-              <th>Showcase (Apple M4 Pro, 12-Core)</th>
+              <th>Showcase (<code>macos-15</code> CI / Apple M4 Pro)</th>
               <th>Version / Date</th>
               <th>Mode</th>
               <th>Commands &amp; UI Edits</th>
@@ -256,8 +256,8 @@ gouri build --dir ./gouri-backend --no-bundle</code></pre>
               <td><code>v0.13.0</code> (<code>2026-12-31</code>)</td>
               <td>100% Pure Go</td>
               <td><code>57/57</code> &middot; <code>0</code> <code>src/</code> edits</td>
-              <td><span class="num-go">9.67 s</span> vs <code>236.87 s</code> (<code>24.5&times;</code>)</td>
-              <td><span class="num-go">609.4 MiB</span> vs <code>134.5 GiB</code> (<code>226&times;</code>)</td>
+              <td><span class="num-go">34.12 s</span> vs <code>525.77 s</code> (<code>15.4&times;</code>)</td>
+              <td><span class="num-go">402.2 MiB (14 wt)</span> vs <code>89.66 GiB (14 wt)</code> (<code>228.2&times;</code> / <code>90.1&times;</code> w/ bins)</td>
               <td><a href="https://github.com/choism4/open-pencil-gouri" target="_blank" rel="noopener">open-pencil-gouri</a></td>
             </tr>
             <tr>
@@ -265,8 +265,8 @@ gouri build --dir ./gouri-backend --no-bundle</code></pre>
               <td><code>v0.13.0</code> (<code>2026-12-31</code>)</td>
               <td>100% Pure Go</td>
               <td><code>18/18</code> &middot; <code>0</code> <code>src/</code> edits</td>
-              <td><span class="num-go">10.39 s</span> vs <code>99.47 s</code> (<code>9.6&times;</code>)</td>
-              <td><span class="num-go">584.5 MiB</span> vs <code>77.6 GiB</code> (<code>136&times;</code>)</td>
+              <td><span class="num-go">24.79 s</span> vs <code>255.71 s</code> (<code>10.3&times;</code>)</td>
+              <td><span class="num-go">415.0 MiB</span> vs <code>63.77 GiB</code> (<code>157.4&times;</code> / <code>51.0&times;</code> w/ bins)</td>
               <td><a href="https://github.com/choism4/neohtop-gouri" target="_blank" rel="noopener">neohtop-gouri</a></td>
             </tr>
             <tr>
@@ -290,7 +290,7 @@ gouri build --dir ./gouri-backend --no-bundle</code></pre>
           </tbody>
         </table>
       </div>
-      <p class="provenance-caption">Note on release executable size: on v0.13.0 (2026-12-31), OpenPencil Gouri is 18.06 MiB stripped vs 12.65 MiB Rust (1.43x larger), and NeoHtop Gouri is 17.98 MiB stripped vs 5.75 MiB Rust (3.13x larger). On v0.4.0, ApiArk Rust produced a 21.7 MB executable using Brotli asset compression, whereas ApiArk Gouri produced a 48.4 MB executable using uncompressed go:embed assets.</p>
+      <p class="provenance-caption">Note on release executable size: on v0.13.0 (2026-12-31), OpenPencil Gouri is 18.12 MiB stripped vs 12.66 MiB Rust (1.43x larger), and NeoHtop Gouri is 18.03 MiB stripped vs 5.69 MiB Rust (3.17x larger). On v0.4.0, ApiArk Rust produced a 21.7 MB executable using Brotli asset compression, whereas ApiArk Gouri produced a 48.4 MB executable using uncompressed go:embed assets.</p>
     </div>
   </main>
 

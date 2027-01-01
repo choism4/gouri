@@ -260,13 +260,13 @@ gouri build --dir ./my-app</code></pre>
 
       <h2>3. 가장 가벼운 데스크톱 스택 — 툴체인, 디스크 캐시, 바이너리, RAM</h2>
       <div class="callout">
-        <p><strong>공개 MIT 쇼케이스 아키텍처 선행 고지:</strong> 아래 4개 공개 MIT 쇼케이스 중 <strong>CC Switch</strong>(<code>160k&#9733;</code>, 373 커맨드)는 <strong>Rung 2 하이브리드 아키텍처</strong>(순수 Go <code>CGO_ENABLED=0</code> 셸 + <code>purego.Dlopen</code>으로 로드하는 Zero-Tauri C-ABI 도메인 <code>cdylib</code>, 1회 <code>cdylib</code> 빌드 <code>81.0 s</code>)를 사용합니다. <strong>OpenPencil</strong>, <strong>NeoHtop</strong>, <strong>ApiArk</strong> 3종은 엔드투엔드 <strong>100% 순수 Go</strong>입니다. OpenPencil과 NeoHtop은 Gouri <code>v0.13.0</code>(<code>2026-12-31</code>, 3회 중앙값, 배경 부하 아래 측정)을 사용하며, CC Switch와 ApiArk는 <code>v0.4.0</code> 수치를 유지합니다(저장소는 <code>v0.5.0</code> 사용). Rust 열은 이전 언스로틀 실행 값이며 20-워크트리 Rust 수치는 <code>target/</code> 1개 실측값 &times; 20 계산값입니다.</p>
+        <p><strong>공개 MIT 쇼케이스 아키텍처 선행 고지:</strong> 아래 4개 공개 MIT 쇼케이스 중 <strong>CC Switch</strong>(<code>160k&#9733;</code>, 373 커맨드)는 <strong>Rung 2 하이브리드 아키텍처</strong>(순수 Go <code>CGO_ENABLED=0</code> 셸 + <code>purego.Dlopen</code>으로 로드하는 Zero-Tauri C-ABI 도메인 <code>cdylib</code>, 1회 <code>cdylib</code> 빌드 <code>81.0 s</code>)를 사용합니다. <strong>OpenPencil</strong>, <strong>NeoHtop</strong>, <strong>ApiArk</strong> 3종은 엔드투엔드 <strong>100% 순수 Go</strong>입니다. OpenPencil과 NeoHtop은 Gouri <code>v0.13.0</code>으로 GitHub Actions <code>macos-15</code>(Apple M1 VM, 3코어, 7 GiB RAM, 클린 <code>CARGO_HOME</code>, wrapper/jobs 제한 없음; OpenPencil <code>14</code> 워크트리 실측 run <code>53041032571</code>, NeoHtop <code>20</code> 워크트리 실측 run <code>53011479245</code>)에서 측정했으며, CC Switch와 ApiArk는 Apple M4 Pro(12코어)의 <code>v0.4.0</code> 수치를 유지합니다(저장소는 <code>v0.5.0</code> 사용, 두 앱의 20-워크트리 Rust 수치는 <code>target/</code> 1개 실측값 &times; 20 계산값).</p>
       </div>
       <div class="table-wrap">
         <table>
           <thead>
             <tr>
-              <th>앱 (Apple M4 Pro, 12코어)</th>
+              <th>앱 (<code>macos-15</code> CI / Apple M4 Pro)</th>
               <th>버전 / 날짜</th>
               <th>아키텍처</th>
               <th>20-워크트리 캐시 (Tauri vs Gouri)</th>
@@ -289,19 +289,19 @@ gouri build --dir ./my-app</code></pre>
               <td><strong>OpenPencil</strong> (<code>10.4k&#9733;</code>)</td>
               <td><code>v0.13.0</code> (<code>2026-12-31</code>)</td>
               <td>100% 순수 Go</td>
-              <td><span class="num-rust">134.5 GiB</span> vs <span class="num-go">609.4 MiB</span> (<code>226&times;</code>)</td>
-              <td><span class="num-rust">236.87 s</span> vs <span class="num-go">9.67 s</span></td>
-              <td><span class="num-rust">3.32 s</span> vs <span class="num-go">1.20 s</span></td>
-              <td>strip 바이너리 <code>18.06 MiB</code> vs Rust <code>12.65 MiB</code> (<code>1.43&times;</code> 큼); debug <code>10.46 s</code> vs <code>56.66 s</code></td>
+              <td><span class="num-rust">89.66 GiB (14 wt)</span> vs <span class="num-go">402.2 MiB (14 wt)</span> (<code>228.2&times;</code> / <code>90.1&times;</code> 전체 바이너리)</td>
+              <td><span class="num-rust">525.77 s</span> vs <span class="num-go">34.12 s</span></td>
+              <td><span class="num-rust">7.71 s</span> vs <span class="num-go">2.62 s</span></td>
+              <td>strip 바이너리 <code>18.12 MiB</code> vs Rust <code>12.66 MiB</code> (<code>1.43&times;</code> 큼); debug <code>34.98 s</code> vs <code>232.23 s</code></td>
             </tr>
             <tr>
               <td><strong>NeoHtop</strong> (<code>9.6k&#9733;</code>)</td>
               <td><code>v0.13.0</code> (<code>2026-12-31</code>)</td>
               <td>100% 순수 Go</td>
-              <td><span class="num-rust">77.6 GiB</span> vs <span class="num-go">584.5 MiB</span> (<code>136&times;</code>)</td>
-              <td><span class="num-rust">99.47 s</span> vs <span class="num-go">10.39 s</span></td>
-              <td><span class="num-rust">5.54 s</span> vs <span class="num-go">0.90 s</span></td>
-              <td>strip 바이너리 <code>17.98 MiB</code> vs Rust <code>5.75 MiB</code> (<code>3.13&times;</code> 큼); debug <code>10.51 s</code> vs <code>37.36 s</code></td>
+              <td><span class="num-rust">63.77 GiB</span> vs <span class="num-go">415.0 MiB</span> (<code>157.4&times;</code> / <code>51.0&times;</code> 전체 바이너리)</td>
+              <td><span class="num-rust">255.71 s</span> vs <span class="num-go">24.79 s</span></td>
+              <td><span class="num-rust">13.59 s</span> vs <span class="num-go">1.79 s</span></td>
+              <td>strip 바이너리 <code>18.03 MiB</code> vs Rust <code>5.69 MiB</code> (<code>3.17&times;</code> 큼); debug <code>24.35 s</code> vs <code>152.88 s</code></td>
             </tr>
             <tr>
               <td><strong>CC Switch</strong> (<code>160k&#9733;</code>)</td>

@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Gouri Swarm Cache Chart (1600×900)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 1600px;
+    height: 900px;
+    background: #FFFFFF;
+    color: #111113;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", Arial, sans-serif;
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+    font-variant-numeric: tabular-nums;
+  }
+  svg { display: block; width: 1600px; height: 900px; }
+  .mono { font-family: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+</style>
+</head>
+<body>
+<svg id="chart" width="1600" height="900" viewBox="0 0 1600 900" xmlns="http://www.w3.org/2000/svg"></svg>
+<script src="data.js"></script>
+<script>
+(function () {
+  const D = window.DEMO_DATA;
+  const svg = document.getElementById("chart");
+  const GiB = 1024 * 1024 * 1024;
+  const MiB = 1024 * 1024;
+
+  const W = 1600, H = 900;
+  const ml = 162, mr = 492, mt = 148, mb = 128;
+  const pw = W - ml - mr;
+  const ph = H - mt - mb;
+  const maxGiB = 66;
+
+  const xOf = (n) => ml + ((n - 1) / 19) * pw;
+  const yOf = (gib) => mt + ph - (gib / maxGiB) * ph;
+
+  function poly(arrBytes) {
+    return arrBytes.map((b, i) => `${xOf(i + 1).toFixed(1)},${yOf(b / GiB).toFixed(1)}`).join(" ");
+  }
+
+  function dots(arrBytes, color, r) {
+    return arrBytes.map((b, i) =>
+      `<circle cx="${xOf(i + 1).toFixed(1)}" cy="${yOf(b / GiB).toFixed(1)}" r="${r}" fill="${color}" stroke="#FFFFFF" stroke-width="2"/>`
+    ).join("");
+  }
+
+  const yTicks = [0, 16, 32, 48, 64];
+  const xTicks = [1, 5, 10, 15, 20];
+
+  const bPts = D.disk.b_per_wt_bytes;
+  const cPts = D.disk.c_shared_bytes;
+  const aAllPts = D.disk.a_cache_plus_all_bins_bytes;
+  const aPts = D.disk.a_cache_bytes;
+
+  const bEnd = bPts[19] / GiB;
+  const cEnd = cPts[19] / GiB;
+  const aAllEnd = aAllPts[19] / GiB;
+  const aEnd = aPts[19] / GiB;
+
+  const xEnd = xOf(20);
+  // Carefully spaced right-end label Y positions so zero overlap occurs with each other or footer
+  const labelX = xEnd + 48;
+  const lblY = {
+    b: yOf(bEnd) + 6,
+    c: yOf(cEnd) - 210,
+    aAll: yOf(aAllEnd) - 106,
+    a: yOf(aEnd) - 16,
+  };
+
+  svg.innerHTML = `
+    <rect x="0" y="0" width="${W}" height="${H}" fill="#FFFFFF"/>
+    <rect x="24.5" y="24.5" width="${W - 49}" height="${H - 49}" rx="20" fill="#FFFFFF" stroke="#E4E4E7" stroke-width="2"/>
+
+    <!-- Header -->
+    <text x="64" y="80" font-size="38" font-weight="800" fill="#111113" letter-spacing="-0.03em">Build cache size across 20 git worktrees (NeoHtop)</text>
+    <text x="64" y="114" class="mono" font-size="20" fill="#71717A">GitHub Actions macos-15 (run 53011479245) · Apple M1 VM, 3 cores, 7 GiB · debug + release · Lower is better</text>
+
+    <!-- Plot grid -->
+    ${yTicks.map((t) => {
+      const y = yOf(t);
+      return `
+        <line x1="${ml}" y1="${y.toFixed(1)}" x2="${xEnd}" y2="${y.toFixed(1)}" stroke="${t === 0 ? "#D4D4D8" : "#F4F4F5"}" stroke-width="${t === 0 ? 2.5 : 2}"/>
+        <text x="${ml - 18}" y="${(y + 7).toFixed(1)}" text-anchor="end" class="mono" font-size="22" fill="#71717A">${t} GiB</text>
+      `;
+    }).join("")}
+
+    ${xTicks.map((n) => {
+      const x = xOf(n);
+      return `
+        <line x1="${x.toFixed(1)}" y1="${mt}" x2="${x.toFixed(1)}" y2="${mt + ph}" stroke="#F4F4F5" stroke-width="1.5"/>
+        <text x="${x.toFixed(1)}" y="${mt + ph + 38}" text-anchor="middle" class="mono" font-size="22" fill="#71717A">${n}</text>
+      `;
+    }).join("")}
+
+    <!-- Axis label -->
+    <text x="${ml + pw / 2}" y="${H - 46}" text-anchor="middle" font-size="22" font-weight="600" fill="#52525B">Number of git worktrees</text>
+
+    <!-- Lines (all 20 real recorded points each) -->
+    <polyline points="${poly(bPts)}" fill="none" stroke="#D97757" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+    <polyline points="${poly(cPts)}" fill="none" stroke="#D97757" stroke-width="4" stroke-dasharray="11 8" stroke-linejoin="round" stroke-linecap="round"/>
+    <polyline points="${poly(aAllPts)}" fill="none" stroke="#0284C7" stroke-width="4" stroke-dasharray="10 7" stroke-linejoin="round" stroke-linecap="round"/>
+    <polyline points="${poly(aPts)}" fill="none" stroke="#0284C7" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+
+    <!-- Data points (all 20 real points) -->
+    ${dots(bPts, "#D97757", 5.5)}
+    ${dots(cPts, "#D97757", 4.5)}
+    ${dots(aAllPts, "#0284C7", 4.5)}
+    ${dots(aPts, "#0284C7", 5.5)}
+
+    <!-- Leader lines to crisp end labels -->
+    <path d="M ${xEnd + 8} ${yOf(bEnd).toFixed(1)} L ${labelX - 10} ${lblY.b - 6}" fill="none" stroke="#D97757" stroke-width="2"/>
+    <path d="M ${xEnd + 8} ${yOf(cEnd).toFixed(1)} L ${xEnd + 24} ${yOf(cEnd).toFixed(1)} L ${labelX - 10} ${lblY.c - 6}" fill="none" stroke="#D97757" stroke-width="2" stroke-dasharray="5 4"/>
+    <path d="M ${xEnd + 8} ${yOf(aAllEnd).toFixed(1)} L ${xEnd + 28} ${yOf(aAllEnd).toFixed(1)} L ${labelX - 10} ${lblY.aAll - 6}" fill="none" stroke="#0284C7" stroke-width="2" stroke-dasharray="5 4"/>
+    <path d="M ${xEnd + 8} ${yOf(aEnd).toFixed(1)} L ${labelX - 10} ${lblY.a - 6}" fill="none" stroke="#0284C7" stroke-width="2"/>
+
+    <!-- End labels -->
+    <g>
+      <text x="${labelX}" y="${lblY.b - 10}" font-size="23" font-weight="800" fill="#B45333">Tauri (own target/)</text>
+      <text x="${labelX}" y="${lblY.b + 22}" class="mono" font-size="25" font-weight="800" fill="#B45333">${bEnd.toFixed(2)} GiB</text>
+    </g>
+
+    <g>
+      <text x="${labelX}" y="${lblY.c - 10}" font-size="22" font-weight="700" fill="#B45333">Tauri (shared target/)</text>
+      <text x="${labelX}" y="${lblY.c + 20}" class="mono" font-size="22" font-weight="700" fill="#52525B">${cEnd.toFixed(2)} GiB · 7.9× Gouri cache</text>
+    </g>
+
+    <g>
+      <text x="${labelX}" y="${lblY.aAll - 10}" font-size="22" font-weight="700" fill="#0284C7">Gouri (+ all binaries)</text>
+      <text x="${labelX}" y="${lblY.aAll + 20}" class="mono" font-size="22" font-weight="700" fill="#52525B">${(aAllPts[19] / MiB).toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} MiB · 51× smaller</text>
+    </g>
+
+    <g>
+      <text x="${labelX}" y="${lblY.a - 10}" font-size="23" font-weight="800" fill="#0284C7">Gouri (shared GOCACHE)</text>
+      <text x="${labelX}" y="${lblY.a + 22}" class="mono" font-size="25" font-weight="800" fill="#0284C7">${(aPts[19] / MiB).toFixed(1)} MiB · 157× smaller</text>
+    </g>
+
+    <!-- Footer provenance -->
+    <text x="${W - 64}" y="${H - 46}" text-anchor="end" class="mono" font-size="18" fill="#71717A">Raw data: docs/benchmarks/showcase_neohtop.jsonl</text>
+  `;
+})();
+</script>
+</body>
+</html>

@@ -3238,5 +3238,1777 @@
         }
       }
     }
+  },
+  "dev_profile_ci": {
+    "status": "completed",
+    "date_utc": "2026-12-31",
+    "ci_run_id": 53011479245,
+    "ci_run_url": "https://github.com/choism4/gouri/actions/runs/53011479245",
+    "workflow": ".github/workflows/bench-dev-and-showcases.yml",
+    "runner": "GitHub Actions macos-15 (Apple M1 VM, 3 cores, 7 GiB RAM)",
+    "cargo_home_isolated": true,
+    "cargo_incremental_env": null,
+    "rustc_wrapper": null,
+    "cargo_build_jobs": null,
+    "gouri_flags": "CGO_ENABLED=0 go build -trimpath",
+    "single_build": {
+      "name": "starter-dev-ci",
+      "timestamp_utc": "2026-12-31T18:13:18Z",
+      "host": {
+        "os": "Darwin",
+        "arch": "arm64",
+        "cpu_cores": 3,
+        "os_version": "15.8.3",
+        "os_build": "24H241",
+        "cpu": "Apple M1 (Virtual)",
+        "memory_bytes": 7516192768,
+        "go_version": "go version go1.26.12 darwin/arm64",
+        "rustc_version": "rustc 1.101.0 (4fe83d837 2026-12-22)",
+        "cargo_version": "cargo 1.101.0 (6b5fa4792 2026-12-16)"
+      },
+      "gouri": {
+        "dir": "<REPO>",
+        "pkg": "./examples/smoke-app",
+        "profile": "dev",
+        "flags": [
+          "-trimpath"
+        ],
+        "clean_build_ms": {
+          "values": [
+            24772.0,
+            22733.12,
+            21022.09,
+            21749.7,
+            22613.55
+          ],
+          "median": 22613.55,
+          "min": 21022.09,
+          "max": 24772.0,
+          "count": 5
+        },
+        "incremental_build_ms": {
+          "values": [
+            1823.85,
+            2180.95,
+            1808.66,
+            1611.56,
+            1693.83
+          ],
+          "median": 1808.66,
+          "min": 1611.56,
+          "max": 2180.95,
+          "count": 5
+        },
+        "clean_runs": [
+          {
+            "run": 1,
+            "ms": 24772.0,
+            "load_before": [
+              14.53,
+              17.71,
+              10.64
+            ],
+            "load_after": [
+              21.71,
+              19.1,
+              11.3
+            ],
+            "free_gib_before": 193.23,
+            "cache_bytes": 296840289
+          },
+          {
+            "run": 2,
+            "ms": 22733.12,
+            "load_before": [
+              18.13,
+              19.13,
+              12.05
+            ],
+            "load_after": [
+              22.98,
+              20.18,
+              12.64
+            ],
+            "free_gib_before": 194.4,
+            "cache_bytes": 296840289
+          },
+          {
+            "run": 3,
+            "ms": 21022.09,
+            "load_before": [
+              29.74,
+              22.89,
+              14.21
+            ],
+            "load_after": [
+              30.43,
+              23.47,
+              14.62
+            ],
+            "free_gib_before": 194.31,
+            "cache_bytes": 296840289
+          },
+          {
+            "run": 4,
+            "ms": 21749.7,
+            "load_before": [
+              28.14,
+              24.75,
+              15.88
+            ],
+            "load_after": [
+              27.68,
+              24.84,
+              16.11
+            ],
+            "free_gib_before": 194.28,
+            "cache_bytes": 296840289
+          },
+          {
+            "run": 5,
+            "ms": 22613.55,
+            "load_before": [
+              30.79,
+              26.56,
+              17.51
+            ],
+            "load_after": [
+              31.31,
+              26.95,
+              17.86
+            ],
+            "free_gib_before": 194.2,
+            "cache_bytes": 296840289
+          }
+        ],
+        "incremental_runs": [
+          {
+            "run": 1,
+            "ms": 1823.85,
+            "load_before": [
+              22.18,
+              25.56,
+              18.27
+            ],
+            "load_after": [
+              22.18,
+              25.56,
+              18.27
+            ],
+            "free_gib_before": 192.85
+          },
+          {
+            "run": 2,
+            "ms": 2180.95,
+            "load_before": [
+              23.25,
+              25.67,
+              18.39
+            ],
+            "load_after": [
+              23.25,
+              25.67,
+              18.39
+            ],
+            "free_gib_before": 192.8
+          },
+          {
+            "run": 3,
+            "ms": 1808.66,
+            "load_before": [
+              22.43,
+              25.42,
+              18.39
+            ],
+            "load_after": [
+              22.43,
+              25.42,
+              18.39
+            ],
+            "free_gib_before": 192.79
+          },
+          {
+            "run": 4,
+            "ms": 1611.56,
+            "load_before": [
+              22.23,
+              25.33,
+              18.4
+            ],
+            "load_after": [
+              22.61,
+              25.35,
+              18.45
+            ],
+            "free_gib_before": 192.75
+          },
+          {
+            "run": 5,
+            "ms": 1693.83,
+            "load_before": [
+              24.09,
+              25.61,
+              18.58
+            ],
+            "load_after": [
+              24.09,
+              25.61,
+              18.58
+            ],
+            "free_gib_before": 192.75
+          }
+        ],
+        "gocache_bytes": 296840289,
+        "stripped_binary_bytes": 31468642,
+        "app_bundle_bytes": null
+      },
+      "tauri": {
+        "dir": "<REPO>/benchmarks/repro/tauri-starter",
+        "profile": "debug",
+        "clean_build_ms": {
+          "values": [
+            79106.39,
+            66700.58,
+            70568.09,
+            73148.56,
+            71615.17
+          ],
+          "median": 71615.17,
+          "min": 66700.58,
+          "max": 79106.39,
+          "count": 5
+        },
+        "incremental_build_ms": {
+          "values": [
+            7176.97,
+            7846.92,
+            6486.06,
+            7082.8,
+            5533.03
+          ],
+          "median": 7082.8,
+          "min": 5533.03,
+          "max": 7846.92,
+          "count": 5
+        },
+        "clean_runs": [
+          {
+            "run": 1,
+            "ms": 79106.39,
+            "load_before": [
+              21.71,
+              19.1,
+              11.3
+            ],
+            "load_after": [
+              18.13,
+              19.13,
+              12.05
+            ],
+            "free_gib_before": 192.91,
+            "target_bytes": 1171005749
+          },
+          {
+            "run": 2,
+            "ms": 66700.58,
+            "load_before": [
+              22.98,
+              20.18,
+              12.64
+            ],
+            "load_after": [
+              29.74,
+              22.89,
+              14.21
+            ],
+            "free_gib_before": 194.37,
+            "target_bytes": 1171005749
+          },
+          {
+            "run": 3,
+            "ms": 70568.09,
+            "load_before": [
+              30.07,
+              23.51,
+              14.69
+            ],
+            "load_after": [
+              28.14,
+              24.75,
+              15.88
+            ],
+            "free_gib_before": 194.28,
+            "target_bytes": 1171005749
+          },
+          {
+            "run": 4,
+            "ms": 73148.56,
+            "load_before": [
+              27.68,
+              24.84,
+              16.11
+            ],
+            "load_after": [
+              30.79,
+              26.56,
+              17.51
+            ],
+            "free_gib_before": 194.22,
+            "target_bytes": 1171005749
+          },
+          {
+            "run": 5,
+            "ms": 71615.17,
+            "load_before": [
+              31.31,
+              26.95,
+              17.86
+            ],
+            "load_after": [
+              23.18,
+              25.91,
+              18.26
+            ],
+            "free_gib_before": 194.16,
+            "target_bytes": 1171005749
+          }
+        ],
+        "incremental_runs": [
+          {
+            "run": 1,
+            "ms": 7176.97,
+            "load_before": [
+              22.18,
+              25.56,
+              18.27
+            ],
+            "load_after": [
+              23.25,
+              25.67,
+              18.39
+            ],
+            "free_gib_before": 192.82
+          },
+          {
+            "run": 2,
+            "ms": 7846.92,
+            "load_before": [
+              23.25,
+              25.67,
+              18.39
+            ],
+            "load_after": [
+              22.43,
+              25.42,
+              18.39
+            ],
+            "free_gib_before": 192.79
+          },
+          {
+            "run": 3,
+            "ms": 6486.06,
+            "load_before": [
+              22.43,
+              25.42,
+              18.39
+            ],
+            "load_after": [
+              22.23,
+              25.33,
+              18.4
+            ],
+            "free_gib_before": 192.78
+          },
+          {
+            "run": 4,
+            "ms": 7082.8,
+            "load_before": [
+              22.61,
+              25.35,
+              18.45
+            ],
+            "load_after": [
+              24.09,
+              25.61,
+              18.58
+            ],
+            "free_gib_before": 192.75
+          },
+          {
+            "run": 5,
+            "ms": 5533.03,
+            "load_before": [
+              24.09,
+              25.61,
+              18.58
+            ],
+            "load_after": [
+              21.39,
+              24.98,
+              18.44
+            ],
+            "free_gib_before": 192.74
+          }
+        ],
+        "target_bytes": 1171005749,
+        "stripped_binary_bytes": 31175888
+      }
+    },
+    "module_caches": {
+      "kind": "module_caches",
+      "time_utc": "2026-12-31T17:54:48Z",
+      "counted_in_disk_totals": false,
+      "gomodcache_du_bytes": 179740672,
+      "cargo_registry_du_bytes": 708960256,
+      "cargo_git_du_bytes": 0,
+      "cargo_modcache_total_du_bytes": 708960256
+    },
+    "part1_disk_table": [
+      {
+        "n": 1,
+        "a_gouri_cache_bytes": 302182400,
+        "a_gouri_binaries_du_bytes": 31027200,
+        "a_gouri_cache_plus_bins_bytes": 333209600,
+        "b_tauri_per_wt_bytes": 1183846400,
+        "c_tauri_shared_bytes": 1182150656,
+        "ratio_b_over_a_cache": 3.92,
+        "ratio_b_over_a_with_bins": 3.55,
+        "ratio_c_over_a_cache": 3.91,
+        "ratio_c_over_a_with_bins": 3.55
+      },
+      {
+        "n": 5,
+        "a_gouri_cache_bytes": 317042688,
+        "a_gouri_binaries_du_bytes": 155136000,
+        "a_gouri_cache_plus_bins_bytes": 472178688,
+        "b_tauri_per_wt_bytes": 5919232000,
+        "c_tauri_shared_bytes": 1198862336,
+        "ratio_b_over_a_cache": 18.67,
+        "ratio_b_over_a_with_bins": 12.54,
+        "ratio_c_over_a_cache": 3.78,
+        "ratio_c_over_a_with_bins": 2.54
+      },
+      {
+        "n": 10,
+        "a_gouri_cache_bytes": 335618048,
+        "a_gouri_binaries_du_bytes": 310272000,
+        "a_gouri_cache_plus_bins_bytes": 645890048,
+        "b_tauri_per_wt_bytes": 11837870080,
+        "c_tauri_shared_bytes": 1198862336,
+        "ratio_b_over_a_cache": 35.27,
+        "ratio_b_over_a_with_bins": 18.33,
+        "ratio_c_over_a_cache": 3.57,
+        "ratio_c_over_a_with_bins": 1.86
+      },
+      {
+        "n": 20,
+        "a_gouri_cache_bytes": 372768768,
+        "a_gouri_binaries_du_bytes": 620544000,
+        "a_gouri_cache_plus_bins_bytes": 993312768,
+        "b_tauri_per_wt_bytes": 23672164352,
+        "c_tauri_shared_bytes": 1198862336,
+        "ratio_b_over_a_cache": 63.5,
+        "ratio_b_over_a_with_bins": 23.83,
+        "ratio_c_over_a_cache": 3.22,
+        "ratio_c_over_a_with_bins": 1.21
+      },
+      {
+        "n": 30,
+        "a_gouri_cache_bytes": 409919488,
+        "a_gouri_binaries_du_bytes": 930816000,
+        "a_gouri_cache_plus_bins_bytes": 1340735488,
+        "b_tauri_per_wt_bytes": 35511078912,
+        "c_tauri_shared_bytes": 1198862336,
+        "ratio_b_over_a_cache": 86.63,
+        "ratio_b_over_a_with_bins": 26.49,
+        "ratio_c_over_a_cache": 2.92,
+        "ratio_c_over_a_with_bins": 0.89
+      },
+      {
+        "n": 40,
+        "a_gouri_cache_bytes": 447070208,
+        "a_gouri_binaries_du_bytes": 1241088000,
+        "a_gouri_cache_plus_bins_bytes": 1688158208,
+        "b_tauri_per_wt_bytes": 47348948992,
+        "c_tauri_shared_bytes": 1198862336,
+        "ratio_b_over_a_cache": 105.91,
+        "ratio_b_over_a_with_bins": 28.05,
+        "ratio_c_over_a_cache": 2.68,
+        "ratio_c_over_a_with_bins": 0.71
+      }
+    ],
+    "part2_time": {
+      "n5": {
+        "a": {
+          "setup": "gouri_shared_gocache",
+          "rounds": 3,
+          "worktrees": 5,
+          "first_s_values": [
+            3.747,
+            3.758,
+            4.253
+          ],
+          "first_s_median": 3.758,
+          "median_s_values": [
+            4.102,
+            3.919,
+            4.502
+          ],
+          "median_s_median": 4.102,
+          "last_s_values": [
+            4.162,
+            4.105,
+            4.708
+          ],
+          "last_s_median": 4.162,
+          "lock_wait_worktrees_per_round": [
+            0,
+            0,
+            0
+          ],
+          "lock_wait_type_counts_total": {},
+          "lock_wait_sample": null,
+          "unique_output_paths_after_all": [
+            5,
+            5,
+            5
+          ],
+          "own_marker_at_finish_per_round": [
+            5,
+            5,
+            5
+          ],
+          "other_marker_at_finish_per_round": [
+            0,
+            0,
+            0
+          ],
+          "own_marker_after_all_per_round": [
+            5,
+            5,
+            5
+          ],
+          "other_marker_after_all_per_round": [
+            0,
+            0,
+            0
+          ],
+          "missing_own_marker_after_all_per_round": [
+            0,
+            0,
+            0
+          ],
+          "failures_per_round": [
+            0,
+            0,
+            0
+          ],
+          "load_avg_before_per_round": [
+            [
+              15.05,
+              22.96,
+              18.0
+            ],
+            [
+              15.44,
+              22.91,
+              18.01
+            ],
+            [
+              16.37,
+              22.98,
+              18.07
+            ]
+          ],
+          "load_avg_after_per_round": [
+            [
+              15.44,
+              22.91,
+              18.01
+            ],
+            [
+              16.37,
+              22.98,
+              18.07
+            ],
+            [
+              16.58,
+              22.91,
+              18.07
+            ]
+          ]
+        },
+        "b": {
+          "setup": "tauri_per_worktree_target",
+          "rounds": 3,
+          "worktrees": 5,
+          "first_s_values": [
+            19.167,
+            18.678,
+            18.626
+          ],
+          "first_s_median": 18.678,
+          "median_s_values": [
+            21.665,
+            19.03,
+            18.683
+          ],
+          "median_s_median": 19.03,
+          "last_s_values": [
+            21.692,
+            19.242,
+            18.899
+          ],
+          "last_s_median": 19.242,
+          "lock_wait_worktrees_per_round": [
+            5,
+            5,
+            5
+          ],
+          "lock_wait_type_counts_total": {
+            "package cache": 15
+          },
+          "lock_wait_sample": "Blocking waiting for file lock on package cache",
+          "unique_output_paths_after_all": [
+            5,
+            5,
+            5
+          ],
+          "own_marker_at_finish_per_round": [
+            5,
+            5,
+            5
+          ],
+          "other_marker_at_finish_per_round": [
+            0,
+            0,
+            0
+          ],
+          "own_marker_after_all_per_round": [
+            5,
+            5,
+            5
+          ],
+          "other_marker_after_all_per_round": [
+            0,
+            0,
+            0
+          ],
+          "missing_own_marker_after_all_per_round": [
+            0,
+            0,
+            0
+          ],
+          "failures_per_round": [
+            0,
+            0,
+            0
+          ],
+          "load_avg_before_per_round": [
+            [
+              24.13,
+              18.69,
+              18.09
+            ],
+            [
+              22.46,
+              18.69,
+              18.1
+            ],
+            [
+              20.93,
+              18.53,
+              18.05
+            ]
+          ],
+          "load_avg_after_per_round": [
+            [
+              22.5,
+              18.63,
+              18.08
+            ],
+            [
+              20.93,
+              18.53,
+              18.05
+            ],
+            [
+              23.92,
+              19.3,
+              18.34
+            ]
+          ]
+        },
+        "c": {
+          "setup": "tauri_shared_target",
+          "rounds": 3,
+          "worktrees": 5,
+          "first_s_values": [
+            6.659,
+            5.4,
+            7.096
+          ],
+          "first_s_median": 6.659,
+          "median_s_values": [
+            16.48,
+            16.439,
+            19.284
+          ],
+          "median_s_median": 16.48,
+          "last_s_values": [
+            26.808,
+            26.297,
+            32.416
+          ],
+          "last_s_median": 26.808,
+          "lock_wait_worktrees_per_round": [
+            5,
+            5,
+            5
+          ],
+          "lock_wait_type_counts_total": {
+            "build directory": 12,
+            "package cache": 15
+          },
+          "lock_wait_sample": "Blocking waiting for file lock on package cache",
+          "unique_output_paths_after_all": [
+            1,
+            1,
+            1
+          ],
+          "own_marker_at_finish_per_round": [
+            5,
+            5,
+            5
+          ],
+          "other_marker_at_finish_per_round": [
+            0,
+            0,
+            0
+          ],
+          "own_marker_after_all_per_round": [
+            1,
+            1,
+            1
+          ],
+          "other_marker_after_all_per_round": [
+            4,
+            4,
+            4
+          ],
+          "missing_own_marker_after_all_per_round": [
+            4,
+            4,
+            4
+          ],
+          "failures_per_round": [
+            0,
+            0,
+            0
+          ],
+          "load_avg_before_per_round": [
+            [
+              24.5,
+              24.24,
+              19.26
+            ],
+            [
+              21.15,
+              23.4,
+              19.12
+            ],
+            [
+              23.28,
+              23.69,
+              19.35
+            ]
+          ],
+          "load_avg_after_per_round": [
+            [
+              21.15,
+              23.4,
+              19.12
+            ],
+            [
+              23.28,
+              23.69,
+              19.35
+            ],
+            [
+              19.11,
+              22.6,
+              19.1
+            ]
+          ]
+        }
+      },
+      "n10": {
+        "a": {
+          "setup": "gouri_shared_gocache",
+          "rounds": 3,
+          "worktrees": 10,
+          "first_s_values": [
+            6.011,
+            5.967,
+            6.908
+          ],
+          "first_s_median": 6.011,
+          "median_s_values": [
+            6.375,
+            6.828,
+            7.856
+          ],
+          "median_s_median": 6.828,
+          "last_s_values": [
+            6.722,
+            7.364,
+            8.384
+          ],
+          "last_s_median": 7.364,
+          "lock_wait_worktrees_per_round": [
+            0,
+            0,
+            0
+          ],
+          "lock_wait_type_counts_total": {},
+          "lock_wait_sample": null,
+          "unique_output_paths_after_all": [
+            10,
+            10,
+            10
+          ],
+          "own_marker_at_finish_per_round": [
+            10,
+            10,
+            10
+          ],
+          "other_marker_at_finish_per_round": [
+            0,
+            0,
+            0
+          ],
+          "own_marker_after_all_per_round": [
+            10,
+            10,
+            10
+          ],
+          "other_marker_after_all_per_round": [
+            0,
+            0,
+            0
+          ],
+          "missing_own_marker_after_all_per_round": [
+            0,
+            0,
+            0
+          ],
+          "failures_per_round": [
+            0,
+            0,
+            0
+          ],
+          "load_avg_before_per_round": [
+            [
+              23.47,
+              19.78,
+              18.56
+            ],
+            [
+              24.55,
+              20.07,
+              18.67
+            ],
+            [
+              24.06,
+              20.1,
+              18.69
+            ]
+          ],
+          "load_avg_after_per_round": [
+            [
+              24.55,
+              20.07,
+              18.67
+            ],
+            [
+              24.06,
+              20.1,
+              18.69
+            ],
+            [
+              24.06,
+              20.24,
+              18.76
+            ]
+          ]
+        },
+        "b": {
+          "setup": "tauri_per_worktree_target",
+          "rounds": 3,
+          "worktrees": 10,
+          "first_s_values": [
+            133.312,
+            94.611,
+            69.899
+          ],
+          "first_s_median": 94.611,
+          "median_s_values": [
+            133.587,
+            95.285,
+            74.287
+          ],
+          "median_s_median": 95.285,
+          "last_s_values": [
+            133.697,
+            96.141,
+            74.821
+          ],
+          "last_s_median": 96.141,
+          "lock_wait_worktrees_per_round": [
+            10,
+            10,
+            10
+          ],
+          "lock_wait_type_counts_total": {
+            "package cache": 30
+          },
+          "lock_wait_sample": "Blocking waiting for file lock on package cache",
+          "unique_output_paths_after_all": [
+            10,
+            10,
+            10
+          ],
+          "own_marker_at_finish_per_round": [
+            10,
+            10,
+            10
+          ],
+          "other_marker_at_finish_per_round": [
+            0,
+            0,
+            0
+          ],
+          "own_marker_after_all_per_round": [
+            10,
+            10,
+            10
+          ],
+          "other_marker_after_all_per_round": [
+            0,
+            0,
+            0
+          ],
+          "missing_own_marker_after_all_per_round": [
+            0,
+            0,
+            0
+          ],
+          "failures_per_round": [
+            0,
+            0,
+            0
+          ],
+          "load_avg_before_per_round": [
+            [
+              28.26,
+              24.27,
+              22.47
+            ],
+            [
+              52.47,
+              36.5,
+              27.71
+            ],
+            [
+              47.51,
+              39.72,
+              29.94
+            ]
+          ],
+          "load_avg_after_per_round": [
+            [
+              52.47,
+              36.5,
+              27.71
+            ],
+            [
+              50.08,
+              40.08,
+              30.01
+            ],
+            [
+              35.57,
+              37.73,
+              30.01
+            ]
+          ]
+        },
+        "c": {
+          "setup": "tauri_shared_target",
+          "rounds": 3,
+          "worktrees": 10,
+          "first_s_values": [
+            9.24,
+            6.668,
+            9.701
+          ],
+          "first_s_median": 9.24,
+          "median_s_values": [
+            32.938,
+            32.292,
+            43.865
+          ],
+          "median_s_median": 32.938,
+          "last_s_values": [
+            59.53,
+            58.492,
+            69.935
+          ],
+          "last_s_median": 59.53,
+          "lock_wait_worktrees_per_round": [
+            10,
+            10,
+            10
+          ],
+          "lock_wait_type_counts_total": {
+            "build directory": 27,
+            "package cache": 30
+          },
+          "lock_wait_sample": "Blocking waiting for file lock on package cache",
+          "unique_output_paths_after_all": [
+            1,
+            1,
+            1
+          ],
+          "own_marker_at_finish_per_round": [
+            10,
+            10,
+            10
+          ],
+          "other_marker_at_finish_per_round": [
+            0,
+            0,
+            0
+          ],
+          "own_marker_after_all_per_round": [
+            1,
+            1,
+            1
+          ],
+          "other_marker_after_all_per_round": [
+            9,
+            9,
+            9
+          ],
+          "missing_own_marker_after_all_per_round": [
+            9,
+            9,
+            9
+          ],
+          "failures_per_round": [
+            0,
+            0,
+            0
+          ],
+          "load_avg_before_per_round": [
+            [
+              20.58,
+              21.29,
+              19.49
+            ],
+            [
+              16.07,
+              20.01,
+              19.15
+            ],
+            [
+              16.1,
+              19.41,
+              18.98
+            ]
+          ],
+          "load_avg_after_per_round": [
+            [
+              16.07,
+              20.01,
+              19.15
+            ],
+            [
+              16.1,
+              19.41,
+              18.98
+            ],
+            [
+              20.46,
+              20.11,
+              19.28
+            ]
+          ]
+        }
+      },
+      "n20": {
+        "a": {
+          "setup": "gouri_shared_gocache",
+          "rounds": 3,
+          "worktrees": 20,
+          "first_s_values": [
+            25.687,
+            19.754,
+            18.17
+          ],
+          "first_s_median": 19.754,
+          "median_s_values": [
+            26.737,
+            20.984,
+            19.437
+          ],
+          "median_s_median": 20.984,
+          "last_s_values": [
+            28.302,
+            22.046,
+            20.572
+          ],
+          "last_s_median": 22.046,
+          "lock_wait_worktrees_per_round": [
+            0,
+            0,
+            0
+          ],
+          "lock_wait_type_counts_total": {},
+          "lock_wait_sample": null,
+          "unique_output_paths_after_all": [
+            20,
+            20,
+            20
+          ],
+          "own_marker_at_finish_per_round": [
+            20,
+            20,
+            20
+          ],
+          "other_marker_at_finish_per_round": [
+            0,
+            0,
+            0
+          ],
+          "own_marker_after_all_per_round": [
+            20,
+            20,
+            20
+          ],
+          "other_marker_after_all_per_round": [
+            0,
+            0,
+            0
+          ],
+          "missing_own_marker_after_all_per_round": [
+            0,
+            0,
+            0
+          ],
+          "failures_per_round": [
+            0,
+            0,
+            0
+          ],
+          "load_avg_before_per_round": [
+            [
+              17.76,
+              19.94,
+              13.82
+            ],
+            [
+              33.14,
+              23.88,
+              15.52
+            ],
+            [
+              38.24,
+              26.2,
+              16.66
+            ]
+          ],
+          "load_avg_after_per_round": [
+            [
+              34.37,
+              23.96,
+              15.5
+            ],
+            [
+              39.83,
+              26.3,
+              16.64
+            ],
+            [
+              39.91,
+              27.43,
+              17.32
+            ]
+          ]
+        },
+        "b": {
+          "setup": "tauri_per_worktree_target",
+          "rounds": 3,
+          "worktrees": 20,
+          "first_s_values": [
+            803.362,
+            919.446,
+            814.037
+          ],
+          "first_s_median": 814.037,
+          "median_s_values": [
+            817.981,
+            933.619,
+            833.178
+          ],
+          "median_s_median": 833.178,
+          "last_s_values": [
+            820.19,
+            935.66,
+            838.212
+          ],
+          "last_s_median": 838.212,
+          "lock_wait_worktrees_per_round": [
+            20,
+            20,
+            20
+          ],
+          "lock_wait_type_counts_total": {
+            "package cache": 60
+          },
+          "lock_wait_sample": "Blocking waiting for file lock on package cache",
+          "unique_output_paths_after_all": [
+            20,
+            20,
+            20
+          ],
+          "own_marker_at_finish_per_round": [
+            20,
+            20,
+            20
+          ],
+          "other_marker_at_finish_per_round": [
+            0,
+            0,
+            0
+          ],
+          "own_marker_after_all_per_round": [
+            20,
+            20,
+            20
+          ],
+          "other_marker_after_all_per_round": [
+            0,
+            0,
+            0
+          ],
+          "missing_own_marker_after_all_per_round": [
+            0,
+            0,
+            0
+          ],
+          "failures_per_round": [
+            0,
+            0,
+            0
+          ],
+          "load_avg_before_per_round": [
+            [
+              26.78,
+              25.36,
+              23.92
+            ],
+            [
+              88.43,
+              63.32,
+              44.26
+            ],
+            [
+              56.46,
+              55.16,
+              49.06
+            ]
+          ],
+          "load_avg_after_per_round": [
+            [
+              94.39,
+              64.05,
+              44.4
+            ],
+            [
+              62.38,
+              56.22,
+              49.36
+            ],
+            [
+              65.1,
+              57.78,
+              54.09
+            ]
+          ]
+        },
+        "c": {
+          "setup": "tauri_shared_target",
+          "rounds": 3,
+          "worktrees": 20,
+          "first_s_values": [
+            10.487,
+            13.139,
+            12.313
+          ],
+          "first_s_median": 12.313,
+          "median_s_values": [
+            84.915,
+            93.961,
+            91.068
+          ],
+          "median_s_median": 91.068,
+          "last_s_values": [
+            177.66,
+            182.711,
+            152.324
+          ],
+          "last_s_median": 177.66,
+          "lock_wait_worktrees_per_round": [
+            20,
+            20,
+            20
+          ],
+          "lock_wait_type_counts_total": {
+            "build directory": 57,
+            "package cache": 60
+          },
+          "lock_wait_sample": "Blocking waiting for file lock on package cache",
+          "unique_output_paths_after_all": [
+            1,
+            1,
+            1
+          ],
+          "own_marker_at_finish_per_round": [
+            20,
+            20,
+            20
+          ],
+          "other_marker_at_finish_per_round": [
+            0,
+            0,
+            0
+          ],
+          "own_marker_after_all_per_round": [
+            1,
+            1,
+            1
+          ],
+          "other_marker_after_all_per_round": [
+            19,
+            19,
+            19
+          ],
+          "missing_own_marker_after_all_per_round": [
+            19,
+            19,
+            19
+          ],
+          "failures_per_round": [
+            0,
+            0,
+            0
+          ],
+          "load_avg_before_per_round": [
+            [
+              15.75,
+              22.11,
+              17.86
+            ],
+            [
+              25.0,
+              22.84,
+              18.91
+            ],
+            [
+              23.2,
+              22.28,
+              19.37
+            ]
+          ],
+          "load_avg_after_per_round": [
+            [
+              24.74,
+              22.75,
+              18.86
+            ],
+            [
+              23.47,
+              22.32,
+              19.36
+            ],
+            [
+              20.3,
+              20.99,
+              19.26
+            ]
+          ]
+        }
+      }
+    }
+  },
+  "showcases_ci": {
+    "status": "completed",
+    "date_utc": "2027-01-01",
+    "runner": "GitHub Actions macos-15 (Apple M1 VM, 3 cores, 7 GiB RAM)",
+    "neohtop": {
+      "ci_run_id": 53011479245,
+      "ci_run_url": "https://github.com/choism4/gouri/actions/runs/53011479245",
+      "meta": {
+        "kind": "meta",
+        "time_utc": "2026-12-31T20:33:08Z",
+        "app": "neohtop",
+        "app_commit": "8385885",
+        "host": {
+          "os": "Darwin",
+          "os_version": "15.8.3",
+          "os_build": "24H241",
+          "arch": "arm64",
+          "cpu": "Apple M1 (Virtual)",
+          "cpu_cores": 3,
+          "memory_bytes": 7516192768,
+          "github_run_id": "53011479245"
+        },
+        "toolchain": {
+          "go_version": "go version go1.26.12 darwin/arm64",
+          "cargo_version": "cargo 1.101.0 (6b5fa4792 2026-12-16)",
+          "rustc_version": "rustc 1.101.0 (4fe83d837 2026-12-22)"
+        },
+        "cargo_home_isolated": true,
+        "cargo_term_color": "never",
+        "cgo_enabled": "0"
+      },
+      "single": {
+        "gouri": {
+          "clean_debug_s": [
+            28.658,
+            24.348,
+            24.262
+          ],
+          "clean_debug_median_s": 24.348,
+          "incremental_s": [
+            3.469,
+            1.583,
+            1.793
+          ],
+          "incremental_median_s": 1.793,
+          "clean_release_s": [
+            30.424,
+            22.949,
+            24.792
+          ],
+          "clean_release_median_s": 24.792,
+          "debug_binary_bytes": 26476194,
+          "release_binary_bytes": 18907170,
+          "gocache_debug_bytes": 328888320
+        },
+        "tauri": {
+          "clean_debug_s": [
+            168.227,
+            152.883,
+            117.564
+          ],
+          "clean_debug_median_s": 152.883,
+          "incremental_s": [
+            14.7,
+            12.484,
+            13.589
+          ],
+          "incremental_median_s": 13.589,
+          "clean_release_s": [
+            356.137,
+            255.71,
+            242.17
+          ],
+          "clean_release_median_s": 255.71,
+          "debug_binary_bytes": 85273832,
+          "release_binary_bytes": 5965856,
+          "target_debug_du_bytes": 2271498240,
+          "target_debug_and_release_du_bytes": 3432423424
+        }
+      },
+      "disk_summaries": {
+        "a": {
+          "kind": "showcase_disk_summary",
+          "time_utc": "2026-12-31T20:59:43Z",
+          "app": "neohtop",
+          "side": "a",
+          "setup": "gouri_shared_gocache",
+          "target_n": 20,
+          "largest_n_built": 20,
+          "stopped_reason": null,
+          "completed_all": true
+        },
+        "c": {
+          "kind": "showcase_disk_summary",
+          "time_utc": "2026-12-31T21:46:57Z",
+          "app": "neohtop",
+          "side": "c",
+          "setup": "tauri_shared_target",
+          "target_n": 20,
+          "largest_n_built": 20,
+          "stopped_reason": null,
+          "completed_all": true
+        },
+        "b": {
+          "kind": "showcase_disk_summary",
+          "time_utc": "2026-12-31T23:57:22Z",
+          "app": "neohtop",
+          "side": "b",
+          "setup": "tauri_per_worktree_target",
+          "target_n": 20,
+          "largest_n_built": 20,
+          "stopped_reason": null,
+          "completed_all": true
+        }
+      },
+      "disk_table": [
+        {
+          "n": 1,
+          "a_cache_bytes": 308969472,
+          "a_cache_plus_release_bins_bytes": 327880704,
+          "a_cache_plus_all_bins_bytes": 354357248,
+          "b_per_wt_bytes": 3424317440,
+          "c_shared_bytes": 3419340800,
+          "ratio_b_over_a_cache": 11.08,
+          "ratio_b_over_a_all_bins": 9.66,
+          "ratio_c_over_a_cache": 11.07
+        },
+        {
+          "n": 5,
+          "a_cache_bytes": 335527936,
+          "a_cache_plus_release_bins_bytes": 430084096,
+          "a_cache_plus_all_bins_bytes": 562466816,
+          "b_per_wt_bytes": 17134858240,
+          "c_shared_bytes": 3431874560,
+          "ratio_b_over_a_cache": 51.07,
+          "ratio_b_over_a_all_bins": 30.46,
+          "ratio_c_over_a_cache": 10.23
+        },
+        {
+          "n": 10,
+          "a_cache_bytes": 368742400,
+          "a_cache_plus_release_bins_bytes": 557854720,
+          "a_cache_plus_all_bins_bytes": 822620160,
+          "b_per_wt_bytes": 34239754240,
+          "c_shared_bytes": 3431874560,
+          "ratio_b_over_a_cache": 92.86,
+          "ratio_b_over_a_all_bins": 41.62,
+          "ratio_c_over_a_cache": 9.31
+        },
+        {
+          "n": 15,
+          "a_cache_bytes": 401940480,
+          "a_cache_plus_release_bins_bytes": 685608960,
+          "a_cache_plus_all_bins_bytes": 1082757120,
+          "b_per_wt_bytes": 51360690176,
+          "c_shared_bytes": 3431874560,
+          "ratio_b_over_a_cache": 127.78,
+          "ratio_b_over_a_all_bins": 47.44,
+          "ratio_c_over_a_cache": 8.54
+        },
+        {
+          "n": 20,
+          "a_cache_bytes": 435138560,
+          "a_cache_plus_release_bins_bytes": 813363200,
+          "a_cache_plus_all_bins_bytes": 1342894080,
+          "b_per_wt_bytes": 68471693312,
+          "c_shared_bytes": 3431874560,
+          "ratio_b_over_a_cache": 157.36,
+          "ratio_b_over_a_all_bins": 50.99,
+          "ratio_c_over_a_cache": 7.89
+        }
+      ]
+    },
+    "open_pencil": {
+      "ci_run_id": 53041032571,
+      "ci_run_url": "https://github.com/choism4/gouri/actions/runs/53041032571",
+      "meta": {
+        "kind": "meta",
+        "time_utc": "2026-12-31T21:39:24Z",
+        "app": "open-pencil",
+        "app_commit": "daa0997",
+        "host": {
+          "os": "Darwin",
+          "os_version": "15.8.3",
+          "os_build": "24H241",
+          "arch": "arm64",
+          "cpu": "Apple M1 (Virtual)",
+          "cpu_cores": 3,
+          "memory_bytes": 7516192768,
+          "github_run_id": "53041032571"
+        },
+        "toolchain": {
+          "go_version": "go version go1.26.12 darwin/arm64",
+          "cargo_version": "cargo 1.98.1 (797e8a9bc 2026-08-05)",
+          "rustc_version": "rustc 1.98.1 (48a229cea 2026-09-01)"
+        },
+        "cargo_home_isolated": true,
+        "cargo_term_color": "never",
+        "cgo_enabled": "0"
+      },
+      "single": {
+        "gouri": {
+          "clean_debug_s": [
+            37.714,
+            31.089,
+            34.984
+          ],
+          "clean_debug_median_s": 34.984,
+          "incremental_s": [
+            6.192,
+            2.624,
+            2.239
+          ],
+          "incremental_median_s": 2.624,
+          "clean_release_s": [
+            34.625,
+            34.115,
+            29.271
+          ],
+          "clean_release_median_s": 34.115,
+          "debug_binary_bytes": 27215698,
+          "release_binary_bytes": 19003394,
+          "gocache_debug_bytes": 345022464
+        },
+        "tauri": {
+          "clean_debug_s": [
+            254.605,
+            232.23,
+            226.446
+          ],
+          "clean_debug_median_s": 232.23,
+          "incremental_s": [
+            9.775,
+            7.327,
+            7.711
+          ],
+          "incremental_median_s": 7.711,
+          "clean_release_s": [
+            754.096,
+            525.766,
+            481.871
+          ],
+          "clean_release_median_s": 525.766,
+          "debug_binary_bytes": 80388968,
+          "release_binary_bytes": 13278672,
+          "target_debug_du_bytes": 4753969152,
+          "target_debug_and_release_du_bytes": 7003475968
+        }
+      },
+      "disk_summaries": {
+        "a": {
+          "kind": "showcase_disk_summary",
+          "time_utc": "2026-12-31T22:32:04Z",
+          "app": "open-pencil",
+          "side": "a",
+          "setup": "gouri_shared_gocache",
+          "target_n": 20,
+          "largest_n_built": 20,
+          "stopped_reason": null,
+          "completed_all": true
+        },
+        "c": {
+          "kind": "showcase_disk_summary",
+          "time_utc": "2027-01-01T00:29:29Z",
+          "app": "open-pencil",
+          "side": "c",
+          "setup": "tauri_shared_target",
+          "target_n": 20,
+          "largest_n_built": 20,
+          "stopped_reason": null,
+          "completed_all": true
+        },
+        "b": {
+          "kind": "showcase_disk_summary",
+          "app": "open-pencil",
+          "side": "b",
+          "setup": "tauri_per_worktree_target",
+          "target_n": 20,
+          "largest_n_built": 14,
+          "stopped_reason": "job_timeout_350m (113.57 GiB still free)",
+          "completed_all": false
+        }
+      },
+      "disk_table": [
+        {
+          "n": 1,
+          "a_cache_bytes": 322068480,
+          "a_cache_plus_release_bins_bytes": 341073920,
+          "a_cache_plus_all_bins_bytes": 368291840,
+          "b_per_wt_bytes": 6878932992,
+          "c_shared_bytes": 6875152384,
+          "ratio_b_over_a_cache": 21.36,
+          "ratio_b_over_a_all_bins": 18.68,
+          "ratio_c_over_a_cache": 21.35,
+          "ratio_c_over_a_all_bins": 18.67
+        },
+        {
+          "n": 5,
+          "a_cache_bytes": 352755712,
+          "a_cache_plus_release_bins_bytes": 447782912,
+          "a_cache_plus_all_bins_bytes": 583872512,
+          "b_per_wt_bytes": 34380214272,
+          "c_shared_bytes": 7726469120,
+          "ratio_b_over_a_cache": 97.46,
+          "ratio_b_over_a_all_bins": 58.88,
+          "ratio_c_over_a_cache": 21.9,
+          "ratio_c_over_a_all_bins": 13.23
+        },
+        {
+          "n": 10,
+          "a_cache_bytes": 391094272,
+          "a_cache_plus_release_bins_bytes": 581148672,
+          "a_cache_plus_all_bins_bytes": 853327872,
+          "b_per_wt_bytes": 68769009664,
+          "c_shared_bytes": 8621625344,
+          "ratio_b_over_a_cache": 175.84,
+          "ratio_b_over_a_all_bins": 80.59,
+          "ratio_c_over_a_cache": 22.04,
+          "ratio_c_over_a_all_bins": 10.1
+        },
+        {
+          "n": 14,
+          "a_cache_bytes": 421781504,
+          "a_cache_plus_release_bins_bytes": 687857664,
+          "a_cache_plus_all_bins_bytes": 1068908544,
+          "b_per_wt_bytes": 96271183872,
+          "c_shared_bytes": 9333084160,
+          "ratio_b_over_a_cache": 228.25,
+          "ratio_b_over_a_all_bins": 90.06,
+          "ratio_c_over_a_cache": 22.13,
+          "ratio_c_over_a_all_bins": 8.73
+        },
+        {
+          "n": 15,
+          "a_cache_bytes": 429453312,
+          "a_cache_plus_release_bins_bytes": 714534912,
+          "a_cache_plus_all_bins_bytes": 1122803712,
+          "b_per_wt_bytes": null,
+          "c_shared_bytes": 9509052416,
+          "ratio_b_over_a_cache": null,
+          "ratio_b_over_a_all_bins": null,
+          "ratio_c_over_a_cache": 22.14,
+          "ratio_c_over_a_all_bins": 8.47
+        },
+        {
+          "n": 20,
+          "a_cache_bytes": 467812352,
+          "a_cache_plus_release_bins_bytes": 847921152,
+          "a_cache_plus_all_bins_bytes": 1392279552,
+          "b_per_wt_bytes": null,
+          "c_shared_bytes": 10398715904,
+          "ratio_b_over_a_cache": null,
+          "ratio_b_over_a_all_bins": null,
+          "ratio_c_over_a_cache": 22.23,
+          "ratio_c_over_a_all_bins": 7.47
+        }
+      ]
+    }
   }
 }

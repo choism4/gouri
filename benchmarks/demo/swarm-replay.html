@@ -1,0 +1,1055 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Gouri Swarm Replay</title>
+<style>
+  :root {
+    --bg: #FFFFFF;
+    --surface: #FAFAFA;
+    --tile-idle: #F4F4F5;
+    --border: #E4E4E7;
+    --border-strong: #D4D4D8;
+    --ink: #111113;
+    --muted: #52525B;
+    --subtle: #71717A;
+    --go: #0284C7;
+    --go-soft: #E0F2FE;
+    --rust: #D97757;
+    --rust-dark: #B45333;
+    --sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", Arial, sans-serif;
+    --mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%;
+    height: 100%;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--sans);
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+    font-variant-numeric: tabular-nums;
+  }
+
+  #stage {
+    position: relative;
+    width: 1920px;
+    height: 1080px;
+    background: var(--bg);
+    overflow: hidden;
+  }
+  body.square #stage {
+    width: 1080px;
+    height: 1080px;
+  }
+
+  .scene {
+    position: absolute;
+    inset: 0;
+    display: none;
+    flex-direction: column;
+    background: var(--bg);
+  }
+  .scene.active { display: flex; }
+
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 18px;
+  }
+  .brand svg { display: block; flex-shrink: 0; }
+
+  /* ---------- SCENE 0: THUMBNAIL / HOOK ---------- */
+  #scene-hook {
+    padding: 72px 96px;
+    justify-content: space-between;
+  }
+  .hook-top {
+    display: flex;
+    align-items: center;
+    padding-bottom: 36px;
+    border-bottom: 2px solid var(--border);
+  }
+  .hook-center {
+    flex: 1;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+  }
+  .hook-headline {
+    font-weight: 800;
+    font-size: 132px;
+    line-height: 1.04;
+    letter-spacing: -0.045em;
+    color: var(--ink);
+    max-width: 1580px;
+  }
+  .hook-headline .accent { color: var(--go); }
+  .hook-bottom {
+    height: 36px;
+    border-top: 2px solid var(--border);
+  }
+
+  body.square #scene-hook { padding: 64px; }
+  body.square .hook-headline { font-size: 102px; max-width: 940px; }
+
+  /* ---------- SCENE 1: EDGE-TO-EDGE AREA FLOOD (NeoHtop) ---------- */
+  #scene-disk {
+    display: none;
+    position: absolute;
+    inset: 0;
+    background: var(--bg);
+  }
+  #scene-disk.active { display: block; }
+
+  .disk-strip {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 200px;
+    background: var(--bg);
+    border-bottom: 2px solid var(--border);
+    padding: 0 56px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    z-index: 5;
+  }
+  .strip-side {
+    display: flex;
+    align-items: center;
+    gap: 28px;
+  }
+  .strip-num-group {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+  .strip-num-group.right { align-items: flex-end; text-align: right; }
+  .strip-num {
+    font-family: var(--mono);
+    font-size: 92px;
+    font-weight: 800;
+    letter-spacing: -0.05em;
+    line-height: 0.94;
+    white-space: nowrap;
+  }
+  .strip-num.rust { color: var(--rust-dark); }
+  .strip-num.go { color: var(--go); }
+  .strip-lbl {
+    font-size: 28px;
+    font-weight: 700;
+    color: var(--muted);
+    letter-spacing: -0.01em;
+    margin-top: 6px;
+    white-space: nowrap;
+  }
+  .strip-center {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    font-family: var(--mono);
+    font-size: 28px;
+    font-weight: 700;
+    color: var(--subtle);
+    background: var(--surface);
+    border: 2px solid var(--border);
+    border-radius: 999px;
+    padding: 8px 24px;
+    white-space: nowrap;
+  }
+
+  .gouri-scale-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 126px;
+    flex-shrink: 0;
+  }
+  .gouri-sq-box {
+    width: 112px;
+    height: 112px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .gouri-square {
+    background: var(--go);
+    border-radius: 4px;
+    box-shadow: inset 0 0 0 1px rgba(17, 17, 19, 0.08);
+  }
+  .same-scale-lbl {
+    font-family: var(--mono);
+    font-size: 24px;
+    font-weight: 700;
+    color: var(--subtle);
+    white-space: nowrap;
+    line-height: 1;
+  }
+
+  /* Edge-to-edge field below top strip — zero card, zero margins */
+  .disk-field {
+    position: absolute;
+    top: 200px;
+    left: 0;
+    width: 1920px;
+    height: 880px;
+    background: var(--bg);
+    overflow: hidden;
+  }
+  .disk-block {
+    position: absolute;
+    background: var(--rust);
+    border: 2px solid #FFFFFF;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    color: #FFFFFF;
+    transform-origin: center bottom;
+    will-change: transform, opacity;
+  }
+  .disk-block .b-agent {
+    font-family: var(--mono);
+    font-size: 38px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1.05;
+  }
+  .disk-block .b-size {
+    font-family: var(--mono);
+    font-size: 30px;
+    font-weight: 600;
+    opacity: 0.94;
+    margin-top: 8px;
+  }
+
+  .disk-stamp {
+    position: absolute;
+    inset: 0;
+    background: rgba(180, 83, 51, 0.80);
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    z-index: 10;
+  }
+  .disk-stamp.show { display: flex; }
+  .stamp-big {
+    font-family: var(--mono);
+    font-size: 460px;
+    font-weight: 800;
+    line-height: 0.88;
+    letter-spacing: -0.06em;
+    color: #FFFFFF;
+  }
+  .stamp-sub {
+    font-size: 58px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: #FFFFFF;
+    margin-top: 24px;
+  }
+
+  /* Square overrides for Scene 1 */
+  body.square .disk-strip {
+    height: 220px;
+    padding: 18px 34px 14px;
+    align-items: flex-end;
+  }
+  body.square .strip-center {
+    top: 24px;
+    transform: translateX(-50%);
+    font-size: 28px;
+    padding: 4px 18px;
+  }
+  body.square .strip-side { gap: 18px; }
+  body.square .strip-num { font-size: 62px; }
+  body.square .strip-lbl { font-size: 28px; margin-top: 4px; }
+  body.square .gouri-scale-wrap { width: 98px; gap: 6px; }
+  body.square .gouri-sq-box { width: 84px; height: 84px; }
+  body.square .same-scale-lbl { font-size: 20px; }
+  body.square .disk-field {
+    top: 220px;
+    width: 1080px;
+    height: 860px;
+  }
+  body.square .disk-block .b-agent { font-size: 28px; }
+  body.square .disk-block .b-size { font-size: 28px; margin-top: 4px; }
+  body.square .stamp-big { font-size: 330px; }
+  body.square .stamp-sub { font-size: 44px; margin-top: 18px; }
+
+  /* ---------- SCENE 2: PARALLEL TIME RACE (Starter app) ---------- */
+  #scene-time {
+    padding: 52px 72px 54px;
+    gap: 28px;
+  }
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 22px;
+    border-bottom: 2px solid var(--border);
+    gap: 24px;
+  }
+  .topbar-left {
+    display: flex;
+    align-items: center;
+    gap: 22px;
+    min-width: 0;
+  }
+  .scene-title {
+    font-size: 40px;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    color: var(--ink);
+    white-space: nowrap;
+  }
+  .app-pill {
+    font-family: var(--mono);
+    font-size: 28px;
+    font-weight: 700;
+    color: var(--ink);
+    background: var(--tile-idle);
+    border: 2px solid var(--border-strong);
+    border-radius: 999px;
+    padding: 8px 22px;
+    white-space: nowrap;
+  }
+  .time-meta-right {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+  .speed-pill {
+    font-family: var(--mono);
+    font-size: 28px;
+    font-weight: 700;
+    color: var(--ink);
+    background: var(--tile-idle);
+    border: 2px solid var(--border-strong);
+    border-radius: 999px;
+    padding: 8px 20px;
+    white-space: nowrap;
+  }
+  .clock-pill {
+    font-family: var(--mono);
+    font-size: 38px;
+    font-weight: 800;
+    color: #FFFFFF;
+    background: var(--ink);
+    border-radius: 14px;
+    padding: 8px 26px;
+    min-width: 196px;
+    text-align: center;
+    white-space: nowrap;
+  }
+
+  .race-cols {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 28px;
+    min-height: 0;
+  }
+  .race-card {
+    position: relative;
+    background: var(--surface);
+    border: 2px solid var(--border);
+    border-radius: 22px;
+    padding: 32px 34px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 22px;
+    overflow: hidden;
+  }
+  .race-card.gouri-done {
+    border-color: var(--go);
+    background: #F0F9FF;
+  }
+  .race-card.tauri-done {
+    border-color: var(--rust);
+  }
+  .race-card-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 16px;
+  }
+  .race-name {
+    font-size: 38px;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    color: var(--ink);
+  }
+  .race-setup {
+    font-family: var(--mono);
+    font-size: 28px;
+    color: var(--muted);
+    margin-top: 4px;
+  }
+  .race-count {
+    font-family: var(--mono);
+    font-size: 46px;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    white-space: nowrap;
+  }
+  .race-count.go { color: var(--go); }
+  .race-count.rust { color: var(--rust-dark); }
+
+  .time-grid {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 14px;
+    flex: 1;
+  }
+  .t-tile {
+    border-radius: 14px;
+    border: 2px solid var(--border);
+    background: var(--bg);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--mono);
+    font-size: 30px;
+    font-weight: 700;
+    color: var(--subtle);
+    min-height: 82px;
+  }
+  .t-tile.building {
+    background: #F4F4F5;
+    border-color: var(--border-strong);
+    color: var(--muted);
+  }
+  .t-tile.done-go {
+    background: var(--go);
+    border-color: var(--go);
+    color: #FFFFFF;
+  }
+  .t-tile.done-rust {
+    background: var(--rust);
+    border-color: var(--rust);
+    color: #FFFFFF;
+  }
+
+  .race-foot {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-top: 18px;
+    border-top: 2px solid var(--border);
+    font-family: var(--mono);
+    font-size: 32px;
+    font-weight: 700;
+    min-height: 58px;
+  }
+  .race-foot .status-wait { color: var(--muted); }
+  .race-foot .status-go { color: var(--go); }
+  .race-foot .status-rust { color: var(--rust-dark); }
+
+  /* Huge dominant 45x stamp directly over Gouri card */
+  .gouri-time-stamp {
+    position: absolute;
+    inset: 0;
+    background: rgba(2, 132, 199, 0.95);
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 32px;
+    z-index: 8;
+  }
+  .gouri-time-stamp.show { display: flex; }
+  .gouri-time-stamp .ts-big {
+    font-family: var(--mono);
+    font-size: 310px;
+    font-weight: 800;
+    line-height: 0.90;
+    letter-spacing: -0.06em;
+    color: #FFFFFF;
+  }
+  .gouri-time-stamp .ts-sub {
+    font-size: 40px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: #FFFFFF;
+    margin-top: 18px;
+  }
+  .gouri-time-stamp .ts-meta {
+    font-family: var(--mono);
+    font-size: 30px;
+    font-weight: 700;
+    color: rgba(255, 255, 255, 0.92);
+    margin-top: 18px;
+  }
+
+  .time-banner {
+    height: 92px;
+    border-radius: 18px;
+    border: 2px solid var(--border);
+    background: var(--bg);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 34px;
+  }
+  .banner-label {
+    font-family: var(--mono);
+    font-size: 28px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+  .banner-result {
+    font-family: var(--mono);
+    font-size: 30px;
+    font-weight: 700;
+    color: var(--ink);
+    white-space: nowrap;
+  }
+
+  /* Square overrides for Scene 2 */
+  body.square #scene-time { padding: 40px 44px; gap: 18px; }
+  body.square .topbar { padding-bottom: 16px; gap: 14px; }
+  body.square .scene-title { font-size: 32px; }
+  body.square .app-pill { font-size: 28px; padding: 6px 16px; }
+  body.square .time-meta-right { gap: 10px; }
+  body.square .speed-pill { font-size: 28px; padding: 6px 14px; }
+  body.square .clock-pill { font-size: 30px; padding: 6px 18px; min-width: 142px; }
+  body.square .race-cols {
+    grid-template-columns: 1fr;
+    grid-template-rows: 1fr 1fr;
+    gap: 16px;
+  }
+  body.square .race-card { padding: 20px 24px; gap: 12px; }
+  body.square .race-name { font-size: 32px; }
+  body.square .race-setup { display: none; }
+  body.square .race-count { font-size: 36px; }
+  body.square .time-grid { grid-template-columns: repeat(10, 1fr); gap: 8px; }
+  body.square .t-tile { min-height: 60px; font-size: 28px; border-radius: 10px; }
+  body.square .race-foot { padding-top: 10px; font-size: 28px; min-height: 44px; }
+  body.square .gouri-time-stamp { padding: 16px; flex-direction: row; gap: 36px; }
+  body.square .gouri-time-stamp .ts-big { font-size: 210px; }
+  body.square .gouri-time-stamp .ts-right { display: flex; flex-direction: column; align-items: flex-start; text-align: left; }
+  body.square .gouri-time-stamp .ts-sub { font-size: 36px; margin-top: 0; }
+  body.square .gouri-time-stamp .ts-meta { font-size: 28px; margin-top: 10px; }
+  body.square .time-banner { height: 80px; padding: 0 24px; }
+  body.square .banner-label { font-size: 28px; }
+  body.square .banner-result { font-size: 28px; }
+
+  /* ---------- SCENE 3: END CARD ---------- */
+  #scene-end {
+    padding: 80px 96px;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    gap: 44px;
+  }
+  .end-brand { display: flex; align-items: center; gap: 32px; }
+  .end-url {
+    font-family: var(--mono);
+    font-size: 54px;
+    font-weight: 700;
+    color: var(--ink);
+    letter-spacing: -0.02em;
+    padding: 18px 42px;
+    border: 2px solid var(--border-strong);
+    border-radius: 999px;
+    background: var(--surface);
+  }
+  .end-note {
+    font-family: var(--mono);
+    font-size: 24px;
+    line-height: 1.5;
+    color: var(--muted);
+    max-width: 1460px;
+  }
+  body.square #scene-end { padding: 64px 56px; gap: 38px; }
+  body.square .end-url { font-size: 44px; padding: 16px 34px; }
+  body.square .end-note { font-size: 24px; max-width: 920px; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <!-- SCENE 0: HOOK / THUMBNAIL -->
+  <section id="scene-hook" class="scene">
+    <div class="hook-top"><div class="brand" id="hook-brand"></div></div>
+    <div class="hook-center">
+      <h1 class="hook-headline"><span class="accent">100×</span> lighter builds<br/>than Rust Tauri.</h1>
+    </div>
+    <div class="hook-bottom"></div>
+  </section>
+
+  <!-- SCENE 1: EDGE-TO-EDGE AREA FLOOD (NeoHtop) -->
+  <section id="scene-disk" class="scene">
+    <header class="disk-strip">
+      <div class="strip-side">
+        <div class="strip-num-group">
+          <div class="strip-num rust" id="val-tauri">3.19 GiB</div>
+          <div class="strip-lbl">Rust Tauri · build cache</div>
+        </div>
+      </div>
+
+      <div class="strip-center">NeoHtop, 20 git worktrees</div>
+
+      <div class="strip-side">
+        <div class="strip-num-group right">
+          <div class="strip-num go" id="val-gouri">294.7 MiB</div>
+          <div class="strip-lbl">Gouri · build cache</div>
+        </div>
+        <div class="gouri-scale-wrap">
+          <div class="gouri-sq-box">
+            <div class="gouri-square" id="gouri-square"></div>
+          </div>
+          <div class="same-scale-lbl">same scale</div>
+        </div>
+      </div>
+    </header>
+
+    <div class="disk-field" id="disk-field">
+      <div class="disk-stamp" id="disk-stamp">
+        <div class="stamp-big">157×</div>
+        <div class="stamp-sub">smaller build cache</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SCENE 2: PARALLEL TIME RACE (Starter app) -->
+  <section id="scene-time" class="scene">
+    <div class="topbar">
+      <div class="topbar-left">
+        <div class="scene-title">20 agents, 1-line release edit</div>
+        <div class="app-pill" id="time-app-pill">Starter app</div>
+      </div>
+      <div class="time-meta-right">
+        <div class="speed-pill" id="time-speed">replay, 160× speed</div>
+        <div class="clock-pill" id="time-clock">0 s</div>
+      </div>
+    </div>
+
+    <div class="race-cols">
+      <div class="race-card" id="card-gouri">
+        <div class="race-card-head">
+          <div>
+            <div class="race-name">Gouri</div>
+            <div class="race-setup">shared GOCACHE</div>
+          </div>
+          <div class="race-count go" id="count-gouri">0/20</div>
+        </div>
+        <div class="time-grid" id="grid-gouri"></div>
+        <div class="race-foot">
+          <span id="status-gouri" class="status-wait">ready</span>
+          <span id="finish-gouri" class="status-go"></span>
+        </div>
+
+        <div class="gouri-time-stamp" id="gouri-time-stamp">
+          <div class="ts-big">45×</div>
+          <div class="ts-right">
+            <div class="ts-sub">faster, 20 builds at once</div>
+            <div class="ts-meta">16 s vs 741 s</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="race-card" id="card-tauri">
+        <div class="race-card-head">
+          <div>
+            <div class="race-name">Rust Tauri</div>
+            <div class="race-setup">shared target/</div>
+          </div>
+          <div class="race-count rust" id="count-tauri">0/20</div>
+        </div>
+        <div class="time-grid" id="grid-tauri"></div>
+        <div class="race-foot">
+          <span id="status-tauri" class="status-wait">ready</span>
+          <span id="finish-tauri" class="status-rust"></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="time-banner">
+      <div class="banner-label">run 52966929181 · macos-15 CI</div>
+      <div class="banner-result" id="banner-result"></div>
+    </div>
+  </section>
+
+  <!-- SCENE 3: END CARD -->
+  <section id="scene-end" class="scene">
+    <div class="end-brand" id="end-brand"></div>
+    <div class="end-url">github.com/choism4/gouri</div>
+    <p class="end-note">Build cache, NeoHtop, 20 worktrees, GitHub Actions macos-15. 51× with all binaries kept, 7.9× against one shared target. Scripts and raw data in the repo.</p>
+  </section>
+</div>
+
+<script src="data.js"></script>
+<script>
+(function () {
+  const params = new URLSearchParams(window.location.search);
+  const layout = params.get("layout") === "square" ? "square" : "wide";
+  if (layout === "square") document.body.classList.add("square");
+
+  const LOGO_SVG = (size) => `
+    <svg width="${size}" height="${size}" viewBox="0 0 31 31" shape-rendering="crispEdges" xmlns="http://www.w3.org/2000/svg">
+      <rect width="31" height="31" rx="7" fill="#111113"/>
+      <rect x="6" y="4" width="3" height="1" fill="#FFFFFF"/>
+      <rect x="5" y="5" width="4" height="3" fill="#FFFFFF"/>
+      <rect x="6" y="5" width="1" height="1" fill="#111113"/>
+      <rect x="22" y="4" width="3" height="1" fill="#FFFFFF"/>
+      <rect x="22" y="5" width="4" height="3" fill="#FFFFFF"/>
+      <rect x="24" y="5" width="1" height="1" fill="#111113"/>
+      <rect x="11" y="4" width="9" height="1" fill="#FFFFFF"/>
+      <rect x="9" y="5" width="13" height="1" fill="#FFFFFF"/>
+      <rect x="8" y="6" width="15" height="1" fill="#FFFFFF"/>
+      <rect x="7" y="7" width="17" height="18" fill="#FFFFFF"/>
+      <rect x="8" y="25" width="15" height="1" fill="#FFFFFF"/>
+      <rect x="10" y="26" width="11" height="1" fill="#FFFFFF"/>
+      <rect x="5" y="19" width="2" height="2" fill="#FFFFFF"/>
+      <rect x="24" y="19" width="2" height="2" fill="#FFFFFF"/>
+      <rect x="9" y="8" width="4" height="6" fill="#111113"/>
+      <rect x="8" y="9" width="6" height="4" fill="#111113"/>
+      <rect x="9" y="9" width="4" height="4" fill="#FFFFFF"/>
+      <rect x="10" y="10" width="2" height="2" fill="#111113"/>
+      <rect x="18" y="8" width="4" height="6" fill="#111113"/>
+      <rect x="17" y="9" width="6" height="4" fill="#111113"/>
+      <rect x="18" y="9" width="4" height="4" fill="#FFFFFF"/>
+      <rect x="19" y="10" width="2" height="2" fill="#111113"/>
+      <rect x="14" y="14" width="3" height="2" fill="#111113"/>
+      <rect x="12" y="16" width="7" height="1" fill="#111113"/>
+      <rect x="12" y="17" width="1" height="2" fill="#111113"/>
+      <rect x="15" y="17" width="1" height="2" fill="#111113"/>
+      <rect x="18" y="17" width="1" height="2" fill="#111113"/>
+      <rect x="13" y="19" width="2" height="1" fill="#111113"/>
+      <rect x="16" y="19" width="2" height="1" fill="#111113"/>
+    </svg>`;
+
+  const DOT_GLYPHS = {
+    G: ["01110", "10001", "10000", "10111", "10001", "10001", "01110"],
+    o: ["00000", "00000", "01110", "10001", "10001", "10001", "01110"],
+    u: ["00000", "00000", "10001", "10001", "10001", "10011", "01101"],
+    r: ["0000",  "0000",  "1011",  "1100",  "1000",  "1000",  "1000"],
+    i: ["1",     "0",     "1",     "1",     "1",     "1",     "1"],
+  };
+  function makeWordmark(dotSize, heightPx) {
+    const gap = Math.max(1, Math.round(dotSize * 0.28));
+    const step = dotSize + gap;
+    let xOff = 0;
+    const rects = [];
+    for (const ch of ["G", "o", "u", "r", "i"]) {
+      const g = DOT_GLYPHS[ch];
+      for (let r = 0; r < g.length; r++) {
+        for (let c = 0; c < g[r].length; c++) {
+          if (g[r][c] === "1") {
+            rects.push(`<rect x="${xOff + c * step}" y="${r * step}" width="${dotSize}" height="${dotSize}" rx="${(dotSize * 0.22).toFixed(1)}" fill="#111113"/>`);
+          }
+        }
+      }
+      xOff += g[0].length * step + Math.round(step * 1.15);
+    }
+    const vbW = xOff - Math.round(step * 1.15);
+    const vbH = 7 * step - gap;
+    const wPx = Math.round((vbW / vbH) * heightPx);
+    return `<svg width="${wPx}" height="${heightPx}" viewBox="0 0 ${vbW} ${vbH}" xmlns="http://www.w3.org/2000/svg">${rects.join("")}</svg>`;
+  }
+
+  document.getElementById("hook-brand").innerHTML = LOGO_SVG(layout === "square" ? 68 : 74) + makeWordmark(10, layout === "square" ? 50 : 54);
+  document.getElementById("end-brand").innerHTML = LOGO_SVG(layout === "square" ? 96 : 112) + makeWordmark(10, layout === "square" ? 72 : 84);
+  if (layout === "square") {
+    document.getElementById("time-app-pill").textContent = "Starter";
+    document.getElementById("time-speed").textContent = "160× speed";
+  }
+
+  const D = window.DEMO_DATA;
+  const GiB = 1024 * 1024 * 1024;
+  const MiB = 1024 * 1024;
+
+  // Field geometry for exact byte-proportional areas
+  const FIELD_W = layout === "square" ? 1080 : 1920;
+  const FIELD_H = layout === "square" ? 860 : 880;
+  const FIELD_AREA = FIELD_W * FIELD_H;
+  const COLS = 5;
+  const ROWS = 4;
+
+  const bCum = D.disk.b_per_wt_bytes;
+  const aCum = D.disk.a_cache_bytes;
+  const bTotal = bCum[19];
+  const areaPerByte = FIELD_AREA / bTotal;
+
+  // Per-worktree byte deltas (sum strictly equals bTotal)
+  const bDeltas = bCum.map((v, i) => (i === 0 ? v : v - bCum[i - 1]));
+
+  // Build 5x4 layout with row heights and cell widths proportional to actual byte sums (whole pixels)
+  const blockSpecs = [];
+  const rowSums = [];
+  for (let r = 0; r < ROWS; r++) {
+    let s = 0;
+    for (let c = 0; c < COLS; c++) s += bDeltas[r * COLS + c];
+    rowSums.push(s);
+  }
+  const rowHeights = [];
+  let yUsed = 0;
+  for (let r = 0; r < ROWS; r++) {
+    const h = r === ROWS - 1 ? FIELD_H - yUsed : Math.round((rowSums[r] / bTotal) * FIELD_H);
+    rowHeights.push(h);
+    yUsed += h;
+  }
+  let yCur = 0;
+  for (let r = 0; r < ROWS; r++) {
+    let xCur = 0;
+    const rh = rowHeights[r];
+    for (let c = 0; c < COLS; c++) {
+      const idx = r * COLS + c;
+      const w = c === COLS - 1 ? FIELD_W - xCur : Math.round((bDeltas[idx] / rowSums[r]) * FIELD_W);
+      blockSpecs.push({ idx, x: xCur, y: yCur, w, h: rh, bytes: bDeltas[idx] });
+      xCur += w;
+    }
+    yCur += rh;
+  }
+
+  // Create Scene 1 DOM blocks
+  const diskField = document.getElementById("disk-field");
+  const diskStamp = document.getElementById("disk-stamp");
+  const diskBlocks = blockSpecs.map((spec) => {
+    const el = document.createElement("div");
+    el.className = "disk-block";
+    el.style.left = `${spec.x}px`;
+    el.style.top = `${spec.y}px`;
+    el.style.width = `${spec.w}px`;
+    el.style.height = `${spec.h}px`;
+    const num = String(spec.idx + 1).padStart(2, "0");
+    el.innerHTML = `<div class="b-agent">agent ${num}</div><div class="b-size">${(spec.bytes / GiB).toFixed(2)} GiB</div>`;
+    diskField.insertBefore(el, diskStamp);
+    return el;
+  });
+
+  // Create Scene 2 tiles
+  const gridGouri = document.getElementById("grid-gouri");
+  const gridTauri = document.getElementById("grid-tauri");
+  const gTiles = [];
+  const tTiles = [];
+  for (let i = 1; i <= 20; i++) {
+    const num = String(i).padStart(2, "0");
+    const g = document.createElement("div");
+    g.className = "t-tile";
+    g.textContent = num;
+    gridGouri.appendChild(g);
+    gTiles.push(g);
+
+    const t = document.createElement("div");
+    t.className = "t-tile";
+    t.textContent = num;
+    gridTauri.appendChild(t);
+    tTiles.push(t);
+  }
+
+  // Film timeline (19.2 s total @ 30 fps = 576 frames)
+  const T_HOOK_END = 1.2;
+  const T_DISK_START = 1.2;
+  const T_DROP_START = 1.22;
+  const T_DROP_END = 8.20;   // 20 blocks drop in over 6.98 s (accelerating)
+  const T_STAMP_START = 8.70; // 0.50 s hold after 20th block lands
+  const T_DISK_END = 10.2;    // 1.50 s hold with 157x stamp
+  const T_TIME_START = 10.2;
+  const T_RACE_START = 10.35;
+  const TIME_SPEED = 160;     // 741.449 / 160 = 4.63 s -> finishes at 14.98 s
+  const T_TIME_END = 16.2;    // ~1.2 s hold with huge 45x stamp
+  const T_TOTAL = 19.2;       // 3.0 s end card
+
+  // Accelerating drop schedule (first slower so the eye understands, then faster and faster)
+  const rawWeights = Array.from({ length: 20 }, (_, i) => Math.pow(0.91, i));
+  const wSum = rawWeights.reduce((a, b) => a + b, 0);
+  const DROP_SPAN = T_DROP_END - T_DROP_START;
+  const dropStarts = [];
+  const dropDurs = [];
+  let acc = T_DROP_START;
+  for (let i = 0; i < 20; i++) {
+    const dur = (rawWeights[i] / wSum) * DROP_SPAN;
+    dropStarts.push(acc);
+    dropDurs.push(dur);
+    acc += dur;
+  }
+
+  // Short hard drop with crisp small settle
+  function dropTransform(p) {
+    if (p >= 1) return { y: 0, sx: 1, sy: 1, op: 1 };
+    if (p <= 0) return { y: -120, sx: 1, sy: 1, op: 0 };
+    const impact = 0.72;
+    if (p < impact) {
+      const u = p / impact;
+      const eased = u * u * u; // hard accelerating fall
+      return { y: -110 * (1 - eased), sx: 1, sy: 1, op: Math.min(1, u * 12) };
+    }
+    const s = (p - impact) / (1 - impact); // quick bounce settle
+    const wave = Math.sin(s * Math.PI) * (1 - s);
+    return { y: -8 * wave, sx: 1 + 0.015 * wave, sy: 1 - 0.025 * wave, op: 1 };
+  }
+
+  // Refs
+  const sHook = document.getElementById("scene-hook");
+  const sDisk = document.getElementById("scene-disk");
+  const sTime = document.getElementById("scene-time");
+  const sEnd = document.getElementById("scene-end");
+  const valTauri = document.getElementById("val-tauri");
+  const valGouri = document.getElementById("val-gouri");
+  const gouriSquare = document.getElementById("gouri-square");
+  const timeClock = document.getElementById("time-clock");
+  const countGouri = document.getElementById("count-gouri");
+  const countTauri = document.getElementById("count-tauri");
+  const cardGouri = document.getElementById("card-gouri");
+  const cardTauri = document.getElementById("card-tauri");
+  const statusGouri = document.getElementById("status-gouri");
+  const statusTauri = document.getElementById("status-tauri");
+  const finishGouri = document.getElementById("finish-gouri");
+  const finishTauri = document.getElementById("finish-tauri");
+  const gouriTimeStamp = document.getElementById("gouri-time-stamp");
+  const bannerResult = document.getElementById("banner-result");
+
+  function showOnly(el) {
+    sHook.classList.remove("active");
+    sDisk.classList.remove("active");
+    sTime.classList.remove("active");
+    sEnd.classList.remove("active");
+    el.classList.add("active");
+  }
+
+  const gouriAllSorted = D.time.gouri_round2_sorted_s;
+  const tauriAllSorted = D.time.tauri_round2_sorted_s;
+  const gouriLast = D.time.gouri_last_median_s;
+  const tauriLast = D.time.tauri_last_median_s;
+
+  // Expose pure geometry helper for automated verification
+  window.FILM_META = {
+    duration: T_TOTAL,
+    diskSceneStart: T_DISK_START,
+    diskSceneEnd: T_DISK_END,
+    timeSceneStart: T_TIME_START,
+    timeSceneEnd: T_TIME_END,
+    speedFactor: TIME_SPEED,
+    fieldW: FIELD_W,
+    fieldH: FIELD_H,
+    fieldArea: FIELD_AREA,
+    blockSpecs,
+  };
+
+  window.renderAt = function (tRaw) {
+    const t = Math.max(0, Math.min(T_TOTAL, tRaw));
+
+    if (t < T_HOOK_END) {
+      showOnly(sHook);
+      return;
+    }
+
+    if (t < T_DISK_END) {
+      showOnly(sDisk);
+      let landedIdx = -1;
+      for (let i = 0; i < 20; i++) {
+        const el = diskBlocks[i];
+        const animDur = Math.max(0.18, dropDurs[i] * 1.15);
+        const p = (t - dropStarts[i]) / animDur;
+        if (p <= 0) {
+          el.style.opacity = "0";
+          el.style.transform = "translateY(-110px)";
+        } else {
+          const tr = dropTransform(Math.min(1, p));
+          el.style.opacity = tr.op.toFixed(3);
+          el.style.transform = `translateY(${tr.y.toFixed(1)}px) scale(${tr.sx.toFixed(4)}, ${tr.sy.toFixed(4)})`;
+          if (t >= dropStarts[i] + Math.min(animDur * 0.72, dropDurs[i])) {
+            landedIdx = i;
+          }
+        }
+      }
+
+      const dispIdx = Math.max(0, landedIdx);
+      const curB = bCum[dispIdx];
+      const curA = aCum[dispIdx];
+      valTauri.textContent = `${(curB / GiB).toFixed(2)} GiB`;
+      valGouri.textContent = `${(curA / MiB).toFixed(1)} MiB`;
+
+      // Gouri blue square drawn at the EXACT same area scale as the terracotta field
+      const gSide = Math.sqrt(curA * areaPerByte);
+      gouriSquare.style.width = `${Math.round(gSide)}px`;
+      gouriSquare.style.height = `${Math.round(gSide)}px`;
+
+      if (t >= T_STAMP_START) {
+        diskStamp.classList.add("show");
+      } else {
+        diskStamp.classList.remove("show");
+      }
+      return;
+    }
+
+    if (t < T_TIME_END) {
+      showOnly(sTime);
+      const simT = Math.max(0, (t - T_RACE_START) * TIME_SPEED);
+      const clampedSimT = Math.min(tauriLast, simT);
+      timeClock.textContent = `${Math.floor(clampedSimT)} s`;
+
+      let gDone = 0;
+      for (let i = 0; i < 20; i++) {
+        if (simT >= gouriAllSorted[i]) {
+          gDone++;
+          gTiles[i].className = "t-tile done-go";
+        } else {
+          gTiles[i].className = simT > 0 ? "t-tile building" : "t-tile";
+        }
+      }
+      let tDone = 0;
+      for (let i = 0; i < 20; i++) {
+        if (simT >= tauriAllSorted[i]) {
+          tDone++;
+          tTiles[i].className = "t-tile done-rust";
+        } else {
+          tTiles[i].className = simT > 0 ? "t-tile building" : "t-tile";
+        }
+      }
+
+      countGouri.textContent = `${gDone}/20`;
+      countTauri.textContent = `${tDone}/20`;
+
+      if (gDone === 20) {
+        cardGouri.classList.add("gouri-done");
+        statusGouri.textContent = "all 20 done";
+        statusGouri.className = "status-go";
+        finishGouri.textContent = `${Math.round(gouriLast)} s`;
+      } else {
+        cardGouri.classList.remove("gouri-done");
+        statusGouri.textContent = simT > 0 ? "building..." : "ready";
+        statusGouri.className = "status-wait";
+        finishGouri.textContent = "";
+      }
+
+      if (tDone === 20) {
+        cardTauri.classList.add("tauri-done");
+        statusTauri.textContent = "all 20 done";
+        statusTauri.className = "status-rust";
+        finishTauri.textContent = `${Math.round(tauriLast)} s`;
+        gouriTimeStamp.classList.add("show");
+        bannerResult.textContent = "16 s vs 741 s";
+      } else {
+        cardTauri.classList.remove("tauri-done");
+        statusTauri.textContent = gDone === 20 ? "still waiting..." : (simT > 0 ? "building..." : "ready");
+        statusTauri.className = "status-wait";
+        finishTauri.textContent = "";
+        gouriTimeStamp.classList.remove("show");
+        bannerResult.textContent = gDone === 20 ? `Tauri running (${Math.floor(clampedSimT)} s)` : "";
+      }
+      return;
+    }
+
+    showOnly(sEnd);
+  };
+
+  window.renderAt(0);
+})();
+</script>
+</body>
+</html>

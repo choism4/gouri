@@ -18,9 +18,9 @@ Gouri는 `CGO_ENABLED=0` 상태에서 Go 코드로 각 운영체제의 네이티
 
 ## 왜 Gouri인가?
 
-![Gouri Hero Demo](docs/assets/demo.gif)
+![Gouri](docs/assets/swarm-replay.gif)
 
-1. **하나의 `GOCACHE`, Rust·C 툴체인 제로.** macOS `AppKit`/`WKWebView`(`purego`), Windows `Win32`/`WebView2`(순수 Go `syscall` COM vtable), Linux `GTK3`/`WebKitGTK`(`purego`)를 `CGO_ENABLED=0`로 바인딩하여 빌드 시 Xcode, MSVC, MinGW, gcc가 전혀 필요 없습니다. 누구나 직접 확인할 수 있는 공개 예제 앱 2종(`v0.13.0`, `2026-12-31`)에서 20개 병렬 워크트리는 OpenPencil이 `134.5 GiB` 대신 `609.4 MiB` 단일 `GOCACHE`(`226×`), NeoHtop이 `77.6 GiB` 대신 `584.5 MiB` 단일 `GOCACHE`(`136×`)를 공유합니다(Tauri 수치는 이전 실행의 `target/` 1개 × 20 계산값). 재현 가능한 스타터 페어에서는 `16.26 GiB` 대신 `290.95 MiB`(`57×`, `0.813 GiB × 20` 계산값)를 공유하고, 이전의 더 큰 비공개 756-커맨드 앱에서는 `74 GB` 대신 `185 MB`(`400×`, `~3.7 GB × 20` 계산값)를 공유했습니다.
+1. **하나의 `GOCACHE`, Rust·C 툴체인 제로.** macOS `AppKit`/`WKWebView`(`purego`), Windows `Win32`/`WebView2`(순수 Go `syscall` COM vtable), Linux `GTK3`/`WebKitGTK`(`purego`)를 `CGO_ENABLED=0`로 바인딩하여 빌드 시 Xcode, MSVC, MinGW, gcc가 전혀 필요 없습니다. 누구나 직접 확인할 수 있는 공개 예제 앱 2종(`v0.13.0`, GitHub Actions `macos-15` CI 실측, 클린 `CARGO_HOME`, wrapper/jobs 제한 없음)에서 OpenPencil 14개 워크트리는 `89.66 GiB` 대신 공유 `GOCACHE` `402.2 MiB`(전체 바이너리 포함 `1,019.4 MiB`, `228.2×` / `90.1×`, run `53041032571`), NeoHtop 20개 워크트리는 `63.77 GiB` 대신 공유 `GOCACHE` `415.0 MiB`(전체 바이너리 포함 `1,280.7 MiB`, `157.4×` / `51.0×`, run `53011479245`)를 공유합니다. 재현 가능한 스타터 페어에서는 `16.26 GiB` 대신 `290.95 MiB`(`57×`, `0.813 GiB × 20` 계산값)를 공유하고, 이전의 더 큰 비공개 756-커맨드 앱에서는 `74 GB` 대신 `185 MB`(`400×`, `~3.7 GB × 20` 계산값)를 공유했습니다.
 2. **실제 WebView 검증을 1초 미만으로.** `gouri dev --smoke-test`는 앱을 컴파일하고 실제 네이티브 WebView(`WKWebView`, `WebView2`, `WebKitGTK`)를 띄운 뒤 JSON IPC, `gouri://` 바이너리 + HTTP 206 Range, 플러그인 동작을 확인하고 구조화된 JSON(`"smoke.pass"`)을 출력한 다음 종료 코드 `0`으로 종료합니다(이전 `v0.1.0-bootstrap`, `2026-12-06`: macOS **0.631 s**, CI 재측정 예정; Windows **0.80 s**).
 3. **`gouri://` 커스텀 스킴 기반 원시 바이너리 스트리밍.** `pkg/ipc.BinaryRegistry`가 네이티브 커스텀 스킴 핸들러(`WKURLSchemeHandler`, `WebView2` `WebResourceRequested`, `WebKitGTK` URI 스킴)를 통해 `[]byte` 페이로드를 JSON/base64 오버헤드 없이 곧장 프런트엔드 `ArrayBuffer`로 스트리밍하며 RFC 7233 HTTP 206 Range도 지원합니다. macOS에서 1 MiB WebView fetch는 `performance.now()` 타이머 하한인 **1.00 ms**에 도달하고, 인프로세스 `pkg/protocol` 라우팅은 4 MiB를 중앙값 **6.917 µs**로 처리합니다.
 4. **Tauri 앱을 옮기려면** `gouri migrate`로 기존 설정, 권한과 Rust 명령 시그니처를 읽어 `gouri.conf.json`, Go 바인딩과 `package main` 백엔드를 생성하세요. 프론트엔드는 그대로 두고 명령 구현을 Go로 옮기세요.
@@ -33,7 +33,7 @@ Gouri는 `CGO_ENABLED=0` 상태에서 Go 코드로 각 운영체제의 네이티
 
 ## 공개 검증 가능 마이그레이션 쇼케이스 (클론 & 직접 검증)
 
-> **공개 MIT 쇼케이스 버전 안내:** [`choism4/open-pencil-gouri`](https://github.com/choism4/open-pencil-gouri)(`10.4k★`)와 [`choism4/neohtop-gouri`](https://github.com/choism4/neohtop-gouri)(`9.6k★`)는 이제 Gouri **`v0.13.0`**을 사용하며 **`2026-12-31`**에 재측정했습니다(Apple M4 Pro, 12코어, 3회 중앙값, 아래 배경 부하 참고). [`choism4/cc-switch-gouri`](https://github.com/choism4/cc-switch-gouri)(`160k★`)와 [`choism4/apiark-gouri`](https://github.com/choism4/apiark-gouri)(`1.3k★`)는 **`v0.4.0`** 수치를 유지합니다(저장소는 `v0.5.0` 사용). 아래 각 표의 Rust 열은 이전 언스로틀 실행 값이며, 20-워크트리 Rust 수치는 `target/` 1개 실측값 × 20(계산값)입니다. 각 표의 수치는 해당 앱별 측정 결과이며 756-커맨드 앱이나 다른 앱과 동일하지 않습니다.
+> **공개 MIT 쇼케이스 버전 안내:** [`choism4/open-pencil-gouri`](https://github.com/choism4/open-pencil-gouri)(`10.4k★`)와 [`choism4/neohtop-gouri`](https://github.com/choism4/neohtop-gouri)(`9.6k★`)는 이제 Gouri **`v0.13.0`**을 사용하며 GitHub Actions **`macos-15`**(Apple M1 VM, 3코어, 7 GiB RAM, 클린 `CARGO_HOME`, wrapper/jobs 제한 없음; OpenPencil: `14` 워크트리 실측, run `53041032571`; NeoHtop: `20` 워크트리 실측, run `53011479245`)에서 재측정했습니다. [`choism4/cc-switch-gouri`](https://github.com/choism4/cc-switch-gouri)(`160k★`)와 [`choism4/apiark-gouri`](https://github.com/choism4/apiark-gouri)(`1.3k★`)는 Apple M4 Pro(12코어)의 **`v0.4.0`** 수치를 유지합니다(저장소는 `v0.5.0` 사용, 두 앱의 20-워크트리 Rust 수치는 `target/` 1개 실측값 × 20 계산값). 각 표의 수치는 해당 앱별 측정 결과이며 756-커맨드 앱이나 다른 앱과 동일하지 않습니다.
 
 ### CC Switch (`farion1231/cc-switch`, 160k★ MIT — Claude Code / Codex / OpenCode 데스크톱 앱)
 
@@ -52,22 +52,24 @@ Gouri는 `CGO_ENABLED=0` 상태에서 Go 코드로 각 운영체제의 네이티
 | 합산 릴리즈 아티팩트 (`49 MB` vs `17 MB` Go + `27 MB` `cdylib`) | `49 MB` | **`44 MB`** | 합산 `-5 MB` |
 | 커맨드 & UI 호환성 | `373` 커맨드 | **`373/373` 포팅 · `src/` 수정 `0`** | UI 재작성 제로 |
 
+*참고: 위 Rust 시간은 Cargo 2잡 제한이 적용되었을 수 있는 컴퓨터에서 측정된 값이며 확인되지 않았습니다.*
+
 ### OpenPencil (`open-pencil/open-pencil`, 10.4k★ MIT 오픈소스 Figma 대안)
 
 [`open-pencil/open-pencil`](https://github.com/open-pencil/open-pencil)(57개 macOS Tauri 커맨드, Vue + CanvasKit WebGL/WASM 디자인 에디터)을 100% 순수 Go(`CGO_ENABLED=0`)로 [`choism4/open-pencil-gouri`](https://github.com/choism4/open-pencil-gouri)(현재 `v0.13.0` 사용)에 마이그레이션했습니다. **`src/` 0줄 수정**으로 **57/57 커맨드 포팅**(`pkg/plugin/menu` 네이티브 메뉴, `pkg/plugin/updater` Minisign 업데이터, macOS 시스템 폰트 522종, `.fig` zstd 압축, 바이너리 IPC 채널 포함):
 
 ![OpenPencil running live on macOS WKWebView with Pure Go Gouri](docs/assets/open-pencil-gouri-live.png)
 
-| 지표 (Apple M4 Pro, Gouri `v0.13.0`, `2026-12-31`) | Rust Tauri v2 (이전 실행) | Gouri (`CGO_ENABLED=0`) | 차이 |
+| 지표 (`macos-15` CI, Gouri `v0.13.0`, run `53041032571`) | Rust Tauri v2 | Gouri (`CGO_ENABLED=0`) | 차이 |
 | --- | ---: | ---: | --- |
-| 클린 릴리즈 빌드 (strip 적용) | `236.87 s` | **`9.67 s`** | **`24.5×` 빠름** |
-| 클린 디버그 빌드 | `56.66 s` | **`10.46 s`** | **`5.4×` 빠름** |
-| 1줄 수정 증분 리빌드 (3회 중앙값) | `3.32 s` | **`1.20 s`** | **`2.8×` 빠름** |
-| 20-워크트리 캐시, debug + release (`20 × target/` 계산값 vs 공유 `GOCACHE`) | `134.5 GiB` | **`609.4 MiB`** | **`226×` 디스크 절감** |
-| strip 적용 릴리즈 바이너리 | `12.65 MiB` | `18.06 MiB` | **`1.43×` 큼** |
+| 클린 릴리즈 빌드 (strip 적용) | `525.77 s` | **`34.12 s`** | **`15.4×` 빠름** |
+| 클린 디버그 빌드 | `232.23 s` | **`34.98 s`** | **`6.6×` 빠름** |
+| 1줄 수정 증분 리빌드 (3회 중앙값) | `7.71 s` | **`2.62 s`** | **`2.9×` 빠름** |
+| 14-워크트리 캐시, debug + release (실측) | `89.66 GiB` | **`402.2 MiB`** (전체 바이너리 포함 `1,019.4 MiB`) | **`228.2×` / `90.1×` 절감** |
+| strip 적용 릴리즈 바이너리 | `12.66 MiB` | `18.12 MiB` | **`1.43×` 큼** |
 | 커맨드 & UI 호환성 | `57` 커맨드 | **`57/57` 포팅 · `src/` 수정 `0`** | UI 재작성 제로 |
 
-*`v0.13.0` 시간은 배경 부하(`5.75 / 8.60 / 7.74` → `11.33 / 9.66 / 8.23`) 아래에서 측정했습니다. `v0.6.0` 창 런타임 재작성 이후 strip 릴리즈 바이너리는 Rust(`12.65 MiB`)보다 큽니다.*
+*GitHub Actions `macos-15`([run `53041032571`](https://github.com/choism4/gouri/actions/runs/53041032571), Apple M1 VM, 3코어, 7 GiB RAM, 클린 `CARGO_HOME`, `rustc 1.98.1`, `go1.26.12`, wrapper/jobs 제한 없음) 실측. `b`는 350분 타임아웃 전까지 `14` 워크트리를 완료했습니다(남은 공간 `113.57 GiB`). `a`(`446.1 MiB` / 전체 바이너리 포함 `1,327.8 MiB`)와 공유 `CARGO_TARGET_DIR`(`9.68 GiB`)는 `20`을 완료했습니다.*
 
 ### NeoHtop (`Abdenasser/neohtop`, 9.6k★ MIT Tauri v2 앱)
 
@@ -75,16 +77,16 @@ Gouri는 `CGO_ENABLED=0` 상태에서 Go 코드로 각 운영체제의 네이티
 
 ![NeoHtop running live on macOS WKWebView with Pure Go Gouri](docs/assets/neohtop-gouri-live.png)
 
-| 지표 (Apple M4 Pro, Gouri `v0.13.0`, `2026-12-31`) | Rust Tauri v2 (이전 실행) | Gouri (`CGO_ENABLED=0`) | 차이 |
+| 지표 (`macos-15` CI, Gouri `v0.13.0`, run `53011479245`) | Rust Tauri v2 | Gouri (`CGO_ENABLED=0`) | 차이 |
 | --- | ---: | ---: | --- |
-| 클린 릴리즈 빌드 (strip 적용) | `99.47 s` | **`10.39 s`** | **`9.6×` 빠름** |
-| 클린 디버그 빌드 | `37.36 s` | **`10.51 s`** | **`3.6×` 빠름** |
-| 1줄 수정 증분 리빌드 (3회 중앙값) | `5.54 s` | **`0.90 s`** | **`6.1×` 빠름** |
-| 20-워크트리 캐시, debug + release (`20 × target/` 계산값 vs 공유 `GOCACHE`) | `77.6 GiB` | **`584.5 MiB`** | **`136×` 디스크 절감** |
-| strip 적용 릴리즈 바이너리 (프론트엔드 포함) | `5.75 MiB` | `17.98 MiB` | **`3.13×` 큼** |
+| 클린 릴리즈 빌드 (strip 적용) | `255.71 s` | **`24.79 s`** | **`10.3×` 빠름** |
+| 클린 디버그 빌드 | `152.88 s` | **`24.35 s`** | **`6.3×` 빠름** |
+| 1줄 수정 증분 리빌드 (3회 중앙값) | `13.59 s` | **`1.79 s`** | **`7.6×` 빠름** |
+| 20-워크트리 캐시, debug + release (실측) | `63.77 GiB` | **`415.0 MiB`** (전체 바이너리 포함 `1,280.7 MiB`) | **`157.4×` / `51.0×` 절감** |
+| strip 적용 릴리즈 바이너리 (프론트엔드 포함) | `5.69 MiB` | `18.03 MiB` | **`3.17×` 큼** |
 | 커맨드 & UI 호환성 | `18` 커맨드 | **`18/18` 포팅 · `src/` 수정 `0`** | UI 재작성 제로 |
 
-*`v0.13.0` 시간은 배경 부하(`10.50 / 9.52 / 8.19` → `13.47 / 10.64 / 8.73`) 아래에서 측정했습니다. `v0.6.0` 창 런타임 재작성 이후 strip 릴리즈 바이너리는 Rust(`5.75 MiB`, `lto=fat`)보다 큽니다.*
+*GitHub Actions `macos-15`([run `53011479245`](https://github.com/choism4/gouri/actions/runs/53011479245), Apple M1 VM, 3코어, 7 GiB RAM, 클린 `CARGO_HOME`, `rustc 1.101.0`, `go1.26.12`, wrapper/jobs 제한 없음) 실측. `a`, `b`, 공유 `CARGO_TARGET_DIR`(`3.20 GiB`, `7.9×` `a1` / `2.6×` `a2`) 모두 `20` 워크트리를 완료했습니다.*
 
 ### ApiArk (`berbicanes/apiark`, 1.3k★ MIT Tauri v2 앱)
 
@@ -100,7 +102,9 @@ Gouri는 `CGO_ENABLED=0` 상태에서 Go 코드로 각 운영체제의 네이티
 | 20-워크트리 캐시 (`20 × target/` vs 공유 `GOCACHE`) | `96–148 GiB` | **`218 MiB`** | **`451–695×` 디스크 절감** |
 | 커맨드 & UI 호환성 | `117` 커맨드 | **`117/117` 포팅 · `apps/desktop/src/` 수정 `0`** | UI 재작성 제로 |
 
-> **쇼케이스 버전:** OpenPencil(`10.4k★`)과 NeoHtop(`9.6k★`)은 Gouri `v0.13.0`을 사용합니다(`2026-12-31` 측정). CC Switch(`160k★`)와 ApiArk(`1.3k★`)는 `v0.4.0` 수치를 유지합니다(저장소는 `v0.5.0` 사용). 위 수치는 모두 Apple M4 Pro 실측 기준입니다.
+*참고: 위 Rust 시간은 Cargo 2잡 제한이 적용되었을 수 있는 컴퓨터에서 측정된 값이며 확인되지 않았습니다.*
+
+> **쇼케이스 버전:** OpenPencil(`10.4k★`)과 NeoHtop(`9.6k★`)은 Gouri `v0.13.0`을 사용합니다(GitHub Actions `macos-15`, Apple M1 VM, 3코어, 7 GiB RAM 실측). CC Switch(`160k★`)와 ApiArk(`1.3k★`)는 Apple M4 Pro(12코어)의 `v0.4.0` 수치를 유지합니다(저장소는 `v0.5.0` 사용).
 
 ---
 

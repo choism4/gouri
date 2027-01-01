@@ -173,8 +173,8 @@ def main() -> int:
     ap.add_argument("--gouri-edit", help="Go file relative to gouri-dir to mutate for 1-line rebuild")
     ap.add_argument("--gouri-cli", help="Path to built gouri CLI for .app bundle sizing")
     ap.add_argument("--gouri-app-dir", help="Directory with gouri.conf.json (defaults to gouri-dir/gouri-pkg)")
+    ap.add_argument("--gouri-profile", default="release", choices=["release", "dev"])
     ap.add_argument("--gouri-extra-flags", default="", help="Extra flags for go build")
-    ap.add_argument("--gouri-profile", default="release", choices=["release"])
 
     ap.add_argument("--tauri-dir", help="Directory containing Cargo.toml")
     ap.add_argument("--tauri-edit", default="src/main.rs", help="Rust file relative to tauri-dir to mutate")
@@ -198,6 +198,9 @@ def main() -> int:
     (run_tmp / "gotmp").mkdir()
     if args.cargo_home:
         base_env["CARGO_HOME"] = args.cargo_home
+        for var in ("RUSTC_WRAPPER", "RUSTC_WORKSPACE_WRAPPER", "CARGO_BUILD_RUSTC_WRAPPER", "CARGO_BUILD_JOBS", "CARGO_TARGET_DIR", "CARGO_INCREMENTAL", "GOMAXPROCS"):
+            base_env.pop(var, None)
+        base_env["CARGO_TERM_COLOR"] = "never"
     if args.gomodcache:
         base_env["GOMODCACHE"] = args.gomodcache
 
@@ -210,7 +213,8 @@ def main() -> int:
     tauri_bin_bytes: int | None = None
     tauri_target_bytes: int | None = None
     gouri_cache_bytes: int | None = None
-    gouri_flags = ["-trimpath", '-ldflags=-s -w']
+    # Match cmd/gouri/build.go: release uses -trimpath -ldflags="-s -w"; dev uses -trimpath only.
+    gouri_flags = ["-trimpath", "-ldflags=-s -w"] if args.gouri_profile == "release" else ["-trimpath"]
     if args.gouri_extra_flags:
         gouri_flags = args.gouri_extra_flags.split() + gouri_flags
 
@@ -376,6 +380,7 @@ def main() -> int:
             "gouri": {
                 "dir": str(gouri_dir) if gouri_dir else None,
                 "pkg": args.gouri_pkg,
+                "profile": args.gouri_profile,
                 "flags": gouri_flags,
                 "clean_build_ms": summarize([x["ms"] for x in gouri_clean_runs]),
                 "incremental_build_ms": summarize([x["ms"] for x in gouri_incr_runs]),

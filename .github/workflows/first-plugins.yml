@@ -1,0 +1,88 @@
+name: Official Plugins Comparison
+
+on:
+  pull_request:
+    paths:
+      - 'pkg/plugin/**'
+      - 'pkg/tauriplugin/**'
+      - 'pkg/migrate/**'
+      - 'scripts/first_plugins*'
+      - '.github/workflows/first-plugins.yml'
+  schedule:
+    - cron: '23 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: first-plugins-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  plugins-compare:
+    name: Compare official plugins (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    env:
+      CGO_ENABLED: "0"
+      GOURI_GUI_TESTS: "1"
+      FIRST_PLUGINS_OUT: ${{ github.workspace }}/first-plugins-out
+      FIRST_PLUGINS_UPDATE_VERSIONS: ${{ github.event_name == 'schedule' && '1' || '0' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install Linux runtime and Tauri build deps
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq \
+            libgtk-3-0 libwebkit2gtk-4.1-0 xvfb dbus-x11 desktop-file-utils \
+            libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev pkg-config \
+            xclip
+
+      - id: toolchain
+        shell: bash
+        run: echo "id=$(rustc --version --verbose | git hash-object --stdin)-$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Tauri reference binary
+        if: github.event_name != 'schedule'
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/fp-tauri-cache
+          key: fp-tauri-${{ runner.os }}-${{ steps.toolchain.outputs.id }}-${{ hashFiles('scripts/first_plugins_versions.json', 'scripts/first_plugins.sh') }}
+
+      - name: Cache Cargo registry
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+          key: fp-cargo-${{ runner.os }}-${{ hashFiles('scripts/first_plugins_versions.json') }}
+          restore-keys: fp-cargo-${{ runner.os }}-
+
+      - name: Run official plugins comparison
+        shell: bash
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/fp-target
+          FIRST_PLUGINS_TAURI_BIN: ${{ runner.temp }}/fp-tauri-cache/first-plugins-demo${{ runner.os == 'Windows' && '.exe' || '' }}
+        run: bash scripts/first_plugins.sh
+
+      - name: Upload comparison artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: first-plugins-out-${{ runner.os }}
+          path: first-plugins-out
+          retention-days: 7
