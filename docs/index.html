@@ -102,7 +102,7 @@
             "name": "Can I migrate an existing Tauri v2 app without rewriting my frontend?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Yes. Running gouri migrate ./your-tauri-app generates a Pure Go backend and .gouri/tauri-compat shims for @tauri-apps/* APIs. Pointing Vite and TypeScript aliases at ./.gouri/tauri-compat let all 4 public MIT showcases migrate with 0 lines edited in src/."
+              "text": "Yes. Running gouri migrate ./your-tauri-app generates a Pure Go backend and .gouri/tauri-compat shims for @tauri-apps/* APIs. Keeping the original @tauri-apps imports (no Vite/TypeScript aliases) let all 4 public MIT showcases migrate with 0 lines edited in src/."
             }
           }
         ]
@@ -1911,10 +1911,10 @@
         <div class="calc-card" style="margin-top: 24px;">
           <div class="calc-head" style="margin-bottom: 4px;">
             <div>
-              <h3 class="calc-title">Gouri v0.4.0 &middot; 3-OS Capabilities, WebView Hooks &amp; Tauri v2 Parity</h3>
+              <h3 class="calc-title">Gouri v0.13.2 &middot; 3-OS Capabilities, WebView Hooks &amp; Tauri v2 Parity</h3>
               <p class="calc-sub">Gouri runtime core: <code>Go stdlib + ebitengine/purego + golang.org/x/net</code> (2 external deps) &middot; verified with real windows on macOS, Windows &amp; Linux</p>
             </div>
-            <span class="wt-badge">v0.4.0 &middot; 0 src/ edits</span>
+            <span class="wt-badge">v0.13.2 &middot; 0 src/ edits</span>
           </div>
           <div class="parity-grid">
             <div class="parity-item">
@@ -1991,7 +1991,7 @@
           <a class="hub-card" href="migrate-from-tauri/">
             <span class="hub-tag">How-To Guide</span>
             <h3>Migrate from Tauri v2 in 10 Minutes</h3>
-            <p>Step-by-step <code>gouri migrate</code>, <code>@gouri-apps/tauri-compat</code>, Vite/TS aliases, and 4 public MIT blueprints.</p>
+            <p>Step-by-step <code>gouri migrate</code> and <code>@gouri-apps/tauri-compat</code>, keeping your original <code>@tauri-apps</code> imports, with 4 public MIT blueprints.</p>
           </a>
           <a class="hub-card" href="architecture/">
             <span class="hub-tag">Internals</span>
@@ -2051,7 +2051,7 @@
           <details class="faq-home-item">
             <summary>Can I migrate an existing Tauri v2 app without rewriting my frontend?</summary>
             <div class="faq-home-body">
-              <p>Yes. Running <code>gouri migrate ./your-tauri-app</code> generates a Pure Go backend and <code>.gouri/tauri-compat</code> shims for <code>@tauri-apps/*</code> APIs. Pointing Vite and TypeScript aliases at <code>./.gouri/tauri-compat</code> let all 4 public MIT showcases migrate with <code>0</code> lines edited in <code>src/</code>.</p>
+              <p>Yes. Running <code>gouri migrate ./your-tauri-app</code> generates a Pure Go backend and <code>.gouri/tauri-compat</code> shims for <code>@tauri-apps/*</code> APIs. Keeping the original <code>@tauri-apps</code> imports (no Vite/TypeScript aliases) let all 4 public MIT showcases migrate with <code>0</code> lines edited in <code>src/</code>.</p>
             </div>
           </details>
         </div>

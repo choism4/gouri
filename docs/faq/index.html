@@ -158,7 +158,7 @@
             "name": "Can I migrate from Tauri v2 without editing my React, Vue, or Svelte frontend?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Yes. Running gouri migrate ./your-tauri-app generates gouri-backend/ and .gouri/tauri-compat/. Aliasing @tauri-apps/* to ./.gouri/tauri-compat in vite.config.ts and tsconfig.json allows all 4 public MIT showcases (CC Switch, OpenPencil, NeoHtop, ApiArk) to run on Gouri with zero lines edited in src/."
+              "text": "Yes. Running gouri migrate ./your-tauri-app generates gouri-backend/ and .gouri/tauri-compat/. Keeping the original @tauri-apps imports as they are (no Vite/TypeScript aliases; gouri migrate writes .gouri/tauri-compat/core.js) allows all 4 public MIT showcases (CC Switch, OpenPencil, NeoHtop, ApiArk) to run on Gouri with zero lines edited in src/."
             }
           },
           {
@@ -312,7 +312,7 @@
         <details class="faq-item">
           <summary>13. Can I migrate from Tauri v2 without editing my React, Vue, or Svelte frontend?</summary>
           <div class="faq-answer">
-            <p><strong>Yes.</strong> Running <code>gouri migrate ./your-tauri-app</code> generates <code>gouri-backend/</code> and <code>.gouri/tauri-compat/</code>. Aliasing <code>@tauri-apps/*</code> to <code>./.gouri/tauri-compat</code> in <code>vite.config.ts</code> and <code>tsconfig.json</code> allowed all 4 public MIT showcases (CC Switch, OpenPencil, NeoHtop, ApiArk) to migrate with <strong>0 lines changed in <code>src/</code></strong>.</p>
+            <p><strong>Yes.</strong> Running <code>gouri migrate ./your-tauri-app</code> generates <code>gouri-backend/</code> and <code>.gouri/tauri-compat/</code>. Keeping the original <code>@tauri-apps/*</code> imports as they are (no Vite/TypeScript aliases; <code>gouri migrate</code> writes <code>.gouri/tauri-compat/core.js</code>) allowed all 4 public MIT showcases (CC Switch, OpenPencil, NeoHtop, ApiArk) to migrate with <strong>0 lines changed in <code>src/</code></strong>.</p>
           </div>
         </details>
 
@@ -347,7 +347,7 @@
         </a>
         <a class="related-card" href="../migrate-from-tauri/">
           <span class="r-title">Migrate from Tauri v2 &rarr;</span>
-          <span class="r-desc">Step-by-step 10-minute migration guide with gouri migrate and Vite/TS aliases.</span>
+          <span class="r-desc">Step-by-step 10-minute migration guide with gouri migrate, keeping your original @tauri-apps imports.</span>
         </a>
       </div>
       <div class="cta-strip">
