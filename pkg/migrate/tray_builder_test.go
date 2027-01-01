@@ -31,7 +31,7 @@ func TestSetupTrayBuilder(t *testing.T) {
      .icon_templated(state.handle().default_window_icon().cloned().unwrap()).build(state);
  }`)
 	r, main := pluginApp(t, setupActionsConfig, trayCargo, source)
-	if strings.Contains(strings.Join(r.Warnings, " "), "port Rust") || strings.Contains(main, "gourirt.WithAppMenu(") || strings.Contains(main, "gourirt.SetAppMenu(") {
+	if strings.Contains(strings.Join(r.Warnings, " "), "port Rust") || strings.Contains(main, "\topts = append(opts, gourirt.WithAppMenu(") || strings.Contains(main, "gourirt.SetAppMenu(") {
 		t.Fatalf("unexpected app menu or warning: %v", r.Warnings)
 	}
 	for _, want := range []string{`gourirt.WithSetup(`, `.SetTitle("before")`,

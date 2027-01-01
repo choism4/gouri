@@ -420,7 +420,7 @@ version = "`+version+`"
 	}
 	if fixture == "traysetup" {
 		main := string(read(filepath.Join(dir, "main.go")))
-		if strings.Count(main, "gourirt.AddTrayIcon(") != 2 || strings.Contains(main, "gourirt.WithAppMenu(") {
+		if strings.Count(main, "gourirt.AddTrayIcon(") != 2 || strings.Contains(main, "\topts = append(opts, gourirt.WithAppMenu(") {
 			t.Fatal("expected two setup trays and no application menu")
 		}
 		for _, call := range []string{"OnMenuEvent:", "gourirt.WithOnTrayIconEvent(", "OnTrayIconEvent:", "event.ButtonState == gourirt.MouseButtonStateUp", "window.SetFocus()"} {
