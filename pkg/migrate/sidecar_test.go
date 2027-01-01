@@ -238,7 +238,10 @@ func TestMenuGuidanceCommentUsesWithAppMenu(t *testing.T) {
 			Items: []MigratedMenuItem{
 				{Kind: "item", ID: "open", Label: "Open", Accelerator: "CmdOrCtrl+O"},
 				{Kind: "separator"},
-				{Kind: "predefined", Predefined: "Quit", Label: "Quit"},
+				{Kind: "predefined", Predefined: "close_window", Label: "Close Window"},
+				{Kind: "predefined", Predefined: "select_all"},
+				{Kind: "predefined", Predefined: "quit", Label: "Quit"},
+				{Kind: "submenu", Label: "Recent"},
 			},
 		},
 	})
@@ -251,7 +254,10 @@ func TestMenuGuidanceCommentUsesWithAppMenu(t *testing.T) {
 		`{ID: "file", Label: "File", Submenu: []core.MenuItem{`,
 		`{ID: "open", Label: "Open", Accelerator: "CmdOrCtrl+O"},`,
 		`{Role: "Separator"},`,
+		`{Role: "CloseWindow", Label: "Close Window"},`,
+		`{Role: "SelectAll"},`,
 		`{Role: "Quit", Label: "Quit"},`,
+		`{Label: "Recent", Submenu: []core.MenuItem{}}, // nested items omitted; port from Rust source`,
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in comment:\n%s", want, got)

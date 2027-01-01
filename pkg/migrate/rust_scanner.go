@@ -49,6 +49,7 @@ func scanRustProjectWithCargo(srcTauriDir string, includeTests, forBackend bool,
 
 	var combined rawRustScan
 	combined.injectedTypes = make(map[string]bool)
+	combined.customSerialize = make(map[string]bool)
 	combined.warnings = append(combined.warnings, readWarnings...)
 
 	ready := forBackend && !includeTests && len(readWarnings) == 0
@@ -84,6 +85,9 @@ func scanRustProjectWithCargo(srcTauriDir string, includeTests, forBackend bool,
 		combined.handlers = append(combined.handlers, fileScan.handlers...)
 		for k := range fileScan.injectedTypes {
 			combined.injectedTypes[k] = true
+		}
+		for k := range fileScan.customSerialize {
+			combined.customSerialize[k] = true
 		}
 	}
 
@@ -156,18 +160,19 @@ type rawCommandParam struct {
 }
 
 type rawRustScan struct {
-	sourcePlugins []*sourcePlugin
-	external      []moduleDeclaration
-	modules       []*rustModule
-	structs       []moduleStruct
-	stateRecords  []moduleStruct
-	payloads      []moduleStruct
-	enums         []moduleEnum
-	typeAliases   []moduleAlias
-	commands      []rawRustCommand
-	handlers      []invokeHandler
-	injectedTypes map[string]bool
-	warnings      []string
+	sourcePlugins   []*sourcePlugin
+	external        []moduleDeclaration
+	modules         []*rustModule
+	structs         []moduleStruct
+	stateRecords    []moduleStruct
+	payloads        []moduleStruct
+	enums           []moduleEnum
+	typeAliases     []moduleAlias
+	commands        []rawRustCommand
+	handlers        []invokeHandler
+	injectedTypes   map[string]bool
+	customSerialize map[string]bool
+	warnings        []string
 }
 
 // Payload fields use module imports and default functions just like
@@ -201,7 +206,8 @@ func (target commandTarget) parseRustSource(relFile, src, moduleName string, inc
 func (target commandTarget) parseCrateSource(relFile, src, moduleName string, includeTests bool, plugin *pathPlugin) rawRustScan {
 	cleaned := stripRustCommentsPreserveLines(src)
 	out := rawRustScan{
-		injectedTypes: make(map[string]bool),
+		injectedTypes:   make(map[string]bool),
+		customSerialize: make(map[string]bool),
 	}
 
 	// Rust imports apply to the entire module, even to earlier functions.
@@ -379,10 +385,13 @@ func (target commandTarget) parseCrateSource(relFile, src, moduleName string, in
 			}
 
 			if word == "impl" {
-				targetType, endIdx, addedLines := parseImplAndSkipBody(cleaned, wordEnd)
+				targetType, serTarget, endIdx, addedLines := parseImplHeaderAndSkipBody(cleaned, wordEnd)
 				if targetType != "" {
 					out.injectedTypes[targetType] = true
 					out.injectedTypes[rustIdentToGoPascal(targetType)] = true
+				}
+				if serTarget != "" {
+					out.customSerialize[serTarget] = true
 				}
 				i = endIdx
 				line += addedLines
@@ -878,6 +887,9 @@ func parseRustEnum(relFile string, enumLine int, src string, pos int, attrs []ru
 		}
 	}
 	e.Variants = parseSerdeVariants(&e, decl, attrs)
+	if len(e.Variants) == 0 && e.Tagged == nil {
+		e.rawMeta = parseFallbackEnumMeta(decl, attrs)
+	}
 	return moduleEnum{RustEnum: e, parameters: params, generics: names}, endIdx, addedLines, true
 }
 
@@ -973,6 +985,11 @@ func parseRustTypeAlias(relFile string, typeLine int, src string, pos int) (alia
 }
 
 func parseImplAndSkipBody(src string, pos int) (commandArgTarget string, endIdx int, addedLines int) {
+	cmdTarget, _, end, nl := parseImplHeaderAndSkipBody(src, pos)
+	return cmdTarget, end, nl
+}
+
+func parseImplHeaderAndSkipBody(src string, pos int) (commandArgTarget, serializeTarget string, endIdx int, addedLines int) {
 	p := pos
 	n := len(src)
 	headerStart := p
@@ -1016,18 +1033,61 @@ func parseImplAndSkipBody(src string, pos int) (commandArgTarget string, endIdx 
 			}
 		case ';':
 			if depthParen == 0 && depthBracket == 0 {
-				return extractCommandArgTarget(src[headerStart:p]), p + 1, addedLines
+				header := src[headerStart:p]
+				return extractCommandArgTarget(header), extractSerializeImplTarget(header), p + 1, addedLines
 			}
 		case '{':
 			if depthParen == 0 && depthBracket == 0 {
 				header := src[headerStart:p]
 				bodyEnd, nl2 := matchBalanced(src, p, '{', '}')
-				return extractCommandArgTarget(header), bodyEnd, addedLines + nl2
+				return extractCommandArgTarget(header), extractSerializeImplTarget(header), bodyEnd, addedLines + nl2
 			}
 		}
 		p++
 	}
-	return "", n, addedLines
+	return "", "", n, addedLines
+}
+
+func extractImplTarget(header string) string {
+	forPos := findTopLevelKeyword(header, "for")
+	if forPos < 0 {
+		return ""
+	}
+	afterFor := strings.TrimSpace(header[forPos+len("for"):])
+	if wherePos := findTopLevelKeyword(afterFor, "where"); wherePos >= 0 {
+		afterFor = strings.TrimSpace(afterFor[:wherePos])
+	}
+	target := stripRustRefAndLifetime(collapseSpaces(afterFor))
+	if idx := strings.IndexByte(target, '<'); idx >= 0 {
+		target = strings.TrimSpace(target[:idx])
+	}
+	if idx := strings.LastIndex(target, "::"); idx >= 0 {
+		target = strings.TrimSpace(target[idx+2:])
+	}
+	target = strings.TrimPrefix(target, "r#")
+	ident, _ := readIdent(target, 0)
+	return strings.TrimPrefix(ident, "r#")
+}
+
+func extractSerializeImplTarget(header string) string {
+	forPos := findTopLevelKeyword(header, "for")
+	if forPos < 0 {
+		return ""
+	}
+	traitPart := strings.TrimSpace(header[:forPos])
+	// Strip leading generic parameter list `<...>` from `impl<T> serde::Serialize`.
+	if strings.HasPrefix(traitPart, "<") {
+		if end, _ := matchBalanced(traitPart, 0, '<', '>'); end > 0 && end <= len(traitPart) {
+			traitPart = strings.TrimSpace(traitPart[end:])
+		}
+	}
+	if idx := strings.IndexByte(traitPart, '<'); idx >= 0 {
+		traitPart = strings.TrimSpace(traitPart[:idx])
+	}
+	if lastRustName(traitPart) != "Serialize" {
+		return ""
+	}
+	return extractImplTarget(header)
 }
 
 func extractCommandArgTarget(header string) string {
@@ -1214,7 +1274,8 @@ func parseRustCommand(relFile string, fnLine int, src string, pos int, isAsync b
 		}
 	}
 
-	// Advance to and skip function body `{ ... }` or `;`.
+	// Advance to and capture function body `{ ... }` or `;`.
+	var fnBody string
 	for p < len(src) {
 		ch := src[p]
 		if ch == '\n' {
@@ -1228,6 +1289,9 @@ func parseRustCommand(relFile string, fnLine int, src string, pos int, isAsync b
 		}
 		if ch == '{' {
 			endIdx, nl3 := matchBalanced(src, p, '{', '}')
+			if endIdx > p+1 && endIdx <= len(src) {
+				fnBody = src[p+1 : endIdx-1]
+			}
 			p = endIdx
 			addedLines += nl3
 			break
@@ -1239,6 +1303,7 @@ func parseRustCommand(relFile string, fnLine int, src string, pos int, isAsync b
 	goMethod := sanitizeGoIdent(rustIdentToGoPascal(fnName), "Command")
 
 	return RustCommand{
+		body:         fnBody,
 		Name:         fnName,
 		GoMethodName: goMethod,
 		SourceFile:   relFile,
@@ -1343,6 +1408,9 @@ func finishRustScan(raw rawRustScan, forBackend bool) RustScanResult {
 	for _, e := range raw.enums {
 		if forBackend && len(e.parameters) > 0 {
 			continue
+		}
+		if raw.customSerialize[e.RustName] {
+			e.customSerialize = true
 		}
 		sortedEnums = append(sortedEnums, e.RustEnum)
 	}

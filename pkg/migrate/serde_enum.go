@@ -333,3 +333,413 @@ func testSamples(plan *normalizedCodegenPlan) func(*bytes.Buffer, string, string
 	}
 	return emit
 }
+
+func parseFallbackEnumMeta(decl string, attrs []rustAttr) *rustEnumMeta {
+	body := strings.TrimSpace(decl)
+	if !strings.HasPrefix(body, "{") || !strings.HasSuffix(body, "}") {
+		return nil
+	}
+	meta := &rustEnumMeta{}
+	var renameAll, renameAllFields serdeRename
+	for _, a := range attrs {
+		params, ok := enumSerdeArgs(strings.TrimSpace(a.content))
+		if !ok {
+			continue
+		}
+		for _, p := range params {
+			if renameAll.read(p, "rename_all") || renameAllFields.read(p, "rename_all_fields") {
+				continue
+			}
+			k, v, _ := strings.Cut(p, "=")
+			switch strings.TrimSpace(k) {
+			case "tag":
+				if val, lit := extractRustStringLiteral(v); lit {
+					meta.Tag = val
+				}
+			case "content":
+				if val, lit := extractRustStringLiteral(v); lit {
+					meta.Content = val
+				}
+			case "untagged":
+				meta.Untagged = true
+			}
+		}
+	}
+	if renameAll.serialize != nil {
+		meta.RenameAll = *renameAll.serialize
+	}
+	if renameAllFields.serialize != nil {
+		meta.RenameAllFields = *renameAllFields.serialize
+	}
+	for _, item := range splitStructItems(body[1 : len(body)-1]) {
+		item = strings.TrimSpace(item)
+		if item == "" {
+			continue
+		}
+		var vRename, vRenameAll serdeRename
+		for strings.HasPrefix(item, "#[") {
+			end, _ := matchBalanced(item, 1, '[', ']')
+			if end < 3 || end > len(item) || item[end-1] != ']' {
+				break
+			}
+			attr := strings.TrimSpace(item[2 : end-1])
+			item = strings.TrimSpace(item[end:])
+			params, ok := enumSerdeArgs(attr)
+			if !ok {
+				continue
+			}
+			for _, p := range params {
+				_ = vRename.read(p, "rename") || vRenameAll.read(p, "rename_all")
+			}
+		}
+		name, pos := readIdent(item, 0)
+		if name == "" {
+			continue
+		}
+		rv := rustRawVariant{
+			Name:  strings.TrimPrefix(name, "r#"),
+			Shape: "unit",
+		}
+		if vRename.serialize != nil {
+			rv.Rename = *vRename.serialize
+		}
+		if vRenameAll.serialize != nil {
+			rv.RenameAll = *vRenameAll.serialize
+		}
+		rest := strings.TrimSpace(item[pos:])
+		if rest != "" && !strings.HasPrefix(rest, "=") {
+			switch {
+			case rest[0] == '(' && strings.HasSuffix(rest, ")"):
+				parts := splitTopLevel(rest[1:len(rest)-1], ',')
+				for _, part := range parts {
+					part = strings.TrimSpace(part)
+					for strings.HasPrefix(part, "#[") {
+						end, _ := matchBalanced(part, 1, '[', ']')
+						if end < 3 || end > len(part) || part[end-1] != ']' {
+							break
+						}
+						part = strings.TrimSpace(part[end:])
+					}
+					part = strings.TrimPrefix(part, "pub ")
+					part = strings.TrimSpace(part)
+					if part == "" {
+						continue
+					}
+					rv.Fields = append(rv.Fields, rustRawField{RustType: collapseSpaces(part)})
+				}
+				if len(rv.Fields) == 1 {
+					rv.Shape = "newtype"
+				} else if len(rv.Fields) > 1 {
+					rv.Shape = "tuple"
+				}
+			case rest[0] == '{' && strings.HasSuffix(rest, "}"):
+				rv.Shape = "struct"
+				fieldRule := meta.RenameAllFields
+				if rv.RenameAll != "" {
+					fieldRule = rv.RenameAll
+				}
+				for _, part := range splitStructItems(rest[1 : len(rest)-1]) {
+					part = strings.TrimSpace(part)
+					var fRename serdeRename
+					skip := false
+					for strings.HasPrefix(part, "#[") {
+						end, _ := matchBalanced(part, 1, '[', ']')
+						if end < 3 || end > len(part) || part[end-1] != ']' {
+							break
+						}
+						attr := strings.TrimSpace(part[2 : end-1])
+						part = strings.TrimSpace(part[end:])
+						params, ok := enumSerdeArgs(attr)
+						if !ok {
+							continue
+						}
+						for _, p := range params {
+							if fRename.read(p, "rename") {
+								continue
+							}
+							pt := strings.TrimSpace(p)
+							if pt == "skip" || pt == "skip_serializing" {
+								skip = true
+							}
+						}
+					}
+					if skip || part == "" {
+						continue
+					}
+					part = strings.TrimSpace(strings.TrimPrefix(part, "pub "))
+					if idx := strings.IndexByte(part, ')'); strings.HasPrefix(part, "pub(") && idx > 0 {
+						part = strings.TrimSpace(part[idx+1:])
+					}
+					fname, fpos := readIdent(part, 0)
+					if fname == "" {
+						continue
+					}
+					frest := strings.TrimSpace(part[fpos:])
+					ftype := ""
+					if strings.HasPrefix(frest, ":") {
+						ftype = collapseSpaces(frest[1:])
+					}
+					rawFieldName := strings.TrimPrefix(fname, "r#")
+					jsonName := rawFieldName
+					if fRename.serialize != nil {
+						jsonName = *fRename.serialize
+					} else if fieldRule != "" {
+						jsonName = serdeFieldName(rawFieldName, fieldRule)
+					}
+					rv.Fields = append(rv.Fields, rustRawField{
+						Name:     rawFieldName,
+						JSONName: jsonName,
+						RustType: ftype,
+					})
+				}
+			}
+		}
+		meta.Variants = append(meta.Variants, rv)
+	}
+	return meta
+}
+
+func formatFallbackEnumComments(buf *bytes.Buffer, e RustEnum, knownStructs map[string]RustStruct) {
+	if e.customSerialize {
+		fmt.Fprintf(buf, "// Custom impl serde::Serialize for %s: verify the exact JSON wire format manually.\n", e.RustName)
+	}
+	meta := e.rawMeta
+	if meta == nil {
+		if e.customSerialize {
+			buf.WriteString("// No serde derive metadata; inspect the Rust impl Serialize above.\n")
+		}
+		return
+	}
+	var attrs []string
+	if meta.Tag != "" {
+		attrs = append(attrs, fmt.Sprintf("tag = %q", meta.Tag))
+	}
+	if meta.Content != "" {
+		attrs = append(attrs, fmt.Sprintf("content = %q", meta.Content))
+	}
+	if meta.Untagged {
+		attrs = append(attrs, "untagged")
+	}
+	if meta.RenameAll != "" {
+		attrs = append(attrs, fmt.Sprintf("rename_all = %q", meta.RenameAll))
+	}
+	if meta.RenameAllFields != "" {
+		attrs = append(attrs, fmt.Sprintf("rename_all_fields = %q", meta.RenameAllFields))
+	}
+	if len(attrs) > 0 {
+		fmt.Fprintf(buf, "// serde(%s)\n", strings.Join(attrs, ", "))
+	}
+	if len(meta.Variants) > 0 {
+		buf.WriteString("// Variants:\n")
+		for _, v := range meta.Variants {
+			vName := v.Name
+			switch v.Shape {
+			case "newtype":
+				if len(v.Fields) > 0 {
+					vName += "(" + v.Fields[0].RustType + ")"
+				}
+			case "tuple":
+				var ts []string
+				for _, f := range v.Fields {
+					ts = append(ts, f.RustType)
+				}
+				vName += "(" + strings.Join(ts, ", ") + ")"
+			case "struct":
+				var fs []string
+				for _, f := range v.Fields {
+					fs = append(fs, f.Name+": "+f.RustType)
+				}
+				vName += " { " + strings.Join(fs, ", ") + " }"
+			}
+			var vAttrs []string
+			if v.Rename != "" {
+				vAttrs = append(vAttrs, fmt.Sprintf("rename = %q", v.Rename))
+			}
+			if v.RenameAll != "" {
+				vAttrs = append(vAttrs, fmt.Sprintf("rename_all = %q", v.RenameAll))
+			}
+			if len(vAttrs) > 0 {
+				fmt.Fprintf(buf, "//   %s [serde(%s)]\n", vName, strings.Join(vAttrs, ", "))
+			} else {
+				fmt.Fprintf(buf, "//   %s\n", vName)
+			}
+		}
+		if !e.customSerialize {
+			if ex := exampleVariantJSON(meta, knownStructs); ex != "" {
+				fmt.Fprintf(buf, "// Example JSON: %s\n", ex)
+			}
+		}
+	}
+	buf.WriteString("// Port this enum to a concrete Go type before sending or decoding it.\n")
+}
+
+func exampleVariantJSON(meta *rustEnumMeta, knownStructs map[string]RustStruct) string {
+	if meta == nil || len(meta.Variants) == 0 {
+		return ""
+	}
+	// Prefer a payload variant when present so the example illustrates tag/content/fields.
+	v := meta.Variants[0]
+	for _, cand := range meta.Variants {
+		if cand.Shape != "unit" {
+			v = cand
+			break
+		}
+	}
+	vJSON := v.Name
+	if v.Rename != "" {
+		vJSON = v.Rename
+	} else if meta.RenameAll != "" {
+		vJSON = serdeVariantName(v.Name, meta.RenameAll)
+	}
+	payloadJSON := func() (string, bool) {
+		switch v.Shape {
+		case "newtype":
+			if len(v.Fields) > 0 {
+				return exampleRustValueJSON(v.Fields[0].RustType)
+			}
+			return "null", true
+		case "tuple":
+			var parts []string
+			for _, f := range v.Fields {
+				val, ok := exampleRustValueJSON(f.RustType)
+				if !ok {
+					return "", false
+				}
+				parts = append(parts, val)
+			}
+			return "[" + strings.Join(parts, ", ") + "]", true
+		case "struct":
+			var parts []string
+			for _, f := range v.Fields {
+				val, ok := exampleRustValueJSON(f.RustType)
+				if !ok {
+					return "", false
+				}
+				key, _ := json.Marshal(f.JSONName)
+				parts = append(parts, string(key)+": "+val)
+			}
+			return "{" + strings.Join(parts, ", ") + "}", true
+		default:
+			return "", true
+		}
+	}
+	tagJSON, _ := json.Marshal(meta.Tag)
+	contentJSON, _ := json.Marshal(meta.Content)
+	nameJSON, _ := json.Marshal(vJSON)
+	switch {
+	case meta.Untagged:
+		if v.Shape == "unit" {
+			return "null"
+		}
+		p, ok := payloadJSON()
+		if !ok {
+			return ""
+		}
+		return p
+	case meta.Tag != "" && meta.Content != "":
+		if v.Shape == "unit" {
+			return fmt.Sprintf("{%s: %s}", tagJSON, nameJSON)
+		}
+		p, ok := payloadJSON()
+		if !ok {
+			return ""
+		}
+		return fmt.Sprintf("{%s: %s, %s: %s}", tagJSON, nameJSON, contentJSON, p)
+	case meta.Tag != "":
+		switch v.Shape {
+		case "unit":
+			return fmt.Sprintf("{%s: %s}", tagJSON, nameJSON)
+		case "struct":
+			parts := []string{fmt.Sprintf("%s: %s", tagJSON, nameJSON)}
+			for _, f := range v.Fields {
+				val, ok := exampleRustValueJSON(f.RustType)
+				if !ok {
+					return ""
+				}
+				key, _ := json.Marshal(f.JSONName)
+				parts = append(parts, string(key)+": "+val)
+			}
+			return "{" + strings.Join(parts, ", ") + "}"
+		case "newtype":
+			if len(v.Fields) != 1 {
+				return ""
+			}
+			inner, ok := lookupKnownRustStruct(v.Fields[0].RustType, knownStructs)
+			if !ok || inner.Shape != "" {
+				return ""
+			}
+			parts := []string{fmt.Sprintf("%s: %s", tagJSON, nameJSON)}
+			for _, f := range inner.Fields {
+				if f.Skipped || f.SkipSerializing {
+					continue
+				}
+				if f.Flatten {
+					return ""
+				}
+				val, valOK := exampleRustValueJSON(f.RustType)
+				if !valOK {
+					return ""
+				}
+				key, _ := json.Marshal(f.JSONName)
+				parts = append(parts, string(key)+": "+val)
+			}
+			return "{" + strings.Join(parts, ", ") + "}"
+		default:
+			return ""
+		}
+	default:
+		if v.Shape == "unit" {
+			return string(nameJSON)
+		}
+		p, ok := payloadJSON()
+		if !ok {
+			return ""
+		}
+		return fmt.Sprintf("{%s: %s}", nameJSON, p)
+	}
+}
+
+func lookupKnownRustStruct(rustType string, known map[string]RustStruct) (RustStruct, bool) {
+	if len(known) == 0 {
+		return RustStruct{}, false
+	}
+	t := stripRustRefAndLifetime(strings.TrimSpace(rustType))
+	if inner, ok := unwrapGenericType(t, "Box"); ok {
+		t = strings.TrimSpace(inner)
+	} else if inner, ok := unwrapGenericType(t, "std::boxed::Box"); ok {
+		t = strings.TrimSpace(inner)
+	}
+	if idx := strings.IndexByte(t, '<'); idx >= 0 {
+		t = strings.TrimSpace(t[:idx])
+	}
+	if s, ok := known[t]; ok {
+		return s, true
+	}
+	if s, ok := known[lastRustName(t)]; ok {
+		return s, true
+	}
+	return RustStruct{}, false
+}
+
+func exampleRustValueJSON(rustType string) (string, bool) {
+	t := strings.TrimSpace(rustType)
+	if idx := strings.LastIndex(t, "::"); idx >= 0 && !strings.Contains(t[:idx], "<") {
+		t = t[idx+2:]
+	}
+	switch {
+	case t == "String" || t == "&str" || t == "&'static str" || t == "str" || t == "char":
+		return `"..."`, true
+	case t == "bool":
+		return "false", true
+	case strings.HasPrefix(t, "Option<"):
+		return "null", true
+	case strings.HasPrefix(t, "Vec<") || strings.HasPrefix(t, "&["):
+		return "[]", true
+	case t == "u8" || t == "u16" || t == "u32" || t == "u64" || t == "u128" || t == "usize" ||
+		t == "i8" || t == "i16" || t == "i32" || t == "i64" || t == "i128" || t == "isize" ||
+		t == "f32" || t == "f64":
+		return "0", true
+	default:
+		return "", false
+	}
+}
