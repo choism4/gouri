@@ -62,6 +62,7 @@ func parseSerdeVariants(e *RustEnum, decl string, attrs []rustAttr) []RustVarian
 		}
 	}
 	var variants []RustVariant
+	var skippedVariants []string
 	for _, item := range splitStructItems(body[1 : len(body)-1]) {
 		item = strings.TrimSpace(item)
 		if item == "" {
@@ -70,6 +71,7 @@ func parseSerdeVariants(e *RustEnum, decl string, attrs []rustAttr) []RustVarian
 		v := RustVariant{Untagged: untagged}
 		var fieldsRule serdeRename
 		var rename serdeRename
+		var skipped bool
 		for strings.HasPrefix(item, "#[") {
 			end, _ := matchBalanced(item, 1, '[', ']')
 			if end < 3 || end > len(item) || item[end-1] != ']' {
@@ -92,7 +94,7 @@ func parseSerdeVariants(e *RustEnum, decl string, attrs []rustAttr) []RustVarian
 				if rename.read(p, "rename") || fieldsRule.read(p, "rename_all") {
 					continue
 				}
-				k, val, _ := strings.Cut(p, "=")
+				k, val, hasVal := strings.Cut(p, "=")
 				name, literal := extractRustStringLiteral(val)
 				switch strings.TrimSpace(k) {
 				case "alias":
@@ -104,6 +106,11 @@ func parseSerdeVariants(e *RustEnum, decl string, attrs []rustAttr) []RustVarian
 					v.Untagged = true
 				case "other":
 					v.Other = true
+				case "skip":
+					if hasVal {
+						return nil
+					}
+					skipped = true
 				case "":
 				default:
 					return nil
@@ -157,8 +164,16 @@ func parseSerdeVariants(e *RustEnum, decl string, attrs []rustAttr) []RustVarian
 			// Serde allows untagged alternatives only as a final group.
 			return nil
 		}
+		if skipped {
+			skippedVariants = append(skippedVariants, v.RustName)
+			continue
+		}
 		variants = append(variants, v)
 	}
+	if len(skippedVariants) > 0 && (!serializeOnly || len(variants) == 0 || layout.Tag != "" || hasPayload || untagged || variants[len(variants)-1].Untagged) {
+		return nil
+	}
+	e.skippedVariants = skippedVariants
 	if len(variants) > 0 && (layout.Tag != "" || hasPayload || variants[len(variants)-1].Untagged) {
 		layout.Variants = variants
 		e.Tagged = &layout
@@ -253,6 +268,9 @@ func emitVariantNames(b *bytes.Buffer, variants []RustVariant) {
 }
 
 func emitUnitEnum(b *bytes.Buffer, e RustEnum) {
+	if len(e.skippedVariants) > 0 {
+		fmt.Fprintf(b, "// #[serde(skip)] variant(s) omitted (serde refuses to serialize them): %s\n", strings.Join(e.skippedVariants, ", "))
+	}
 	fmt.Fprintf(b, "type %s string\n\n", e.Name)
 	variants := e.Variants
 	if len(variants) == 0 {

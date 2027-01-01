@@ -2258,6 +2258,10 @@ func serializeOnlyStructSet(plan normalizedCodegenPlan) map[string]bool {
 		}
 	}
 	for _, s := range plan.structs {
+		if s.serializeOnly {
+			serOnly[s.Name] = true
+			continue
+		}
 		hasSer := slices.ContainsFunc(s.Derives, func(d string) bool { return lastRustName(d) == "Serialize" })
 		hasDe := slices.ContainsFunc(s.Derives, func(d string) bool { return lastRustName(d) == "Deserialize" })
 		if hasSer && !hasDe {

@@ -73,7 +73,10 @@ func planSerde(plan *normalizedCodegenPlan, app bool) serdePlan {
 			}
 		}
 		if app && s.Shape != "" {
-			p.strict, p.marshalIPC = true, true
+			p.marshalIPC = true
+			if !s.serializeOnly {
+				p.strict = true
+			}
 			continue
 		}
 		decode, encode := serdeMethods(s)
