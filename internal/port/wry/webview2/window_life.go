@@ -38,21 +38,6 @@ var (
 	windowLives = map[windowKey]*windowLife{} // the watched windows that exist
 )
 
-const lifeSubclassID = uintptr(1)
-
-// lifeSubclassProc reports the end of a window that has another class.
-var lifeSubclassProc = &SubclassProc{}
-
-func init() { lifeSubclassProc.Fn = lifeSubclass }
-
-func lifeSubclass(sys Sys, hwnd HWND, msg uint32, wparam, lparam, _, _ uintptr) uintptr {
-	if msg == WM_NCDESTROY {
-		windowDestroyed(sys, hwnd)
-		sys.RemoveWindowSubclass(hwnd, lifeSubclassProc, lifeSubclassID)
-	}
-	return sys.DefSubclassProc(hwnd, msg, wparam, lparam)
-}
-
 // windowCreated is called from WM_NCCREATE of the container class.
 func windowCreated(sys Sys, hwnd HWND) {
 	windowDestroyed(sys, hwnd) // whatever had the number does not exist anymore
@@ -87,8 +72,9 @@ func watchWindow(sys Sys, hwnd HWND) *windowLife {
 	life := windowLives[key]
 	if life == nil {
 		life = &windowLife{sys: sys, hwnd: hwnd}
-		// This sends no message.
-		life.watched = sys.SetWindowSubclass(hwnd, lifeSubclassProc, lifeSubclassID, 0)
+		// This sends no message. parentSubclassProc reports the end of the window, without
+		// a box too. A subclass for that alone would cost a call into Go for each message.
+		life.watched = sys.SetWindowSubclass(hwnd, parentSubclassProc, parentSubclassID, 0)
 		if life.watched {
 			windowLives[key] = life
 		}
@@ -114,7 +100,7 @@ func (l *windowLife) unwatch() {
 	if l.users > 0 || l.gone || !l.watched {
 		return
 	}
-	if l.sys.RemoveWindowSubclass(l.hwnd, lifeSubclassProc, lifeSubclassID) {
+	if l.sys.RemoveWindowSubclass(l.hwnd, parentSubclassProc, parentSubclassID) {
 		delete(windowLives, windowKey{l.sys, l.hwnd})
 	}
 }

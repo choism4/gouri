@@ -17,6 +17,20 @@ type refusingDispatch struct {
 
 func (d refusingDispatch) Destroy() error { return d.err }
 
+// RefuseScripts makes every Eval of w fail, until the function it gives is called.
+func RefuseScripts(w *Webview, err error) (stop func()) {
+	before := w.detached.Dispatcher
+	w.detached.Dispatcher = refusingViewDispatch{before, err}
+	return func() { w.detached.Dispatcher = before }
+}
+
+type refusingViewDispatch struct {
+	rt.WebviewDispatch
+	err error
+}
+
+func (d refusingViewDispatch) EvalScript(string) error { return d.err }
+
 // RecordWindow puts a recorder in the place of the native window of w. It says no and has the numbers
 // below, and only the flag named yes is on. The function it gives returns the calls since the last time.
 func RecordWindow(w *Window, yes string) func() []string {

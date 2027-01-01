@@ -12,16 +12,16 @@ import (
 )
 
 // tellPage sends an event of a window to its page as a DOM event, with the names and payloads of the
-// current backends. The port has told the listeners of Tauri's own commands by then. The end of a
-// window is not here, see forget.
-func (a *App) tellPage(window *tauri.Window, name string, payload any) {
+// current backends. The listeners of Tauri's own commands come first: the port has told them, or their
+// scripts are in scripts. The end of a window is not here, see forget.
+func (a *App) tellPage(window *tauri.Window, name string, payload any, scripts tauri.PageScripts) {
 	w := a.adopt(window)
 	if w == nil || w.live() == nil {
 		return
 	}
 	script, err := ipc.FormatEmitJS("tauri://"+name, payload)
 	if err == nil {
-		err = w.tell(script)
+		err = w.tell(script, scripts)
 	}
 	w.report("window_event_failed", err)
 }
@@ -77,7 +77,7 @@ func (a *App) tellPages(label, name string, payload any) (found bool, err error)
 	}
 	a.mu.Unlock()
 	for _, w := range targets {
-		if e := w.tell(script); err == nil {
+		if e := w.tell(script, nil); err == nil {
 			err = e
 		}
 	}
@@ -87,7 +87,7 @@ func (a *App) tellPages(label, name string, payload any) (found bool, err error)
 // tell runs a script in every webview of the window whose committed page may
 // receive application events (own pages, or remote pages with
 // core:event:allow-listen). One that goes meanwhile is no error.
-func (w *NativeWindow) tell(script string) (err error) {
+func (w *NativeWindow) tell(script string, scripts tauri.PageScripts) (err error) {
 	window := w.live()
 	if window == nil {
 		return nil
@@ -107,7 +107,7 @@ func (w *NativeWindow) tell(script string) (err error) {
 			}
 			continue
 		}
-		if e := v.Eval(script); e != nil && err == nil && v.IsRegistered() && w.live() != nil {
+		if e := scripts.Eval(v, script); e != nil && err == nil && v.IsRegistered() && w.live() != nil {
 			err = e
 		}
 	}

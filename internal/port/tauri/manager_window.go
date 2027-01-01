@@ -126,12 +126,16 @@ func (m *AppManager) windowEvent(w *Window, e WindowEvent) error {
 			}
 		}
 		if single {
-			return w.EmitTo(event.TargetOfLabeled(label), "tauri://"+name, data)
+			filter = w.targetFilter(event.TargetOfLabeled(label))
 		}
 	default:
 		return nil
 	}
-	return w.EmitFilter("tauri://"+name, data, filter)
+	args, err := event.NewEmitArgs(event.EventNameFromStatic("tauri://"+name), data)
+	if err != nil {
+		return err
+	}
+	return m.emitWindowEvent(w, e, args, filter)
 }
 
 func (m *AppManager) dragPayload(e rt.DragDropEvent, window bool) (string, any) {
