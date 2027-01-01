@@ -1665,7 +1665,18 @@ func mapTauriPermission(perm string) (gouriPlugin string, supported bool, note s
 			return "plugin:clipboard|writeText", true, "Mapped from Tauri clipboard permission"
 		}
 	case "shell":
-		return "plugin:shell|open", true, "Mapped from Tauri shell permission"
+		switch {
+		case strings.Contains(action, "execute"):
+			return "plugin:shell|execute", true, "Mapped from Tauri shell permission"
+		case strings.Contains(action, "spawn"):
+			return "plugin:shell|spawn", true, "Mapped from Tauri shell permission"
+		case strings.Contains(action, "kill"):
+			return "plugin:shell|kill", true, "Mapped from Tauri shell permission"
+		case strings.Contains(action, "stdin-write"), strings.Contains(action, "stdin_write"):
+			return "plugin:shell|stdin_write", true, "Mapped from Tauri shell permission"
+		default:
+			return "plugin:shell|open", true, "Mapped from Tauri shell permission"
+		}
 	case "opener":
 		return "plugin:opener|*", true, "Mapped from Tauri opener permission"
 	case "notification":

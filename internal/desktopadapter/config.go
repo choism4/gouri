@@ -280,6 +280,16 @@ func ConvertConfig(cfg core.Config, s Settings) (Application, error) {
 	}
 	c.App.MacOSPrivateAPI = cfg.App.MacOSPrivateApi
 	c.Bundle = convertBundle(cfg.Bundle)
+	// Keep rebased paths in core.Config for the bundler and `gouri dev`, but expose
+	// the original tauri.conf.json externalBin names to app.Config() and shell sidecar checks.
+	if len(cfg.Build.TauriConfigSource) > 0 {
+		var src struct {
+			ExternalBin *[]string `json:"externalBin"`
+		}
+		if err := json.Unmarshal(cfg.Build.TauriConfigSource, &src); err == nil && src.ExternalBin != nil {
+			c.Bundle.ExternalBin = pointer(clone(*src.ExternalBin))
+		}
+	}
 	if mac := cfg.Bundle.MacOS; mac != nil && len(mac.DMG) > 0 {
 		if c.Bundle.MacOS.Dmg, err = tauriutils.UnmarshalDmgConfigJSON(mac.DMG); err != nil {
 			return Application{}, fmt.Errorf("config: bundle.macOS.dmg: %w", err)

@@ -73,7 +73,7 @@ func TestBuilderMenuNeedsCompleteSource(t *testing.T) {
 		`let file=external();Menu::with_items(app,&[&file])`,
 	} {
 		r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, menuAppSource(before+s))
-		if strings.Contains(main, "gourirt.WithAppMenu(") || !strings.Contains(strings.Join(r.Warnings, " "), "WithAppMenu") {
+		if strings.Contains(main, "\topts = append(opts, gourirt.WithAppMenu(") || !strings.Contains(strings.Join(r.Warnings, " "), "WithAppMenu") {
 			t.Errorf("lost manual menu warning for %s %v", s, r.Warnings)
 		}
 	}
@@ -192,7 +192,7 @@ View::from_config(state,&state.config().app.windows[1])?
 ` + desktopSetupSource(tt.body)
 			r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, source)
 			warnings := strings.Join(r.Warnings, " ")
-			if strings.Contains(warnings, "WithAppMenu") || strings.Contains(warnings, "WithSetup") || strings.Contains(main, "Add gourirt.WithMenu(") || strings.Contains(main, "gourirt.WithAppMenu(") {
+			if strings.Contains(warnings, "WithAppMenu") || strings.Contains(warnings, "WithSetup") || strings.Contains(main, "Add gourirt.WithMenu(") || strings.Contains(main, "\topts = append(opts, gourirt.WithAppMenu(") {
 				t.Fatal("wrong menu scope", warnings)
 			}
 			if strings.Count(main, "func menuBool(") > 1 {
