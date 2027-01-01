@@ -30,6 +30,7 @@ func bindTaggedEnums(structs []RustStruct, enums []RustEnum, declared map[string
 			}
 			s := *v.Payload
 			s.Name = name
+			s.serializeOnly = e.serializeOnly
 			s.Fields = slices.Clone(s.Fields)
 			v.Payload = &s
 			structs = append(structs, s)

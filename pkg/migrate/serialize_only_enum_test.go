@@ -228,6 +228,12 @@ pub fn run() {
 	if strings.Contains(backend, "func (dst *UnitOnly) UnmarshalTauriValue") {
 		t.Errorf("Serialize-only unit enum UnitOnly must not emit UnmarshalTauriValue")
 	}
+	// Point 3: payload structs used only by Serialize-only enums must not emit decoders.
+	for _, payloadType := range []string{"AdjDownloadEventStarted", "AdjDownloadEventProgress", "IntTaggedStructCase", "ExtTaggedFields", "UntaggedMixObj"} {
+		if strings.Contains(backend, "func (dst *"+payloadType+") UnmarshalJSON") || strings.Contains(backend, "func (dst *"+payloadType+") UnmarshalTauriValue") {
+			t.Errorf("Serialize-only payload struct %s must not emit UnmarshalJSON/UnmarshalTauriValue", payloadType)
+		}
+	}
 
 	// Verify Channel<AdjDownloadEvent> prints an example send line and compiles verbatim.
 	streamBody := extractFuncBody(t, backend, "StreamDownloads")
@@ -295,8 +301,8 @@ func TestGeneratedSerializeOnlyEnumsExactBytes(t *testing.T) {
 		"UntaggedMix::Num":           UntaggedMix{Variant: UntaggedMixNum{Value: 99}},
 		"UntaggedMix::Words":         UntaggedMix{Variant: UntaggedMixWords{Item0: "hi", Item1: true}},
 		"UntaggedMix::Obj":           UntaggedMix{Variant: UntaggedMixObj{ItemName: "desk"}},
-		"UnitOnly::FirstStep":        UnitOnly("first-step"),
-		"UnitOnly::Completed":        UnitOnly("done"),
+		"UnitOnly::FirstStep":        UnitOnlyFirstStep,
+		"UnitOnly::Completed":        UnitOnlyCompleted,
 		"BorrowedEvent::Message":     BorrowedEvent{Variant: BorrowedEventMessage{Text: "hi", Sender: "app"}},
 		"BorrowedEvent::Ping":        BorrowedEvent{Variant: BorrowedEventPing{}},
 	}
@@ -540,4 +546,123 @@ pub async fn read_and_write(state: State<'_, tokio::sync::RwLock<AsyncData>>) ->
 			t.Fatalf("AsyncRwLock count = %d, want 15", mu.Value.Count)
 		}
 	}()
+}
+
+func TestUnitEnumConstantsAndChannelHint(t *testing.T) {
+	rust := `
+use serde::{Deserialize, Serialize};
+use tauri::ipc::Channel;
+
+#[derive(Serialize)]
+pub struct StatusIdle {
+    pub code: u32,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Status {
+    Idle,
+    InProgress,
+    #[serde(rename = "DONE")]
+    Done,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Mode {
+    AutoMode,
+    Manual,
+}
+
+#[tauri::command]
+pub fn watch_status(on_event: Channel<Status>) {
+    let _ = on_event.send(Status::Idle);
+}
+`
+	res := ParseRustSourceWithOptions("src/lib.rs", rust, false)
+	backendBytes, _, err := generateBackendGoWithFallback("main", res.Structs, res.Enums, res.TypeAliases, res.Commands, false, true)
+	if err != nil {
+		t.Fatalf("generateBackendGoWithFallback: %v", err)
+	}
+	backend := string(backendBytes)
+	for _, want := range []string{
+		`StatusIdle2      Status = "idle"`,
+		`StatusInProgress Status = "in_progress"`,
+		`StatusDone       Status = "DONE"`,
+		`ModeAutoMode Mode = "autoMode"`,
+		`ModeManual   Mode = "manual"`,
+		`// Example send: err := ch.Send(StatusIdle2)`,
+	} {
+		// Allow gofmt spacing variations inside const blocks.
+		normGot := regexp.MustCompile(`[ \t]+`).ReplaceAllString(backend, " ")
+		normWant := regexp.MustCompile(`[ \t]+`).ReplaceAllString(want, " ")
+		if !strings.Contains(normGot, normWant) {
+			t.Errorf("generated backend missing %q:\n%s", want, backend)
+		}
+	}
+}
+
+func TestStructCustomSerializeAndFieldWarnings(t *testing.T) {
+	rust := `
+use serde::{Serialize, Serializer};
+
+#[derive(Serialize)]
+pub struct Item {
+    #[serde(serialize_with = "hexed")]
+    pub raw: u32,
+    #[serde(with = "my_mod")]
+    pub extra: String,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub count: u32,
+}
+
+pub struct CustomPayload {
+    pub inner: u32,
+}
+
+impl Serialize for CustomPayload {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_u32(self.inner)
+    }
+}
+
+#[derive(Serialize)]
+#[serde(tag = "k", content = "v")]
+pub enum Wrapper {
+    Item(Item),
+    Custom(CustomPayload),
+}
+`
+	res := ParseRustSourceWithOptions("src/lib.rs", rust, false)
+	backendBytes, warnings, err := generateBackendGoForScan("main", res, false, true)
+	if err != nil {
+		t.Fatalf("generateBackendGoForScan: %v", err)
+	}
+	backend := string(backendBytes)
+	allWarnings := strings.Join(warnings, "\n")
+
+	for _, want := range []string{
+		"type Item struct {",
+		`serialize_with = "hexed"`,
+		`with = "my_mod"`,
+		`skip_serializing_if = "is_zero"`,
+		"port JSON by hand",
+		"// Custom impl serde::Serialize for CustomPayload:",
+		"type CustomPayload = any",
+	} {
+		if !strings.Contains(backend, want) {
+			t.Errorf("backend missing %q:\n%s", want, backend)
+		}
+	}
+	for _, wantWarn := range []string{
+		"Item.Raw",
+		"Item.Extra",
+		"Item.Count",
+		"CustomPayload",
+		"impl serde::Serialize",
+	} {
+		if !strings.Contains(allWarnings, wantWarn) {
+			t.Errorf("warnings missing %q:\n%s", wantWarn, allWarnings)
+		}
+	}
 }

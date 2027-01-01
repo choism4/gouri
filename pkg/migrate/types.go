@@ -164,16 +164,17 @@ type RustTypeAlias struct {
 
 // RustScanResult captures the full parsed output from scanning a Rust source tree or file.
 type RustScanResult struct {
-	sourcePlugins  []*sourcePlugin
-	pluginBuilders pluginSetups
-	desktop        desktopSetup
-	Structs        []RustStruct
-	Enums          []RustEnum
-	TypeAliases    []RustTypeAlias
-	Commands       []RustCommand
-	Menus          []MigratedMenu
-	InjectedTypes  []string
-	Warnings       []string
+	sourcePlugins        []*sourcePlugin
+	pluginBuilders       pluginSetups
+	desktop              desktopSetup
+	customSerializeTypes map[string]bool
+	Structs              []RustStruct
+	Enums                []RustEnum
+	TypeAliases          []RustTypeAlias
+	Commands             []RustCommand
+	Menus                []MigratedMenu
+	InjectedTypes        []string
+	Warnings             []string
 }
 
 // CapabilityMapping maps a detected permission to a plugin or declared application command.
@@ -190,7 +191,9 @@ type CapabilityMapping struct {
 
 // RustStruct represents a Serde-annotated struct extracted from Rust source.
 type RustStruct struct {
-	managed bool // backend storage only, without a Serde binding
+	managed         bool // backend storage only, without a Serde binding
+	serializeOnly   bool // payload struct used only by Serialize-only enums
+	customSerialize bool // has a custom impl serde::Serialize
 	// Shape is empty for ordinary records. A unit or tuple struct and a
 	// transparent wrapper have different wire representations.
 	Shape             string      `json:"shape,omitempty"`
@@ -208,8 +211,9 @@ type RustStruct struct {
 
 // RustField represents a field inside a RustStruct.
 type RustField struct {
-	customOutput bool         // field serializer supplied by the application
-	features     rustFeatures // only when migrating a Cargo project
+	customOutput     bool         // field serializer supplied by the application
+	customOutputAttr string       // serde attribute text, e.g. serialize_with = "hexed"
+	features         rustFeatures // only when migrating a Cargo project
 
 	InputName         *string  `json:"inputName,omitempty"` // non-nil for a different deserialize key
 	bindingExpr       string   // binding type after resolving module imports

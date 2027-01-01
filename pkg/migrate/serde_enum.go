@@ -254,6 +254,20 @@ func emitVariantNames(b *bytes.Buffer, variants []RustVariant) {
 
 func emitUnitEnum(b *bytes.Buffer, e RustEnum) {
 	fmt.Fprintf(b, "type %s string\n\n", e.Name)
+	variants := e.Variants
+	if len(variants) == 0 {
+		variants = e.serializeVariants
+	}
+	if len(variants) > 0 {
+		b.WriteString("const (\n")
+		for _, v := range variants {
+			if v.goName == "" {
+				continue
+			}
+			fmt.Fprintf(b, "\t%s %s = %q\n", v.goName, e.Name, v.JSONName)
+		}
+		b.WriteString(")\n\n")
+	}
 	if e.serializeOnly || len(e.Variants) == 0 {
 		return
 	}

@@ -778,6 +778,7 @@ func parseStructFields(body string, structRenameAll serdeRename, skipNone, posit
 		var aliases, cfg []string
 		var hasDefault bool
 		var skipped, always, skipOut, skipIn, flatten, customOutput bool
+		var customOutputAttr string
 		for _, fa := range fieldAttrs {
 			if fa == "serialize_always" {
 				always = true
@@ -814,6 +815,7 @@ func parseStructFields(body string, structRenameAll serdeRename, skipNone, posit
 					skipIn = true
 				case "with", "serialize_with":
 					customOutput = true
+					customOutputAttr = fmt.Sprintf("%s = %q", strings.TrimSpace(key), value)
 				case "flatten":
 					flatten = true
 				case "skip_serializing_if":
@@ -850,6 +852,7 @@ func parseStructFields(body string, structRenameAll serdeRename, skipNone, posit
 			SkipDeserializing: skipIn,
 			Flatten:           flatten,
 			customOutput:      customOutput,
+			customOutputAttr:  customOutputAttr,
 		})
 	}
 
@@ -1403,6 +1406,9 @@ func finishRustScan(raw rawRustScan, forBackend bool) RustScanResult {
 			warnings = append(warnings, fmt.Sprintf("duplicate struct %q at %s:%d skipped", s.Name, s.SourceFile, s.Line))
 			continue
 		}
+		if raw.customSerialize[s.Name] || (s.SerdeName != "" && raw.customSerialize[s.SerdeName]) {
+			s.customSerialize = true
+		}
 		declaredTypes[s.Name] = true
 		structs = append(structs, s.RustStruct)
 	}
@@ -1582,13 +1588,22 @@ func finishRustScan(raw rawRustScan, forBackend bool) RustScanResult {
 	}
 	sort.Strings(injectedList)
 
+	customSer := make(map[string]bool, len(raw.customSerialize))
+	for k, v := range raw.customSerialize {
+		if v {
+			customSer[k] = true
+			customSer[rustIdentToGoPascal(k)] = true
+		}
+	}
+
 	return RustScanResult{
-		Structs:       structs,
-		Enums:         enums,
-		TypeAliases:   typeAliases,
-		Commands:      commands,
-		InjectedTypes: injectedList,
-		Warnings:      warnings,
+		customSerializeTypes: customSer,
+		Structs:              structs,
+		Enums:                enums,
+		TypeAliases:          typeAliases,
+		Commands:             commands,
+		InjectedTypes:        injectedList,
+		Warnings:             warnings,
 	}
 }
 
