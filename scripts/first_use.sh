@@ -57,12 +57,15 @@ fi
 
 RUN_STEP_PY="$WORK/run_step.py"
 cat > "$RUN_STEP_PY" <<'PYEOF'
-import os, signal, subprocess, sys, time
+import os, shutil, signal, subprocess, sys, time
 
 cwd = sys.argv[1]
 timeout_s = float(sys.argv[2])
 logfile = sys.argv[3]
 cmd = sys.argv[4:]
+resolved = shutil.which(cmd[0])
+if resolved:
+    cmd = [resolved] + cmd[1:]
 
 t0 = time.monotonic()
 rc = 0
@@ -511,7 +514,7 @@ PYEOF
 
   # Verify template src/ is untouched.
   run_step "$variant" "src-unchanged" "$app" 30 0 "" -- \
-    bash -c 'git diff --exit-code -- src/ && test -z "$(git status --porcelain -- src/)"' || true
+    "${BASH:-bash}" -c 'git diff --exit-code -- src/ && test -z "$(git status --porcelain -- src/)"' || true
   echo ""
 }
 
