@@ -65,11 +65,11 @@
   {
    "id": "D03-windows",
    "os": "windows",
-   "title": "When the scale rises, the page of a window with a native view sees the resize in between more often than in Tauri: in 189 of 290 runs against 145 of 292, over 13 jobs (#374). WebView2 merges sizes that come close together, and Gouri takes longer for the whole change of the scale (24.8 ms against 21.4 ms, medians). That explains only about a quarter of the difference; the rest is not known. The first and the last size are the same. A job of 30 runs seldom shows it, so it may be missing",
+   "title": "When the scale rises, the page of a window with a native view sees the resize in between more often than in Tauri: in 189 of 290 runs against 145 of 292, over 13 jobs (#374). WebView2 merges sizes that come close together, and Gouri takes longer for the whole change of the scale (22.7 ms against 20.2 ms, medians; it was 25.1 ms before #420). The time explains only a part of the difference; the rest is not known. The first and the last size are the same. A job of 30 runs seldom shows it, so it may be missing",
    "scenarios": [
     "native-view-dpi"
    ],
-   "upstream": "tao 0.37.3 src/platform_impl/windows/event_loop.rs and wry 0.57.4 src/webview2/mod.rs. Gouri has one more subclass on the main window (lifeSubclassProc in internal/port/wry/webview2/window_life.go), which adds at most 1.3 ms to a change of the scale. The other native calls are the same in the same order",
+   "upstream": "tao 0.37.3 src/platform_impl/windows/event_loop.rs and wry 0.57.4 src/webview2/mod.rs. Gouri makes the same native calls in the same order. The time it takes longer is spread over the whole change",
    "ledger": "none (the time explains only a part, and the rest is not known)",
    "adoption": "none (nothing promises a page the sizes in between)",
    "match": [
