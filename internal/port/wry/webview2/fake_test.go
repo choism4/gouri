@@ -157,8 +157,13 @@ func (s *fakeSys) checkThread() {
 
 // call records a call and lets a handler of the test run inside it.
 func (s *fakeSys) call(name string) error {
-	s.checkThread()
 	s.calls = append(s.calls, name)
+	return s.hidden(name)
+}
+
+// hidden is call for what upstream does not do: it can fail, but does not show in calls.
+func (s *fakeSys) hidden(name string) error {
+	s.checkThread()
 	op, _, _ := strings.Cut(name, "(")
 	s.count[op]++
 	nth := fmt.Sprintf("%s#%d", op, s.count[op])
@@ -582,11 +587,14 @@ func (s *fakeSys) SetWindowSubclass(hwnd HWND, proc *SubclassProc, uid, ref uint
 
 func (s *fakeSys) RemoveWindowSubclass(hwnd HWND, proc *SubclassProc, uid uintptr) bool {
 	window := s.at("RemoveWindowSubclass", hwnd)
-	if proc != parentSubclassProc { // that is windowLife, see SetWindowSubclass
+	var refused error
+	if proc == parentSubclassProc { // that is windowLife, see SetWindowSubclass
+		refused = s.hidden("Unwatch")
+	} else {
 		_ = s.call("RemoveWindowSubclass")
 	}
 	w, err := window()
-	if err != nil || s.stuck {
+	if err != nil || refused != nil || s.stuck {
 		return false
 	}
 	before := len(w.subclasses)

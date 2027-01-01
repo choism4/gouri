@@ -733,6 +733,52 @@ func TestFailureOfOperations(t *testing.T) {
 	})
 }
 
+// The subclass that cannot be taken from the parent does no harm: the operation succeeds, a later
+// web view on that parent uses it, and the end of the parent is still noticed.
+func TestParentSubclassStays(t *testing.T) {
+	eachKind(t, func(t *testing.T, child bool) {
+		used := map[string]bool{}
+		for _, o := range operations()[:11] {
+			for _, closed := range []bool{false, true} { // the later web view, before the parent ends
+				s := newScene(child).everything()
+				w := s.mustOpen(t)
+				other := s.sys.addParent(300, 200)
+				s.sys.count = map[string]int{}
+				s.sys.fail["Unwatch"] = WindowsError{Code: -5}
+				equal(t, o.name, o.run(s, w, other), nil)
+				if s.sys.count["Unwatch"] == 0 {
+					continue
+				}
+				used[o.name] = true
+				subclasses := func() int { return len(s.sys.windows[s.parent].subclasses) }
+				equal(t, o.name+"/left on the parent", subclasses(), 1)
+				equal(t, o.name+"/slots", s.sys.slots(s.parent), 0)
+
+				later := s.mustOpen(t)
+				equal(t, o.name+"/with a later web view", subclasses(), 1)
+				s.sys.resize(s.parent, 30, 20)
+				if !child {
+					c := s.sys.controllers[len(s.sys.controllers)-1]
+					equal(t, o.name+"/bounds", c.bounds, RECT{Right: 30, Bottom: 20})
+				}
+				if closed {
+					_ = later.Close()
+				}
+				s.sys.destroy(s.parent)
+				if !closed {
+					equal(t, o.name+"/gone", later.parent.gone, true)
+					equal(t, o.name+"/FocusParent", later.FocusParent(), ErrWebViewClosed)
+					_ = later.Close()
+				}
+				_ = w.Close()
+				s.sys.destroy(other)
+				s.sys.checkReleased(t)
+			}
+		}
+		equal(t, "operations", used, map[string]bool{"Reparent": true, "Close": true})
+	})
+}
+
 // --- Parent subclass ---
 
 func TestParentMessages(t *testing.T) {
