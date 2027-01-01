@@ -18,7 +18,7 @@ Gouri は `CGO_ENABLED=0` のまま Go から各 OS のネイティブ WebView �
 
 ## なぜ Gouri なのか？
 
-![Gouri Hero Demo](docs/assets/demo.gif)
+![Gouri](docs/assets/swarm-replay.gif)
 
 1. **共有 `GOCACHE` 1 つ、Rust も C ツールチェーンも不要。** macOS `AppKit`/`WKWebView`（`purego`）、Windows `Win32`/`WebView2`（Pure Go `syscall` COM vtable）、Linux `GTK3`/`WebKitGTK`（`purego`）を `CGO_ENABLED=0` で直接バインド。誰でも確認できる公開サンプル 2 本（`v0.13.0`、GitHub Actions `macos-15` CI 実測、クリーン `CARGO_HOME`、wrapper/jobs 制限なし）では、OpenPencil の 14 worktree が `89.66 GiB` に対して共有 `GOCACHE` `402.2 MiB`（全バイナリ込 `1,019.4 MiB`、`228.2×` / `90.1×`、run `53041032571`）、NeoHtop の 20 worktree が `63.77 GiB` に対して共有 `GOCACHE` `415.0 MiB`（全バイナリ込 `1,280.7 MiB`、`157.4×` / `51.0×`、run `53011479245`）を共有します。再現可能なスターターペアでは `16.26 GiB` の代わりに `290.95 MiB`（`57×`、`0.813 GiB × 20` 計算値）を共有し、より大きい旧非公開 756 コマンドアプリでは `74 GB` の代わりに `185 MB`（`400×`、`~3.7 GB × 20` 計算値）を共有していました。
 2. **実 WebView の検証を 1 秒未満で完結。** `gouri dev --smoke-test` はアプリをビルドし、本物のネイティブ WebView（`WKWebView` / `WebView2` / `WebKitGTK`）を起動して JSON IPC、`gouri://` バイナリ + HTTP 206 Range、プラグイン動作を確認したうえで構造化 JSON（`"smoke.pass"`）を出力し、終了コード `0` で終了します（旧 `v0.1.0-bootstrap`、`2026-12-06`：macOS **0.631 s**、CI 再計測予定；Windows **0.80 s**）。
