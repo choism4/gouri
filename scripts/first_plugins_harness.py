@@ -299,26 +299,57 @@ def compare_results(
         "| Plugin | Call | Tauri | Gouri | Status |",
         "| --- | --- | --- | --- | --- |",
     ]
-    # Known exceptions omitted on this OS (e.g. stronghold on Windows) are not stale.
-    active_known = {k: v for k, v in known.items() if k in expected_calls or k in tm or k in gm}
+    cur_os = os_label.split("/", 1)[0]
+    active_known = {
+        k: v for k, v in known.items()
+        if cur_os in (v.get("os") or []) and (k in expected_calls or k in tm or k in gm)
+    }
     for k in keys:
         p, c = k.split(".", 1)
         tc, gc = tm.get(k), gm.get(k)
         status = ""
         if tc is None or gc is None:
             status = "MISSING"
+            if k not in expected_calls:
+                errors.append(f"call missing from one runtime: {k}")
         else:
             tok, gok = bool(tc.get("ok")), bool(gc.get("ok"))
-            differs = (tok != gok) or (tok and gok and tc.get("value") != gc.get("value"))
-            if k in active_known:
-                if differs:
-                    status = "known"
+            terr, gerr = str(tc.get("error", "")), str(gc.get("error", ""))
+            entry = active_known.get(k)
+            if entry is not None:
+                if "tauri_error" in entry:
+                    want_t, want_g = entry["tauri_error"], entry["gouri_error"]
+                    if not tok and not gok and terr == want_t and gerr == want_g:
+                        status = "known"
+                    elif tok and gok:
+                        status = "STALE"
+                        errors.append(f"stale known exception (now passes): {k}")
+                    else:
+                        status = "FAIL"
+                        errors.append(
+                            f"known exception mismatch on {k}: want tauri_err={want_t!r} gouri_err={want_g!r}, got tauri={tc} gouri={gc}"
+                        )
                 else:
-                    status = "STALE"
-                    errors.append(f"stale known exception (no longer differs): {k}")
-            elif differs:
+                    want_g = entry["gouri_error"]
+                    if tok and not gok and gerr == want_g:
+                        status = "known"
+                    elif tok and gok:
+                        status = "STALE"
+                        errors.append(f"stale known exception (no longer differs): {k}")
+                    else:
+                        status = "FAIL"
+                        errors.append(
+                            f"known exception mismatch on {k}: want tauri_ok=True gouri_err={want_g!r}, got tauri={tc} gouri={gc}"
+                        )
+            elif not tok:
+                status = "FAIL"
+                errors.append(f"unexpected tauri error on {k}: tauri={tc} gouri={gc}")
+            elif not gok:
                 status = "FAIL"
                 errors.append(f"call mismatch on {k}: tauri={tc} gouri={gc}")
+            elif tc.get("value") != gc.get("value"):
+                status = "FAIL"
+                errors.append(f"value mismatch on {k}: tauri={tc} gouri={gc}")
         lines.append(f"| `{p}` | `{c}` | {fmt(tc)} | {fmt(gc)} | {status} |")
 
     lines.extend(["", f"### Disk & Server Effect Checks ({os_label})", "", "| Check | Tauri | Gouri | Status |", "| --- | --- | --- | --- |"])
@@ -422,23 +453,47 @@ def cmd_self_test(_: list[str]) -> int:
     ok_call = lambda p, c, v: {"plugin": p, "call": c, "ok": True, "value": v}
     err_call = lambda p, c, e: {"plugin": p, "call": c, "ok": False, "error": e}
     good_disk = {"fs_file": {"ok": True}}
-    known = {"stronghold.loadInsertGetSave": {"reason": "unsupported"}}
-    exp = ["os.eol", "stronghold.loadInsertGetSave"]
-    t_ok = {"calls": [ok_call("os", "eol", "\n"), ok_call("stronghold", "loadInsertGetSave", "v")]}
-    g_ok = {"calls": [ok_call("os", "eol", "\n"), err_call("stronghold", "loadInsertGetSave", "plugin stronghold not found")]}
+    known = {
+        "stronghold.loadInsertGetSave": {
+            "os": ["linux", "darwin"],
+            "tauri_ok": True,
+            "gouri_error": "plugin stronghold not found",
+            "reason": "unsupported",
+        },
+        "deep-link.isRegistered": {
+            "os": ["darwin"],
+            "tauri_error": "unsupported platform",
+            "gouri_error": "unsupported platform",
+            "reason": "unsupported on macOS",
+        },
+    }
+    exp_d = ["os.eol", "stronghold.loadInsertGetSave", "deep-link.isRegistered"]
+    t_d = {"calls": [ok_call("os", "eol", "\n"), ok_call("stronghold", "loadInsertGetSave", "v"), err_call("deep-link", "isRegistered", "unsupported platform")]}
+    g_d = {"calls": [ok_call("os", "eol", "\n"), err_call("stronghold", "loadInsertGetSave", "plugin stronghold not found"), err_call("deep-link", "isRegistered", "unsupported platform")]}
+
+    exp_w = ["os.eol", "deep-link.isRegistered"]
+    t_w = {"calls": [ok_call("os", "eol", "\r\n"), ok_call("deep-link", "isRegistered", False)]}
+    g_w = {"calls": [ok_call("os", "eol", "\r\n"), ok_call("deep-link", "isRegistered", False)]}
 
     cases = [
-        ("clean pass with valid known exception", t_ok, g_ok, good_disk, good_disk, exp, known, False),
-        ("missing baseline fails", {"error": "crash", "calls": []}, g_ok, good_disk, good_disk, exp, known, True),
-        ("missing expected call fails", {"calls": [ok_call("os", "eol", "\n")]}, g_ok, good_disk, good_disk, exp, known, True),
-        ("ok/fail diff fails", t_ok, {"calls": [err_call("os", "eol", "boom"), err_call("stronghold", "loadInsertGetSave", "no")]}, good_disk, good_disk, exp, known, True),
-        ("value diff fails", t_ok, {"calls": [ok_call("os", "eol", "\r\n"), err_call("stronghold", "loadInsertGetSave", "no")]}, good_disk, good_disk, exp, known, True),
-        ("disk effect failure fails", t_ok, g_ok, good_disk, {"fs_file": {"ok": False}}, exp, known, True),
-        ("stale known exception fails", t_ok, {"calls": [ok_call("os", "eol", "\n"), ok_call("stronghold", "loadInsertGetSave", "v")]}, good_disk, good_disk, exp, known, True),
+        ("clean pass with valid known exceptions (darwin)", t_d, g_d, good_disk, good_disk, exp_d, known, "darwin/arm64", False),
+        ("clean pass with omitted stronghold (windows)", t_w, g_w, good_disk, good_disk, exp_w, known, "windows/amd64", False),
+        ("missing baseline fails", {"error": "crash", "calls": []}, g_d, good_disk, good_disk, exp_d, known, "darwin/arm64", True),
+        ("missing expected call fails", {"calls": [ok_call("os", "eol", "\n")]}, g_d, good_disk, good_disk, exp_d, known, "darwin/arm64", True),
+        ("ok/fail diff fails", t_d, {"calls": [err_call("os", "eol", "boom"), err_call("stronghold", "loadInsertGetSave", "plugin stronghold not found"), err_call("deep-link", "isRegistered", "unsupported platform")]}, good_disk, good_disk, exp_d, known, "darwin/arm64", True),
+        ("value diff fails", t_d, {"calls": [ok_call("os", "eol", "\r\n"), err_call("stronghold", "loadInsertGetSave", "plugin stronghold not found"), err_call("deep-link", "isRegistered", "unsupported platform")]}, good_disk, good_disk, exp_d, known, "darwin/arm64", True),
+        ("disk effect failure fails", t_d, g_d, good_disk, {"fs_file": {"ok": False}}, exp_d, known, "darwin/arm64", True),
+        ("stale known exception fails (stronghold now works)", t_d, {"calls": [ok_call("os", "eol", "\n"), ok_call("stronghold", "loadInsertGetSave", "v"), err_call("deep-link", "isRegistered", "unsupported platform")]}, good_disk, good_disk, exp_d, known, "darwin/arm64", True),
+        ("both fail and not listed fails", {"calls": [err_call("os", "eol", "boom"), ok_call("deep-link", "isRegistered", False)]}, {"calls": [err_call("os", "eol", "boom"), ok_call("deep-link", "isRegistered", False)]}, good_disk, good_disk, exp_w, known, "linux/amd64", True),
+        ("listed both-fail with another tauri error text fails", {"calls": [ok_call("os", "eol", "\n"), ok_call("stronghold", "loadInsertGetSave", "v"), err_call("deep-link", "isRegistered", "other error")]}, {"calls": [ok_call("os", "eol", "\n"), err_call("stronghold", "loadInsertGetSave", "plugin stronghold not found"), err_call("deep-link", "isRegistered", "other error")]}, good_disk, good_disk, exp_d, known, "darwin/arm64", True),
+        ("listed both-fail with another gouri error text fails", t_d, {"calls": [ok_call("os", "eol", "\n"), err_call("stronghold", "loadInsertGetSave", "plugin stronghold not found"), err_call("deep-link", "isRegistered", "different error")]}, good_disk, good_disk, exp_d, known, "darwin/arm64", True),
+        ("listed stronghold with another gouri error text fails", t_d, {"calls": [ok_call("os", "eol", "\n"), err_call("stronghold", "loadInsertGetSave", "other stronghold error"), err_call("deep-link", "isRegistered", "unsupported platform")]}, good_disk, good_disk, exp_d, known, "darwin/arm64", True),
+        ("listed both-fail that now works fails", {"calls": [ok_call("os", "eol", "\n"), ok_call("stronghold", "loadInsertGetSave", "v"), ok_call("deep-link", "isRegistered", False)]}, {"calls": [ok_call("os", "eol", "\n"), err_call("stronghold", "loadInsertGetSave", "plugin stronghold not found"), ok_call("deep-link", "isRegistered", False)]}, good_disk, good_disk, exp_d, known, "darwin/arm64", True),
+        ("listed exception on unlisted OS fails", {"calls": [ok_call("os", "eol", "\n"), err_call("deep-link", "isRegistered", "unsupported platform")]}, {"calls": [ok_call("os", "eol", "\n"), err_call("deep-link", "isRegistered", "unsupported platform")]}, good_disk, good_disk, exp_w, known, "linux/amd64", True),
     ]
     failed = 0
-    for name, t, g, td, gd, e, k, want_err in cases:
-        _, errs = compare_results(t, g, td, gd, e, k, "self-test")
+    for name, t, g, td, gd, e, k, os_lbl, want_err in cases:
+        _, errs = compare_results(t, g, td, gd, e, k, os_lbl)
         got_err = bool(errs)
         if got_err != want_err:
             print(f"FAIL self-test [{name}]: want_err={want_err} got={errs}", file=sys.stderr)

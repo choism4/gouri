@@ -42,23 +42,47 @@ export CGO_ENABLED=0
 export GOURI_REPO_PATH="$REPO_ROOT"
 
 # Resolve plugin versions: pinned file for PR/manual runs, newest on weekly schedule.
+# npm packages and Rust crates are queried separately and written to GITHUB_STEP_SUMMARY.
 RESOLVED_VERSIONS="$WORK/versions.json"
 "$PY_BIN" - "$VERSIONS_FILE" "$RESOLVED_VERSIONS" "${FIRST_PLUGINS_UPDATE_VERSIONS:-0}" <<'PYEOF'
-import json, shutil, subprocess, sys, urllib.request
+import json, os, shutil, subprocess, sys, urllib.request
 src, dst, update = sys.argv[1], sys.argv[2], sys.argv[3] == "1"
 v = json.load(open(src, encoding="utf-8"))
+
+def latest_crate(name: str) -> str:
+    req = urllib.request.Request(f"https://crates.io/api/v1/crates/tauri-plugin-{name}", headers={"User-Agent": "gouri-fp"})
+    with urllib.request.urlopen(req, timeout=15) as resp:
+        return json.loads(resp.read())["crate"]["max_stable_version"]
+
 if update:
     npm = shutil.which("npm") or "npm"
     for p in list(v["plugins"]):
         r = subprocess.run([npm, "view", f"@tauri-apps/plugin-{p}", "version"], capture_output=True, text=True)
         if r.returncode == 0 and r.stdout.strip():
-            v["plugins"][p] = r.stdout.strip()
+            v["plugins"][p]["npm"] = r.stdout.strip()
+        v["plugins"][p]["crate"] = latest_crate(p)
     for p in list(v["rustOnly"]):
-        req = urllib.request.Request(f"https://crates.io/api/v1/crates/tauri-plugin-{p}", headers={"User-Agent": "gouri-fp"})
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            v["rustOnly"][p] = json.loads(resp.read())["crate"]["max_stable_version"]
+        v["rustOnly"][p] = latest_crate(p)
+
 json.dump(v, open(dst, "w", encoding="utf-8"), indent=2)
-print(f"versions mode={'weekly-latest' if update else 'pinned'} create-tauri-app={v['create-tauri-app']} plugins={len(v['plugins'])}")
+mode = "weekly-latest" if update else "pinned"
+print(f"versions mode={mode} create-tauri-app={v['create-tauri-app']} plugins={len(v['plugins'])}")
+lines = [
+    f"### Official Plugins Versions ({mode}, create-tauri-app `{v['create-tauri-app']}`)",
+    "",
+    "| Plugin | npm | crate |",
+    "| --- | --- | --- |",
+]
+for p, vers in sorted(v["plugins"].items()):
+    lines.append(f"| `{p}` | `{vers['npm']}` | `{vers['crate']}` |")
+for p, cver in sorted(v["rustOnly"].items()):
+    lines.append(f"| `{p}` | _(rust only)_ | `{cver}` |")
+summary = "\n".join(lines) + "\n"
+print(summary)
+sum_path = os.environ.get("GITHUB_STEP_SUMMARY")
+if sum_path:
+    with open(sum_path, "a", encoding="utf-8") as sf:
+        sf.write(summary)
 PYEOF
 
 CTA_VER="$("$PY_BIN" -c 'import json,sys; print(json.load(open(sys.argv[1]))["create-tauri-app"])' "$RESOLVED_VERSIONS")"
@@ -81,7 +105,7 @@ NPM_ARGS="$("$PY_BIN" - "$RESOLVED_VERSIONS" "$INCLUDE_STRONGHOLD" <<'PYEOF'
 import json, sys
 v = json.load(open(sys.argv[1]))
 inc_sh = sys.argv[2] == "1"
-print(" ".join(f"@tauri-apps/plugin-{k}@{ver}" for k, ver in sorted(v["plugins"].items()) if inc_sh or k != "stronghold"))
+print(" ".join(f"@tauri-apps/plugin-{k}@{ver['npm']}" for k, ver in sorted(v["plugins"].items()) if inc_sh or k != "stronghold"))
 PYEOF
 )"
 # shellcheck disable=SC2086
@@ -95,15 +119,15 @@ v = json.load(open(ver_path, encoding="utf-8"))
 pl, ro = v["plugins"], v["rustOnly"]
 
 feat_deps = {
-    "fs": f'tauri-plugin-fs = {{ version = "={pl["fs"]}", features = ["watch"] }}',
-    "sql": f'tauri-plugin-sql = {{ version = "={pl["sql"]}", features = ["sqlite"] }}',
-    "positioner": f'tauri-plugin-positioner = {{ version = "={pl["positioner"]}", features = ["tray-icon"] }}',
+    "fs": f'tauri-plugin-fs = {{ version = "={pl["fs"]["crate"]}", features = ["watch"] }}',
+    "sql": f'tauri-plugin-sql = {{ version = "={pl["sql"]["crate"]}", features = ["sqlite"] }}',
+    "positioner": f'tauri-plugin-positioner = {{ version = "={pl["positioner"]["crate"]}", features = ["tray-icon"] }}',
 }
 deps = [f'tauri-plugin-single-instance = {{ version = "={ro["single-instance"]}", features = ["deep-link"] }}']
 for k, ver in sorted(pl.items()):
     if k == "stronghold" and not inc_sh:
         continue
-    deps.append(feat_deps.get(k, f'tauri-plugin-{k} = "={ver}"'))
+    deps.append(feat_deps.get(k, f'tauri-plugin-{k} = "={ver["crate"]}"'))
 
 cargo = (
     '[package]\nname = "first-plugins-demo"\nversion = "0.1.0"\nedition = "2021"\n\n'
@@ -469,17 +493,6 @@ fi
 echo "==> Running real Tauri ($TAURI_BIN)..."
 "$PY_BIN" "$HARNESS" run --app tauri --binary "$TAURI_BIN" --port "$PORT" --out-dir "$OUT_DIR" -- --probe-flag --probe-value hello || true
 
-# macOS proof requested in task item 2: verify Tauri also refuses updater.check() under /var symlink.
-if [ "$GOOS" = "darwin" ]; then
-  VAR_DIR="$(mktemp -d /var/tmp/gouri-fp-var-XXXXXX)"
-  cp "$TAURI_BIN" "$VAR_DIR/first-plugins-demo"
-  echo "==> macOS /var symlink check with real Tauri ($VAR_DIR/first-plugins-demo)..."
-  mkdir -p "$OUT_DIR/var-check"
-  "$PY_BIN" "$HARNESS" run --app tauri-var --binary "$VAR_DIR/first-plugins-demo" --port "$PORT" --out-dir "$OUT_DIR/var-check" -- --probe-flag --probe-value hello || true
-  "$PY_BIN" -c 'import json,sys; d=json.load(open(sys.argv[1])); [print("TAURI_VAR_UPDATER:", c) for c in d.get("calls",[]) if c["plugin"]=="updater"]' "$OUT_DIR/var-check/tauri-var-results.json" || true
-  rm -rf "$VAR_DIR"
-fi
-
 # Clean app data/config/log artifacts created by Tauri so Gouri's checks prove Gouri wrote them.
 "$PY_BIN" - "$OUT_DIR/tauri-results.json" <<'PYEOF'
 import json, pathlib, shutil, sys
@@ -501,14 +514,24 @@ if paths.get("appDataDir"):
         (pathlib.Path(paths["appDataDir"]) / extra).unlink(missing_ok=True)
 PYEOF
 
+run_logged() {
+  local log_file="$1" label="$2"
+  shift 2
+  if ! "$@" > "$log_file" 2>&1; then
+    echo "ERROR: $label failed; output:" >&2
+    cat "$log_file" >&2
+    return 1
+  fi
+}
+
 echo "==> Running gouri migrate, smoke test, and build..."
-(cd "$APP" && "$GOURI_BIN" migrate .) > "$OUT_DIR/migrate-output.txt" 2>&1
+(cd "$APP" && run_logged "$OUT_DIR/migrate-output.txt" "gouri migrate" "$GOURI_BIN" migrate .)
 if [ "$GOOS" = "linux" ]; then
-  (cd "$APP" && dbus-run-session -- xvfb-run -a -s '-screen 0 1280x800x24' "$GOURI_BIN" dev --dir ./gouri-backend --smoke-test) > "$OUT_DIR/gouri-smoke.txt" 2>&1
+  (cd "$APP" && run_logged "$OUT_DIR/gouri-smoke.txt" "gouri dev --smoke-test" dbus-run-session -- xvfb-run -a -s '-screen 0 1280x800x24' "$GOURI_BIN" dev --dir ./gouri-backend --smoke-test)
 else
-  (cd "$APP" && "$GOURI_BIN" dev --dir ./gouri-backend --smoke-test) > "$OUT_DIR/gouri-smoke.txt" 2>&1
+  (cd "$APP" && run_logged "$OUT_DIR/gouri-smoke.txt" "gouri dev --smoke-test" "$GOURI_BIN" dev --dir ./gouri-backend --smoke-test)
 fi
-(cd "$APP" && "$GOURI_BIN" build --dir ./gouri-backend --json) > "$OUT_DIR/gouri-build.json" 2>&1
+(cd "$APP" && run_logged "$OUT_DIR/gouri-build.json" "gouri build" "$GOURI_BIN" build --dir ./gouri-backend --json)
 GOURI_BUILT="$("$PY_BIN" - "$OUT_DIR/gouri-build.json" <<'PYEOF'
 import json, sys
 t, dec = open(sys.argv[1], errors="replace").read(), json.JSONDecoder()

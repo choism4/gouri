@@ -1,5 +1,14 @@
 {
   "stronghold.loadInsertGetSave": {
+    "os": ["linux", "darwin"],
+    "tauri_ok": true,
+    "gouri_error": "plugin stronghold not found",
     "reason": "tauri-plugin-stronghold has no Gouri counterpart yet; gouri migrate warns explicitly."
+  },
+  "deep-link.isRegistered": {
+    "os": ["darwin"],
+    "tauri_error": "unsupported platform",
+    "gouri_error": "unsupported platform",
+    "reason": "tauri-plugin-deep-link returns unsupported platform on macOS in both Tauri and Gouri."
   }
 }
