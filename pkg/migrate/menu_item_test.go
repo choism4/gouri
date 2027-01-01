@@ -36,7 +36,7 @@ func TestMenuItemIconUnresolved(t *testing.T) {
 	} {
 		src := menuAppSource(`let x=` + expr + `; Menu::with_items(app,&[&x])`)
 		r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, src)
-		if strings.Contains(main, "gourirt.WithAppMenu(") || !strings.Contains(strings.Join(r.Warnings, " "), "WithAppMenu") {
+		if strings.Contains(main, "\topts = append(opts, gourirt.WithAppMenu(") || !strings.Contains(strings.Join(r.Warnings, " "), "WithAppMenu") {
 			t.Errorf("partially migrated %s: %v", expr, r.Warnings)
 		}
 	}
@@ -95,7 +95,7 @@ func TestMenuItemHandlerRequiresCompleteSource(t *testing.T) {
 		`MenuItemBuilder::new("A").handler(|it,_| { let _=it.app_handle().emit("clicked",it.text().unwrap_or_default()); })`,
 	} {
 		r, main := pluginApp(t, setupActionsConfig, setupActionsCargo, menuAppSource(`let entry=`+item+`.build(app)?; MenuBuilder::new(app).item(&entry).build()`))
-		if strings.Contains(main, "gourirt.WithAppMenu(") || !strings.Contains(strings.Join(r.Warnings, " "), "WithAppMenu") {
+		if strings.Contains(main, "\topts = append(opts, gourirt.WithAppMenu(") || !strings.Contains(strings.Join(r.Warnings, " "), "WithAppMenu") {
 			t.Errorf("partial tree for %s: %v", item, r.Warnings)
 		}
 	}

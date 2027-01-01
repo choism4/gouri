@@ -201,7 +201,8 @@ Promise.all([received, invoke("stream_items", {onEvent: channel})])
 	cmd := exec.CommandContext(ctx, bin)
 	cmd.Dir = dir
 	cmd.WaitDelay = 2 * time.Second
-	out, err := cmd.CombinedOutput()
+	stdout, stderr, err := runOutputFiles(t, cmd)
+	out := append(stdout, stderr...)
 	if err != nil || !strings.Contains(string(out), `CHANNEL detail {"message":"first"}`) {
 		t.Fatalf("channel delivery: %v\n%s", err, out)
 	}

@@ -93,6 +93,9 @@ func Build(ex *Expected, order []Info, traces map[string]map[string][]*Trace, ru
 		}
 		var lost []string // why one Tauri run does not count, which happens by chance
 		if !ex.Rates {
+			if odd := rules.odd(tauri); len(bad) == 0 && len(odd) == 1 {
+				bad = odd // with more of them, compare finds no verdict but a certain difference
+			}
 			var why []string
 			for _, t := range slices.Concat(tauri, gouri) {
 				why = append(why, bad[t]...)

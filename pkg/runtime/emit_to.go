@@ -61,3 +61,22 @@ func EmitTo[T string | EventTarget](source EventSource, to T, name string, paylo
 	}
 	return errors.New("emit_to: expected a desktop application or event handler")
 }
+
+// EmitFilter delivers through Tauri's listener registry to every listener
+// whose EventTarget satisfies filter. Passing a nil filter broadcasts to all
+// listeners, like Emit. Sending to no listeners is successful.
+func EmitFilter(source EventSource, name string, payload any, filter func(EventTarget) bool) error {
+	if app, ok := source.(interface{ TauriHandle() any }); ok {
+		h, _ := app.TauriHandle().(*tauri.AppHandle)
+		if h == nil {
+			return errors.New("emit_filter: application is not running")
+		}
+		return h.EmitFilter(name, payload, filter)
+	}
+	if e, ok := source.(interface {
+		EmitFilter(string, any, func(EventTarget) bool) error
+	}); ok {
+		return e.EmitFilter(name, payload, filter)
+	}
+	return errors.New("emit_filter: expected a desktop application or event handler")
+}

@@ -457,6 +457,11 @@ jobs:
         shell: bash
         run: bash scripts/ci_scope_test.sh
 
+      - name: First-plugins comparator self-tests (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: python3 scripts/first_plugins_harness.py self-test
+
       - name: Gate 2 WKWebView smoke test (macOS, guarded for headless runner)
         if: runner.os == 'macOS' && needs.runners.outputs.mac_full == 'true'
         shell: bash

@@ -82,6 +82,9 @@ These make a scenario inconclusive:
   * one Tauri run of three lacks evidence for one of the reasons above, and nothing is
     certain without it. That happened in 3 of 449 recordings. More than one, or one of
     Gouri, fails the job;
+  * one Tauri run of three sent [resizes](#events-that-a-run-may-leave-out) in an order that
+    no rule describes, all runs have evidence, and nothing is certain without it. With two
+    such runs the job fails;
   * a value of some Gouri runs, but not of all, was in no Tauri run;
   * Gouri matches Tauri only as a mix of several runs. Values that belong together
     must come from one run;
@@ -155,7 +158,10 @@ A number that varies in Tauri and that Gouri never has right can pass as well: i
 different numbers, and in 27 of 60 with four.
 
 Up to four Tauri runs may lack usable evidence, for example because a dialog did not
-open in time. With less than twelve left there is no verdict, and the job is red.
+open in time. With less than twelve left there is no verdict, and the job is red. A Tauri
+run with [resizes](#events-that-a-run-may-leave-out) that no rule describes is unusable as
+well. If there is one, more than four unusable runs leave no verdict, however many runs
+there are. The report names each of them, and the rates count only the others.
 
 ### What a verdict covers
 
@@ -453,6 +459,15 @@ one of 24 Gouri runs and no Tauri run repeated 512×384 before returning to
 for both apps. Planting more duplicates in successive Gouri runs first
 produces a difference at 9 of 24 (adjusted p = 0.0043). The two larger
 samples fit in 29-minute jobs on the measured hosts.
+
+Tauri can also send less than the rule asks for. In
+[run 53105517336](https://github.com/choism4/gouri/actions/runs/53105517336) the page of one
+`dpi` run was held up while the scale went back: the step took 6.5 s instead of 2.5 s, and
+the page heard only of 900×640, not of 720×512 first. No observation was lost. It was the
+first such run in 110 Windows comparisons. Such a run cannot say how often Tauri sends the
+middle resize, so it does not count: one of three asks for a repetition, and there up to
+four may be unusable. A Gouri run like this is judged as any other value that varies: it
+asks for a repetition, and there it counts how often it comes.
 
 ### How often the repetition detects a loss
 

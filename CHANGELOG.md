@@ -6,9 +6,16 @@ All notable changes to Gouri are documented in this file.
 
 ### Added
 
+- Export `EmitFilter` in `pkg/runtime` as a thin layer over `internal/port/tauri` so migrated backends can filter event recipients by `EventTarget`.
 - Download pinned NSIS 3.13 and WiX Toolset v3.14.1 automatically on Windows when they are not installed, matching `tauri-bundler` 2.11.1 and honoring `NSIS_PATH`, `bundle.useLocalToolsDir`, and mirror environment variables (#412).
 - Add typed `ipc.Handle*` command helpers in `pkg/ipc` (#406).
 - Add `scripts/size_budget.sh` and CI checks for stripped binary sizes, `reflect.Method` / `MethodByName`, and non-init `crypto/tls` symbols on macOS and Windows (#406, #407).
+
+### Fixed
+
+- Restore original `tauri.conf.json` `bundle.externalBin` names from `build.tauriConfigSource` in `internal/desktopadapter/config.go` so `Command.sidecar()` from the page works on migrated apps while the bundler and `gouri dev` keep using the rebased paths (#421).
+- Update `gouri migrate`'s `main.go` menu guidance comment to emit a commented `gourirt.WithAppMenu(gourirt.AppMenu{...})` literal and mention `gourirt.SetAppMenu` instead of `gourirt.WithMenu`.
+- Map `shell:allow-execute`, `shell:allow-spawn`, `shell:allow-kill`, `shell:allow-stdin-write`, and `shell:allow-open` to their real commands in `gouri migrate`'s capability summary.
 
 ### Changed
 

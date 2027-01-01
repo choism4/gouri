@@ -189,7 +189,9 @@ func TestARateCanBeTracked(t *testing.T) {
 func TestTauriMustFitItsRecord(t *testing.T) {
 	const scenario = "native-view-dpi"
 	odd := sending("tauri", scenario, "11 11 11 11")
-	odd[2].Steps[0].Streams["dom:main"] = []Event{resized(762, 536)}
+	for _, r := range odd[2:] { // Build leaves out a single one
+		r.Steps[0].Streams["dom:main"] = []Event{resized(762, 536)}
+	}
 	for name, c := range map[string]struct {
 		tauri []*Trace
 		gouri string
@@ -197,7 +199,7 @@ func TestTauriMustFitItsRecord(t *testing.T) {
 	}{
 		"Tauri and Gouri stopped sending it": {sending("tauri", scenario, "00 00 00"), "00 00 00", "how often Tauri sent dom:main.resize does not fit the 33 recorded runs of V17 (windows-"},
 		"only Tauri did":                     {sending("tauri", scenario, "00 00 00"), "11 10 01", "record it anew, see the README"},
-		"Tauri has a third form":             {odd, "11 11 11 11", "1 Tauri run(s) have another sequence of dom:main.resize than the 33 recorded runs of V17"},
+		"Tauri has a third form":             {odd, "11 11 11 11", "2 Tauri run(s) have another sequence of dom:main.resize than the 33 recorded runs of V17"},
 	} {
 		res := Result{Name: scenario}
 		res.compare(committedRules(t), nil, c.tauri, sending("gouri", scenario, c.gouri), map[string]bool{})
@@ -543,7 +545,7 @@ func TestAFirstJobAsksForARepetition(t *testing.T) {
 	}
 }
 
-// TestNoRepetitionHelps where the runs show enough already, or a form that no rule describes.
+// TestNoRepetitionHelps where the runs show enough already, or too often a form that no rule describes.
 func TestNoRepetitionHelps(t *testing.T) {
 	const scenario = "native-view-dpi"
 	gouri := sending("gouri", scenario, "00 00 00")
@@ -555,10 +557,12 @@ func TestNoRepetitionHelps(t *testing.T) {
 		t.Errorf("a certain difference: %s, again %v, %v", res.Status, res.Again, res.Reasons)
 	}
 	odd := sending("tauri", scenario, times(16, "01"))
-	odd[2].Steps[0].Streams["dom:main"] = []Event{resized(762, 536)}
+	for _, r := range odd[2:7] {
+		r.Steps[0].Streams["dom:main"] = []Event{resized(762, 536)}
+	}
 	res = Result{Name: scenario}
 	res.compareRates(committedRules(t), nil, odd, sending("gouri", scenario, times(16, "01")), map[*Trace][]string{}, map[string]bool{})
-	if len(res.Rates) != 1 || res.Rates[0].Beside != nil || res.Status != Inconclusive || res.Again {
+	if len(res.Rates) != 0 || len(res.Repeat.Unusable) != 5 || res.Status != Inconclusive || res.Again {
 		t.Errorf("another form: %s, again %v, %v", res.Status, res.Again, res.Reasons)
 	}
 }
