@@ -24,7 +24,7 @@ Core value propositions:
 1. **Zero Cgo (`CGO_ENABLED=0`) on all 3 desktop OSes:** Cross-compile `darwin`, `windows`, and `linux` targets from any machine with only the Go 1.25+ toolchain installed. No Xcode, MSVC, MinGW, gcc, or `pkg-config` is required at build time.
 2. **One shared, lock-free `GOCACHE` across parallel git worktrees:** Unlike Cargo's per-worktree `target/` directory that duplicates gigabytes of artifacts and holds file locks during parallel agent runs, Go's content-addressed `GOCACHE` is shared safely across concurrent worktrees.
 3. **Built-in native WebView `--smoke-test`:** `gouri dev --smoke-test` compiles the app, boots a real OS WebView (`WKWebView`, `WebView2`, or `WebKitGTK`), verifies JSON IPC, `gouri://` binary streaming + HTTP 206 Range, and plugin calls, emits structured JSON (`"smoke.pass"`), and exits `0`.
-4. **Drop-in Tauri v2 migration:** `gouri migrate` parses `tauri.conf.json` / `tauri.conf.json5`, platform overlays, capability files, and Rust `#[tauri::command]` functions to generate a Go backend and `@gouri-apps/tauri-compat` frontend shims—enabling migrations with zero edits to the frontend `src/` tree.
+4. **Drop-in Tauri v2 migration:** `gouri migrate` parses `tauri.conf.json` / `tauri.conf.json5` / `Tauri.toml`, platform overlays, capability files, and Rust `#[tauri::command]` functions to generate a Go backend (`gouri-backend/`). Pages keep existing `@tauri-apps/api` imports and translated plugin packages without editing `src/`.
 
 ---
 
@@ -82,7 +82,7 @@ Gouri enforces four architectural invariants via `scripts/gate1.sh`:
 
 ### Gouri vs Wails v2 & Wails v3
 - **Zero Cgo Across 3 OSes Today:** Wails v2 requires Cgo plus Xcode (macOS), gcc/`libwebkit2gtk-dev` (Linux), or MinGW/MSVC (Windows). Wails v3 has an experimental `WAILS_PUREGO=1` mode, whereas Gouri was architected from commit one for strict `CGO_ENABLED=0` across macOS, Windows, and Linux with CI enforcement (`scripts/gate1.sh`).
-- **Tauri v2 Compatibility:** Gouri ships `gouri migrate` and `@gouri-apps/tauri-compat` so existing Tauri v2 frontends run without rewriting `src/`. Wails uses its own Go-to-JS binding layer and runtime.
+- **Tauri v2 Compatibility:** Gouri ships `gouri migrate` and a Tauri-compatible native bridge so existing Tauri v2 frontends run without rewriting `src/`. Wails uses its own Go-to-JS binding layer and runtime.
 - **Binary Streaming & Agent Testing:** Gouri includes `gouri://` raw binary + RFC 7233 HTTP 206 Range streaming and built-in `gouri dev --smoke-test` structured JSON verification.
 - **Where Wails Wins:** Wails v2 has years of production deployment, a mature Go desktop community, established documentation/templates, and a proven track record across Windows/macOS/Linux Go shops that do not need Tauri v2 compatibility or Zero-Cgo cross-compilation.
 
@@ -99,19 +99,20 @@ Gouri enforces four architectural invariants via `scripts/gate1.sh`:
    - macOS Homebrew: `brew install choism4/tap/gouri`
    - Any OS (`CGO_ENABLED=0`): `CGO_ENABLED=0 go install github.com/choism4/gouri/cmd/gouri@v0.13.2`
    - Projects made with an older version keep the old library until you run `go get github.com/choism4/gouri@v0.13.2` in the project folder and build again; `go version -m <program>` shows the version in a finished program.
-2. **Run the automated scanner & codegen:**
+2. **Run `gouri migrate`:**
    - `gouri migrate ./your-tauri-app`
-   - Reads `tauri.conf.json` / `tauri.conf.json5` and `tauri.<platform>.conf.json` overlays, capabilities, and Rust `#[tauri::command]` definitions.
-   - Generates `gouri-backend/` (`main.go`, `go.mod`, `gouri.conf.json`, Go command bindings) and `.gouri/tauri-compat/` JS/TS shims.
+   - Reads `tauri.conf.json` / `tauri.conf.json5` / `Tauri.toml`, platform overlays, capabilities, and Rust `#[tauri::command]` definitions.
+   - Generates `gouri-backend/` (`main.go`, `go.mod`, `gouri.conf.json`, `backend_migrated.go`).
+   - Keep existing `@tauri-apps/api` imports, translated plugin npm packages, and frontend build settings. No Vite or TypeScript alias is needed unless `gouri migrate` prints `Other plugins in main.go, for pages with tauri-compat`.
    - Prints explicit warnings for any Tauri configuration keys that Gouri does not implement.
-3. **Alias `@tauri-apps/*` in Vite & TypeScript (zero `src/` edits):**
-   - Point `@tauri-apps/api`, `@tauri-apps/api/core`, `@tauri-apps/api/event`, `@tauri-apps/plugin-opener`, `@tauri-apps/plugin-dialog`, `@tauri-apps/plugin-fs`, and `@tauri-apps/plugin-clipboard-manager` to `./.gouri/tauri-compat` in `vite.config.ts` and `tsconfig.json`.
-4. **Choose Pure Go (Rung 1) or Hybrid `cdylib` (Rung 2):**
-   - **Pure Go (used by OpenPencil, NeoHtop, ApiArk):** Port domain commands directly into Go `BindStruct` services for 100% `CGO_ENABLED=0` builds.
-   - **Rung 2 Hybrid (used by CC Switch, 433k LOC Rust):** Keep heavy Rust domain crates in a zero-Tauri/zero-WRY/zero-TAO/zero-WebKit C-ABI `cdylib` loaded via `purego.Dlopen` while replacing the entire desktop shell (`WKWebView`, window, tray, menu, autostart, deep-link, updater, log) with Pure Go.
-5. **Verify live WebView & package:**
-   - `gouri dev --dir ./gouri-backend --smoke-test` (boots real WebView, runs IPC & binary checks, outputs `{"event":"smoke.pass",...}`).
+3. **Port command bodies in `gouri-backend/backend_migrated.go`:**
+   - Replace each `TODO(gouri-migrate)` stub in `gouri-backend/backend_migrated.go` with Go code (used by OpenPencil, NeoHtop, ApiArk), or keep heavy Rust domain crates in a zero-Tauri/zero-WRY/zero-TAO/zero-WebKit C-ABI `cdylib` loaded via `purego.Dlopen` (Rung 2 Hybrid, used by CC Switch).
+4. **Run the smoke test:**
+   - On `v0.13.2`, run `npm run build` first if your app has a build step (plain HTML apps with `withGlobalTauri` skip this).
+   - `gouri dev --dir ./gouri-backend --smoke-test` (outputs `{"event":"smoke.pass","readyState":"complete","version":"0.1.0","title":"..."}`).
+5. **Build the app:**
    - `gouri build --dir ./gouri-backend` (packages macOS `.app`/`.dmg`, Windows `.exe`/`.msi`/NSIS, Linux ELF/pure-Go `.deb`/`.rpm`/`.AppImage`).
+   - On Windows, `v0.13.2` needs NSIS 3 (and WiX 3 for `.msi`) when `bundle.targets` includes them, or pass `--no-bundle` for the `.exe` alone.
    - Optional autonomous coding-agent workflow: `gouri skill install` then `/tauri-to-gouri ./your-tauri-app`.
 
 ---
@@ -208,7 +209,7 @@ Running `gouri dev --dir ./my-app --smoke-test` executes an end-to-end check aga
 11. **What exact flags cross-compile Gouri apps from any OS?**
     Set `CGO_ENABLED=0` with standard Go target variables: `CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build ./...`, `CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build ./cmd/... ./pkg/...`, and `CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build ./cmd/... ./pkg/...`.
 12. **How do I migrate an existing Tauri v2 app without rewriting my React/Vue/Svelte frontend?**
-    Run `gouri migrate ./your-tauri-app` to generate `gouri-backend/` and `.gouri/tauri-compat/`, point `@tauri-apps/*` imports to `./.gouri/tauri-compat` in `vite.config.ts` and `tsconfig.json`, and run `gouri dev --dir ./gouri-backend --smoke-test`. All 4 public MIT showcases migrated with `0` lines changed in `src/`.
+    Run `gouri migrate ./your-tauri-app` to generate `gouri-backend/`. Keep your existing `@tauri-apps/api` imports and translated plugin packages, port your command bodies in `gouri-backend/backend_migrated.go`, run `npm run build` (skip for plain HTML apps with `withGlobalTauri`), and run `gouri dev --dir ./gouri-backend --smoke-test`. All 4 public MIT showcases migrated with `0` lines changed in `src/`.
 13. **How does `gouri://` binary streaming avoid JSON and base64 overhead?**
     Backend Go code registers `[]byte` buffers in `pkg/ipc.BinaryRegistry`. The frontend fetches `gouri://*/binary/*` directly into an `ArrayBuffer` through each OS WebView's native custom scheme handler with RFC 7233 HTTP 206 Range support.
 14. **How do AI coding agents verify desktop changes in CI or parallel worktrees?**
