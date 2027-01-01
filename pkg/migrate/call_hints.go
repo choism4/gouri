@@ -3,6 +3,7 @@ package migrate
 import (
 	"bytes"
 	"fmt"
+	"maps"
 	"regexp"
 	"strings"
 )
@@ -108,6 +109,27 @@ func callReceiverWithOptions(masked string, startIdx, endIdx int, recvs map[stri
 	return r, ok
 }
 
+func isTauriUFCSMethod(method string) bool {
+	switch method {
+	case "emit", "emit_to", "emit_filter", "listen", "once",
+		"state", "try_state", "path", "shell", "tray_by_id",
+		"menu", "app_handle", "handle", "manage",
+		"show", "hide", "set_title", "eval":
+		return true
+	}
+	return false
+}
+
+func isKnownCallbackMethod(method string) bool {
+	switch method {
+	case "on_menu_event", "on_window_event", "on_tray_icon_event", "run_on_main_thread",
+		"on_page_load", "on_download", "on_new_window", "on_permission_request",
+		"on_web_resource_request", "on_open_url":
+		return true
+	}
+	return false
+}
+
 func callReceiverIdent(masked string, startIdx, endIdx int, recvs map[string]tauriReceiver, allowHandleMethod bool) (tauriReceiver, string, bool) {
 	p := startIdx
 	for p > 0 && isSpace(masked[p-1]) {
@@ -154,7 +176,12 @@ func callReceiverIdent(masked string, startIdx, endIdx int, recvs map[string]tau
 		return r, ident, ok
 	}
 	// Support UFCS calls like `Emitter::emit(&app, ...)` or `ShellExt::shell(&app).sidecar(...)`.
+	// Do NOT treat associated constructors like `MenuBuilder::new(app)` as methods on `app`.
 	if p >= 2 && masked[p-2:p] == "::" {
+		method, _ := readIdent(masked, startIdx)
+		if !isTauriUFCSMethod(method) {
+			return tauriReceiver{}, "", false
+		}
 		if endIdx <= len(masked) {
 			openIdx := strings.IndexByte(masked[startIdx:endIdx], '(')
 			if openIdx >= 0 {
@@ -198,6 +225,182 @@ func isKnownBaseDirectory(name string) bool {
 		return true
 	}
 	return false
+}
+
+func resolveBaseDirArg(rawBase string) (string, string) {
+	raw := strings.TrimSpace(rawBase)
+	if raw == "" {
+		return "baseDir", ""
+	}
+	if bm := reBaseDirEnum.FindStringSubmatch(raw); bm != nil && isKnownBaseDirectory(bm[1]) {
+		return "gourirt.BaseDirectory" + bm[1], ""
+	}
+	return "baseDir", sanitizeCommentText(raw)
+}
+
+func parseClosureArg(rawArg, maskArg string) (params []string, bodyRaw, bodyMask string, ok bool) {
+	lead := len(maskArg) - len(strings.TrimLeft(maskArg, " \t\r\n"))
+	r := rawArg[lead:]
+	m := maskArg[lead:]
+	for _, kw := range []string{"async", "move"} {
+		if strings.HasPrefix(m, kw) && len(m) > len(kw) && isSpace(m[len(kw)]) {
+			r = r[len(kw):]
+			m = m[len(kw):]
+			l2 := len(m) - len(strings.TrimLeft(m, " \t\r\n"))
+			r = r[l2:]
+			m = m[l2:]
+		}
+	}
+	if !strings.HasPrefix(m, "|") {
+		return nil, "", "", false
+	}
+	closePipe := strings.IndexByte(m[1:], '|')
+	if closePipe < 0 {
+		return nil, "", "", false
+	}
+	paramStr := strings.TrimSpace(m[1 : 1+closePipe])
+	if paramStr != "" {
+		for _, p := range strings.Split(paramStr, ",") {
+			p = strings.TrimSpace(p)
+			if colon := strings.IndexByte(p, ':'); colon >= 0 {
+				p = strings.TrimSpace(p[:colon])
+			}
+			p = strings.TrimPrefix(p, "mut ")
+			if p != "" && p != "_" {
+				params = append(params, strings.TrimSpace(p))
+			}
+		}
+	}
+	r = r[1+closePipe+1:]
+	m = m[1+closePipe+1:]
+	l3 := len(m) - len(strings.TrimLeft(m, " \t\r\n"))
+	r = r[l3:]
+	m = m[l3:]
+	if strings.HasPrefix(m, "{") {
+		if end, _ := matchBalanced(m, 0, '{', '}'); end > 1 {
+			return params, r[1 : end-1], m[1 : end-1], true
+		}
+	}
+	return params, r, m, true
+}
+
+func collectClosureTauriCalls(params []string, bodyRaw, bodyMask string, outerRecvs map[string]tauriReceiver, allowHandleMethod bool) []string {
+	localRecvs := maps.Clone(outerRecvs)
+	if localRecvs == nil {
+		localRecvs = map[string]tauriReceiver{}
+	}
+	for _, p := range params {
+		if p == "app" {
+			localRecvs[p] = tauriReceiver{kind: "app"}
+		}
+	}
+	localRecvs = collectTauriReceiversFrom(localRecvs, bodyRaw, bodyMask, allowHandleMethod)
+	seen := map[string]bool{}
+	var calls []string
+	for _, m := range reAnyIdentCall.FindAllStringSubmatchIndex(bodyMask, -1) {
+		ns, ne := m[2], m[3]
+		_, _, openParen, ok := parseMethodCall(bodyMask, ne)
+		if !ok {
+			continue
+		}
+		callEnd, _ := matchBalanced(bodyMask, openParen, '(', ')')
+		if callEnd <= openParen+1 || callEnd > len(bodyMask) || bodyMask[callEnd-1] != ')' {
+			continue
+		}
+		method := bodyMask[ns:ne]
+		switch method {
+		case "clone", "unwrap", "expect", "ok", "unwrap_or_default", "unwrap_or",
+			"get_webview_window", "get_window", "get_webview", "handle", "app_handle":
+			continue
+		}
+		_, srcIdent, isTauri := callReceiverIdent(bodyMask, ns, callEnd, localRecvs, allowHandleMethod)
+		if !isTauri {
+			continue
+		}
+		entry := srcIdent + "." + method + "()"
+		if !seen[entry] {
+			seen[entry] = true
+			calls = append(calls, entry)
+		}
+	}
+	return calls
+}
+
+func argSpans(maskBody string, openParenIdx int) [][2]int {
+	end, _ := matchBalanced(maskBody, openParenIdx, '(', ')')
+	if end <= openParenIdx+1 || end > len(maskBody) || maskBody[end-1] != ')' {
+		return nil
+	}
+	inner := maskBody[openParenIdx+1 : end-1]
+	if strings.TrimSpace(inner) == "" {
+		return nil
+	}
+	var spans [][2]int
+	start := 0
+	depth := 0
+	inClosureParams := false
+	for i := 0; i < len(inner); i++ {
+		ch := inner[i]
+		if inClosureParams {
+			if ch == '|' {
+				inClosureParams = false
+			}
+			continue
+		}
+		switch ch {
+		case '(', '[', '{':
+			depth++
+		case ')', ']', '}':
+			if depth > 0 {
+				depth--
+			}
+		case '|':
+			if depth == 0 && (i+1 >= len(inner) || inner[i+1] != '|') {
+				prefix := strings.TrimSpace(inner[start:i])
+				if prefix == "" || prefix == "move" || prefix == "async" || prefix == "async move" {
+					inClosureParams = true
+				}
+			} else if depth == 0 && i+1 < len(inner) && inner[i+1] == '|' {
+				i++ // skip `||`
+			}
+		case ',':
+			if depth == 0 {
+				spans = append(spans, [2]int{openParenIdx + 1 + start, openParenIdx + 1 + i})
+				start = i + 1
+			}
+		}
+	}
+	spans = append(spans, [2]int{openParenIdx + 1 + start, end - 1})
+	return spans
+}
+
+func (s *hintScope) childCallback(extraRecvs map[string]tauriReceiver) *hintScope {
+	recvs := maps.Clone(s.recvs)
+	if recvs == nil {
+		recvs = map[string]tauriReceiver{}
+	}
+	for k, v := range extraRecvs {
+		recvs[k] = v
+	}
+	return &hintScope{
+		appExpr:           s.appExpr,
+		setup:             true,
+		inSpawn:           true,
+		inCallback:        true,
+		allowHandleMethod: true,
+		stateHint:         s.stateHint,
+		recvs:             recvs,
+		declared:          maps.Clone(s.declared),
+		evVar:             s.evVar,
+		pathVar:           s.pathVar,
+		winVars:           maps.Clone(s.winVars),
+		winEvVars:         maps.Clone(s.winEvVars),
+		dirVars:           s.dirVars,
+		seenHint:          map[string]bool{},
+		noHintSeen:        s.noHintSeen,
+		noHintList:        s.noHintList,
+		indent:            s.indent + "\t",
+	}
 }
 
 func callArgs(rawBody string, openParenIdx int) ([]string, int) {
@@ -304,6 +507,7 @@ type hintScope struct {
 	appExpr           string
 	setup             bool
 	inSpawn           bool
+	inCallback        bool
 	allowHandleMethod bool
 	goReturn          string
 	stateHint         stateHintResolver
@@ -401,7 +605,7 @@ func (s *hintScope) notFoundCheck(msg string) string {
 
 func (s *hintScope) emit(buf *bytes.Buffer, label string, lines ...string) {
 	if s.setup {
-		if label != "" {
+		if label != "" && !s.inCallback {
 			if s.inSpawn {
 				fmt.Fprintf(buf, "\t// %s// %s:\n", s.indent, label)
 			} else {
@@ -608,6 +812,34 @@ func (s *hintScope) walk(buf *bytes.Buffer, rawBody, masked string) {
 		}
 		method := masked[nameStart:nameEnd]
 		r, srcIdent, isTauri := callReceiverIdent(masked, nameStart, callEnd, s.recvs, s.allowHandleMethod)
+		// In setup mode, intercept any non-listen/once closure argument so calls
+		// inside event/UI/iterator callbacks are never hoisted to startup code.
+		if s.setup && !(isTauri && (method == "listen" || method == "once")) {
+			spans := argSpans(masked, openParen)
+			handledClosure := false
+			for _, sp := range spans {
+				params, cRaw, cMask, isClosure := parseClosureArg(rawBody[sp[0]:sp[1]], masked[sp[0]:sp[1]])
+				if !isClosure {
+					continue
+				}
+				calls := collectClosureTauriCalls(params, cRaw, cMask, s.recvs, s.allowHandleMethod)
+				if len(calls) > 0 || isTauri || isKnownCallbackMethod(method) {
+					msg := fmt.Sprintf("// %s callback, port by hand (runs on the event, not at startup)", method)
+					if len(calls) > 0 {
+						msg += ": " + strings.Join(calls, ", ")
+					}
+					fmt.Fprintf(buf, "\t// %s%s\n", s.indent, msg)
+					handledClosure = true
+				}
+				if sp[1] > skipUntil {
+					skipUntil = sp[1]
+				}
+			}
+			if handledClosure {
+				skipUntil = callEnd
+				continue
+			}
+		}
 		if !isTauri {
 			continue
 		}
@@ -758,24 +990,42 @@ func (s *hintScope) walk(buf *bytes.Buffer, rawBody, masked string) {
 			evName, n1 := hintArg(argAt(args, 0), "name", false)
 			note := formatRustNotes(n1)
 			var lines []string
+			var targetEvVar string
+			var idVar string
 			if r.isWindowLike() {
 				wVar := s.ensureWinVar(r, &lines)
-				evVar := s.ensureWinEvents(wVar, &lines)
-				idVar := wVar + "ID"
+				targetEvVar = s.ensureWinEvents(wVar, &lines)
+				idVar = wVar + "ID"
+			} else {
+				targetEvVar = s.ensureEvents(&lines)
+				idVar = "id"
+			}
+			// Check if the callback argument contains Tauri calls to place inside func(e gourirt.Event).
+			var cbBuf bytes.Buffer
+			spans := argSpans(masked, openParen)
+			if len(spans) >= 2 {
+				if _, cRaw, cMask, isClosure := parseClosureArg(rawBody[spans[1][0]:spans[1][1]], masked[spans[1][0]:spans[1][1]]); isClosure {
+					skipUntil = callEnd
+					cbScope := s.childCallback(nil)
+					cbScope.evVar = s.evVar
+					cbScope.walk(&cbBuf, cRaw, cMask)
+				}
+			}
+			if cbBuf.Len() == 0 {
 				lines = append(lines,
-					fmt.Sprintf("%s %s.%s(%s, func(e gourirt.Event) { _ = e.Payload() })%s", s.assign(idVar, "err"), evVar, goMethod, evName, note),
+					fmt.Sprintf("%s %s.%s(%s, func(e gourirt.Event) { _ = e.Payload() })%s", s.assign(idVar, "err"), targetEvVar, goMethod, evName, note),
 					s.errCheck(method),
 					fmt.Sprintf("_ = %s", idVar),
 				)
+				s.emit(buf, method+" (register before first emit so the listener receives it)", lines...)
 			} else {
-				evVar := s.ensureEvents(&lines)
-				lines = append(lines,
-					fmt.Sprintf("%s %s.%s(%s, func(e gourirt.Event) { _ = e.Payload() })%s", s.assign("id", "err"), evVar, goMethod, evName, note),
-					s.errCheck(method),
-					"_ = id",
-				)
+				s.emit(buf, method+" (register before first emit so the listener receives it)", lines...)
+				fmt.Fprintf(buf, "\t// %s%s %s.%s(%s, func(e gourirt.Event) {%s\n", s.indent, s.assign(idVar, "err"), targetEvVar, goMethod, evName, note)
+				buf.Write(cbBuf.Bytes())
+				fmt.Fprintf(buf, "\t// %s})\n", s.indent)
+				fmt.Fprintf(buf, "\t// %s%s\n", s.indent, s.errCheck(method))
+				fmt.Fprintf(buf, "\t// %s_ = %s\n", s.indent, idVar)
 			}
-			s.emit(buf, method+" (register before first emit so the listener receives it)", lines...)
 
 		case "state", "try_state":
 			rawType := ""
@@ -832,6 +1082,7 @@ func (s *hintScope) walk(buf *bytes.Buffer, rawBody, masked string) {
 			subArgs, _ := callArgs(rawBody, subOpen)
 			if sub == "resolve" {
 				skipUntil = subEnd
+				baseDir, n2 := resolveBaseDirArg(argAt(subArgs, 1))
 				if !s.setup {
 					if s.seenHint["path_resolve"] {
 						continue
@@ -840,20 +1091,11 @@ func (s *hintScope) walk(buf *bytes.Buffer, rawBody, masked string) {
 					s.emit(buf, "path().resolve",
 						fmt.Sprintf("p, err := gourirt.PathFor(%s)", s.appExpr),
 						s.errCheck("path"),
-						"resolved, err := p.Resolve(rel, gourirt.BaseDirectoryResource)",
+						fmt.Sprintf("resolved, err := p.Resolve(rel, %s)%s", baseDir, formatRustNotes(n2)),
 					)
 					continue
 				}
 				rel, n1 := hintArg(argAt(subArgs, 0), "rel", false)
-				baseDir := "gourirt.BaseDirectoryResource"
-				var n2 string
-				if rawBase := strings.TrimSpace(argAt(subArgs, 1)); rawBase != "" {
-					if bm := reBaseDirEnum.FindStringSubmatch(rawBase); bm != nil && isKnownBaseDirectory(bm[1]) {
-						baseDir = "gourirt.BaseDirectory" + bm[1]
-					} else {
-						n2 = sanitizeCommentText(rawBase)
-					}
-				}
 				var lines []string
 				pVar := s.ensurePath(&lines)
 				lines = append(lines,

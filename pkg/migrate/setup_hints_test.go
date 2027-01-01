@@ -559,3 +559,154 @@ pub fn run() {
 		}
 	}
 }
+
+func TestSetupHintsCallbacksStayInCallback(t *testing.T) {
+	repoRoot, err := filepath.Abs(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	libRS := `use tauri::{Emitter, Listener, Manager};
+use tauri::menu::MenuBuilder;
+use tauri::tray::TrayIconBuilder;
+
+pub fn run() {
+    tauri::Builder::default()
+        .setup(|app| {
+            let menu = MenuBuilder::new(app).build()?;
+            let h = app.handle().clone();
+            app.listen("ask", move |_| { h.emit("answer", 1).unwrap(); });
+            TrayIconBuilder::new().menu(&menu).on_menu_event(move |app, event| match event.id().as_ref() {
+                "quit" => { let w = app.get_webview_window("main").unwrap(); w.hide().unwrap(); app.exit(0) }
+                _ => {}
+            }).build(app)?;
+            let win = app.get_webview_window("main").unwrap();
+            win.on_window_event(move |e| { if let tauri::WindowEvent::CloseRequested { api, .. } = e { api.prevent_close(); win.hide().unwrap(); } });
+            let h2 = app.handle().clone();
+            std::thread::spawn(move || {
+                let items = vec![1, 2];
+                let _ = items.into_iter().map(|_| { h2.emit("mapped", 2).unwrap(); });
+            });
+            Ok(())
+        })
+        .run(tauri::generate_context!())
+        .expect("error");
+}`
+	outDir, _, mainGo := migrateTempProject(t, repoRoot, libRS)
+	hintLines := extractSetupHintLines(t, mainGo)
+	joined := strings.Join(hintLines, "\n")
+
+	// 1. No Hide() or Emit() may appear at top level outside a func.
+	funcDepth := 0
+	for _, line := range hintLines {
+		tLine := strings.TrimSpace(line)
+		if strings.HasPrefix(tLine, "//") {
+			continue
+		}
+		if strings.Contains(tLine, "func(") || strings.Contains(tLine, "func (") {
+			funcDepth++
+		}
+		if funcDepth == 0 && (strings.Contains(tLine, ".Hide()") || strings.Contains(tLine, ".Emit(")) {
+			t.Errorf("callback call hoisted to top level outside func: %q\n%s", tLine, joined)
+		}
+		opens := strings.Count(tLine, "{")
+		closes := strings.Count(tLine, "}")
+		if funcDepth > 0 && closes > opens {
+			funcDepth -= closes - opens
+			if funcDepth < 0 {
+				funcDepth = 0
+			}
+		}
+	}
+
+	// 2. listen callback places Emit inside func(e gourirt.Event) and logs errors.
+	for _, want := range []string{
+		`ev.Listen("ask", func(e gourirt.Event) {`,
+		`ev.Emit("answer", 1)`,
+		`logger.Error("emit_failed"`,
+		`on_menu_event callback, port by hand (runs on the event, not at startup): w.hide(), app.exit()`,
+		`on_window_event callback, port by hand (runs on the event, not at startup): win.hide()`,
+		`map callback, port by hand (runs on the event, not at startup): h2.emit()`,
+	} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("setup hints missing %q:\n%s", want, joined)
+		}
+	}
+
+	// 3. MenuBuilder::new(app) / TrayIconBuilder::new() must NOT show up as app.new().
+	if strings.Contains(joined, "app.new()") {
+		t.Errorf("setup hints must not list app.new():\n%s", joined)
+	}
+
+	// 4. Inside spawn, map callback's Emit must NOT appear as code.
+	if strings.Contains(joined, `Emit("mapped"`) {
+		t.Errorf("map callback inside spawn must not emit code:\n%s", joined)
+	}
+
+	// 5. Block compiles, vets, and builds verbatim.
+	vetAndBuildWithSetupHints(t, outDir, mainGo)
+}
+
+func TestPathResolveBaseDirectoryCommandAndSetup(t *testing.T) {
+	rust := `
+use tauri::{AppHandle, Manager};
+use tauri::path::BaseDirectory;
+
+#[tauri::command]
+pub fn resolve_app_data(app: AppHandle) {
+    let _ = app.path().resolve("cfg.json", BaseDirectory::AppData);
+}
+
+#[tauri::command]
+pub fn resolve_dynamic(app: AppHandle, base_dir: BaseDirectory) {
+    let _ = app.path().resolve("cfg.json", base_dir);
+}
+`
+	res := ParseRustSourceWithOptions("src/lib.rs", rust, false)
+	backendBytes, _, err := generateBackendGoWithFallback("main", res.Structs, res.Enums, res.TypeAliases, res.Commands, false, true)
+	if err != nil {
+		t.Fatalf("generateBackendGoWithFallback: %v", err)
+	}
+	backend := string(backendBytes)
+
+	appDataBody := extractFuncBody(t, backend, "ResolveAppData")
+	if !strings.Contains(appDataBody, "gourirt.BaseDirectoryAppData") {
+		t.Errorf("ResolveAppData missing BaseDirectoryAppData:\n%s", appDataBody)
+	}
+	if strings.Contains(appDataBody, "BaseDirectoryResource") {
+		t.Errorf("ResolveAppData must not default to BaseDirectoryResource:\n%s", appDataBody)
+	}
+
+	dynBody := extractFuncBody(t, backend, "ResolveDynamic")
+	if !strings.Contains(dynBody, "baseDir") || !strings.Contains(dynBody, "// Rust: base_dir") {
+		t.Errorf("ResolveDynamic missing baseDir placeholder with Rust expr:\n%s", dynBody)
+	}
+	if strings.Contains(dynBody, "BaseDirectoryResource") {
+		t.Errorf("ResolveDynamic must not default to BaseDirectoryResource:\n%s", dynBody)
+	}
+
+	repoRoot, err := filepath.Abs(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _, mainGo := migrateTempProject(t, repoRoot, `
+use tauri::Manager;
+use tauri::path::BaseDirectory;
+
+pub fn run() {
+    let base_dir = BaseDirectory::AppConfig;
+    tauri::Builder::default()
+        .setup(move |app| {
+            let _ = app.path().resolve("a.json", BaseDirectory::AppData);
+            let _ = app.path().resolve("b.json", base_dir);
+            Ok(())
+        })
+        .run(tauri::generate_context!())
+        .expect("error");
+}`)
+	if !strings.Contains(mainGo, `p.Resolve("a.json", gourirt.BaseDirectoryAppData)`) {
+		t.Errorf("setup resolve missing BaseDirectoryAppData:\n%s", mainGo)
+	}
+	if !strings.Contains(mainGo, `p.Resolve("b.json", baseDir)`) || !strings.Contains(mainGo, "// Rust: base_dir") {
+		t.Errorf("setup resolve missing baseDir placeholder with Rust expr:\n%s", mainGo)
+	}
+}
