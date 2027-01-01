@@ -493,42 +493,48 @@ func formatMenuGuidanceComments(menus []MigratedMenu) string {
 		return ""
 	}
 	var b strings.Builder
-	b.WriteString("\n\t// Discovered Tauri Rust menus (ready to wire into gourirt.WithMenu(...)):\n")
+	b.WriteString("\n\t// Discovered Tauri Rust menus (use gourirt.WithAppMenu before startup or gourirt.SetAppMenu in gourirt.WithSetup):\n")
+	b.WriteString("\t// opts = append(opts, gourirt.WithAppMenu(gourirt.AppMenu{\n")
+	b.WriteString("\t// \tItems: []core.MenuItem{\n")
 	for _, m := range menus {
 		loc := ""
 		if m.SourceFile != "" {
-			loc = fmt.Sprintf(" (%s:%d)", sanitizeCommentText(m.SourceFile), m.Line)
+			loc = fmt.Sprintf(" // %s:%d", sanitizeCommentText(m.SourceFile), m.Line)
 		}
-		idPart := ""
 		if m.ID != "" {
-			idPart = fmt.Sprintf(" [id=%q]", sanitizeCommentText(m.ID))
+			fmt.Fprintf(&b, "\t// \t\t{ID: %q, Label: %q, Submenu: []core.MenuItem{%s\n", sanitizeCommentText(m.ID), sanitizeCommentText(m.Title), loc)
+		} else {
+			fmt.Fprintf(&b, "\t// \t\t{Label: %q, Submenu: []core.MenuItem{%s\n", sanitizeCommentText(m.Title), loc)
 		}
-		fmt.Fprintf(&b, "\t//   Submenu %q%s%s:\n", sanitizeCommentText(m.Title), idPart, loc)
 		for _, item := range m.Items {
 			switch item.Kind {
 			case "separator":
-				b.WriteString("\t//     - [separator]\n")
+				b.WriteString("\t// \t\t\t{Role: \"Separator\"},\n")
 			case "predefined":
-				fmt.Fprintf(&b, "\t//     - [predefined:%s] %q\n", sanitizeCommentText(item.Predefined), sanitizeCommentText(item.Label))
+				if item.Label != "" {
+					fmt.Fprintf(&b, "\t// \t\t\t{Role: %q, Label: %q},\n", sanitizeCommentText(item.Predefined), sanitizeCommentText(item.Label))
+				} else {
+					fmt.Fprintf(&b, "\t// \t\t\t{Role: %q},\n", sanitizeCommentText(item.Predefined))
+				}
 			case "submenu":
-				fmt.Fprintf(&b, "\t//     - [submenu] %q\n", sanitizeCommentText(item.Label))
+				fmt.Fprintf(&b, "\t// \t\t\t{Label: %q, Submenu: []core.MenuItem{}},\n", sanitizeCommentText(item.Label))
 			default:
-				var details []string
+				var fields []string
 				if item.ID != "" {
-					details = append(details, fmt.Sprintf("id: %q", sanitizeCommentText(item.ID)))
+					fields = append(fields, fmt.Sprintf("ID: %q", sanitizeCommentText(item.ID)))
 				}
+				fields = append(fields, fmt.Sprintf("Label: %q", sanitizeCommentText(item.Label)))
 				if item.Accelerator != "" {
-					details = append(details, fmt.Sprintf("accelerator: %q", sanitizeCommentText(item.Accelerator)))
+					fields = append(fields, fmt.Sprintf("Accelerator: %q", sanitizeCommentText(item.Accelerator)))
 				}
-				detailStr := ""
-				if len(details) > 0 {
-					detailStr = " (" + strings.Join(details, ", ") + ")"
-				}
-				fmt.Fprintf(&b, "\t//     - %q%s\n", sanitizeCommentText(item.Label), detailStr)
+				fmt.Fprintf(&b, "\t// \t\t\t{%s},\n", strings.Join(fields, ", "))
 			}
 		}
+		b.WriteString("\t// \t\t}},\n")
 	}
-	b.WriteString("\t// Add gourirt.WithMenu(...) to opts above to attach these native menus.")
+	b.WriteString("\t// \t},\n")
+	b.WriteString("\t// }))\n")
+	b.WriteString("\t// Replace with gourirt.SetAppMenu(app, gourirt.AppMenu{...}) inside gourirt.WithSetup when changing menus after startup.")
 	return b.String()
 }
 

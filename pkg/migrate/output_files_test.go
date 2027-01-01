@@ -15,6 +15,9 @@ import (
 // runOutputFiles runs cmd with regular temp files for stdout and stderr so
 // grandchildren that inherit the output descriptors cannot block cmd.Wait
 // behind a pipe and trigger WaitDelay expired before I/O complete.
+//
+// What the application has left running is ended before the output is read and before the caller
+// removes the directories that it used. If that takes longer than the limit, the error names it.
 func runOutputFiles(t *testing.T, cmd *exec.Cmd) (stdout, stderr []byte, err error) {
 	t.Helper()
 	dir := t.TempDir()
@@ -29,13 +32,15 @@ func runOutputFiles(t *testing.T, cmd *exec.Cmd) (stdout, stderr []byte, err err
 	}
 	cmd.Stdout = outFile
 	cmd.Stderr = errFile
+	end := trackStarted(cmd)
 	runErr := cmd.Run()
+	endErr := end(10 * time.Second)
 	_ = outFile.Close()
 	_ = errFile.Close()
 	stdout, readOutErr := os.ReadFile(outFile.Name())
 	stderr, readErrErr := os.ReadFile(errFile.Name())
-	if runErr != nil {
-		return stdout, stderr, runErr
+	if runErr != nil || endErr != nil {
+		return stdout, stderr, errors.Join(runErr, endErr)
 	}
 	if readOutErr != nil {
 		return stdout, stderr, readOutErr

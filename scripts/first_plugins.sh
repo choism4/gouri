@@ -111,6 +111,18 @@ PYEOF
 # shellcheck disable=SC2086
 (cd "$APP" && npm install --no-audit --no-fund $NPM_ARGS)
 
+# Build a tiny cross-platform sidecar binary matching the Rust host target triple.
+TARGET_TRIPLE="$(rustc --print host-tuple 2>/dev/null || rustc -vV | sed -n 's/^host: //p')"
+mkdir -p "$APP/src-tauri/binaries"
+cat > "$WORK/sidecar_main.go" <<'GOEOF'
+package main
+
+import "fmt"
+
+func main() { fmt.Println("sidecar-ok") }
+GOEOF
+(cd "$WORK" && go build -o "$APP/src-tauri/binaries/my-sidecar-${TARGET_TRIPLE}${EXE}" sidecar_main.go)
+
 # Generate Cargo.toml, lib.rs, capabilities/default.json, and patch tauri.conf.json.
 "$PY_BIN" - "$APP" "$RESOLVED_VERSIONS" "$PORT" "$INCLUDE_STRONGHOLD" <<'PYEOF'
 import base64, json, pathlib, sys
@@ -202,7 +214,7 @@ perms = [
     "fs:read-all", "fs:write-all", "fs:allow-size", "fs:allow-watch", "fs:allow-unwatch",
     {"identifier": "fs:scope", "allow": [{"path": f"${d}{s}"} for d in ("APPDATA", "APPLOCALDATA", "APPLOG", "TEMP") for s in ("", "/**")]},
     "shell:allow-kill", "shell:allow-stdin-write",
-    {"identifier": "shell:allow-execute", "allow": [{"name": "probe-sh", "cmd": "sh", "args": True}, {"name": "probe-cmd", "cmd": "cmd", "args": True}]},
+    {"identifier": "shell:allow-execute", "allow": [{"name": "probe-sh", "cmd": "sh", "args": True}, {"name": "probe-cmd", "cmd": "cmd", "args": True}, {"name": "binaries/my-sidecar", "sidecar": True, "args": True}]},
     {"identifier": "shell:allow-spawn", "allow": [{"name": "probe-sh", "cmd": "sh", "args": True}, {"name": "probe-cmd", "cmd": "cmd", "args": True}]},
 ]
 if inc_sh:
@@ -219,6 +231,8 @@ cfg["plugins"]["deep-link"] = {"desktop": {"schemes": ["firstplugins"]}}
 key_b64 = base64.b64encode(b"Ed" + b"\x00" * 40).decode("ascii")
 pub = base64.b64encode(f"untrusted comment: minisign public key: 0000000000000000\n{key_b64}\n".encode("ascii")).decode("ascii")
 cfg["plugins"]["updater"] = {"pubkey": pub, "endpoints": [f"http://127.0.0.1:{port}/updater/check"], "dangerousInsecureTransportProtocol": True}
+cfg.setdefault("bundle", {})
+cfg["bundle"]["externalBin"] = ["binaries/my-sidecar"]
 cfg_path.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
 PYEOF
 
@@ -440,6 +454,10 @@ export default function App() {
           : await Command.create("probe-sh", ["-c", "echo shell-ok"]).execute();
         return { code: out.code, stdout: out.stdout.trim() };
       });
+      await record("shell", "commandSidecar", async () => {
+        const out = await Command.sidecar("binaries/my-sidecar").execute();
+        return { code: out.code, stdout: out.stdout.trim() };
+      });
       await record("positioner", "moveWindowCenter", () => moveWindow(Position.Center));
       await record("positioner", "moveWindowConstrained", () => moveWindowConstrained(Position.TopLeft));
 
@@ -489,7 +507,7 @@ else
   fi
 fi
 [ "$GOOS" = "windows" ] && command -v cygpath >/dev/null 2>&1 && TAURI_BIN="$(cygpath -m "$TAURI_BIN")"
-
+cp "$APP/src-tauri/binaries/my-sidecar-${TARGET_TRIPLE}${EXE}" "$(dirname "$TAURI_BIN")/my-sidecar${EXE}"
 echo "==> Running real Tauri ($TAURI_BIN)..."
 "$PY_BIN" "$HARNESS" run --app tauri --binary "$TAURI_BIN" --port "$PORT" --out-dir "$OUT_DIR" -- --probe-flag --probe-value hello || true
 
