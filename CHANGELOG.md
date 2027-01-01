@@ -4,6 +4,10 @@ All notable changes to Gouri are documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- Run `build.beforeBuildCommand` when `gouri dev --smoke-test` is invoked without `--dev-url` and the configured `frontendDist` directory does not yet exist, and list next steps (`beforeBuildCommand` / `--dev-url`) in the missing-assets error (#411).
+
 ### Added
 
 - Export `EmitFilter` in `pkg/runtime` as a thin layer over `internal/port/tauri` so migrated backends can filter event recipients by `EventTarget`.
@@ -19,6 +23,7 @@ All notable changes to Gouri are documented in this file.
 
 ### Changed
 
+- Raise the default `--smoke-test` timeout from `5s` to `30s` in `gouri dev`, `gouri init`, and `gouri migrate` generated `main.go` (respecting an explicit `--timeout` or `GOURI_SMOKE_TIMEOUT`), and on timeout suggest a longer `--timeout` (plus `dbus-run-session -- xvfb-run -a` on Linux).
 - Register `gouri init` commands with `ipc.HandleValue` instead of `BindStruct` and load `./app.js` with `devMode` set to `false`. Compared with v0.13.2, stripped `gouri build` binaries drop from 20.72 to 14.83 MiB on macOS arm64, 22.76 to 16.27 MiB on Windows amd64, and 20.75 to 16.52 MiB on Linux amd64. An app made with `gouri init` before must switch its commands to `ipc.Handle*` and pass `false` to `protocol.NewFromConfig` to get this size (#407).
 - Switch `gouri migrate`'s `emitStructCommands` to `Bind(string, core.InvokeHandler)` without `BindStruct` or `MethodByName`. It binds `lowerCamelCase` names first and legacy aliases second, keeps missing or `null` alias payloads as zero values, registers only migrated commands (not extra exported methods), and imports `pkg/core` (#407).
 - Inline `protocol.NewFromConfig` so a constant `false` `devMode` lets the linker drop `DevProxyProvider` and `crypto/tls`. Compared with v0.13.2, the migrated fixture drops from 17.01 to 14.82 MiB on macOS arm64, 18.60 to 16.26 MiB on Windows amd64, and 16.97 to 16.50 MiB on Linux amd64. An existing migrated app gets this size just by updating the library, without any edit (#407).

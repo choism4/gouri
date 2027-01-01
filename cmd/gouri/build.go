@@ -1369,7 +1369,7 @@ func syncFrontendDist(appDir, frontendDist string, require bool) (synced bool, s
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			if require {
-				return false, srcDir, fmt.Errorf("unable to find your web assets, did you forget to build your web app? Your frontendDist is set to %q (which is `%s`)", trimmed, srcDir)
+				return false, srcDir, fmt.Errorf("unable to find your web assets, did you forget to build your web app? Your frontendDist is set to %q (which is `%s`); run your frontend build, configure build.beforeBuildCommand, or pass --dev-url", trimmed, srcDir)
 			}
 			return false, srcDir, nil
 		}

@@ -697,15 +697,18 @@ func TestDevChildEnvSetsGouriDevOnlyOutsideSmokeTest(t *testing.T) {
 		t.Fatalf("interactive devChildEnv must set GOURI_DEV=1")
 	}
 
-	smokeDefault := devChildEnv(true, 5*time.Second, "")
+	smokeDefault := devChildEnv(true, defaultSmokeTimeout, "")
 	if !hasEnv(smokeDefault, "GOURI_SMOKE_TEST", "1") {
 		t.Fatalf("smoke devChildEnv must set GOURI_SMOKE_TEST=1")
+	}
+	if !hasEnv(smokeDefault, "GOURI_SMOKE_TIMEOUT", "30s") {
+		t.Fatalf("smoke devChildEnv must set GOURI_SMOKE_TIMEOUT=30s")
 	}
 	if hasKey(smokeDefault, "GOURI_DEV") {
 		t.Fatalf("smoke devChildEnv without --dev-url must not set GOURI_DEV")
 	}
 
-	smokeWithDevURL := devChildEnv(true, 5*time.Second, "http://localhost:5173")
+	smokeWithDevURL := devChildEnv(true, defaultSmokeTimeout, "http://localhost:5173")
 	if !hasEnv(smokeWithDevURL, "GOURI_DEV", "1") || !hasEnv(smokeWithDevURL, "GOURI_DEV_URL", "http://localhost:5173") {
 		t.Fatalf("smoke devChildEnv with --dev-url must set GOURI_DEV=1 and GOURI_DEV_URL")
 	}

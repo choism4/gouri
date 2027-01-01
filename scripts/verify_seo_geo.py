@@ -423,23 +423,9 @@ def main() -> int:
     # Every .gouri/tauri-compat/<file> named in docs/ or README*.md must exist
     # in the embedded compat assets written by `gouri migrate`.
     compat_dir = REPO_ROOT / "pkg" / "migrate" / "compat_assets"
-    compat_ref_re = re.compile(r"\.gouri/tauri-compat/([A-Za-z0-9._/\-*]+)")
-    compat_checked = 0
     doc_sources = sorted(DOCS_DIR.rglob("*")) + sorted(REPO_ROOT.glob("README*.md"))
-    for src_path in doc_sources:
-        if not src_path.is_file() or src_path.suffix.lower() not in {".html", ".md", ".txt"}:
-            continue
-        text = src_path.read_text(encoding="utf-8", errors="replace")
-        rel = src_path.relative_to(REPO_ROOT)
-        for match in compat_ref_re.finditer(text):
-            target = match.group(1)
-            if not target or target.endswith("/") or "*" in target:
-                continue
-            compat_checked += 1
-            if not (compat_dir / target).is_file():
-                errors.append(
-                    f"{rel}: .gouri/tauri-compat/{target} does not exist in pkg/migrate/compat_assets/"
-                )
+    compat_checked = check_compat_refs(doc_sources, compat_dir, errors)
+    verify_compat_ref_rule(compat_dir, errors)
 
     if errors:
         print(f"FAIL: verify_seo_geo.py found {len(errors)} error(s):", file=sys.stderr)
@@ -453,6 +439,43 @@ def main() -> int:
         f"and {len(REQUIRED_FILES)} crawl/AI assets with 0 errors."
     )
     return 0
+
+
+COMPAT_REF_RE = re.compile(r"\.gouri/tauri-compat/([A-Za-z0-9._/\-*]+)")
+
+
+def check_compat_text(label: str, text: str, compat_dir: Path, errors: list[str]) -> int:
+    checked = 0
+    for match in COMPAT_REF_RE.finditer(text):
+        target = match.group(1)
+        if not target or target.endswith("/") or "*" in target:
+            continue
+        checked += 1
+        if not (compat_dir / target).is_file():
+            errors.append(
+                f"{label}: .gouri/tauri-compat/{target} does not exist in pkg/migrate/compat_assets/"
+            )
+    return checked
+
+
+def check_compat_refs(doc_sources: list[Path], compat_dir: Path, errors: list[str]) -> int:
+    checked = 0
+    for src_path in doc_sources:
+        if not src_path.is_file() or src_path.suffix.lower() not in {".html", ".md", ".txt"}:
+            continue
+        text = src_path.read_text(encoding="utf-8", errors="replace")
+        rel = src_path.relative_to(REPO_ROOT)
+        checked += check_compat_text(str(rel), text, compat_dir, errors)
+    return checked
+
+
+def verify_compat_ref_rule(compat_dir: Path, errors: list[str]) -> None:
+    good_errors: list[str] = []
+    if check_compat_text("self-test-ok", ".gouri/tauri-compat/core.js", compat_dir, good_errors) != 1 or good_errors:
+        errors.append(f"verify_compat_ref_rule: expected core.js to pass, got {good_errors}")
+    bad_errors: list[str] = []
+    if check_compat_text("self-test-bad", ".gouri/tauri-compat/does-not-exist.js", compat_dir, bad_errors) != 1 or len(bad_errors) != 1:
+        errors.append(f"verify_compat_ref_rule: expected missing file to fail once, got {bad_errors}")
 
 
 if __name__ == "__main__":
