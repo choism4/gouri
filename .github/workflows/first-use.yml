@@ -1,0 +1,58 @@
+name: First-Use Newcomer Check
+
+on:
+  pull_request:
+    paths:
+      - 'cmd/gouri/**'
+      - 'pkg/migrate/**'
+      - 'pkg/tauriplugin/**'
+      - 'js/@gouri-apps/tauri-compat/**'
+      - 'scripts/first_use.sh'
+      - '.github/workflows/first-use.yml'
+  schedule:
+    - cron: '17 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('first-use-pr-{0}', github.event.pull_request.number) || format('first-use-{0}-{1}', github.ref, github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  first-use:
+    name: First-use check (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest, ubuntu-latest]
+    env:
+      CGO_ENABLED: "0"
+      GOURI_GUI_TESTS: "1"
+      GOURI_SMOKE_TIMEOUT: "30s"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install Linux runtime libraries and Xvfb
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libgtk-3-0 libwebkit2gtk-4.1-0 xvfb desktop-file-utils
+
+      - name: Run first-use newcomer check
+        shell: bash
+        run: bash scripts/first_use.sh
