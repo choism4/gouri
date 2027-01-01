@@ -155,7 +155,8 @@ gh workflow run bench-runtime.yml --repo choism4/gouri --ref main -f runs=10
   `GOCACHE`, `CGO_ENABLED=0`, under background load: OpenPencil
   `5.75/8.60/7.74` → `11.33/9.66/8.23`, NeoHtop `10.50/9.52/8.19` →
   `13.47/10.64/8.73`). Both binaries are now larger than the prior Rust runs
-  (`18.06` vs `12.65 MiB` on OpenPencil, `17.98` vs `5.75 MiB` on NeoHtop).
+  (`18.12` vs `12.66 MiB` on OpenPencil, `18.03` vs `5.69 MiB` on NeoHtop in
+  the `macos-15` CI runs below).
   `cc-switch-gouri` and `apiark-gouri` keep their `v0.4.0` figures (repos use
   `v0.5.0`).
 
@@ -276,6 +277,172 @@ simultaneously, no `nice`, no Cargo wrapper or `jobs` limit.
   `9/10`, `19/20`). The simple way out is either to **copy the binary away
   before the next build finishes** or to **use one `target/` directory per
   worktree** (setup `b`).
+
+### Dev profile — starter pair (`macos-15` CI, run `53011479245`, `e3c57f1`)
+
+Measured on GitHub Actions
+[run `53011479245`](https://github.com/choism4/gouri/actions/runs/53011479245)
+using the same `macos-15` runner class (Apple M1 VM, 3 cores, 7 GiB RAM,
+`go1.26.12`, `cargo 1.101.0`, `rustc 1.101.0`), comparing what developers
+actually run during iteration:
+
+- **Gouri (`gouri dev` flags from `cmd/gouri/build.go`):**
+  `CGO_ENABLED=0 go build -trimpath` (no `-ldflags="-s -w"`, keeps debug info).
+- **Tauri (`cargo build --locked`, no `--release`):** Cargo default `dev`
+  profile (`opt-level=0`, debug info on, `incremental=true`). Although the
+  GitHub Actions runner image sets `CARGO_INCREMENTAL=0` globally,
+  `swarm-bench.py` and `compare-pair.py` explicitly unset `CARGO_INCREMENTAL`,
+  `RUSTC_WRAPPER`, `RUSTC_WORKSPACE_WRAPPER`, `CARGO_BUILD_JOBS`,
+  `CARGO_TARGET_DIR`, and `GOMAXPROCS`, and isolate `CARGO_HOME` to `registry`
+  and `git` symlinks only. Recorded metadata confirms
+  `cargo_home_isolated: true`, `cargo_incremental_env: null`,
+  `cargo_build_jobs: null`, `rustc_wrapper_configured: false`, and empty
+  `cargo_config_files_in_cargo_home` across all four dev artifacts
+  (`swarm_dev_disk_n40_summary.json`, `swarm_dev_time_n5_summary.json`,
+  `swarm_dev_time_n10_summary.json`, `swarm_dev_time_n20_summary.json`).
+  `CARGO_TERM_COLOR=never` was also set and ANSI codes stripped so lock-wait
+  counts are exact.
+
+Artifacts: [`starter_pair_dev_5.json`](./starter_pair_dev_5.json),
+[`swarm_dev_disk_n40.jsonl`](./swarm_dev_disk_n40.jsonl) /
+[`swarm_dev_disk_n40_summary.json`](./swarm_dev_disk_n40_summary.json),
+[`swarm_dev_time_n5.jsonl`](./swarm_dev_time_n5.jsonl) /
+[`swarm_dev_time_n5_summary.json`](./swarm_dev_time_n5_summary.json),
+[`swarm_dev_time_n10.jsonl`](./swarm_dev_time_n10.jsonl) /
+[`swarm_dev_time_n10_summary.json`](./swarm_dev_time_n10_summary.json),
+[`swarm_dev_time_n20.jsonl`](./swarm_dev_time_n20.jsonl) /
+[`swarm_dev_time_n20_summary.json`](./swarm_dev_time_n20_summary.json).
+
+#### Single-build dev profile (5 alternating runs, `examples/smoke-app` vs `tauri-starter`)
+
+| Metric — median (min–max) | Gouri (`-trimpath`) | Tauri (`dev`, incremental on) | Ratio |
+| --- | ---: | ---: | ---: |
+| Clean dev build | **`22.61 s`** (`21.02–24.77 s`) | **`71.62 s`** (`66.70–79.11 s`) | **`3.2×` faster** |
+| 1-line incremental rebuild (warm) | **`1.81 s`** (`1.61–2.18 s`) | **`7.08 s`** (`5.53–7.85 s`) | **`3.9×` faster** |
+| Dev binary | `30.01 MiB` (`31,468,642 B`) | **`29.73 MiB`** (`31,175,888 B`) | About the same |
+| Clean `GOCACHE` / `target/` | `283.09 MiB` (`296,840,289 B`) | `1.09 GiB` (`1,171,005,749 B`) | `3.9×` |
+
+With Cargo's incremental compilation enabled, the single-build gap is much
+smaller than in release (`3.2×` clean and `3.9×` for a 1-line edit vs `5.7×`
+and `28.7×` in release).
+
+#### Dev-profile disk usage (`du -sk`, `N=40` measured on `macos-15`, no extrapolation)
+
+Excluded module caches (filled before): Go `GOMODCACHE` `171.4 MiB`
+(`179,740,672 B`), Cargo `registry` `676.1 MiB` (`708,960,256 B`, `git = 0 B`).
+Note that setup `c` grew by `+15.9 MiB` between `N=1` (`1,127.4 MiB`) and
+`N=5..40` (`1,143.3 MiB`) for Cargo's incremental directory, further confirming
+incremental compilation was active.
+
+| N | a1. Gouri `GOCACHE` | a2. Gouri `GOCACHE` + bins | b. Tauri per-wt `target/` | b/a1 | b/a2 | c. Tauri shared `target/` | c/a1 | c/a2 |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | `288.2 MiB` | `317.8 MiB` | `1.10 GiB` | `3.9×` | `3.5×` | `1,127.4 MiB` | `3.9×` | `3.5×` |
+| 5 | `302.4 MiB` | `450.3 MiB` | `5.51 GiB` | `18.7×` | `12.5×` | `1,143.3 MiB` | `3.8×` | `2.5×` |
+| 10 | `320.1 MiB` | `616.0 MiB` | `11.02 GiB` | `35.3×` | `18.3×` | `1,143.3 MiB` | `3.6×` | `1.9×` |
+| 20 | `355.5 MiB` | `947.3 MiB` | `22.05 GiB` | `63.5×` | `23.8×` | `1,143.3 MiB` | `3.2×` | `1.2×` |
+| 30 | `390.9 MiB` | `1,278.6 MiB` | `33.07 GiB` | `86.6×` | `26.5×` | `1,143.3 MiB` | `2.9×` | `0.9×` |
+| 40 | `426.4 MiB` | `1,610.0 MiB` | `44.10 GiB` | **`105.9×`** | **`28.1×`** | `1,143.3 MiB` | **`2.7×`** | **`0.7×`** |
+
+#### Dev-profile concurrent warm 1-line rebuilds (`macos-15`, same `N`, 3 rounds each)
+
+| N | Setup | First (median) | Median (median) | Last (median) | vs `a` (last) | Lock waits / round | Own binary after all | Load avg (1 m range) |
+| ---: | --- | ---: | ---: | ---: | ---: | --- | --- | --- |
+| 5 | a. `gouri_shared_gocache` | `3.76 s` | `4.10 s` | `4.16 s` | `1.0×` | `0/0/0` | `5/5, 5/5, 5/5` | `15.05–16.58` |
+| 5 | b. `tauri_per_worktree_target` | `18.68 s` | `19.03 s` | `19.24 s` | `4.6×` | `5/5/5` | `5/5, 5/5, 5/5` | `20.93–24.13` |
+| 5 | c. `tauri_shared_target` | `6.66 s` | `16.48 s` | `26.81 s` | `6.4×` | `5/5/5` | `1/5, 1/5, 1/5` | `19.11–24.50` |
+| 10 | a. `gouri_shared_gocache` | `6.01 s` | `6.83 s` | `7.36 s` | `1.0×` | `0/0/0` | `10/10, 10/10, 10/10` | `23.47–24.55` |
+| 10 | b. `tauri_per_worktree_target` | `94.61 s` | `95.28 s` | `96.14 s` | `13.1×` | `10/10/10` | `10/10, 10/10, 10/10` | `28.26–52.47` |
+| 10 | c. `tauri_shared_target` | `9.24 s` | `32.94 s` | `59.53 s` | `8.1×` | `10/10/10` | `1/10, 1/10, 1/10` | `16.07–20.58` |
+| 20 | a. `gouri_shared_gocache` | `19.75 s` | `20.98 s` | `22.05 s` | `1.0×` | `0/0/0` | `20/20, 20/20, 20/20` | `17.76–39.91` |
+| 20 | b. `tauri_per_worktree_target` | `814.04 s` | `833.18 s` | `838.21 s` | `38.0×` | `20/20/20` | `20/20, 20/20, 20/20` | `26.78–94.39` |
+| 20 | c. `tauri_shared_target` | `12.31 s` | `91.07 s` | `177.66 s` | `8.1×` | `20/20/20` | `1/20, 1/20, 1/20` | `15.75–25.00` |
+
+- **Exact lock-wait counts (`CARGO_TERM_COLOR=never` + ANSI strip):**
+  - `a`: `0` lock waits across all 105 concurrent builds.
+  - `b`: every build waited on `package cache` (`15/15` at `N=5`, `30/30` at
+    `N=10`, `60/60` at `N=20`); **`0`** `build directory` waits.
+  - `c`: every build waited on `package cache` (`15/15`, `30/30`, `60/60`) and
+    every build except the first per round waited on `build directory`
+    (`12/15` at `N=5`, `27/30` at `N=10`, `57/60` at `N=20`).
+- **How to read `N=20` in dev profile:** `c` reached its **first** completed
+  build faster than `a` (`12.31 s` vs `19.75 s`), while taking **`8.1×`**
+  longer for all 20 (`177.66 s` vs `22.05 s`) and overwriting `19/20`
+  binaries. Setup `b` at `N=20` (`838.21 s`, `38.0×`) again saturated the
+  runner's 7 GiB RAM (1-minute load `94.39`), so **`8.1×`** (`c` vs `a`) is the
+  fair number to quote for `N=20`.
+
+### Real showcase apps — NeoHtop (`53011479245`) and OpenPencil (`53041032571`)
+
+Measured on GitHub Actions standard `macos-15` runners (Apple M1 VM, 3 cores,
+7 GiB RAM, `macOS 15.8.3` `24H241`, `go1.26.12`, clean isolated `CARGO_HOME`,
+no wrapper, no `jobs` limit, `CARGO_INCREMENTAL` unset, `CARGO_TERM_COLOR=never`,
+`CGO_ENABLED=0`) using `benchmarks/repro/showcase-swarm-bench.py`. Apps were
+cloned only on the runner with zero edits to upstream repositories. Unused
+preinstalled simulators and older Xcode versions were removed first. Every
+worktree received a unique one-line edit and built both `debug` and `release`
+(upstream `[profile.release]`: OpenPencil `lto = true, codegen-units = 1`;
+NeoHtop `lto = "fat", codegen-units = 1, opt-level = 3, incremental = false`).
+
+Artifacts: [`showcase_neohtop.jsonl`](./showcase_neohtop.jsonl) /
+[`showcase_neohtop_summary.json`](./showcase_neohtop_summary.json) and
+[`showcase_open-pencil.jsonl`](./showcase_open-pencil.jsonl) /
+[`showcase_open-pencil_summary.json`](./showcase_open-pencil_summary.json).
+
+#### Single builds (3 runs each, `macos-15` CI)
+
+| App | Metric — median | Rust Tauri v2 | Gouri (`CGO_ENABLED=0`) | Ratio |
+| --- | --- | ---: | ---: | ---: |
+| **NeoHtop** (`8385885`, `rustc 1.101.0`) | Clean release build | `255.71 s` | **`24.79 s`** | **`10.3×` faster** |
+| **NeoHtop** | Clean debug build | `152.88 s` | **`24.35 s`** | **`6.3×` faster** |
+| **NeoHtop** | 1-line incremental rebuild (warm debug) | `13.59 s` | **`1.79 s`** | **`7.6×` faster** |
+| **NeoHtop** | Stripped release binary | **`5.69 MiB`** (`5,965,856 B`) | `18.03 MiB` (`18,907,170 B`) | Gouri **`3.17×` larger** |
+| **OpenPencil** (`daa0997`, `rustc 1.98.1`) | Clean release build | `525.77 s` | **`34.12 s`** | **`15.4×` faster** |
+| **OpenPencil** | Clean debug build | `232.23 s` | **`34.98 s`** | **`6.6×` faster** |
+| **OpenPencil** | 1-line incremental rebuild (warm debug) | `7.71 s` | **`2.62 s`** | **`2.9×` faster** |
+| **OpenPencil** | Stripped release binary | **`12.66 MiB`** (`13,278,672 B`) | `18.12 MiB` (`19,003,394 B`) | Gouri **`1.43×` larger** |
+
+For OpenPencil, desktop icons and native menu files were generated once outside
+timing with `bun install --frozen-lockfile`, `bun run generate:icons --target desktop`,
+and `bun run generate:tauri-menu`, and copied into every worktree of both sides
+(verified by an untimed preflight check using scratch caches).
+
+#### Multi-worktree disk usage (`du -sk`, debug + release, measured only)
+
+`a1` = Gouri shared `GOCACHE` only; `a2` = `GOCACHE` plus all kept debug and
+release binaries; `b` = Tauri per-worktree `target/`; `c` = Tauri shared
+`CARGO_TARGET_DIR`.
+
+**NeoHtop** (run [`53011479245`](https://github.com/choism4/gouri/actions/runs/53011479245), all 20 completed on `a`, `b`, `c`):
+
+| N | a1. Gouri `GOCACHE` | a2. Gouri `GOCACHE` + bins | b. Tauri per-wt `target/` | b/a1 | b/a2 | c. Tauri shared `target/` | c/a1 |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | `294.7 MiB` | `337.9 MiB` | `3.19 GiB` | `11.1×` | `9.7×` | `3.18 GiB` | `11.1×` |
+| 5 | `320.0 MiB` | `536.4 MiB` | `15.96 GiB` | `51.1×` | `30.5×` | `3.20 GiB` | `10.2×` |
+| 10 | `351.7 MiB` | `784.5 MiB` | `31.89 GiB` | `92.9×` | `41.6×` | `3.20 GiB` | `9.3×` |
+| 15 | `383.3 MiB` | `1,032.6 MiB` | `47.83 GiB` | `127.8×` | `47.4×` | `3.20 GiB` | `8.5×` |
+| 20 | `415.0 MiB` | `1,280.7 MiB` | **`63.77 GiB`** | **`157.4×`** | **`51.0×`** | `3.20 GiB` | `7.9×` |
+
+`du -skc` cross-checks for NeoHtop `b` matched within `0.44%` at `N=20`
+(`63.77 GiB` sum vs `63.49 GiB` cross-check).
+
+**OpenPencil** (run [`53041032571`](https://github.com/choism4/gouri/actions/runs/53041032571), `a` and `c` completed `20`; `b` reached **`14`** before the `350 min` timeout with `113.57 GiB` still free):
+
+| N | a1. Gouri `GOCACHE` | a2. Gouri `GOCACHE` + bins | b. Tauri per-wt `target/` | b/a1 | b/a2 | c. Tauri shared `target/` | c/a1 | c/a2 |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | `307.1 MiB` | `351.2 MiB` | `6.41 GiB` | `21.4×` | `18.7×` | `6.40 GiB` | `21.4×` | `18.7×` |
+| 5 | `336.4 MiB` | `556.8 MiB` | `32.02 GiB` | `97.5×` | `58.9×` | `7.20 GiB` | `21.9×` | `13.2×` |
+| 10 | `373.0 MiB` | `813.8 MiB` | `64.05 GiB` | `175.8×` | `80.6×` | `8.03 GiB` | `22.0×` | `10.1×` |
+| 14 | `402.2 MiB` | `1,019.4 MiB` | **`89.66 GiB`** | **`228.2×`** | **`90.1×`** | `8.69 GiB` | `22.1×` | `8.7×` |
+| 15 | `409.6 MiB` | `1,070.8 MiB` | — | — | — | `8.86 GiB` | `22.1×` | `8.5×` |
+| 20 | `446.1 MiB` | `1,327.8 MiB` | — | — | — | **`9.68 GiB`** | `22.2×` | `7.5×` |
+
+- `du -skc` cross-checks for OpenPencil `b` matched within `0.29%` at `N=10`
+  (`0 B` diff at `N=1`, `0.22%` at `N=5`, `0.29%` at `N=10`).
+- Even with a shared `CARGO_TARGET_DIR` (`c`), OpenPencil grew from `6.40 GiB`
+  (`N=1`) to **`9.68 GiB`** (`N=20`, `+3.28 GiB`).
+- **Calculated note (not measured, excluded from table):** At the measured
+  `N=14` mean of `6.404 GiB`/worktree, OpenPencil `b` at `N=20` would be
+  `128.09 GiB` (`294.0×` measured `a1`, `98.8×` measured `a2`).
 
 ### Second machine — local Part 1 disk only (Apple M4 Pro, `9cea8c1e0`)
 

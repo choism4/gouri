@@ -7,12 +7,6 @@ on:
         description: 'OpenPencil worktree count'
         type: string
         default: '20'
-  # Temporary trigger for OpenPencil fix verification; remove before final commit.
-  push:
-    branches:
-      - bench/swarm-dev-and-showcases
-    paths:
-      - '.github/workflows/bench-open-pencil.yml'
 
 permissions:
   contents: read

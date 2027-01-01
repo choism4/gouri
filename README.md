@@ -20,7 +20,7 @@ Gouri calls native OS WebViews directly from Go with `CGO_ENABLED=0`: macOS `App
 
 ![Gouri Hero Demo](docs/assets/demo.gif)
 
-1. **One `GOCACHE`, zero Rust or C toolchain.** Gouri binds macOS `AppKit`/`WKWebView` (`purego`), Windows `Win32`/`WebView2` (pure-Go `syscall` COM vtables), and Linux `GTK3`/`WebKitGTK` (`purego`) with `CGO_ENABLED=0` — no Xcode, MSVC, MinGW, or gcc required at build time. On the two public example apps updated to `v0.13.0` (`2026-12-31`), twenty parallel worktrees share one `609.4 MiB` `GOCACHE` instead of `134.5 GiB` on OpenPencil (`226×`) and one `584.5 MiB` `GOCACHE` instead of `77.6 GiB` on NeoHtop (`136×`); the Tauri side is one measured `target/` times 20 from the earlier run. On the reproducible starter pair, twenty worktrees share one `290.95 MiB` `GOCACHE` vs `16.26 GiB` (`57×`, `0.813 GiB × 20` calculated). On an older, larger private 756-command app, twenty worktrees shared one `185 MB` `GOCACHE` instead of `74 GB` (`400×`, `~3.7 GB × 20` calculated).
+1. **One `GOCACHE`, zero Rust or C toolchain.** Gouri binds macOS `AppKit`/`WKWebView` (`purego`), Windows `Win32`/`WebView2` (pure-Go `syscall` COM vtables), and Linux `GTK3`/`WebKitGTK` (`purego`) with `CGO_ENABLED=0` — no Xcode, MSVC, MinGW, or gcc required at build time. On the two public example apps updated to `v0.13.0` and measured on GitHub Actions `macos-15` (clean `CARGO_HOME`, no wrapper/jobs limit), fourteen real worktrees on OpenPencil use `402.2 MiB` shared `GOCACHE` (`1,019.4 MiB` with all kept binaries) vs `89.66 GiB` (`228.2×` / `90.1×`, run `53041032571`), and twenty real worktrees on NeoHtop use `415.0 MiB` shared `GOCACHE` (`1,280.7 MiB` with all kept binaries) vs `63.77 GiB` (`157.4×` / `51.0×`, run `53011479245`). On the reproducible starter pair, twenty worktrees share one `290.95 MiB` `GOCACHE` vs `16.26 GiB` (`57×`, `0.813 GiB × 20` calculated). On an older, larger private 756-command app, twenty worktrees shared one `185 MB` `GOCACHE` instead of `74 GB` (`400×`, `~3.7 GB × 20` calculated).
 2. **Verify a real WebView in under a second.** `gouri dev --smoke-test` compiles the app, boots a real native WebView (`WKWebView`, `WebView2`, or `WebKitGTK`), runs JSON IPC, `gouri://` binary + HTTP 206 Range, and plugin checks, emits structured JSON (`"smoke.pass"`), and exits `0` (older `v0.1.0-bootstrap`, `2026-12-06`: **0.631 s** on macOS, pending CI re-measurement; **0.80 s** on Windows).
 3. **Raw binary streaming over `gouri://`.** `pkg/ipc.BinaryRegistry` streams `[]byte` payloads through native custom scheme handlers (`WKURLSchemeHandler`, `WebView2` `WebResourceRequested`, `WebKitGTK` URI scheme) straight into an `ArrayBuffer` with RFC 7233 HTTP 206 Range support and no JSON or base64 overhead. A 1 MiB WebView fetch hits the **1.00 ms** `performance.now()` timer floor on macOS; in-process `pkg/protocol` routing handles 4 MiB in **6.917 µs**.
 4. **Migrating from Tauri?** `gouri migrate` reads the existing configuration, capabilities and Rust command signatures. It generates `gouri.conf.json`, Go bindings and a `package main` backend. Keep the original frontend and port the command bodies to Go.
@@ -52,6 +52,8 @@ We migrated [`farion1231/cc-switch`](https://github.com/farion1231/cc-switch) (`
 | Combined release artifact (`49 MB` vs `17 MB` Go + `27 MB` `cdylib`) | `49 MB` | **`44 MB`** | `-5 MB` combined |
 | Command & UI parity | `373` commands | **`373/373` ported · `0` `src/` edits** | Zero UI rewrite |
 
+*Note: the Rust times above come from a computer with a Cargo limit of two jobs that may have applied, and are not confirmed.*
+
 ### OpenPencil (`open-pencil/open-pencil`, 10.4k★ MIT open-source Figma alternative)
 
 We migrated [`open-pencil/open-pencil`](https://github.com/open-pencil/open-pencil) (57 macOS Tauri commands, Vue + CanvasKit WebGL/WASM design editor) to 100% Pure Go (`CGO_ENABLED=0`) in [`choism4/open-pencil-gouri`](https://github.com/choism4/open-pencil-gouri) (now using `v0.13.0`) with **0 lines changed in `src/`** and **57/57 commands ported** (including native menus via `pkg/plugin/menu`, Minisign updater via `pkg/plugin/updater`, 522 macOS system fonts, `.fig` zstd compression, and binary IPC channels):
@@ -60,14 +62,14 @@ We migrated [`open-pencil/open-pencil`](https://github.com/open-pencil/open-penc
 
 | Metric (Apple M4 Pro, Gouri `v0.13.0`, `2026-12-31`) | Rust Tauri v2 (prior run) | Gouri (`CGO_ENABLED=0`) | Delta |
 | --- | ---: | ---: | --- |
-| Clean release build (stripped) | `236.87 s` | **`9.67 s`** | **`24.5×` faster** |
-| Clean debug build | `56.66 s` | **`10.46 s`** | **`5.4×` faster** |
-| 1-line incremental rebuild (median of 3) | `3.32 s` | **`1.20 s`** | **`2.8×` faster** |
-| 20-worktree cache, debug + release (`20 × target/` calc vs shared `GOCACHE`) | `134.5 GiB` | **`609.4 MiB`** | **`226×` less disk** |
-| Stripped release binary | `12.65 MiB` | `18.06 MiB` | **`1.43×` larger** |
+| Clean release build (stripped, `macos-15` CI) | `525.77 s` | **`34.12 s`** | **`15.4×` faster** |
+| Clean debug build (`macos-15` CI) | `232.23 s` | **`34.98 s`** | **`6.6×` faster** |
+| 1-line incremental rebuild (median of 3, `macos-15` CI) | `7.71 s` | **`2.62 s`** | **`2.9×` faster** |
+| 14-worktree cache, debug + release (measured on `macos-15` CI) | `89.66 GiB` | **`402.2 MiB`** (`1,019.4 MiB` w/ bins) | **`228.2×` / `90.1×` less disk** |
+| Stripped release binary (`macos-15` CI) | `12.66 MiB` | `18.12 MiB` | **`1.43×` larger** |
 | Command & UI parity | `57` commands | **`57/57` ported · `0` `src/` edits** | Zero UI rewrite |
 
-*`v0.13.0` timings were measured under background load (`5.75 / 8.60 / 7.74` before → `11.33 / 9.66 / 8.23` after). Stripped release binary grew past Rust's `12.65 MiB` after the `v0.6.0` window-runtime rewrite.*
+*Measured on GitHub Actions `macos-15` ([run `53041032571`](https://github.com/choism4/gouri/actions/runs/53041032571), Apple M1 VM, 3 cores, 7 GiB RAM, clean `CARGO_HOME`, `rustc 1.98.1`, `go1.26.12`, no wrapper/jobs limit). Setup `b` reached `14` real worktrees within the 350-minute job timeout (`113.57 GiB` still free); `a` (`446.1 MiB` cache / `1,327.8 MiB` w/ bins) and shared `CARGO_TARGET_DIR` (`9.68 GiB`) completed `20`. Stripped release binary grew past Rust's `12.66 MiB` after the `v0.6.0` window-runtime rewrite.*
 
 ### NeoHtop (`Abdenasser/neohtop`, 9.6k★ MIT Tauri v2 app)
 
@@ -77,14 +79,14 @@ We migrated [`Abdenasser/neohtop`](https://github.com/Abdenasser/neohtop) (18 Ta
 
 | Metric (Apple M4 Pro, Gouri `v0.13.0`, `2026-12-31`) | Rust Tauri v2 (prior run) | Gouri (`CGO_ENABLED=0`) | Delta |
 | --- | ---: | ---: | --- |
-| Clean release build (stripped) | `99.47 s` | **`10.39 s`** | **`9.6×` faster** |
-| Clean debug build | `37.36 s` | **`10.51 s`** | **`3.6×` faster** |
-| 1-line incremental rebuild (median of 3) | `5.54 s` | **`0.90 s`** | **`6.1×` faster** |
-| 20-worktree cache, debug + release (`20 × target/` calc vs shared `GOCACHE`) | `77.6 GiB` | **`584.5 MiB`** | **`136×` less disk** |
-| Stripped release binary (w/ embedded frontend) | `5.75 MiB` | `17.98 MiB` | **`3.13×` larger** |
+| Clean release build (stripped, `macos-15` CI) | `255.71 s` | **`24.79 s`** | **`10.3×` faster** |
+| Clean debug build (`macos-15` CI) | `152.88 s` | **`24.35 s`** | **`6.3×` faster** |
+| 1-line incremental rebuild (median of 3, `macos-15` CI) | `13.59 s` | **`1.79 s`** | **`7.6×` faster** |
+| 20-worktree cache, debug + release (measured on `macos-15` CI) | `63.77 GiB` | **`415.0 MiB`** (`1,280.7 MiB` w/ bins) | **`157.4×` / `51.0×` less disk** |
+| Stripped release binary (w/ embedded frontend, `macos-15` CI) | `5.69 MiB` | `18.03 MiB` | **`3.17×` larger** |
 | Command & UI parity | `18` commands | **`18/18` ported · `0` `src/` edits** | Zero UI rewrite |
 
-*`v0.13.0` timings were measured under background load (`10.50 / 9.52 / 8.19` before → `13.47 / 10.64 / 8.73` after). Stripped release binary is larger than Rust's `5.75 MiB` (`lto=fat`) after the `v0.6.0` window-runtime rewrite.*
+*Measured on GitHub Actions `macos-15` ([run `53011479245`](https://github.com/choism4/gouri/actions/runs/53011479245), Apple M1 VM, 3 cores, 7 GiB RAM, clean `CARGO_HOME`, `rustc 1.101.0`, `go1.26.12`, no wrapper/jobs limit); all 20 worktrees completed on `a`, `b`, and shared `CARGO_TARGET_DIR` (`3.20 GiB`, `7.9×` `a1` / `2.6×` `a2`). Stripped release binary is larger than Rust's `5.69 MiB` (`lto=fat`) after the `v0.6.0` window-runtime rewrite.*
 
 ### ApiArk (`berbicanes/apiark`, 1.3k★ MIT Tauri v2 app)
 
@@ -99,6 +101,8 @@ We also migrated [`berbicanes/apiark`](https://github.com/berbicanes/apiark) (11
 | 1-line incremental rebuild | `4.57 s` | **`1.30 s`** | **`3.5×` faster** |
 | 20-worktree cache (`20 × target/` vs shared `GOCACHE`) | `96–148 GiB` | **`218 MiB`** | **`451–695×` less disk** |
 | Command & UI parity | `117` commands | **`117/117` ported · `0` `apps/desktop/src/` edits** | Zero UI rewrite |
+
+*Note: the Rust times above come from a computer with a Cargo limit of two jobs that may have applied, and are not confirmed.*
 
 > **Showcase versions:** OpenPencil (`10.4k★`) and NeoHtop (`9.6k★`) now use Gouri `v0.13.0` (figures measured `2026-12-31`). CC Switch (`160k★`) and ApiArk (`1.3k★`) keep their `v0.4.0` figures (repositories use `v0.5.0`). All figures reflect Apple M4 Pro measurements.
 

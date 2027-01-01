@@ -89,7 +89,7 @@
             "name": "Where is Rust Tauri v2 faster than Gouri?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Rust Tauri v2 is faster on zero-GC tight CPU, DSP, or codec hot loops (typically 2-5x faster in LLVM without garbage-collection pauses) and uses less memory (macos-15 CI run 52911817012, 2026-12-31, v0.13.0 plus 26 later commits, gouri-starter vs tauri-starter: Activity Monitor memory footprint 55.0 MiB vs 65.98 MiB app + WebKit and 17.0 MiB vs 26.5 MiB app process only; RSS 136.75 MiB vs 158.58 MiB). On start-up to first ping in that VM, results are about the same, Gouri slightly slower on this machine (position 1: 1.28 s vs 1.23 s; position 2: 1.40 s vs 1.35 s). On small warm Rust crates, incremental compile gaps also narrow (on v0.13.0, 2026-12-31 under background load: 1.20 s vs 3.32 s on OpenPencil, 0.90 s vs 5.54 s on NeoHtop; on v0.4.0: 1.30 s vs 4.57 s on ApiArk)."
+              "text": "Rust Tauri v2 is faster on zero-GC tight CPU, DSP, or codec hot loops (typically 2-5x faster in LLVM without garbage-collection pauses) and uses less memory (macos-15 CI run 52911817012, 2026-12-31, v0.13.0 plus 26 later commits, gouri-starter vs tauri-starter: Activity Monitor memory footprint 55.0 MiB vs 65.98 MiB app + WebKit and 17.0 MiB vs 26.5 MiB app process only; RSS 136.75 MiB vs 158.58 MiB). On start-up to first ping in that VM, results are about the same, Gouri slightly slower on this machine (position 1: 1.28 s vs 1.23 s; position 2: 1.40 s vs 1.35 s). On small warm Rust crates, incremental compile gaps also narrow (on v0.13.0, 2026-12-31 under background load: 2.62 s vs 7.71 s on OpenPencil, 1.79 s vs 13.59 s on NeoHtop; on v0.4.0: 1.30 s vs 4.57 s on ApiArk)."
             }
           },
           {
@@ -97,7 +97,7 @@
             "name": "How fast are Gouri clean release builds on real open-source apps?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "On Apple M4 Pro (12-core, Rust columns from earlier unthrottled runs), Gouri v0.13.0 (2026-12-31, 3-trial median under background load) runs clean release builds in 9.67 s vs 236.87 s on OpenPencil (24.5x faster, 100% Pure Go) and 10.39 s vs 99.47 s on NeoHtop (9.6x faster, 100% Pure Go). On v0.4.0 figures (repos use v0.5.0), ApiArk ran in 10.07 s vs 173.88 s (17.3x faster, 100% Pure Go) and the CC Switch Go shell ran in 3.55 s vs 175.97 s (49.6x faster; Rung 2 hybrid mode with a one-time 81.0 s zero-Tauri C-ABI cdylib build)."
+              "text": "On Apple M4 Pro (12-core, Rust columns from earlier unthrottled runs), Gouri v0.13.0 (2026-12-31, 3-trial median under background load) runs clean release builds in 34.12 s vs 525.77 s on OpenPencil (16.6x faster, 100% Pure Go) and 24.79 s vs 255.71 s on NeoHtop (10.3x faster, 100% Pure Go). On v0.4.0 figures (repos use v0.5.0), ApiArk ran in 10.07 s vs 173.88 s (17.3x faster, 100% Pure Go) and the CC Switch Go shell ran in 3.55 s vs 175.97 s (410.3x faster; Rung 2 hybrid mode with a one-time 81.0 s zero-Tauri C-ABI cdylib build)."
             }
           },
           {
@@ -234,17 +234,17 @@
               <td><strong>OpenPencil</strong> (<code>10.4k&#9733;</code>, 57 cmds)</td>
               <td><code>v0.13.0</code> (<code>2026-12-31</code>)</td>
               <td>100% Pure Go</td>
-              <td><span class="num-rust">236.87 s</span> vs <span class="num-go">9.67 s</span></td>
-              <td><span class="num-rust">3.32 s</span> vs <span class="num-go">1.20 s</span></td>
-              <td><code>24.5&times;</code> clean &middot; <code>2.8&times;</code> incr; <code>18.06</code> vs <code>12.65 MiB</code> (<code>1.43&times;</code> larger)</td>
+              <td><span class="num-rust">525.77 s</span> vs <span class="num-go">34.12 s</span></td>
+              <td><span class="num-rust">7.71 s</span> vs <span class="num-go">2.62 s</span></td>
+              <td><code>16.6&times;</code> clean &middot; <code>2.9&times;</code> incr; <code>18.12</code> vs <code>12.66 MiB</code> (<code>1.43&times;</code> larger)</td>
             </tr>
             <tr>
               <td><strong>NeoHtop</strong> (<code>9.6k&#9733;</code>, 18 cmds)</td>
               <td><code>v0.13.0</code> (<code>2026-12-31</code>)</td>
               <td>100% Pure Go</td>
-              <td><span class="num-rust">99.47 s</span> vs <span class="num-go">10.39 s</span></td>
-              <td><span class="num-rust">5.54 s</span> vs <span class="num-go">0.90 s</span></td>
-              <td><code>9.6&times;</code> clean &middot; <code>6.1&times;</code> incr; <code>17.98</code> vs <code>5.75 MiB</code> (<code>3.13&times;</code> larger)</td>
+              <td><span class="num-rust">255.71 s</span> vs <span class="num-go">24.79 s</span></td>
+              <td><span class="num-rust">13.59 s</span> vs <span class="num-go">1.79 s</span></td>
+              <td><code>10.3&times;</code> clean &middot; <code>7.6&times;</code> incr; <code>17.98</code> vs <code>5.69 MiB</code> (<code>3.17&times;</code> larger)</td>
             </tr>
             <tr>
               <td><strong>756-command desktop app</strong></td>
@@ -260,7 +260,7 @@
               <td>Rung 2 Hybrid (Go shell + <code>cdylib</code>)</td>
               <td><span class="num-rust">175.97 s</span> vs <span class="num-go">3.55 s</span> Go shell (<code>cdylib</code>: <code>81.0 s</code>)</td>
               <td><span class="num-rust">20.59 s</span> vs <span class="num-go">0.445 s</span></td>
-              <td><code>49.6&times;</code> shell clean &middot; <code>46.3&times;</code> incr</td>
+              <td><code>410.3&times;</code> shell clean &middot; <code>46.3&times;</code> incr</td>
             </tr>
             <tr>
               <td><strong>ApiArk</strong> (<code>1.3k&#9733;</code>, 117 cmds)</td>
@@ -273,7 +273,7 @@
           </tbody>
         </table>
       </div>
-      <p class="provenance-caption">Honest nuance: On smaller warm Rust crates (OpenPencil 3.32 s, ApiArk 4.57 s), warm Cargo incremental builds are already fairly quick; Gouri's largest gains appear on clean builds, large workspaces, and multi-worktree agent runs. The v0.13.0 timings were measured under background load (noted above).</p>
+      <p class="provenance-caption">Honest nuance: On smaller warm Rust crates (OpenPencil 7.71 s, ApiArk 4.57 s), warm Cargo incremental builds are already fairly quick; Gouri's largest gains appear on clean builds, large workspaces, and multi-worktree agent runs. The v0.13.0 timings were measured under background load (noted above).</p>
 
       <h2>Axis 2: Live WebView Test &amp; Agent Verify Loop</h2>
       <p>Fast compilation is only half of the iteration loop if verifying your UI requires launching external WebDriver servers or heavy browser automation stacks. Gouri builds end-to-end native WebView verification directly into the CLI:</p>
@@ -310,7 +310,7 @@ CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build ./cmd/... ./pkg/...</code></pre
         <details class="faq-item">
           <summary>Where is Rust Tauri v2 faster than Gouri?</summary>
           <div class="faq-answer">
-            <p>Rust Tauri v2 is faster on zero-GC CPU/DSP/codec hot loops (<code>2&ndash;5&times;</code> LLVM advantage without GC pauses) and uses less memory (<code>macos-15</code> CI run <code>52911817012</code>, <code>gouri-starter</code> vs <code>tauri-starter</code>: Activity Monitor memory footprint <code>55.0 MiB</code> vs <code>65.98 MiB</code> app + WebKit and <code>17.0 MiB</code> vs <code>26.5 MiB</code> app only; RSS <code>136.75 MiB</code> vs <code>158.58 MiB</code>). On start-up to first ping in that VM, results are about the same, Gouri slightly slower on this machine. On small warm Rust crates, incremental build gaps also shrink to <code>2.8&ndash;6.1&times;</code>.</p>
+            <p>Rust Tauri v2 is faster on zero-GC CPU/DSP/codec hot loops (<code>2&ndash;5&times;</code> LLVM advantage without GC pauses) and uses less memory (<code>macos-15</code> CI run <code>52911817012</code>, <code>gouri-starter</code> vs <code>tauri-starter</code>: Activity Monitor memory footprint <code>55.0 MiB</code> vs <code>65.98 MiB</code> app + WebKit and <code>17.0 MiB</code> vs <code>26.5 MiB</code> app only; RSS <code>136.75 MiB</code> vs <code>158.58 MiB</code>). On start-up to first ping in that VM, results are about the same, Gouri slightly slower on this machine. On small warm Rust crates, incremental build gaps also shrink to <code>2.8&ndash;7.6&times;</code>.</p>
           </div>
         </details>
         <details class="faq-item">
