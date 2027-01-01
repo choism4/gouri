@@ -8,6 +8,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 )
 
 // As the processes of WebKitGTK do, these outlive the application, and one goes on writing to HOME.
@@ -35,6 +36,24 @@ func TestRunOutputFilesEndsWhatWasStarted(t *testing.T) {
 		if running(pids[i]) {
 			t.Errorf("the %s is still running", what)
 		}
+	}
+}
+
+// What cannot be ended within the limit is an error with its name.
+func TestEndStartedNamesWhatIsLeft(t *testing.T) {
+	cmd := exec.Command("sleep", "60")
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+	}()
+	want := "sleep (" + strconv.Itoa(cmd.Process.Pid) + ")"
+	const noSignal = syscall.Signal(0)
+	if err := endStarted(cmd.Process.Pid, "GOURI_TEST_APP=none", noSignal, 50*time.Millisecond); err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("error %v, want it to name %s", err, want)
 	}
 }
 
