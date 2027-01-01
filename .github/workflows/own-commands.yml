@@ -1,0 +1,70 @@
+name: Own Commands Comparison (Temp)
+
+on:
+  push:
+    branches:
+      - loop/own-commands
+
+permissions:
+  contents: read
+
+jobs:
+  own-commands-linux:
+    name: Compare own Rust commands (ubuntu-latest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CGO_ENABLED: "0"
+      GOURI_GUI_TESTS: "1"
+      OWN_COMMANDS_OUT: ${{ github.workspace }}/own-commands-out
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install Linux runtime and Tauri build deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq \
+            libgtk-3-0 libwebkit2gtk-4.1-0 xvfb dbus-x11 desktop-file-utils \
+            libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev pkg-config \
+            xclip
+
+      - id: toolchain
+        shell: bash
+        run: echo "id=$(rustc --version --verbose | git hash-object --stdin)-$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Tauri reference binary
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/own-tauri-cache
+          key: own-tauri-linux-${{ steps.toolchain.outputs.id }}-${{ hashFiles('scripts/own_commands.sh') }}
+
+      - name: Cache Cargo registry
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+          key: own-cargo-linux-${{ hashFiles('scripts/own_commands.sh') }}
+          restore-keys: own-cargo-linux-
+
+      - name: Run own commands comparison
+        shell: bash
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/own-target
+          OWN_COMMANDS_TAURI_BIN: ${{ runner.temp }}/own-tauri-cache/own-commands-demo
+        run: bash scripts/own_commands.sh
+
+      - name: Upload comparison artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: own-commands-out-Linux
+          path: own-commands-out
+          retention-days: 7
