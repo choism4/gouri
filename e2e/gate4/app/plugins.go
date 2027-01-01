@@ -66,6 +66,24 @@ func (h *harness) pluginOp(op string, args json.RawMessage) (any, bool, error) {
 			return nil, true, errors.New("tray: SetShowMenuOnLeftClick is not available in this runtime")
 		}
 		return nil, true, setter.SetShowMenuOnLeftClick(a.On)
+	case "tray-pointer":
+		entered, exited, err := h.trayPointer()
+		if err != nil {
+			return nil, true, err
+		}
+		return map[string]int{"entered": entered, "exited": exited}, true, nil
+	case "tray-title":
+		var a struct {
+			Title string `json:"title"`
+		}
+		if err := decodeArgs(args, &a); err != nil {
+			return nil, true, err
+		}
+		t, err := f.trayIcon()
+		if err != nil {
+			return nil, true, err
+		}
+		return nil, true, t.SetTitle(a.Title)
 	case "tray-prepend":
 		// Rebuilds the installed tray menu, the operation that used to free the menu's
 		// click target while the status item still showed the old items.

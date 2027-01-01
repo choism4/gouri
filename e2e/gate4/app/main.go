@@ -151,7 +151,9 @@ func (h *harness) pageCall(id int64, label, op string, args json.RawMessage) (js
 //	set-position / set-size  runtime SetWindowPosition / SetWindowSize with args.x,y / args.w,h
 //	set-title    runtime SetWindowTitle with args.title (native, not through the page)
 //	open-window  a further window on the main page: args.label, args.dragDropEnabled
+//	file-chooser-on-screen  whether the window server shows the key open panel (macOS)
 //	tray-create(args.showMenuOnLeftClick) / tray-rect / tray-set-left-menu(args.on) /
+//	tray-title(args.title) / tray-pointer (AppKit's own count of enters and exits) /
 //	tray-prepend(args.id,text) / tray-check-state / shortcut-register / shortcut-unregister(args.shortcut)
 //	                                         tray and global-shortcut fixtures (plugins.go)
 func (h *harness) handleCommand(cmd command) (any, error) {
@@ -175,6 +177,8 @@ func (h *harness) handleCommand(cmd command) (any, error) {
 		return h.geometry(label)
 	case "file-chooser-ready":
 		return h.fileChooserReady(label)
+	case "file-chooser-on-screen":
+		return h.fileChooserOnScreen()
 	case "content-rect":
 		return rectReply(h.contentRect(label))
 	case "view-rect":

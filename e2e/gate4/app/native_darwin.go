@@ -31,6 +31,19 @@ func (h *harness) fileChooserReady(string) (bool, error) {
 	return ready, nil
 }
 
+// fileChooserOnScreen reports whether the open panel is the key window and the
+// window server shows it. The panel becomes key 0.1 to 0.5 s before that.
+func (h *harness) fileChooserOnScreen() (bool, error) {
+	const occlusionStateVisible = 2
+	var on bool
+	objc.DispatchMainSync(func() {
+		win := pureobjc.ID(objc.Class("NSApplication")).Send(objc.Sel("sharedApplication")).Send(objc.Sel("keyWindow"))
+		on = win != 0 && pureobjc.Send[bool](win, objc.Sel("isKindOfClass:"), pureobjc.ID(objc.Class("NSOpenPanel"))) &&
+			objc.SendUintptr(win, objc.Sel("occlusionState"))&occlusionStateVisible != 0
+	})
+	return on, nil
+}
+
 // Gate 4 launches a fresh process for each scenario. Keep the monitor for
 // the rest of this one so we also see where key-up goes after dismissal.
 // The driver prints the app's stderr on failure, even after many focus polls.
@@ -155,6 +168,39 @@ func (h *harness) closeButton(label string) (x, y float64, err error) {
 	})
 	return x, y, err
 }
+
+// trayPointer counts the mouseEntered and mouseExited events that macOS gave
+// this app for its status bar window, from the first call on. It reads them from
+// AppKit before the runtime sees them, so a missing tray event can be told from
+// an event that macOS never sent.
+func (h *harness) trayPointer() (entered, exited int, err error) {
+	const mouseEntered, mouseExited = 8, 9
+	objc.DispatchMainSync(func() {
+		trayPointerOnce.Do(func() {
+			block := pureobjc.NewBlock(func(_ pureobjc.Block, event pureobjc.ID) pureobjc.ID {
+				win := event.Send(objc.Sel("window"))
+				if win != 0 && objc.GoString(win.Send(objc.Sel("className"))) == "NSStatusBarWindow" {
+					if objc.SendUintptr(event, objc.Sel("type")) == mouseEntered {
+						trayEntered++
+					} else {
+						trayExited++
+					}
+				}
+				return event
+			})
+			defer block.Release()
+			pureobjc.ID(objc.Class("NSEvent")).Send(objc.Sel("addLocalMonitorForEventsMatchingMask:handler:"), uintptr(1<<mouseEntered|1<<mouseExited), block)
+		})
+		entered, exited = trayEntered, trayExited
+	})
+	return entered, exited, nil
+}
+
+// Used on the main thread only.
+var (
+	trayPointerOnce         sync.Once
+	trayEntered, trayExited int
+)
 
 // trayRect returns the app's status bar item (the tray icon) in Quartz global
 // coordinates. The status item lives in its own NSStatusBarWindow, which is one of
