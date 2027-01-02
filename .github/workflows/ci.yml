@@ -327,6 +327,11 @@ jobs:
         shell: bash
         run: node internal/desktopadapter/testdata/bindings/transport.mjs
 
+      - name: Verify generated router TypeScript definitions with tsc
+        if: runner.os == 'Linux'
+        shell: bash
+        run: bash scripts/check_dts.sh
+
       - name: Go vet (Linux / Windows — CLI and cross-platform packages)
         if: runner.os != 'macOS'
         shell: bash

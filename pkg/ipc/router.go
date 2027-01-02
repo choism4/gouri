@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"reflect"
 	"sort"
 	"strings"
 	"sync"
@@ -34,10 +35,26 @@ type FallbackHandler func(ctx context.Context, cmd string, args json.RawMessage)
 // Returning a non-nil error rejects the call with ErrCodePermissionDenied before any handler runs.
 type CapabilityChecker func(ctx context.Context, cmd string) error
 
+// handlerTypes records compile-time argument and result types for commands
+// registered via ipc.Handle*. Plain Bind leaves known false.
+type handlerTypes struct {
+	known     bool
+	hasArgs   bool
+	argsType  reflect.Type
+	hasResult bool
+	respType  reflect.Type
+}
+
+type routerCommandEntry struct {
+	name string
+	meta handlerTypes
+}
+
 // Router routes JSON-RPC style IPC commands to registered Go handlers.
 type Router struct {
 	mu         sync.RWMutex
 	handlers   map[string]core.InvokeHandler
+	types      map[string]handlerTypes
 	fallback   FallbackHandler
 	policy     *IPCPolicy
 	capChecker CapabilityChecker
@@ -47,10 +64,12 @@ type Router struct {
 func NewRouter() *Router {
 	return &Router{
 		handlers: make(map[string]core.InvokeHandler),
+		types:    make(map[string]handlerTypes),
 	}
 }
 
 // Bind registers a command handler on the router. Empty command names or nil handlers are ignored.
+// Binding over a command previously registered with Handle* clears its recorded type metadata.
 func (r *Router) Bind(command string, handler core.InvokeHandler) {
 	if r == nil || command == "" || handler == nil {
 		return
@@ -64,6 +83,26 @@ func (r *Router) Bind(command string, handler core.InvokeHandler) {
 		r.handlers = make(map[string]core.InvokeHandler)
 	}
 	r.handlers[command] = handler
+	delete(r.types, command)
+}
+
+func (r *Router) bindTyped(command string, handler core.InvokeHandler, meta handlerTypes) {
+	if r == nil || command == "" || handler == nil {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if !r.policy.registerPlugin(command) {
+		return
+	}
+	if r.handlers == nil {
+		r.handlers = make(map[string]core.InvokeHandler)
+	}
+	if r.types == nil {
+		r.types = make(map[string]handlerTypes)
+	}
+	r.handlers[command] = handler
+	r.types[command] = meta
 }
 
 // Alias binds command to the handler that target has now, and reports whether
@@ -82,6 +121,14 @@ func (r *Router) Alias(command, target string) bool {
 		return false
 	}
 	r.handlers[command] = handler
+	if meta, ok := r.types[target]; ok {
+		if r.types == nil {
+			r.types = make(map[string]handlerTypes)
+		}
+		r.types[command] = meta
+	} else {
+		delete(r.types, command)
+	}
 	return true
 }
 
@@ -93,6 +140,29 @@ func (r *Router) Unbind(command string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	delete(r.handlers, command)
+	delete(r.types, command)
+}
+
+func (r *Router) snapshotCommands() []routerCommandEntry {
+	if r == nil {
+		return nil
+	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	entries := make([]routerCommandEntry, 0, len(r.handlers))
+	for cmd := range r.handlers {
+		if strings.HasPrefix(cmd, "plugin:") || strings.HasPrefix(cmd, "__gouri") {
+			continue
+		}
+		entries = append(entries, routerCommandEntry{
+			name: cmd,
+			meta: r.types[cmd],
+		})
+	}
+	sort.Slice(entries, func(i, j int) bool {
+		return entries[i].name < entries[j].name
+	})
+	return entries
 }
 
 // SetFallback registers an optional fallback handler invoked when no exact command handler is bound.

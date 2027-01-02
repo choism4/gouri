@@ -109,6 +109,20 @@ if err := router.BindStruct(&NotesService{store: store}); err != nil {
 
 `BindStruct` is the shortest way to register commands and can generate `.d.ts` types. If the size of your app matters, register them with `ipc.Handle*` or `Bind` instead: the Go linker can then drop unused code. One call of `BindStruct` anywhere in the program takes that gain away.
 
+You can generate TypeScript definitions from `ipc.Handle*` commands without `BindStruct` by calling `ipc.WriteRouterDTS` (or `ipc.GenerateRouterDTS`) from a Go test:
+
+```go
+func TestGenerateTypes(t *testing.T) {
+	r := ipc.NewRouter()
+	registerCommands(r, &AppAPI{})
+	if err := ipc.WriteRouterDTS("src/gouri-commands.d.ts", r); err != nil {
+		t.Fatal(err)
+	}
+}
+```
+
+It types `window.__GOURI__.invoke` strictly (no `cmd: string` fallback) and augments `@tauri-apps/api/core` overloads; because `@tauri-apps/api/core` keeps its own `invoke<T>(cmd: string, ...)` overload, assign `const invoke: GouriInvoke = rawInvoke;` there for strict checking. With the generated file, a helper of the page that takes the command as a plain `string` must take `keyof GouriCommands` instead (`GouriCommands` is global); without the file nothing changes. Plain `Bind` commands emit `args: unknown; result: unknown;`, and `plugin:*` / `__gouri*` commands are excluded.
+
 Initialize non-optional Go slices as non-nil (`make([]Item, 0)`) so JSON serializes `[]` instead of `null`.
 
 ### 2.2 Stream Incremental Updates with `ipc.Channel<T>`

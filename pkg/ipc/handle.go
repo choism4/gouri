@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"reflect"
 )
 
 // Handle registers a typed IPC command handler without using reflect.Method or reflect.Value.Method.
@@ -12,12 +13,18 @@ func Handle[Args any, Resp any](r *Router, command string, fn func(context.Conte
 	if r == nil || command == "" || fn == nil {
 		return
 	}
-	r.Bind(command, func(ctx context.Context, payload json.RawMessage) (any, error) {
+	r.bindTyped(command, func(ctx context.Context, payload json.RawMessage) (any, error) {
 		args, err := unmarshalTypedArg[Args](command, payload)
 		if err != nil {
 			return nil, err
 		}
 		return fn(ctx, args)
+	}, handlerTypes{
+		known:     true,
+		hasArgs:   true,
+		argsType:  reflect.TypeFor[Args](),
+		hasResult: true,
+		respType:  reflect.TypeFor[Resp](),
 	})
 }
 
@@ -26,12 +33,18 @@ func HandleValue[Args any, Resp any](r *Router, command string, fn func(context.
 	if r == nil || command == "" || fn == nil {
 		return
 	}
-	r.Bind(command, func(ctx context.Context, payload json.RawMessage) (any, error) {
+	r.bindTyped(command, func(ctx context.Context, payload json.RawMessage) (any, error) {
 		args, err := unmarshalTypedArg[Args](command, payload)
 		if err != nil {
 			return nil, err
 		}
 		return fn(ctx, args), nil
+	}, handlerTypes{
+		known:     true,
+		hasArgs:   true,
+		argsType:  reflect.TypeFor[Args](),
+		hasResult: true,
+		respType:  reflect.TypeFor[Resp](),
 	})
 }
 
@@ -40,12 +53,17 @@ func HandleVoid[Args any](r *Router, command string, fn func(context.Context, Ar
 	if r == nil || command == "" || fn == nil {
 		return
 	}
-	r.Bind(command, func(ctx context.Context, payload json.RawMessage) (any, error) {
+	r.bindTyped(command, func(ctx context.Context, payload json.RawMessage) (any, error) {
 		args, err := unmarshalTypedArg[Args](command, payload)
 		if err != nil {
 			return nil, err
 		}
 		return nil, fn(ctx, args)
+	}, handlerTypes{
+		known:     true,
+		hasArgs:   true,
+		argsType:  reflect.TypeFor[Args](),
+		hasResult: false,
 	})
 }
 
@@ -54,11 +72,16 @@ func HandleNoArgs[Resp any](r *Router, command string, fn func(context.Context) 
 	if r == nil || command == "" || fn == nil {
 		return
 	}
-	r.Bind(command, func(ctx context.Context, payload json.RawMessage) (any, error) {
+	r.bindTyped(command, func(ctx context.Context, payload json.RawMessage) (any, error) {
 		if err := validateNoArgs(command, payload); err != nil {
 			return nil, err
 		}
 		return fn(ctx)
+	}, handlerTypes{
+		known:     true,
+		hasArgs:   false,
+		hasResult: true,
+		respType:  reflect.TypeFor[Resp](),
 	})
 }
 
@@ -67,11 +90,16 @@ func HandleNoArgsValue[Resp any](r *Router, command string, fn func(context.Cont
 	if r == nil || command == "" || fn == nil {
 		return
 	}
-	r.Bind(command, func(ctx context.Context, payload json.RawMessage) (any, error) {
+	r.bindTyped(command, func(ctx context.Context, payload json.RawMessage) (any, error) {
 		if err := validateNoArgs(command, payload); err != nil {
 			return nil, err
 		}
 		return fn(ctx), nil
+	}, handlerTypes{
+		known:     true,
+		hasArgs:   false,
+		hasResult: true,
+		respType:  reflect.TypeFor[Resp](),
 	})
 }
 
@@ -80,11 +108,15 @@ func HandleAction(r *Router, command string, fn func(context.Context) error) {
 	if r == nil || command == "" || fn == nil {
 		return
 	}
-	r.Bind(command, func(ctx context.Context, payload json.RawMessage) (any, error) {
+	r.bindTyped(command, func(ctx context.Context, payload json.RawMessage) (any, error) {
 		if err := validateNoArgs(command, payload); err != nil {
 			return nil, err
 		}
 		return nil, fn(ctx)
+	}, handlerTypes{
+		known:     true,
+		hasArgs:   false,
+		hasResult: false,
 	})
 }
 
