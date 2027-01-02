@@ -344,4 +344,57 @@ for head in "" 0000000000000000000000000000000000000001; do
   echo "PASS [macos head '${head}']: exited non-zero for CI fallback to full"
 done
 
-echo "PASS: ci_scope_test.sh verified all rules, git edge cases, failure fallback, live go list and the macOS scope."
+echo "==> [5/5] Gate 4 arm64 on pull requests into main..."
+gate4_case() {
+  local label="$1"
+  local want="$2"
+  local content="$3"
+  local f="${TMP_DIR}/g4_${label}.files"
+  printf '%s' "$content" > "$f"
+  local out
+  out="$(GITHUB_OUTPUT= bash "$SCRIPT" --gate4-arm64 --files-file "$f")"
+  local got
+  got="$(printf '%s\n' "$out" | sed -n 's/^gate4_arm64=//p')"
+  if [ "$got" != "$want" ]; then
+    echo "FAIL [gate4_arm64 ${label}]: got=${got}, want=${want}: ${out}" >&2
+    exit 1
+  fi
+  echo "PASS [gate4_arm64 ${label}]: $(printf '%s' "$out" | tr '\n' ' ')"
+}
+
+# One path of each kind that must add macos-latest to gate4_os:
+gate4_case "e2e_gate4"          "true"  $'e2e/gate4/app/main.go\n'
+gate4_case "gate4_known_fail"   "true"  $'e2e/gate4/known_failures.txt\n'
+gate4_case "sys_objc"           "true"  $'internal/port/sys/objc/objc.go\n'
+gate4_case "wkwebview"          "true"  $'internal/port/wry/wkwebview/mod.go\n'
+gate4_case "tao_macos_impl"     "true"  $'internal/port/tao/platform_impl/macos/window.go\n'
+gate4_case "tao_platform_macos" "true"  $'internal/port/tao/platform/macos.go\n'
+gate4_case "muda_macos"         "true"  $'internal/port/muda/platform_impl/macos/mod.go\n'
+gate4_case "trayicon_macos"     "true"  $'internal/port/trayicon/platform_impl/macos/mod.go\n'
+gate4_case "runtimewry_macos"   "true"  $'internal/port/tauriruntimewry/system_macos.go\n'
+gate4_case "vibrancy_macos"     "true"  $'internal/port/windowvibrancy/macos_vibrancy.go\n'
+gate4_case "tauri_vibrancy"     "true"  $'internal/port/tauri/vibrancy/macos.go\n'
+gate4_case "rfd_macos"          "true"  $'internal/port/rfd/macos.go\n'
+gate4_case "autolaunch_macos"   "true"  $'internal/port/autolaunch/macos.go\n'
+gate4_case "runtime_darwin_dir" "true"  $'pkg/runtime/darwin/app_darwin.go\n'
+gate4_case "runtime_darwin_go"  "true"  $'pkg/runtime/platform_darwin.go\n'
+gate4_case "adapter_darwin"     "true"  $'internal/desktopadapter/native_darwin.go\n'
+gate4_case "plugin_darwin"      "true"  $'pkg/plugin/dialog_darwin.go\n'
+gate4_case "darwin_arm64"       "true"  $'pkg/plugin/example/helper_darwin_arm64.go\n'
+gate4_case "protocol_darwin"    "true"  $'pkg/protocol/darwin_attach.go\n'
+gate4_case "mixed_change"       "true"  $'README.md\npkg/runtime/windows/app_windows.go\npkg/runtime/darwin/app_darwin.go\n'
+# Changes that must NOT add macos-latest:
+gate4_case "docs_only"          "false" $'README.md\ndocs/guide.md\ne2e/gate4/README.md\n'
+gate4_case "windows_only"       "false" $'pkg/runtime/windows/app_windows.go\ninternal/port/tao/platform_impl/windows/window.go\ninternal/port/wry/webview2/mod.go\n'
+gate4_case "linux_only"         "false" $'pkg/runtime/linux/app_linux.go\ninternal/port/wry/webkitgtk/mod.go\n'
+gate4_case "migrate_only"       "false" $'pkg/migrate/call_hints.go\nCHANGELOG.md\n'
+# Unreadable diff must exit non-zero so CI does not add the job and warns in summary.
+for head in "" 0000000000000000000000000000000000000001; do
+  if (cd "$MREPO" && GITHUB_OUTPUT= BASE_SHA="$MBASE" HEAD_SHA="$head" bash "$SCRIPT" --gate4-arm64) >/dev/null 2>&1; then
+    echo "FAIL [gate4_arm64 head '${head}']: expected non-zero exit" >&2
+    exit 1
+  fi
+  echo "PASS [gate4_arm64 head '${head}']: exited non-zero so CI skips arm64 Gate 4 with summary note"
+done
+
+echo "PASS: ci_scope_test.sh verified all rules, git edge cases, failure fallback, live go list, macOS scope and Gate 4 arm64 scope."

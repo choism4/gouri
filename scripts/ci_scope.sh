@@ -32,11 +32,17 @@ set -euo pipefail
 #   mac=none  no macOS job
 #   why=<the first path that decided, or why there is none>
 
+# With --gate4-arm64 it decides whether a pull request into main needs Gate 4 on
+# the macOS arm64 runner (macos-latest). It uses --files-file or BASE_SHA/HEAD_SHA:
+#   gate4_arm64=true|false
+#   why=<first matching path or explanation>
+
 EVENT_NAME="${EVENT_NAME:-${GITHUB_EVENT_NAME:-}}"
 BASE_REF="${BASE_REF:-${GITHUB_BASE_REF:-}}"
 BASE_SHA="${BASE_SHA:-}"
 HEAD_SHA="${HEAD_SHA:-}"
 MACOS_SCOPE=""
+GATE4_ARM64_SCOPE=""
 FILES_FILE=""
 IMPORTS_FILE=""
 
@@ -44,6 +50,10 @@ while [ "$#" -gt 0 ]; do
   case "$1" in
     --macos)
       MACOS_SCOPE=1
+      shift
+      ;;
+    --gate4-arm64)
+      GATE4_ARM64_SCOPE=1
       shift
       ;;
     --files-file)
@@ -134,8 +144,74 @@ decide_macos() {
   printf 'mac=%s\nwhy=%s\n' "$mac" "${why%%$'\n'*}" | tee -a "${GITHUB_OUTPUT:-/dev/null}"
 }
 
+decide_gate4_arm64() {
+  TMP_DIR="$(mktemp -d)"
+  trap 'rm -rf "$TMP_DIR"' EXIT
+  if [ -n "$FILES_FILE" ]; then
+    if [ ! -f "$FILES_FILE" ]; then
+      echo "ci_scope.sh: files file not found: $FILES_FILE" >&2
+      exit 1
+    fi
+    cp "$FILES_FILE" "$TMP_DIR/changed.txt"
+  else
+    if [ -z "$BASE_SHA" ] || [ -z "$HEAD_SHA" ]; then
+      echo "ci_scope.sh: BASE_SHA and HEAD_SHA are required for --gate4-arm64" >&2
+      exit 1
+    fi
+    if ! git -c core.quotepath=off diff --name-only --no-renames "$BASE_SHA...$HEAD_SHA" > "$TMP_DIR/changed.txt"; then
+      echo "ci_scope.sh: git diff failed for ${BASE_SHA}...${HEAD_SHA}" >&2
+      exit 1
+    fi
+  fi
+
+  local hit=""
+  local p
+  while IFS= read -r p; do
+    [ -z "$p" ] && continue
+    case "$p" in
+      *.md|*.MD|*LICENSE*)
+        continue
+        ;;
+    esac
+    case "$p" in
+      e2e/gate4/*|\
+      pkg/runtime/darwin/*|\
+      internal/port/sys/objc/*|\
+      internal/port/wry/wkwebview/*|\
+      internal/port/tao/platform_impl/macos/*|\
+      internal/port/tao/platform/macos*|\
+      internal/port/muda/platform_impl/macos/*|\
+      internal/port/trayicon/platform_impl/macos/*|\
+      internal/port/tauriruntimewry/*_macos*|\
+      internal/port/windowvibrancy/macos*|\
+      internal/port/tauri/vibrancy/*macos*|\
+      internal/port/rfd/macos*|\
+      internal/port/autolaunch/macos*|\
+      pkg/protocol/darwin_*|\
+      internal/*_darwin.go|internal/*_darwin_arm64.go|internal/*_darwin_test.go|internal/*_darwin_arm64_test.go|\
+      pkg/*_darwin.go|pkg/*_darwin_arm64.go|pkg/*_darwin_test.go|pkg/*_darwin_arm64_test.go)
+        hit="$p"
+        break
+        ;;
+    esac
+  done < "$TMP_DIR/changed.txt"
+
+  local flag="false"
+  local why="no e2e/gate4, macOS port, or macOS runtime file changed"
+  if [ -n "$hit" ]; then
+    flag="true"
+    why="$hit"
+  fi
+  printf 'gate4_arm64=%s\nwhy=%s\n' "$flag" "$why" | tee -a "${GITHUB_OUTPUT:-/dev/null}"
+}
+
 if [ -n "$MACOS_SCOPE" ]; then
   decide_macos
+  exit 0
+fi
+
+if [ -n "$GATE4_ARM64_SCOPE" ]; then
+  decide_gate4_arm64
   exit 0
 fi
 
