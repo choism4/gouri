@@ -230,18 +230,21 @@ func TestGenerateRouterDTSAllHandlersAndFiltering(t *testing.T) {
 
 	wants := []string{
 		"export interface tsPingArgs {",
-		"echo: {\n    args: tsPingArgs;\n    result: tsPingArgs;\n  };",
-		"ping: {\n    args: tsPingArgs;\n    result: string;\n  };",
-		"pingAlias: {\n    args: tsPingArgs;\n    result: string;\n  };",
-		"logMsg: {\n    args: tsPingArgs;\n    result: void;\n  };",
-		"version: {\n    args: void;\n    result: string;\n  };",
-		"ready: {\n    args: void;\n    result: boolean;\n  };",
-		"reset: {\n    args: void;\n    result: void;\n  };",
-		"rawCmd: {\n    args: unknown;\n    result: unknown;\n  };",
-		"rawAlias: {\n    args: unknown;\n    result: unknown;\n  };",
-		"overridden: {\n    args: unknown;\n    result: unknown;\n  };",
-		"export type GouriInvoke =",
-		"__GOURI__: {\n      invoke: GouriInvoke;\n    };",
+		"declare global {\n  interface GouriCommands {",
+		"echo: {\n      args: tsPingArgs;\n      result: tsPingArgs;\n    };",
+		"ping: {\n      args: tsPingArgs;\n      result: string;\n    };",
+		"pingAlias: {\n      args: tsPingArgs;\n      result: string;\n    };",
+		"logMsg: {\n      args: tsPingArgs;\n      result: void;\n    };",
+		"version: {\n      args: void;\n      result: string;\n    };",
+		"ready: {\n      args: void;\n      result: boolean;\n    };",
+		"reset: {\n      args: void;\n      result: void;\n    };",
+		"rawCmd: {\n      args: unknown;\n      result: unknown;\n    };",
+		"rawAlias: {\n      args: unknown;\n      result: unknown;\n    };",
+		"overridden: {\n      args: unknown;\n      result: unknown;\n    };",
+		"interface GouriInvokeOptions {",
+		"interface GouriInvoke {",
+		"interface GouriGlobal {",
+		"__GOURI__: GouriGlobal;",
 		`declare module "@tauri-apps/api/core"`,
 	}
 	for _, want := range wants {
@@ -268,7 +271,7 @@ func TestGenerateRouterDTSAliasOverTypedTargetDropsOldMeta(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GenerateRouterDTS failed: %v", err)
 	}
-	if !strings.Contains(out, "cmd: {\n    args: unknown;\n    result: unknown;\n  };") {
+	if !strings.Contains(out, "cmd: {\n      args: unknown;\n      result: unknown;\n    };") {
 		t.Fatalf("expected aliased command to drop stale typed metadata:\n%s", out)
 	}
 }
@@ -500,8 +503,214 @@ func TestGenerateRouterDTSConcurrentAndErrors(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadFile failed: %v", err)
 	}
-	if !bytes.Contains(data, []byte("export interface GouriCommands {")) {
+	if !bytes.Contains(data, []byte("interface GouriCommands {")) {
 		t.Fatalf("unexpected written content:\n%s", data)
+	}
+}
+
+func TestGenerateRouterDTSMatchesBridgeMembers(t *testing.T) {
+	bridgeSrc, err := os.ReadFile("bridge.js")
+	if err != nil {
+		t.Fatalf("read bridge.js: %v", err)
+	}
+	members := parseBridgeGlobalMembers(t, string(bridgeSrc))
+	if len(members) == 0 {
+		t.Fatal("parsed zero members from global.__GOURI__ in bridge.js")
+	}
+
+	r := ipc.NewRouter()
+	ipc.HandleValue(r, "ping", func(_ context.Context, a tsPingArgs) string { return a.Msg })
+	dts, err := ipc.GenerateRouterDTS(r)
+	if err != nil {
+		t.Fatalf("GenerateRouterDTS failed: %v", err)
+	}
+	genBlock := extractInterfaceBlock(t, dts, "interface GouriGlobal {")
+	for _, m := range members {
+		if !containsMemberDecl(genBlock, m) {
+			t.Errorf("bridge.js member window.__GOURI__.%s missing from generated GouriGlobal:\n%s", m, genBlock)
+		}
+	}
+
+	apiPath := filepath.Join("..", "..", "js", "@gouri-apps", "api", "index.d.ts")
+	apiSrc, err := os.ReadFile(apiPath)
+	if err != nil {
+		t.Fatalf("read %s: %v", apiPath, err)
+	}
+	apiBlock := extractInterfaceBlock(t, string(apiSrc), "interface GouriGlobal {")
+	for _, m := range members {
+		if !containsMemberDecl(apiBlock, m) {
+			t.Errorf("bridge.js member window.__GOURI__.%s missing from %s GouriGlobal:\n%s", m, apiPath, apiBlock)
+		}
+	}
+}
+
+func parseBridgeGlobalMembers(t *testing.T, src string) []string {
+	t.Helper()
+	marker := "global.__GOURI__ = {"
+	idx := strings.Index(src, marker)
+	if idx < 0 {
+		t.Fatalf("could not find %q in bridge.js", marker)
+	}
+	start := idx + len(marker)
+	depth := 1
+	end := -1
+	for i := start; i < len(src); i++ {
+		switch src[i] {
+		case '{':
+			depth++
+		case '}':
+			depth--
+			if depth == 0 {
+				end = i
+			}
+		}
+		if end >= 0 {
+			break
+		}
+	}
+	if end < 0 {
+		t.Fatal("unterminated global.__GOURI__ object literal in bridge.js")
+	}
+
+	body := src[start:end]
+	depth = 0
+	var members []string
+	for _, line := range strings.Split(body, "\n") {
+		if depth == 0 {
+			trimmed := strings.TrimSpace(line)
+			if trimmed != "" && !strings.HasPrefix(trimmed, "//") {
+				if colon := strings.IndexByte(trimmed, ':'); colon > 0 {
+					key := strings.TrimSpace(trimmed[:colon])
+					if isIdent(key) {
+						members = append(members, key)
+					}
+				}
+			}
+		}
+		for i := 0; i < len(line); i++ {
+			switch line[i] {
+			case '{':
+				depth++
+			case '}':
+				depth--
+			}
+		}
+	}
+	return members
+}
+
+func extractInterfaceBlock(t *testing.T, src, header string) string {
+	t.Helper()
+	idx := strings.Index(src, header)
+	if idx < 0 {
+		t.Fatalf("could not find %q in .d.ts", header)
+	}
+	start := idx + len(header)
+	depth := 1
+	for i := start; i < len(src); i++ {
+		switch src[i] {
+		case '{':
+			depth++
+		case '}':
+			depth--
+			if depth == 0 {
+				return src[start:i]
+			}
+		}
+	}
+	t.Fatalf("unterminated %q block", header)
+	return ""
+}
+
+func containsMemberDecl(block, name string) bool {
+	for _, line := range strings.Split(block, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, name+":") || strings.HasPrefix(trimmed, name+"(") || strings.HasPrefix(trimmed, name+"<") {
+			return true
+		}
+	}
+	return false
+}
+
+func isIdent(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		ok := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || c == '$' || (i > 0 && c >= '0' && c <= '9')
+		if !ok {
+			return false
+		}
+	}
+	return true
+}
+
+func TestGenerateRouterDTSReservedTSKeywords(t *testing.T) {
+	type class struct {
+		Name string `json:"name"`
+	}
+	type enum struct {
+		Val int `json:"val"`
+	}
+	type function struct {
+		Sig string `json:"sig"`
+	}
+	type new struct {
+		OK bool `json:"ok"`
+	}
+	type delete struct {
+		ID int `json:"id"`
+	}
+	type in struct {
+		Key string `json:"key"`
+	}
+	type GouriGlobal struct {
+		Extra string `json:"extra"`
+	}
+	type GouriInvokeOptions struct {
+		Flag bool `json:"flag"`
+	}
+
+	r := ipc.NewRouter()
+	ipc.Handle(r, "c", func(_ context.Context, _ class) (enum, error) { return enum{}, nil })
+	ipc.Handle(r, "f", func(_ context.Context, _ function) (new, error) { return new{}, nil })
+	ipc.Handle(r, "d", func(_ context.Context, _ delete) (in, error) { return in{}, nil })
+	ipc.Handle(r, "g", func(_ context.Context, _ GouriGlobal) (GouriInvokeOptions, error) {
+		return GouriInvokeOptions{}, nil
+	})
+
+	out, err := ipc.GenerateRouterDTS(r)
+	if err != nil {
+		t.Fatalf("GenerateRouterDTS failed: %v", err)
+	}
+	for _, bad := range []string{
+		"export interface class {",
+		"export interface enum {",
+		"export interface function {",
+		"export interface new {",
+		"export interface delete {",
+		"export interface in {",
+		"export interface GouriGlobal {",
+		"export interface GouriInvokeOptions {",
+	} {
+		if strings.Contains(out, bad) {
+			t.Errorf("generated invalid/colliding declaration %q:\n%s", bad, out)
+		}
+	}
+	for _, want := range []string{
+		"export interface ipc_test_class {",
+		"export interface ipc_test_enum {",
+		"export interface ipc_test_function {",
+		"export interface ipc_test_new {",
+		"export interface ipc_test_delete {",
+		"export interface ipc_test_in {",
+		"export interface ipc_test_GouriGlobal {",
+		"export interface ipc_test_GouriInvokeOptions {",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing disambiguated declaration %q:\n%s", want, out)
+		}
 	}
 }
 
