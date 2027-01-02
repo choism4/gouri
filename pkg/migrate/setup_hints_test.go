@@ -834,3 +834,204 @@ pub fn run() {
 	// Verify verbatim compile, vet, and build.
 	vetAndBuildWithSetupHints(t, outDir, mainGo)
 }
+
+func TestHintBindingsAllBlockForms(t *testing.T) {
+	repoRoot, err := filepath.Abs(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	libRS := `use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
+
+#[tauri::command]
+pub fn cmd_blocks(app: AppHandle, window: WebviewWindow, flag: bool, items: Vec<u32>) -> Result<(), String> {
+    {
+        let h = app.clone();
+        let _ = h.emit("cmd-plain-block", 1);
+    }
+    #[cfg(desktop)]
+    {
+        let h = window.app_handle().clone();
+        let _ = h.emit("cmd-cfg-block", 1);
+    }
+    #[cfg(debug_assertions)]
+    let dbg = app.get_webview_window("cmd-dbg").unwrap();
+    let _ = dbg.menu();
+    unsafe {
+        let h = app.clone();
+        let _ = h.emit("cmd-unsafe-block", 1);
+    }
+    for _item in items {
+        let h = window.app_handle();
+        let _ = h.emit("cmd-for-block", 1);
+    }
+    while flag {
+        let h = app.clone();
+        let _ = h.tray_by_id("cmd-while-tray");
+        let _ = h.emit("cmd-while-block", 1);
+        break;
+    }
+    loop {
+        let h = app.clone();
+        let _ = h.emit("cmd-loop-block", 1);
+        break;
+    }
+    match flag {
+        true => {
+            let h = app.clone();
+            let _ = h.emit("cmd-match-block", 1);
+        }
+        false => {}
+    }
+    if flag {
+        let _ = 1;
+    } else {
+        let h = app.clone();
+        let _ = h.emit("cmd-else-block", 1);
+    }
+    let _x = {
+        let h = app.clone();
+        let _ = h.emit("cmd-let-block", 1);
+        1
+    };
+    let Some(le) = app.get_webview_window("cmd-let-else") else {
+        return Ok(());
+    };
+    let _ = le.menu();
+    Ok(())
+}
+
+pub fn run() {
+    tauri::Builder::default()
+        .setup(|app| {
+            let w = app.get_webview_window("main").unwrap();
+            let other = app.get_webview_window("other").unwrap();
+            {
+                let h = app.handle().clone();
+                h.emit("plain-block", 1)?;
+            }
+            #[cfg(desktop)]
+            {
+                let h = app.handle().clone();
+                h.emit("cfg-block", 1)?;
+            }
+            #[cfg(debug_assertions)]
+            let dbg = app.get_webview_window("dbg").unwrap();
+            dbg.show()?;
+            unsafe {
+                let h = app.handle().clone();
+                h.emit("unsafe-block", 1)?;
+            }
+            for _i in 0..1 {
+                let h = app.handle().clone();
+                h.emit("for-block", 1)?;
+            }
+            while false {
+                let h = app.handle().clone();
+                h.emit("while-block", 1)?;
+            }
+            loop {
+                let h = app.handle().clone();
+                h.emit("loop-block", 1)?;
+                break;
+            }
+            match true {
+                true => {
+                    let h = app.handle().clone();
+                    h.emit("match-block", 1)?;
+                }
+                false => {}
+            }
+            if false {
+                let _ = 1;
+            } else {
+                let h = app.handle().clone();
+                h.emit("else-block", 1)?;
+            }
+            let _x = {
+                let h = app.handle().clone();
+                h.emit("let-block", 1)?;
+                1
+            };
+            let Some(le) = app.get_webview_window("let-else") else {
+                return Ok(());
+            };
+            le.show()?;
+            if let Some(il) = app.get_webview_window("if-let") {
+                let il2 = il.clone();
+                il2.show()?;
+            }
+            {
+                let w = String::new();
+                let _ = w.eval("shadow-non-receiver");
+            }
+            w.set_title("after-shadow-str")?;
+            {
+                let w = other.clone();
+                let _ = w.hide();
+            }
+            w.set_title("after-shadow-other")?;
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![cmd_blocks])
+        .run(tauri::generate_context!())
+        .expect("error");
+}`
+	outDir, _, mainGo := migrateTempProject(t, repoRoot, libRS)
+	hintLines := extractSetupHintLines(t, mainGo)
+	joined := strings.Join(hintLines, "\n")
+
+	for _, want := range []string{
+		`ev.Emit("plain-block", 1)`,
+		`ev.Emit("cfg-block", 1)`,
+		`gourirt.GetWebviewWindow(app, "dbg")`,
+		`ev.Emit("unsafe-block", 1)`,
+		`ev.Emit("for-block", 1)`,
+		`ev.Emit("while-block", 1)`,
+		`ev.Emit("loop-block", 1)`,
+		`ev.Emit("match-block", 1)`,
+		`ev.Emit("else-block", 1)`,
+		`ev.Emit("let-block", 1)`,
+		`gourirt.GetWebviewWindow(app, "let-else")`,
+		`gourirt.GetWebviewWindow(app, "if-let")`,
+	} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("setup hints missing %q:\n%s", want, joined)
+		}
+	}
+	if strings.Contains(joined, "shadow-non-receiver") {
+		t.Errorf("shadowed non-receiver w.eval must not emit hint:\n%s", joined)
+	}
+	// Verify after-shadow-str and after-shadow-other target the "main" window variable, not "other".
+	mMain := regexp.MustCompile(`(win\d*), ok := gourirt\.GetWebviewWindow\(app, "main"\)`).FindStringSubmatch(joined)
+	if mMain == nil {
+		t.Fatalf("missing lookup for main window:\n%s", joined)
+	}
+	mainVar := mMain[1]
+	for _, want := range []string{
+		mainVar + `.SetTitle("after-shadow-str")`,
+		mainVar + `.SetTitle("after-shadow-other")`,
+	} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("expected w to be restored to main window (%s), missing %q:\n%s", mainVar, want, joined)
+		}
+	}
+
+	// Verify command stub hints include bindings from inside blocks and let-else.
+	backendBytes, err := os.ReadFile(filepath.Join(outDir, "backend_migrated.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmdBody := extractFuncBody(t, string(backendBytes), "CmdBlocks")
+	for _, want := range []string{
+		`gourirt.EventsFor(b.app)`,
+		`gourirt.GetWebviewWindow(b.app, "cmd-dbg")`,
+		`gourirt.TrayByID(b.app, id)`,
+		`gourirt.GetWebviewWindow(b.app, "cmd-let-else")`,
+	} {
+		if !strings.Contains(cmdBody, want) {
+			t.Errorf("CmdBlocks missing %q:\n%s", want, cmdBody)
+		}
+	}
+
+	vetAndBuildWithSetupHints(t, outDir, mainGo)
+}
