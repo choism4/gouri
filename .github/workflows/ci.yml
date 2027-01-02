@@ -33,11 +33,13 @@ jobs:
   # It is Intel (macos-15-intel) while hosted arm64 capacity is short: queued
   # macos-latest jobs sat for hours and were cancelled with "The job was not
   # acquired by Runner of type hosted". On pushes to main, the daily schedule and
-  # manual runs, verify and Gate 4 also run on MACOS_ARM64. Those runs gate no
-  # PR, and a failure there (an arm64-only purego ABI regression, or a stale
-  # darwin/arm64 line in e2e/gate4/known_failures.txt) turns the run red. Set
-  # MACOS to macos-latest to gate PRs on arm64 again; the extra arm64 jobs then
-  # drop out.
+  # manual runs, verify and Gate 4 also run on MACOS_ARM64. On pull requests into
+  # main, Gate 4 also runs on MACOS_ARM64 when scripts/ci_scope.sh --gate4-arm64
+  # sees changes to e2e/gate4/**, macOS native port files, or macOS runtime files
+  # (verify and the rest stay on Intel only). On main/schedule/manual runs a failure
+  # on MACOS_ARM64 (an arm64-only purego ABI regression, or a stale darwin/arm64 line
+  # in e2e/gate4/known_failures.txt) turns the run red. Set MACOS to macos-latest to
+  # gate PRs on arm64 again; the extra arm64 jobs then drop out.
   # A request into another branch runs on macOS only what its files need (step
   # "Decide macOS scope"). The request of port-ledger into main changes with every
   # merge, so it starts no macOS job: run it by hand once a day and before the merge
@@ -55,7 +57,7 @@ jobs:
       reason: ${{ steps.pick.outputs.reason }}
     steps:
       - name: Checkout (for pull request scope check)
-        if: github.event_name == 'pull_request' && github.base_ref != 'main'
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.label != 'choism4:choism4/port-ledger'
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -88,6 +90,15 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: bash scripts/ci_scope.sh --macos
 
+      - name: Decide Gate 4 arm64 scope
+        id: gate4_arm64
+        if: github.event_name == 'pull_request' && github.base_ref == 'main' && github.event.pull_request.head.label != 'choism4:choism4/port-ledger'
+        continue-on-error: true
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: bash scripts/ci_scope.sh --gate4-arm64
+
       - id: pick
         env:
           MACOS: macos-15-intel
@@ -100,6 +111,9 @@ jobs:
           MAC_OUTCOME: ${{ steps.mac.outcome }}
           MAC: ${{ steps.mac.outputs.mac }}
           MAC_WHY: ${{ steps.mac.outputs.why }}
+          GATE4_ARM64_OUTCOME: ${{ steps.gate4_arm64.outcome }}
+          GATE4_ARM64: ${{ steps.gate4_arm64.outputs.gate4_arm64 }}
+          GATE4_ARM64_WHY: ${{ steps.gate4_arm64.outputs.why }}
           HEAD_LABEL: ${{ github.event.pull_request.head.label }}
         run: |
           set -euo pipefail
@@ -133,6 +147,7 @@ jobs:
           os='"ubuntu-latest", "windows-latest"'
           gate4_os="$os"
           mac_full=false
+          gate4_arm64_note=""
           case "$mac" in
             full)
               mac_full=true
@@ -141,6 +156,16 @@ jobs:
                 os="$os, \"$MACOS_ARM64\""
               fi
               gate4_os="$os"
+              if [ "$EVENT" = "pull_request" ] && [ "$BASE_REF" = "main" ] && [ "$MACOS_ARM64" != "$MACOS" ]; then
+                if [ "$GATE4_ARM64_OUTCOME" != "success" ] || [ -z "$GATE4_ARM64" ]; then
+                  gate4_arm64_note="Gate 4 arm64 skipped: changed files could not be determined"
+                elif [ "$GATE4_ARM64" = "true" ]; then
+                  gate4_os="$gate4_os, \"$MACOS_ARM64\""
+                  gate4_arm64_note="Gate 4 arm64 enabled: ${GATE4_ARM64_WHY}"
+                else
+                  gate4_arm64_note="Gate 4 arm64 skipped: ${GATE4_ARM64_WHY}"
+                fi
+              fi
               ;;
             go) os="\"$MACOS_ARM64\", $os" ;;
           esac
@@ -160,6 +185,9 @@ jobs:
             echo "### CI scope"
             echo "- \`run_full=${run_full}\`: ${reason}"
             echo "- macOS \`${mac}\`: ${mac_why}"
+            if [ -n "$gate4_arm64_note" ]; then
+              echo "- ${gate4_arm64_note}"
+            fi
             if [ -n "$mac_ran" ]; then
               echo "- :warning: **${mac_ran}.** A green run says nothing about it."
             fi
