@@ -18,15 +18,15 @@ type baseMeta struct {
 
 type dtsNode struct {
 	baseMeta
-	ID       string            `json:"id"`
-	Label    string            `json:"label,omitempty"`
-	Secret   string            `json:"-"`
-	Raw      json.RawMessage   `json:"raw"`
-	Bytes    []byte            `json:"bytes"`
-	Tags     []string          `json:"tags"`
-	Metadata map[string]int    `json:"metadata"`
-	Next     *dtsNode          `json:"next,omitempty"`
-	Extra    any               `json:"extra"`
+	ID       string          `json:"id"`
+	Label    string          `json:"label,omitempty"`
+	Secret   string          `json:"-"`
+	Raw      json.RawMessage `json:"raw"`
+	Bytes    []byte          `json:"bytes"`
+	Tags     []string        `json:"tags"`
+	Metadata map[string]int  `json:"metadata"`
+	Next     *dtsNode        `json:"next,omitempty"`
+	Extra    any             `json:"extra"`
 	unexp    string
 }
 
@@ -67,9 +67,9 @@ func TestGenerateDTSDeterministicAndComplete(t *testing.T) {
 		"id: string;",
 		"label?: string;",
 		"raw: unknown;",
-		"bytes: Uint8Array;",
+		"bytes: string | null;",
 		"tags: string[];",
-		"metadata: Record<string, number>;",
+		"metadata: Record<string, number> | null;",
 		"next?: dtsNode | null;",
 		"extra: unknown;",
 		"export interface GouriCommands {",

@@ -6,10 +6,12 @@ All notable changes to Gouri are documented in this file.
 
 ### Fixed
 
+- Fix Go-to-TypeScript generation in `pkg/ipc` (`GenerateDTS` and `GenerateRouterDTS`) to match `encoding/json` and `NormalizeNilSlices`: emit `string | null` for `[]byte`, `number[]` for `[N]byte`, `Record<K, V> | null` for maps, `unknown` for unsupported map keys and `json.Marshaler`, `string` for `encoding.TextMarshaler` and `,string`-tagged scalars, `number` for `json.Number`, BFS dominance/diamond ambiguity for embedded structs (with optional fields for pointer embeds), sanitized generic struct names, and disambiguated colliding struct names across packages.
 - Run `build.beforeBuildCommand` when `gouri dev --smoke-test` is invoked without `--dev-url` and the configured `frontendDist` directory does not yet exist, and list next steps (`beforeBuildCommand` / `--dev-url`) in the missing-assets error (#411).
 
 ### Added
 
+- Add `ipc.GenerateRouterDTS` and `ipc.WriteRouterDTS` to emit TypeScript definitions (`GouriCommands`, strict `GouriInvoke` on `window.__GOURI__.invoke`, and `@tauri-apps/api/core` overloads) from `*ipc.Router` commands registered via `ipc.Handle*` without linking `reflect.Method` or `MethodByName`, plus `scripts/check_dts.sh` verified by `tsc` on Linux CI.
 - Export `EmitFilter` in `pkg/runtime` as a thin layer over `internal/port/tauri` so migrated backends can filter event recipients by `EventTarget`.
 - Download pinned NSIS 3.13 and WiX Toolset v3.14.1 automatically on Windows when they are not installed, matching `tauri-bundler` 2.11.1 and honoring `NSIS_PATH`, `bundle.useLocalToolsDir`, and mirror environment variables (#412).
 - Add typed `ipc.Handle*` command helpers in `pkg/ipc` (#406).

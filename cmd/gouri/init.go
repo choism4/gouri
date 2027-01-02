@@ -291,6 +291,8 @@ type AppAPI struct {
 
 // registerCommands binds every backend command without reflection so the Go
 // linker can drop unused methods. Add a line here for each new command.
+// Call ipc.WriteRouterDTS("gouri-commands.d.ts", router) in a Go test to
+// generate TypeScript types for these handlers.
 func registerCommands(router *ipc.Router, api *AppAPI) {
 	ipc.HandleValue(router, "ping", api.Ping)
 	ipc.HandleValue(router, "reportSmoke", api.ReportSmoke)
