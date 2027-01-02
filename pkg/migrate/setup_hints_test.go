@@ -710,3 +710,127 @@ pub fn run() {
 		t.Errorf("setup resolve missing baseDir placeholder with Rust expr:\n%s", mainGo)
 	}
 }
+
+func TestHintClonesAndAliases(t *testing.T) {
+	repoRoot, err := filepath.Abs(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	libRS := `use tauri::{AppHandle, Emitter, Listener, Manager, WebviewWindow};
+
+#[tauri::command]
+pub fn cmd_clones(app: AppHandle, window: WebviewWindow, name: String) {
+    let a = app.clone();
+    let a2 = Clone::clone(&a);
+    let a3 = &a2;
+    let _ = a3.emit("cmd-evt", 1);
+
+    let w = window.to_owned();
+    let w2 = w;
+    let _ = w2.menu();
+
+    let s = name.clone();
+    let _ = s.show();
+
+    let w2 = String::new();
+    let _ = w2.tray_by_id("gone");
+}
+
+pub fn run() {
+    tauri::Builder::default()
+        .setup(|app| {
+            let w = app.get_webview_window("main").unwrap();
+            let w2 = w.clone();
+            w2.show()?;
+            w2.set_focus()?;
+            let w3 = w2.to_owned();
+            let w4 = Clone::clone(&w3);
+            let w5 = &w4;
+            let w6 = w5;
+            w6.hide()?;
+
+            let a = app.handle().clone();
+            let a2 = a.clone();
+            a2.emit("x", 1)?;
+
+            w.on_window_event(move |_e| { let _ = w2.hide(); });
+
+            let a_spawn = a2.clone();
+            std::thread::spawn(move || {
+                let a_in = a_spawn.to_owned();
+                let _ = a_in.emit("from-spawn", 2);
+            });
+
+            let a_cb = a2.clone();
+            app.listen("ping", move |_| {
+                let a_in = Clone::clone(&a_cb);
+                let _ = a_in.emit("pong", 3);
+            });
+
+            let name = String::from("demo");
+            let s = name.clone();
+            let _ = s.show();
+
+            let mut w_rebound = w.clone();
+            w_rebound = String::new();
+            let _ = w_rebound.set_title("should-not-hint");
+
+            let w_shadow = w.clone();
+            let w_shadow = String::new();
+            let _ = w_shadow.eval("should-not-hint");
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![cmd_clones])
+        .run(tauri::generate_context!())
+        .expect("error");
+}`
+	outDir, _, mainGo := migrateTempProject(t, repoRoot, libRS)
+	hintLines := extractSetupHintLines(t, mainGo)
+	joined := strings.Join(hintLines, "\n")
+
+	for _, want := range []string{
+		`if err := win.Show(); err != nil { return err }`,
+		`if err := win.Hide(); err != nil { return err }`,
+		`if err := ev.Emit("x", 1); err != nil { return err }`,
+		`on_window_event callback, port by hand (runs on the event, not at startup): w2.hide()`,
+		`ev.Emit("from-spawn", 2)`,
+		`ev.Emit("pong", 3)`,
+		`w2.set_focus()`,
+	} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("setup hints missing %q:\n%s", want, joined)
+		}
+	}
+	if got := strings.Count(joined, "gourirt.GetWebviewWindow("); got != 1 {
+		t.Errorf("expected GetWebviewWindow exactly once (clones reuse win), got %d:\n%s", got, joined)
+	}
+	for _, forbid := range []string{"should-not-hint", `s.show()`} {
+		if strings.Contains(joined, forbid) {
+			t.Errorf("setup hints must not contain %q:\n%s", forbid, joined)
+		}
+	}
+	if got := strings.Count(joined, "win.Show()"); got != 1 {
+		t.Errorf("unrelated clone s.show() must not emit win.Show(), got %d:\n%s", got, joined)
+	}
+
+	// Verify command stub hints follow clones and drop rebound w2.
+	backendBytes, err := os.ReadFile(filepath.Join(outDir, "backend_migrated.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmdBody := extractFuncBody(t, string(backendBytes), "CmdClones")
+	for _, want := range []string{
+		"ev, err := gourirt.EventsFor(b.app)",
+		"m, ok := gourirt.GetWindowMenu(win)",
+	} {
+		if !strings.Contains(cmdBody, want) {
+			t.Errorf("CmdClones missing %q:\n%s", want, cmdBody)
+		}
+	}
+	if strings.Contains(cmdBody, "TrayByID") {
+		t.Errorf("rebound w2 must not emit TrayByID hint:\n%s", cmdBody)
+	}
+
+	// Verify verbatim compile, vet, and build.
+	vetAndBuildWithSetupHints(t, outDir, mainGo)
+}
