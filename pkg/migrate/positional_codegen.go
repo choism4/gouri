@@ -22,25 +22,27 @@ func (p serdePlan) positionalStruct(b *bytes.Buffer, s RustStruct) {
 		fmt.Fprintf(b, "%s %s\n", f.GoName, f.GoType)
 	}
 	b.WriteString("}\n\n")
-	emitValueVisitor(b, s.Name)
-	fmt.Fprintf(b, "var next %s\n", s.Name)
-	switch s.Shape {
-	case "unit":
-		fmt.Fprintf(b, "if err:=tauricmd.DecodeUnitStructValue(data,%q);err!=nil{return err}\n", name)
-	case "transparent", "newtype":
-		if f, ok := wrappedField(s, false); ok {
-			b.WriteString("if err:=tauricmd.DecodeNewtypeValue(data,")
-			p.field(b, f, "next")
-			b.WriteString("});err!=nil{return err}\n")
-		} else {
+	if !s.serializeOnly {
+		emitValueVisitor(b, s.Name)
+		fmt.Fprintf(b, "var next %s\n", s.Name)
+		switch s.Shape {
+		case "unit":
 			fmt.Fprintf(b, "if err:=tauricmd.DecodeUnitStructValue(data,%q);err!=nil{return err}\n", name)
+		case "transparent", "newtype":
+			if f, ok := wrappedField(s, false); ok {
+				b.WriteString("if err:=tauricmd.DecodeNewtypeValue(data,")
+				p.field(b, f, "next")
+				b.WriteString("});err!=nil{return err}\n")
+			} else {
+				fmt.Fprintf(b, "if err:=tauricmd.DecodeUnitStructValue(data,%q);err!=nil{return err}\n", name)
+			}
+		default:
+			p.conditionalNewtype(b, s, false)
+			p.readFields(b, s.Fields, "next")
+			fmt.Fprintf(b, "if err:=tauricmd.DecodeTupleStructValue(data,%q,fields...);err!=nil{return err}\n", name)
 		}
-	default:
-		p.conditionalNewtype(b, s, false)
-		p.readFields(b, s.Fields, "next")
-		fmt.Fprintf(b, "if err:=tauricmd.DecodeTupleStructValue(data,%q,fields...);err!=nil{return err}\n", name)
+		b.WriteString("*dst=next\nreturn nil\n}\n\n")
 	}
-	b.WriteString("*dst=next\nreturn nil\n}\n\n")
 	fmt.Fprintf(b, "func(src %s) MarshalJSON()([]byte,error){\n", s.Name)
 	switch s.Shape {
 	case "unit":

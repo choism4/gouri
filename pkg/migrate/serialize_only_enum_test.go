@@ -228,8 +228,16 @@ pub fn run() {
 	if strings.Contains(backend, "func (dst *UnitOnly) UnmarshalTauriValue") {
 		t.Errorf("Serialize-only unit enum UnitOnly must not emit UnmarshalTauriValue")
 	}
-	// Point 3: payload structs used only by Serialize-only enums must not emit decoders.
-	for _, payloadType := range []string{"AdjDownloadEventStarted", "AdjDownloadEventProgress", "IntTaggedStructCase", "ExtTaggedFields", "UntaggedMixObj"} {
+	// Point 3: payload structs (both named-field and positional/newtype/tuple wrappers)
+	// used only by Serialize-only enums must not emit decoders.
+	for _, payloadType := range []string{
+		"AdjDownloadEventStarted", "AdjDownloadEventProgress", "IntTaggedStructCase",
+		"ExtTaggedFields", "UntaggedMixObj",
+		"AdjAllShapesNewtypeStr", "AdjAllShapesNewtypeOpt", "AdjAllShapesTupleTwo",
+		"IntTaggedNewtypeStruct", "IntTaggedNewtypeNested",
+		"ExtTaggedText", "ExtTaggedPair", "ExtTaggedWrapped", "ExtTaggedSub",
+		"UntaggedMixNum", "UntaggedMixWords", "NestedAdjBeta",
+	} {
 		if strings.Contains(backend, "func (dst *"+payloadType+") UnmarshalJSON") || strings.Contains(backend, "func (dst *"+payloadType+") UnmarshalTauriValue") {
 			t.Errorf("Serialize-only payload struct %s must not emit UnmarshalJSON/UnmarshalTauriValue", payloadType)
 		}
@@ -664,5 +672,99 @@ pub enum Wrapper {
 		if !strings.Contains(allWarnings, wantWarn) {
 			t.Errorf("warnings missing %q:\n%s", wantWarn, allWarnings)
 		}
+	}
+}
+
+func TestUnitEnumWithSkippedVariant(t *testing.T) {
+	rust := `
+use serde::{Deserialize, Serialize};
+
+#[derive(Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SkipUnit {
+    Ready,
+    #[serde(skip)]
+    Hidden,
+    InProgress,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum BothSkipUnit {
+    Open,
+    #[serde(skip)]
+    Internal,
+    Closed,
+}
+
+#[derive(Serialize)]
+pub enum SkipUnitWithCfg {
+    Alpha,
+    #[serde(skip)]
+    Secret,
+    #[cfg(target_os = "linux")]
+    LinuxOnly,
+}
+
+#[derive(Serialize)]
+pub enum SkipPayloadEnum {
+    Ok(u32),
+    #[serde(skip)]
+    Internal,
+}
+
+#[derive(Serialize)]
+pub enum SkipUnitAll {
+    #[serde(skip)]
+    OnlyHidden,
+}
+
+#[derive(Serialize)]
+pub struct Item {
+    pub id: u32,
+}
+
+#[derive(Serialize)]
+pub enum Ev {
+    Item(Item),
+    Ping,
+}
+`
+	res := ParseRustSourceWithOptions("src/lib.rs", rust, false)
+	backendBytes, _, err := generateBackendGoWithFallback("main", res.Structs, res.Enums, res.TypeAliases, res.Commands, false, true)
+	if err != nil {
+		t.Fatalf("generateBackendGoWithFallback: %v", err)
+	}
+	backend := string(backendBytes)
+	norm := regexp.MustCompile(`[ \t]+`).ReplaceAllString(backend, " ")
+
+	for _, want := range []string{
+		`type SkipUnit string`,
+		`SkipUnitReady SkipUnit = "ready"`,
+		`SkipUnitInProgress SkipUnit = "in_progress"`,
+		`type BothSkipUnit = any`,
+		`type SkipUnitWithCfg = any`,
+		`type SkipPayloadEnum = any`,
+		`type SkipUnitAll = any`,
+		`type EvItem struct {`,
+	} {
+		if !strings.Contains(norm, want) {
+			t.Errorf("backend missing %q:\n%s", want, backend)
+		}
+	}
+	for _, forbid := range []string{
+		`SkipUnitHidden`,
+		`BothSkipUnitInternal`,
+		`func (dst *SkipUnit) UnmarshalTauriValue`,
+		`func (dst *EvItem) UnmarshalJSON`,
+		`func (dst *EvItem) UnmarshalTauriValue`,
+	} {
+		if strings.Contains(backend, forbid) {
+			t.Errorf("backend must not contain %q:\n%s", forbid, backend)
+		}
+	}
+	// SkipUnit must include a comment naming the skipped variant Hidden.
+	if !regexp.MustCompile(`(?m)^//.*skip.*\bHidden\b`).MatchString(backend) {
+		t.Errorf("backend missing comment naming skipped variant Hidden:\n%s", backend)
 	}
 }

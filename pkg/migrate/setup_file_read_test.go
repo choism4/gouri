@@ -100,7 +100,14 @@ func TestSetupFSReadUnsupported(t *testing.T) {
 		`let x=app.fs().read("path")?; if x.len()==unknown() { w.show()?; }`,
 	} {
 		r, main := pluginApp(t, setupActionsConfig, setupFSCargo, scopeSource(`let w=app.get_webview_window("main").unwrap();w.set_title("Before")?;`+body))
-		if strings.Contains(main, `.SetTitle("Before")`) || !strings.Contains(strings.Join(r.Warnings, " "), "port the Rust setup callback") {
+		var code strings.Builder
+		for _, line := range strings.Split(main, "\n") {
+			if !strings.HasPrefix(strings.TrimSpace(line), "//") {
+				code.WriteString(line)
+				code.WriteByte('\n')
+			}
+		}
+		if strings.Contains(code.String(), `.SetTitle("Before")`) || strings.Contains(main, "gourirt.WithSetup(") || !strings.Contains(strings.Join(r.Warnings, " "), "port the Rust setup callback") {
 			t.Errorf("accepted partial file setup %s: %v", body, r.Warnings)
 		}
 	}

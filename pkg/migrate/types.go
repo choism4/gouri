@@ -98,6 +98,7 @@ type RustEnum struct {
 	customSerialize   bool
 	serializeOnly     bool
 	serializeVariants []RustVariant
+	skippedVariants   []string
 	Name              string `json:"name"`
 	RustName          string `json:"rustName"`
 	SourceFile        string `json:"sourceFile"`

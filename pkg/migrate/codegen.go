@@ -306,6 +306,10 @@ func Run(opts Options) (Report, error) {
 
 	var mainGoPath string
 	if shouldEmitMain {
+		if len(pluginBlock.desktop.steps) == 0 && pluginBlock.desktop.setupBody != "" {
+			hintPlan := normalizeCodegenInputs(scanRes.Structs, scanRes.Enums, scanRes.TypeAliases, scanRes.Commands, true)
+			pluginBlock.desktop.setupOptHints, pluginBlock.desktop.setupHints = formatSetupCallHints(pluginBlock.desktop, newStateHintResolver(hintPlan))
+		}
 		var mainWritten []string
 		mainGoPath, mainWritten, err = ensureMainGo(outDir, cfg, scanRes.Menus, pluginBlock, scanRes.Commands)
 		if err != nil {
@@ -360,7 +364,11 @@ func Run(opts Options) (Report, error) {
 			warnings = append(warnings, "port Rust event listeners in setup with gourirt.EventsFor inside gourirt.WithSetup, preserving the original targets, payloads and listener lifetimes")
 		}
 		if pluginBlock.desktop.manual || len(mainWritten) == 0 && len(pluginBlock.desktop.steps) > 0 {
-			warnings = append(warnings, "port the Rust setup callback to gourirt.WithSetup in main.go, preserving the original conditions and order of window operations and other startup code")
+			msg := "port the Rust setup callback to gourirt.WithSetup in main.go, preserving the original conditions and order of window operations and other startup code"
+			if pluginBlock.desktop.setupHints != "" || pluginBlock.desktop.setupOptHints != "" {
+				msg += " (main.go shows the Go calls)"
+			}
+			warnings = append(warnings, msg)
 		}
 		if len(mainWritten) == 0 {
 			filesKept = append(filesKept, mainGoPath)
@@ -1739,341 +1747,6 @@ func (r stateHintResolver) resolve(rawRust string) (string, bool) {
 	return "", false
 }
 
-type tauriReceiver struct {
-	kind       string // "app", "Window", "WebviewWindow", "Webview"
-	lookupFunc string // non-empty for get_webview_window / get_window / get_webview locals
-	labelExpr  string // Go expression for lookup label when lookupFunc != ""
-}
-
-func (r tauriReceiver) isWindowLike() bool {
-	return r.kind == "Window" || r.kind == "WebviewWindow" || r.kind == "Webview"
-}
-
-var (
-	reLetAppHandle   = regexp.MustCompile(`\blet\s+(?:mut\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*([A-Za-z_][A-Za-z0-9_]*)\s*\.\s*app_handle\s*\(\s*\)`)
-	reLetGetWindow   = regexp.MustCompile(`(?:let\s+(?:mut\s+)?|if\s+let\s+Some\s*\()\s*([A-Za-z_][A-Za-z0-9_]*)\s*\)?\s*=\s*([A-Za-z_][A-Za-z0-9_]*)\s*\.\s*(get_webview_window|get_window|get_webview)\s*\(([^)]*)\)`)
-	reHintEmit       = regexp.MustCompile(`\bemit\s*\(`)
-	reHintEmitTo     = regexp.MustCompile(`\bemit_to\s*\(`)
-	reHintEmitFilter = regexp.MustCompile(`\bemit_filter\s*\(`)
-	reHintListen     = regexp.MustCompile(`\blisten\s*\(`)
-	reHintOnce       = regexp.MustCompile(`\bonce\s*\(`)
-	reHintState      = regexp.MustCompile(`\b(?:try_state|state)\s*::<\s*([^;]+?)\s*>\s*\(\s*\)`)
-	reHintStateCall  = regexp.MustCompile(`\b(?:try_state|state)\s*\(`)
-	reHintPathRes    = regexp.MustCompile(`\bpath\s*\([^)]*\)\s*\.resolve\s*\(`)
-	reHintSidecar    = regexp.MustCompile(`\bshell\s*\([^)]*\)\s*\.sidecar\s*\(`)
-	reHintTrayByID   = regexp.MustCompile(`\btray_by_id\s*\(`)
-	reHintMenu       = regexp.MustCompile(`\bmenu\s*\(\s*\)`)
-	reHintAppHandle  = regexp.MustCompile(`\bapp_handle\s*\(\s*\)`)
-)
-
-func collectTauriReceivers(cmd RustCommand, rawBody, masked string) map[string]tauriReceiver {
-	recvs := map[string]tauriReceiver{}
-	for _, ip := range cmd.InjectedParams {
-		switch ip.injectedKind {
-		case "AppHandle":
-			recvs[ip.RustName] = tauriReceiver{kind: "app"}
-		case "Window", "WebviewWindow", "Webview":
-			recvs[ip.RustName] = tauriReceiver{kind: ip.injectedKind}
-		}
-	}
-	// Resolve chained bindings (e.g. let h = window.app_handle(); let w = h.get_webview_window("x")).
-	for pass := 0; pass < 3; pass++ {
-		changed := false
-		for _, m := range reLetAppHandle.FindAllStringSubmatch(masked, -1) {
-			name, src := m[1], m[2]
-			if _, ok := recvs[src]; ok {
-				if _, exists := recvs[name]; !exists {
-					recvs[name] = tauriReceiver{kind: "app"}
-					changed = true
-				}
-			}
-		}
-		for _, m := range reLetGetWindow.FindAllStringSubmatchIndex(masked, -1) {
-			name := masked[m[2]:m[3]]
-			src := masked[m[4]:m[5]]
-			method := masked[m[6]:m[7]]
-			rawArg := strings.TrimSpace(rawBody[m[8]:m[9]])
-			if _, ok := recvs[src]; !ok {
-				continue
-			}
-			if _, exists := recvs[name]; exists {
-				continue
-			}
-			labelExpr := "label"
-			if lit, ok := extractRustStringLiteral(rawArg); ok {
-				labelExpr = fmt.Sprintf("%q", lit)
-			}
-			var r tauriReceiver
-			switch method {
-			case "get_webview_window":
-				r = tauriReceiver{kind: "WebviewWindow", lookupFunc: "GetWebviewWindow", labelExpr: labelExpr}
-			case "get_window":
-				r = tauriReceiver{kind: "Window", lookupFunc: "WindowByLabel", labelExpr: labelExpr}
-			case "get_webview":
-				r = tauriReceiver{kind: "Webview", lookupFunc: "GetWebview", labelExpr: labelExpr}
-			}
-			recvs[name] = r
-			changed = true
-		}
-		if !changed {
-			break
-		}
-	}
-	return recvs
-}
-
-// callReceiver returns the Tauri receiver for a method or UFCS call starting at
-// startIdx in masked. If the call is on a non-Tauri receiver (e.g. TcpListener,
-// widget, or self.field), ok is false.
-func callReceiver(masked string, startIdx, endIdx int, recvs map[string]tauriReceiver) (tauriReceiver, bool) {
-	p := startIdx
-	for p > 0 && isSpace(masked[p-1]) {
-		p--
-	}
-	if p > 0 && masked[p-1] == '.' {
-		p--
-		for p > 0 && isSpace(masked[p-1]) {
-			p--
-		}
-		// Handle `<known>.app_handle().listen(...)` as a call on the app.
-		if p > 0 && masked[p-1] == ')' {
-			if strings.HasSuffix(masked[:p], "app_handle()") {
-				hp := strings.LastIndex(masked[:p], "app_handle")
-				if _, ok := callReceiver(masked, hp, p, recvs); ok {
-					return tauriReceiver{kind: "app"}, true
-				}
-			}
-			return tauriReceiver{}, false
-		}
-		idEnd := p
-		for p > 0 && isIdentChar(masked[p-1]) {
-			p--
-		}
-		ident := masked[p:idEnd]
-		if ident == "" {
-			return tauriReceiver{}, false
-		}
-		// Reject dotted field access such as `self.listener.listen()` or `other.db.state()`.
-		q := p
-		for q > 0 && isSpace(masked[q-1]) {
-			q--
-		}
-		if q > 0 && masked[q-1] == '.' {
-			return tauriReceiver{}, false
-		}
-		r, ok := recvs[ident]
-		return r, ok
-	}
-	// Support UFCS calls like `Emitter::emit(&app, ...)` or `ShellExt::shell(&app).sidecar(...)`.
-	if p >= 2 && masked[p-2:p] == "::" {
-		if endIdx <= len(masked) {
-			openIdx := strings.IndexByte(masked[startIdx:endIdx], '(')
-			if openIdx >= 0 {
-				argStart := startIdx + openIdx + 1
-				closeIdx := strings.IndexAny(masked[argStart:], ",)")
-				if closeIdx >= 0 {
-					first := strings.TrimSpace(masked[argStart : argStart+closeIdx])
-					first = strings.TrimSpace(strings.TrimPrefix(first, "&"))
-					first = strings.TrimSpace(strings.TrimPrefix(first, "mut "))
-					r, ok := recvs[first]
-					return r, ok
-				}
-			}
-		}
-	}
-	return tauriReceiver{}, false
-}
-
-func isIdentChar(b byte) bool {
-	return (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '_'
-}
-
-func writeBodyCallHints(buf *bytes.Buffer, cmd RustCommand, stateHint stateHintResolver) {
-	if cmd.body == "" {
-		return
-	}
-	masked := maskRustLiterals(cmd.body)
-	recvs := collectTauriReceivers(cmd, cmd.body, masked)
-	if len(recvs) == 0 {
-		return
-	}
-
-	retErr := "if err != nil { return err }"
-	retNotFound := func(msg string) string {
-		return fmt.Sprintf("if !ok { return fmt.Errorf(%q) }", msg)
-	}
-	if cmd.GoReturn != "" {
-		retErr = fmt.Sprintf("if err != nil { var zero %s; return zero, err }", cmd.GoReturn)
-		retNotFound = func(msg string) string {
-			return fmt.Sprintf("if !ok { var zero %s; return zero, fmt.Errorf(%q) }", cmd.GoReturn, msg)
-		}
-	}
-
-	hasCall := func(re *regexp.Regexp) bool {
-		for _, m := range re.FindAllStringIndex(masked, -1) {
-			if _, ok := callReceiver(masked, m[0], m[1], recvs); ok {
-				return true
-			}
-		}
-		return false
-	}
-
-	writeLines := func(label string, lines ...string) {
-		fmt.Fprintf(buf, "\t// %s:\n", label)
-		for _, line := range lines {
-			fmt.Fprintf(buf, "\t// %s\n", line)
-		}
-	}
-
-	writeWinLookup := func(r tauriReceiver) []string {
-		if r.lookupFunc != "" {
-			return []string{
-				fmt.Sprintf("win, ok := gourirt.%s(b.app, %s)", r.lookupFunc, r.labelExpr),
-				retNotFound("window not found"),
-			}
-		}
-		return []string{
-			fmt.Sprintf("win, err := gourirt.%sFromContext(ctx)", r.kind),
-			retErr,
-		}
-	}
-
-	if hasCall(reHintEmit) {
-		writeLines("emit",
-			"ev, err := gourirt.EventsFor(b.app)",
-			retErr,
-			"err = ev.Emit(name, payload)",
-		)
-	}
-	if hasCall(reHintEmitTo) {
-		writeLines("emit_to",
-			"err := gourirt.EmitTo(b.app, label, name, payload)",
-		)
-	}
-	if hasCall(reHintEmitFilter) {
-		writeLines("emit_filter",
-			"err := gourirt.EmitFilter(b.app, name, payload, func(t gourirt.EventTarget) bool { return true })",
-		)
-	}
-
-	writeEventListener := func(label, method string, re *regexp.Regexp) {
-		seenApp := false
-		seenWin := map[string]bool{}
-		for _, m := range re.FindAllStringIndex(masked, -1) {
-			r, ok := callReceiver(masked, m[0], m[1], recvs)
-			if !ok {
-				continue
-			}
-			if r.isWindowLike() {
-				key := r.kind + "|" + r.lookupFunc + "|" + r.labelExpr
-				if seenWin[key] {
-					continue
-				}
-				seenWin[key] = true
-				lines := writeWinLookup(r)
-				lines = append(lines,
-					"ev, err := gourirt.EventsFor(win)",
-					retErr,
-					fmt.Sprintf("id, err := ev.%s(name, func(e gourirt.Event) { _ = e.Payload() })", method),
-				)
-				writeLines(label, lines...)
-			} else if !seenApp {
-				seenApp = true
-				writeLines(label,
-					"ev, err := gourirt.EventsFor(b.app)",
-					retErr,
-					fmt.Sprintf("id, err := ev.%s(name, func(e gourirt.Event) { _ = e.Payload() })", method),
-				)
-			}
-		}
-	}
-	writeEventListener("listen", "Listen", reHintListen)
-	writeEventListener("once", "Once", reHintOnce)
-
-	seenState := map[string]bool{}
-	for _, m := range reHintState.FindAllStringSubmatchIndex(masked, -1) {
-		if _, ok := callReceiver(masked, m[0], m[1], recvs); !ok {
-			continue
-		}
-		rawType := collapseSpaces(strings.TrimSpace(cmd.body[m[2]:m[3]]))
-		if rawType == "" || seenState[rawType] {
-			continue
-		}
-		seenState[rawType] = true
-		if goType, ok := stateHint.resolve(rawType); ok {
-			writeLines("state",
-				fmt.Sprintf("st, ok := gourirt.TryState[%s](b.app)", goType),
-			)
-		} else {
-			writeLines("state",
-				fmt.Sprintf("st, ok := gourirt.TryState[T](b.app) // replace T with the registered Go type for %s", rawType),
-			)
-		}
-	}
-	// Bare `app.state()` (no turbofish type argument) only when it is on a Tauri receiver.
-	if len(seenState) == 0 && hasCall(reHintStateCall) {
-		writeLines("state",
-			"st, ok := gourirt.TryState[T](b.app) // replace T with the registered Go type",
-		)
-	}
-
-	if hasCall(reHintPathRes) {
-		writeLines("path().resolve",
-			"p, err := gourirt.PathFor(b.app)",
-			retErr,
-			"resolved, err := p.Resolve(rel, gourirt.BaseDirectoryResource)",
-		)
-	}
-	if hasCall(reHintSidecar) {
-		writeLines("shell().sidecar",
-			"sh, err := tauriplugin.ShellFor(b.app)",
-			retErr,
-			"sc, err := sh.Sidecar(name)",
-			retErr,
-			"out, err := sc.Output()",
-		)
-	}
-	if hasCall(reHintTrayByID) {
-		writeLines("tray_by_id",
-			"tray, ok := gourirt.TrayByID(b.app, id)",
-		)
-	}
-
-	seenAppMenu := false
-	seenWinMenu := map[string]bool{}
-	for _, m := range reHintMenu.FindAllStringIndex(masked, -1) {
-		r, ok := callReceiver(masked, m[0], m[1], recvs)
-		if !ok {
-			continue
-		}
-		switch r.kind {
-		case "app":
-			if !seenAppMenu {
-				seenAppMenu = true
-				writeLines("menu",
-					"m, ok := gourirt.GetAppMenu(b.app)",
-				)
-			}
-		case "Window", "WebviewWindow":
-			key := r.kind + "|" + r.lookupFunc + "|" + r.labelExpr
-			if seenWinMenu[key] {
-				continue
-			}
-			seenWinMenu[key] = true
-			lines := writeWinLookup(r)
-			lines = append(lines, "m, ok := gourirt.GetWindowMenu(win)")
-			writeLines("menu", lines...)
-		}
-	}
-
-	if hasCall(reHintAppHandle) {
-		writeLines("app_handle",
-			"h, err := gourirt.AppHandleFor(b.app)",
-			retErr,
-		)
-	}
-}
-
 func isByteSliceChannelRustType(rustType string) bool {
 	s := strings.ReplaceAll(rustType, " ", "")
 	return strings.Contains(s, "Vec<u8>") || strings.Contains(s, "&[u8]")
@@ -2258,6 +1931,10 @@ func serializeOnlyStructSet(plan normalizedCodegenPlan) map[string]bool {
 		}
 	}
 	for _, s := range plan.structs {
+		if s.serializeOnly {
+			serOnly[s.Name] = true
+			continue
+		}
 		hasSer := slices.ContainsFunc(s.Derives, func(d string) bool { return lastRustName(d) == "Serialize" })
 		hasDe := slices.ContainsFunc(s.Derives, func(d string) bool { return lastRustName(d) == "Deserialize" })
 		if hasSer && !hasDe {
