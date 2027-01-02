@@ -19,82 +19,296 @@ func (r tauriReceiver) isWindowLike() bool {
 }
 
 var (
-	reLetAppHandle   = regexp.MustCompile(`\blet\s+(?:mut\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*([A-Za-z_][A-Za-z0-9_]*)\s*\.\s*app_handle\s*\(\s*\)`)
-	reLetSetupHandle = regexp.MustCompile(`\blet\s+(?:mut\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*([A-Za-z_][A-Za-z0-9_]*)\s*\.\s*(?:app_)?handle\s*\(\s*\)`)
-	reLetGetWindow   = regexp.MustCompile(`(?:let\s+(?:mut\s+)?|if\s+let\s+Some\s*\()\s*([A-Za-z_][A-Za-z0-9_]*)\s*\)?\s*=\s*([A-Za-z_][A-Za-z0-9_]*)\s*\.\s*(get_webview_window|get_window|get_webview)\s*\(([^)]*)\)`)
 	reAnyIdentCall   = regexp.MustCompile(`\b([A-Za-z_][A-Za-z0-9_]*)\s*`)
 	reHintDefaultArg = regexp.MustCompile(`^([A-Za-z_][A-Za-z0-9_:]*)\s*::\s*default\s*\(\s*\)$`)
 	reHintSpawn      = regexp.MustCompile(`\b(?:(?:std\s*::\s*)?thread|(?:tauri\s*::\s*)?async_runtime)\s*::\s*spawn\s*\(`)
 	reLetBeforeVar   = regexp.MustCompile(`\blet\s+(?:mut\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*$`)
 	reHintIntLit     = regexp.MustCompile(`^-?[0-9]+$`)
 	reBaseDirEnum    = regexp.MustCompile(`^(?:(?:tauri\s*::\s*)?path\s*::\s*)?BaseDirectory\s*::\s*([A-Za-z_][A-Za-z0-9_]*)$`)
+	reLetBind        = regexp.MustCompile(`(?s)^let\s+(?:mut\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*(?::[^=;]+)?=\s*(.+)$`)
+	reLetElseBind    = regexp.MustCompile(`(?s)^let\s+(?:Some|Ok)\s*\(\s*(?:mut\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*\)\s*=\s*(.+?)\s+else\s*$`)
+	reAssignBind     = regexp.MustCompile(`(?s)^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*([^=].*)$`)
+	reIfLetBind      = regexp.MustCompile(`(?s)^if\s+let\s+(?:Some|Ok)\s*\(\s*(?:mut\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*\)\s*=\s*(.+)$`)
+	reCloneCall      = regexp.MustCompile(`^(?:(?:std|core)\s*::\s*clone\s*::\s*)?Clone\s*::\s*clone\s*\(\s*&(?:mut\s+)?([A-Za-z_][A-Za-z0-9_]*)[\s,]*\)$`)
+	reGetWinExpr     = regexp.MustCompile(`^([A-Za-z_][A-Za-z0-9_]*)\s*\.\s*(get_webview_window|get_window|get_webview)\s*\(([^)]*)\)$`)
+	reHandleExpr     = regexp.MustCompile(`^([A-Za-z_][A-Za-z0-9_]*)\s*\.\s*(app_)?handle\s*\(\s*\)$`)
+	reSimpleRefIdent = regexp.MustCompile(`^&?(?:mut\s+)?([A-Za-z_][A-Za-z0-9_]*)$`)
+	reTrailingExpect = regexp.MustCompile(`\s*\.\s*expect\s*\([^)]*\)\s*$`)
+	reTrailingSimple = regexp.MustCompile(`\s*(?:\?|\.\s*(?:unwrap|ok|clone|to_owned)\s*\(\s*\))\s*$`)
 )
 
-func collectTauriReceivers(cmd RustCommand, rawBody, masked string) map[string]tauriReceiver {
-	recvs := map[string]tauriReceiver{}
-	for _, ip := range cmd.InjectedParams {
-		switch ip.injectedKind {
-		case "AppHandle":
-			recvs[ip.RustName] = tauriReceiver{kind: "app"}
-		case "Window", "WebviewWindow", "Webview":
-			recvs[ip.RustName] = tauriReceiver{kind: ip.injectedKind}
-		}
-	}
-	return collectTauriReceiversFrom(recvs, rawBody, masked, false)
+type receiverEventKind uint8
+
+const (
+	recvBind receiverEventKind = iota // let / if-let / let-else / reassign
+	recvPush                          // `{` — push undo frame for lexical bindings
+	recvPop                           // `}` — restore bindings shadowed in this block
+)
+
+type receiverEvent struct {
+	pos  int
+	kind receiverEventKind
+	raw  string
+	mask string
 }
 
-func collectTauriReceiversFrom(recvs map[string]tauriReceiver, rawBody, masked string, allowHandleMethod bool) map[string]tauriReceiver {
-	if len(recvs) == 0 {
-		return recvs
+type savedBinding struct {
+	val    tauriReceiver
+	exists bool
+}
+
+// receiverTracker maintains the active receiver map with lexical block scoping
+// so shadowing (`{ let w = ...; }`) restores the outer binding after `}`.
+type receiverTracker struct {
+	recvs  map[string]tauriReceiver
+	frames []map[string]savedBinding
+}
+
+func newReceiverTracker(initial map[string]tauriReceiver) *receiverTracker {
+	recvs := maps.Clone(initial)
+	if recvs == nil {
+		recvs = map[string]tauriReceiver{}
 	}
-	letHandle := reLetAppHandle
-	if allowHandleMethod {
-		letHandle = reLetSetupHandle
+	return &receiverTracker{recvs: recvs}
+}
+
+func (t *receiverTracker) saveForShadow(name string) {
+	if len(t.frames) == 0 {
+		return
 	}
-	// Resolve chained bindings (e.g. let h = window.app_handle(); let w = h.get_webview_window("x")).
-	for pass := 0; pass < 3; pass++ {
-		changed := false
-		for _, m := range letHandle.FindAllStringSubmatch(masked, -1) {
-			name, src := m[1], m[2]
-			if _, ok := recvs[src]; ok {
-				if _, exists := recvs[name]; !exists {
-					recvs[name] = tauriReceiver{kind: "app"}
-					changed = true
-				}
+	top := t.frames[len(t.frames)-1]
+	if _, already := top[name]; !already {
+		old, exists := t.recvs[name]
+		top[name] = savedBinding{val: old, exists: exists}
+	}
+}
+
+func (t *receiverTracker) apply(ev receiverEvent, allowHandleMethod bool) {
+	switch ev.kind {
+	case recvPush:
+		t.frames = append(t.frames, map[string]savedBinding{})
+	case recvPop:
+		if len(t.frames) == 0 {
+			return
+		}
+		top := t.frames[len(t.frames)-1]
+		t.frames = t.frames[:len(t.frames)-1]
+		for name, saved := range top {
+			if saved.exists {
+				t.recvs[name] = saved.val
+			} else {
+				delete(t.recvs, name)
 			}
 		}
-		for _, m := range reLetGetWindow.FindAllStringSubmatchIndex(masked, -1) {
-			name := masked[m[2]:m[3]]
-			src := masked[m[4]:m[5]]
-			method := masked[m[6]:m[7]]
-			rawArg := strings.TrimSpace(rawBody[m[8]:m[9]])
-			if _, ok := recvs[src]; !ok {
-				continue
-			}
-			if _, exists := recvs[name]; exists {
-				continue
-			}
-			labelExpr := "label"
-			if lit, ok := extractRustStringLiteral(rawArg); ok {
-				labelExpr = fmt.Sprintf("%q", lit)
-			}
-			var r tauriReceiver
-			switch method {
-			case "get_webview_window":
-				r = tauriReceiver{kind: "WebviewWindow", lookupFunc: "GetWebviewWindow", labelExpr: labelExpr}
-			case "get_window":
-				r = tauriReceiver{kind: "Window", lookupFunc: "WindowByLabel", labelExpr: labelExpr}
-			case "get_webview":
-				r = tauriReceiver{kind: "Webview", lookupFunc: "GetWebview", labelExpr: labelExpr}
-			}
-			recvs[name] = r
-			changed = true
-		}
-		if !changed {
+	case recvBind:
+		t.applyBinding(ev.raw, ev.mask, allowHandleMethod)
+	}
+}
+
+// stripLeadingAttrs strips any leading `#[...]` Rust attributes from raw/mask.
+func stripLeadingAttrs(raw, mask string) (string, string) {
+	r := strings.TrimSpace(raw)
+	m := strings.TrimSpace(mask)
+	for strings.HasPrefix(m, "#[") {
+		end, _ := matchBalanced(m, 1, '[', ']')
+		if end < 3 || end > len(m) || m[end-1] != ']' {
 			break
 		}
+		r = strings.TrimSpace(r[end:])
+		m = strings.TrimSpace(m[end:])
 	}
-	return recvs
+	return r, m
+}
+
+func (t *receiverTracker) applyBinding(rawStmt, maskStmt string, allowHandleMethod bool) {
+	rs, ms := stripLeadingAttrs(rawStmt, maskStmt)
+	if ms == "" {
+		return
+	}
+	if lm := reLetElseBind.FindStringSubmatchIndex(ms); lm != nil {
+		name := ms[lm[2]:lm[3]]
+		t.saveForShadow(name)
+		if r, ok := resolveReceiverRHS(rs[lm[4]:lm[5]], ms[lm[4]:lm[5]], t.recvs, allowHandleMethod); ok {
+			t.recvs[name] = r
+		} else {
+			delete(t.recvs, name)
+		}
+		return
+	}
+	if lm := reLetBind.FindStringSubmatchIndex(ms); lm != nil {
+		name := ms[lm[2]:lm[3]]
+		r, ok := resolveReceiverRHS(rs[lm[4]:lm[5]], ms[lm[4]:lm[5]], t.recvs, allowHandleMethod)
+		t.saveForShadow(name)
+		if ok {
+			t.recvs[name] = r
+		} else {
+			delete(t.recvs, name)
+		}
+		return
+	}
+	if im := reIfLetBind.FindStringSubmatchIndex(ms); im != nil {
+		name := ms[im[2]:im[3]]
+		if r, ok := resolveReceiverRHS(rs[im[4]:im[5]], ms[im[4]:im[5]], t.recvs, allowHandleMethod); ok {
+			t.saveForShadow(name)
+			t.recvs[name] = r
+		}
+		return
+	}
+	if am := reAssignBind.FindStringSubmatchIndex(ms); am != nil {
+		name := ms[am[2]:am[3]]
+		if _, tracked := t.recvs[name]; tracked {
+			// Plain reassignment mutates the existing binding in place (do not undo at `}`).
+			if r, ok := resolveReceiverRHS(rs[am[4]:am[5]], ms[am[4]:am[5]], t.recvs, allowHandleMethod); ok {
+				t.recvs[name] = r
+			} else {
+				delete(t.recvs, name)
+			}
+		}
+	}
+}
+
+// resolveReceiverRHS checks whether a Rust RHS expression yields a known Tauri
+// receiver (direct alias, reference, clone, to_owned, Clone::clone, handle(),
+// app_handle(), or get_webview_window/get_window/get_webview).
+func resolveReceiverRHS(rawRHS, maskRHS string, recvs map[string]tauriReceiver, allowHandleMethod bool) (tauriReceiver, bool) {
+	r := strings.TrimSpace(rawRHS)
+	m := strings.TrimSpace(maskRHS)
+	if m == "" {
+		return tauriReceiver{}, false
+	}
+	// Iteratively strip trailing ?, .unwrap(), .ok(), .expect(...), .clone(), .to_owned().
+	for {
+		if idx := reTrailingSimple.FindStringIndex(m); idx != nil {
+			r = strings.TrimSpace(r[:idx[0]])
+			m = strings.TrimSpace(m[:idx[0]])
+			continue
+		}
+		if idx := reTrailingExpect.FindStringIndex(m); idx != nil {
+			r = strings.TrimSpace(r[:idx[0]])
+			m = strings.TrimSpace(m[:idx[0]])
+			continue
+		}
+		break
+	}
+	// Unwrap Clone::clone(&src) (possibly repeated).
+	for {
+		cm := reCloneCall.FindStringSubmatch(m)
+		if cm == nil {
+			break
+		}
+		m = cm[1]
+		r = cm[1]
+	}
+	if hm := reHandleExpr.FindStringSubmatch(m); hm != nil {
+		if hm[2] == "" && !allowHandleMethod {
+			return tauriReceiver{}, false
+		}
+		if _, ok := recvs[hm[1]]; ok {
+			return tauriReceiver{kind: "app"}, true
+		}
+		return tauriReceiver{}, false
+	}
+	if wm := reGetWinExpr.FindStringSubmatchIndex(m); wm != nil {
+		src := m[wm[2]:wm[3]]
+		method := m[wm[4]:wm[5]]
+		rawArg := strings.TrimSpace(r[wm[6]:wm[7]])
+		if _, ok := recvs[src]; !ok {
+			return tauriReceiver{}, false
+		}
+		labelExpr := "label"
+		if lit, ok := extractRustStringLiteral(rawArg); ok {
+			labelExpr = fmt.Sprintf("%q", lit)
+		}
+		switch method {
+		case "get_webview_window":
+			return tauriReceiver{kind: "WebviewWindow", lookupFunc: "GetWebviewWindow", labelExpr: labelExpr}, true
+		case "get_window":
+			return tauriReceiver{kind: "Window", lookupFunc: "WindowByLabel", labelExpr: labelExpr}, true
+		case "get_webview":
+			return tauriReceiver{kind: "Webview", lookupFunc: "GetWebview", labelExpr: labelExpr}, true
+		}
+	}
+	if sm := reSimpleRefIdent.FindStringSubmatch(m); sm != nil {
+		if recv, ok := recvs[sm[1]]; ok {
+			return recv, true
+		}
+	}
+	return tauriReceiver{}, false
+}
+
+// collectReceiverEvents walks rawBody/masked once in source order and emits
+// scoped push/pop/binding events for every brace depth (`{ }`, `#[cfg(..)] { }`,
+// `unsafe { }`, `for`, `while`, `loop`, `match` arms, `else { }`, `let x = { }`),
+// bindings behind attributes, `if let Some/Ok`, and `let Some/Ok .. else { }`.
+func collectReceiverEvents(rawBody, masked string) []receiverEvent {
+	type pendingElse struct {
+		depth int
+		raw   string
+		mask  string
+	}
+	var out []receiverEvent
+	var pending []pendingElse
+	stmtStart := 0
+	parenDepth := 0
+	braceDepth := 0
+
+	flushStmt := func(endPos int, raw, mask string) {
+		sr, sm := stripLeadingAttrs(raw, mask)
+		if sm == "" {
+			return
+		}
+		if reLetBind.MatchString(sm) || reAssignBind.MatchString(sm) {
+			out = append(out, receiverEvent{pos: endPos, kind: recvBind, raw: sr, mask: sm})
+		}
+	}
+
+	for i := 0; i < len(masked); i++ {
+		switch masked[i] {
+		case '(', '[':
+			parenDepth++
+		case ')', ']':
+			if parenDepth > 0 {
+				parenDepth--
+			}
+		case '{':
+			if parenDepth > 0 {
+				continue
+			}
+			hdrRaw, hdrMask := stripLeadingAttrs(rawBody[stmtStart:i], masked[stmtStart:i])
+			out = append(out, receiverEvent{pos: i, kind: recvPush})
+			if reLetElseBind.MatchString(hdrMask) {
+				pending = append(pending, pendingElse{depth: braceDepth, raw: hdrRaw, mask: hdrMask})
+			} else if reIfLetBind.MatchString(hdrMask) {
+				out = append(out, receiverEvent{pos: i + 1, kind: recvBind, raw: hdrRaw, mask: hdrMask})
+			}
+			braceDepth++
+			stmtStart = i + 1
+		case '}':
+			if parenDepth > 0 {
+				continue
+			}
+			flushStmt(i, rawBody[stmtStart:i], masked[stmtStart:i])
+			if braceDepth > 0 {
+				braceDepth--
+			}
+			out = append(out, receiverEvent{pos: i + 1, kind: recvPop})
+			if n := len(pending); n > 0 && pending[n-1].depth == braceDepth {
+				p := pending[n-1]
+				pending = pending[:n-1]
+				out = append(out, receiverEvent{pos: i + 1, kind: recvBind, raw: p.raw, mask: p.mask})
+			}
+			stmtStart = i + 1
+		case ';':
+			if parenDepth == 0 {
+				flushStmt(i+1, rawBody[stmtStart:i], masked[stmtStart:i])
+				stmtStart = i + 1
+			}
+		}
+	}
+	if stmtStart < len(masked) {
+		flushStmt(len(masked), rawBody[stmtStart:], masked[stmtStart:])
+	}
+	return out
 }
 
 // callReceiver returns the Tauri receiver for a method or UFCS call starting at
@@ -285,20 +499,26 @@ func parseClosureArg(rawArg, maskArg string) (params []string, bodyRaw, bodyMask
 }
 
 func collectClosureTauriCalls(params []string, bodyRaw, bodyMask string, outerRecvs map[string]tauriReceiver, allowHandleMethod bool) []string {
-	localRecvs := maps.Clone(outerRecvs)
-	if localRecvs == nil {
-		localRecvs = map[string]tauriReceiver{}
+	initRecvs := maps.Clone(outerRecvs)
+	if initRecvs == nil {
+		initRecvs = map[string]tauriReceiver{}
 	}
 	for _, p := range params {
 		if p == "app" {
-			localRecvs[p] = tauriReceiver{kind: "app"}
+			initRecvs[p] = tauriReceiver{kind: "app"}
 		}
 	}
-	localRecvs = collectTauriReceiversFrom(localRecvs, bodyRaw, bodyMask, allowHandleMethod)
+	tracker := newReceiverTracker(initRecvs)
+	events := collectReceiverEvents(bodyRaw, bodyMask)
+	eIdx := 0
 	seen := map[string]bool{}
 	var calls []string
 	for _, m := range reAnyIdentCall.FindAllStringSubmatchIndex(bodyMask, -1) {
 		ns, ne := m[2], m[3]
+		for eIdx < len(events) && events[eIdx].pos <= ns {
+			tracker.apply(events[eIdx], allowHandleMethod)
+			eIdx++
+		}
 		_, _, openParen, ok := parseMethodCall(bodyMask, ne)
 		if !ok {
 			continue
@@ -309,11 +529,11 @@ func collectClosureTauriCalls(params []string, bodyRaw, bodyMask string, outerRe
 		}
 		method := bodyMask[ns:ne]
 		switch method {
-		case "clone", "unwrap", "expect", "ok", "unwrap_or_default", "unwrap_or",
+		case "clone", "to_owned", "unwrap", "expect", "ok", "unwrap_or_default", "unwrap_or",
 			"get_webview_window", "get_window", "get_webview", "handle", "app_handle":
 			continue
 		}
-		_, srcIdent, isTauri := callReceiverIdent(bodyMask, ns, callEnd, localRecvs, allowHandleMethod)
+		_, srcIdent, isTauri := callReceiverIdent(bodyMask, ns, callEnd, tracker.recvs, allowHandleMethod)
 		if !isTauri {
 			continue
 		}
@@ -557,7 +777,7 @@ func (s *hintScope) childSpawn() *hintScope {
 		inSpawn:           true,
 		allowHandleMethod: true,
 		stateHint:         s.stateHint,
-		recvs:             s.recvs,
+		recvs:             maps.Clone(s.recvs),
 		declared:          map[string]bool{"app": true, "logger": true, "cfg": true, "opts": true, "router": true},
 		winVars:           map[string]string{},
 		winEvVars:         map[string]string{},
@@ -786,8 +1006,16 @@ func (s *hintScope) walk(buf *bytes.Buffer, rawBody, masked string) {
 		fmt.Fprintf(buf, "\t// %s}()\n", s.indent)
 	}
 
+	tracker := newReceiverTracker(s.recvs)
+	events := collectReceiverEvents(rawBody, masked)
+	eIdx := 0
 	for _, m := range reAnyIdentCall.FindAllStringSubmatchIndex(masked, -1) {
 		nameStart, nameEnd := m[2], m[3]
+		for eIdx < len(events) && events[eIdx].pos <= nameStart {
+			tracker.apply(events[eIdx], s.allowHandleMethod)
+			eIdx++
+		}
+		s.recvs = tracker.recvs
 		if nameStart < skipUntil {
 			continue
 		}
@@ -847,7 +1075,7 @@ func (s *hintScope) walk(buf *bytes.Buffer, rawBody, masked string) {
 
 		// Skip Rust plumbing / receiver chaining helpers.
 		switch method {
-		case "clone", "unwrap", "expect", "ok", "unwrap_or_default", "unwrap_or",
+		case "clone", "to_owned", "unwrap", "expect", "ok", "unwrap_or_default", "unwrap_or",
 			"get_webview_window", "get_window", "get_webview":
 			continue
 		case "handle":
@@ -1259,6 +1487,11 @@ func (s *hintScope) walk(buf *bytes.Buffer, rawBody, masked string) {
 			s.recordNoHint(srcIdent + "." + method + "()")
 		}
 	}
+	for eIdx < len(events) {
+		tracker.apply(events[eIdx], s.allowHandleMethod)
+		eIdx++
+	}
+	s.recvs = tracker.recvs
 }
 
 func (s *hintScope) inlineErrAction(label string) string {
@@ -1276,7 +1509,15 @@ func writeBodyCallHints(buf *bytes.Buffer, cmd RustCommand, stateHint stateHintR
 		return
 	}
 	masked := maskRustLiterals(cmd.body)
-	recvs := collectTauriReceivers(cmd, cmd.body, masked)
+	recvs := map[string]tauriReceiver{}
+	for _, ip := range cmd.InjectedParams {
+		switch ip.injectedKind {
+		case "AppHandle":
+			recvs[ip.RustName] = tauriReceiver{kind: "app"}
+		case "Window", "WebviewWindow", "Webview":
+			recvs[ip.RustName] = tauriReceiver{kind: ip.injectedKind}
+		}
+	}
 	if len(recvs) == 0 {
 		return
 	}
@@ -1289,10 +1530,7 @@ func formatSetupCallHints(s desktopSetup, stateHint stateHintResolver) (optHints
 		return "", ""
 	}
 	masked := maskRustLiterals(s.setupBody)
-	recvs := collectTauriReceiversFrom(
-		map[string]tauriReceiver{s.setupApp: {kind: "app"}},
-		s.setupBody, masked, true,
-	)
+	recvs := map[string]tauriReceiver{s.setupApp: {kind: "app"}}
 	var buf bytes.Buffer
 	scope := newHintScope("app", "", true, true, stateHint, recvs)
 	scope.walk(&buf, s.setupBody, masked)

@@ -710,3 +710,328 @@ pub fn run() {
 		t.Errorf("setup resolve missing baseDir placeholder with Rust expr:\n%s", mainGo)
 	}
 }
+
+func TestHintClonesAndAliases(t *testing.T) {
+	repoRoot, err := filepath.Abs(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	libRS := `use tauri::{AppHandle, Emitter, Listener, Manager, WebviewWindow};
+
+#[tauri::command]
+pub fn cmd_clones(app: AppHandle, window: WebviewWindow, name: String) {
+    let a = app.clone();
+    let a2 = Clone::clone(&a);
+    let a3 = &a2;
+    let _ = a3.emit("cmd-evt", 1);
+
+    let w = window.to_owned();
+    let w2 = w;
+    let _ = w2.menu();
+
+    let s = name.clone();
+    let _ = s.show();
+
+    let w2 = String::new();
+    let _ = w2.tray_by_id("gone");
+}
+
+pub fn run() {
+    tauri::Builder::default()
+        .setup(|app| {
+            let w = app.get_webview_window("main").unwrap();
+            let w2 = w.clone();
+            w2.show()?;
+            w2.set_focus()?;
+            let w3 = w2.to_owned();
+            let w4 = Clone::clone(&w3);
+            let w5 = &w4;
+            let w6 = w5;
+            w6.hide()?;
+
+            let a = app.handle().clone();
+            let a2 = a.clone();
+            a2.emit("x", 1)?;
+
+            w.on_window_event(move |_e| { let _ = w2.hide(); });
+
+            let a_spawn = a2.clone();
+            std::thread::spawn(move || {
+                let a_in = a_spawn.to_owned();
+                let _ = a_in.emit("from-spawn", 2);
+            });
+
+            let a_cb = a2.clone();
+            app.listen("ping", move |_| {
+                let a_in = Clone::clone(&a_cb);
+                let _ = a_in.emit("pong", 3);
+            });
+
+            let name = String::from("demo");
+            let s = name.clone();
+            let _ = s.show();
+
+            let mut w_rebound = w.clone();
+            w_rebound = String::new();
+            let _ = w_rebound.set_title("should-not-hint");
+
+            let w_shadow = w.clone();
+            let w_shadow = String::new();
+            let _ = w_shadow.eval("should-not-hint");
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![cmd_clones])
+        .run(tauri::generate_context!())
+        .expect("error");
+}`
+	outDir, _, mainGo := migrateTempProject(t, repoRoot, libRS)
+	hintLines := extractSetupHintLines(t, mainGo)
+	joined := strings.Join(hintLines, "\n")
+
+	for _, want := range []string{
+		`if err := win.Show(); err != nil { return err }`,
+		`if err := win.Hide(); err != nil { return err }`,
+		`if err := ev.Emit("x", 1); err != nil { return err }`,
+		`on_window_event callback, port by hand (runs on the event, not at startup): w2.hide()`,
+		`ev.Emit("from-spawn", 2)`,
+		`ev.Emit("pong", 3)`,
+		`w2.set_focus()`,
+	} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("setup hints missing %q:\n%s", want, joined)
+		}
+	}
+	if got := strings.Count(joined, "gourirt.GetWebviewWindow("); got != 1 {
+		t.Errorf("expected GetWebviewWindow exactly once (clones reuse win), got %d:\n%s", got, joined)
+	}
+	for _, forbid := range []string{"should-not-hint", `s.show()`} {
+		if strings.Contains(joined, forbid) {
+			t.Errorf("setup hints must not contain %q:\n%s", forbid, joined)
+		}
+	}
+	if got := strings.Count(joined, "win.Show()"); got != 1 {
+		t.Errorf("unrelated clone s.show() must not emit win.Show(), got %d:\n%s", got, joined)
+	}
+
+	// Verify command stub hints follow clones and drop rebound w2.
+	backendBytes, err := os.ReadFile(filepath.Join(outDir, "backend_migrated.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmdBody := extractFuncBody(t, string(backendBytes), "CmdClones")
+	for _, want := range []string{
+		"ev, err := gourirt.EventsFor(b.app)",
+		"m, ok := gourirt.GetWindowMenu(win)",
+	} {
+		if !strings.Contains(cmdBody, want) {
+			t.Errorf("CmdClones missing %q:\n%s", want, cmdBody)
+		}
+	}
+	if strings.Contains(cmdBody, "TrayByID") {
+		t.Errorf("rebound w2 must not emit TrayByID hint:\n%s", cmdBody)
+	}
+
+	// Verify verbatim compile, vet, and build.
+	vetAndBuildWithSetupHints(t, outDir, mainGo)
+}
+
+func TestHintBindingsAllBlockForms(t *testing.T) {
+	repoRoot, err := filepath.Abs(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	libRS := `use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
+
+#[tauri::command]
+pub fn cmd_blocks(app: AppHandle, window: WebviewWindow, flag: bool, items: Vec<u32>) -> Result<(), String> {
+    {
+        let h = app.clone();
+        let _ = h.emit("cmd-plain-block", 1);
+    }
+    #[cfg(desktop)]
+    {
+        let h = window.app_handle().clone();
+        let _ = h.emit("cmd-cfg-block", 1);
+    }
+    #[cfg(debug_assertions)]
+    let dbg = app.get_webview_window("cmd-dbg").unwrap();
+    let _ = dbg.menu();
+    unsafe {
+        let h = app.clone();
+        let _ = h.emit("cmd-unsafe-block", 1);
+    }
+    for _item in items {
+        let h = window.app_handle();
+        let _ = h.emit("cmd-for-block", 1);
+    }
+    while flag {
+        let h = app.clone();
+        let _ = h.tray_by_id("cmd-while-tray");
+        let _ = h.emit("cmd-while-block", 1);
+        break;
+    }
+    loop {
+        let h = app.clone();
+        let _ = h.emit("cmd-loop-block", 1);
+        break;
+    }
+    match flag {
+        true => {
+            let h = app.clone();
+            let _ = h.emit("cmd-match-block", 1);
+        }
+        false => {}
+    }
+    if flag {
+        let _ = 1;
+    } else {
+        let h = app.clone();
+        let _ = h.emit("cmd-else-block", 1);
+    }
+    let _x = {
+        let h = app.clone();
+        let _ = h.emit("cmd-let-block", 1);
+        1
+    };
+    let Some(le) = app.get_webview_window("cmd-let-else") else {
+        return Ok(());
+    };
+    let _ = le.menu();
+    Ok(())
+}
+
+pub fn run() {
+    tauri::Builder::default()
+        .setup(|app| {
+            let w = app.get_webview_window("main").unwrap();
+            let other = app.get_webview_window("other").unwrap();
+            {
+                let h = app.handle().clone();
+                h.emit("plain-block", 1)?;
+            }
+            #[cfg(desktop)]
+            {
+                let h = app.handle().clone();
+                h.emit("cfg-block", 1)?;
+            }
+            #[cfg(debug_assertions)]
+            let dbg = app.get_webview_window("dbg").unwrap();
+            dbg.show()?;
+            unsafe {
+                let h = app.handle().clone();
+                h.emit("unsafe-block", 1)?;
+            }
+            for _i in 0..1 {
+                let h = app.handle().clone();
+                h.emit("for-block", 1)?;
+            }
+            while false {
+                let h = app.handle().clone();
+                h.emit("while-block", 1)?;
+            }
+            loop {
+                let h = app.handle().clone();
+                h.emit("loop-block", 1)?;
+                break;
+            }
+            match true {
+                true => {
+                    let h = app.handle().clone();
+                    h.emit("match-block", 1)?;
+                }
+                false => {}
+            }
+            if false {
+                let _ = 1;
+            } else {
+                let h = app.handle().clone();
+                h.emit("else-block", 1)?;
+            }
+            let _x = {
+                let h = app.handle().clone();
+                h.emit("let-block", 1)?;
+                1
+            };
+            let Some(le) = app.get_webview_window("let-else") else {
+                return Ok(());
+            };
+            le.show()?;
+            if let Some(il) = app.get_webview_window("if-let") {
+                let il2 = il.clone();
+                il2.show()?;
+            }
+            {
+                let w = String::new();
+                let _ = w.eval("shadow-non-receiver");
+            }
+            w.set_title("after-shadow-str")?;
+            {
+                let w = other.clone();
+                let _ = w.hide();
+            }
+            w.set_title("after-shadow-other")?;
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![cmd_blocks])
+        .run(tauri::generate_context!())
+        .expect("error");
+}`
+	outDir, _, mainGo := migrateTempProject(t, repoRoot, libRS)
+	hintLines := extractSetupHintLines(t, mainGo)
+	joined := strings.Join(hintLines, "\n")
+
+	for _, want := range []string{
+		`ev.Emit("plain-block", 1)`,
+		`ev.Emit("cfg-block", 1)`,
+		`gourirt.GetWebviewWindow(app, "dbg")`,
+		`ev.Emit("unsafe-block", 1)`,
+		`ev.Emit("for-block", 1)`,
+		`ev.Emit("while-block", 1)`,
+		`ev.Emit("loop-block", 1)`,
+		`ev.Emit("match-block", 1)`,
+		`ev.Emit("else-block", 1)`,
+		`ev.Emit("let-block", 1)`,
+		`gourirt.GetWebviewWindow(app, "let-else")`,
+		`gourirt.GetWebviewWindow(app, "if-let")`,
+	} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("setup hints missing %q:\n%s", want, joined)
+		}
+	}
+	if strings.Contains(joined, "shadow-non-receiver") {
+		t.Errorf("shadowed non-receiver w.eval must not emit hint:\n%s", joined)
+	}
+	// Verify after-shadow-str and after-shadow-other target the "main" window variable, not "other".
+	mMain := regexp.MustCompile(`(win\d*), ok := gourirt\.GetWebviewWindow\(app, "main"\)`).FindStringSubmatch(joined)
+	if mMain == nil {
+		t.Fatalf("missing lookup for main window:\n%s", joined)
+	}
+	mainVar := mMain[1]
+	for _, want := range []string{
+		mainVar + `.SetTitle("after-shadow-str")`,
+		mainVar + `.SetTitle("after-shadow-other")`,
+	} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("expected w to be restored to main window (%s), missing %q:\n%s", mainVar, want, joined)
+		}
+	}
+
+	// Verify command stub hints include bindings from inside blocks and let-else.
+	backendBytes, err := os.ReadFile(filepath.Join(outDir, "backend_migrated.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmdBody := extractFuncBody(t, string(backendBytes), "CmdBlocks")
+	for _, want := range []string{
+		`gourirt.EventsFor(b.app)`,
+		`gourirt.GetWebviewWindow(b.app, "cmd-dbg")`,
+		`gourirt.TrayByID(b.app, id)`,
+		`gourirt.GetWebviewWindow(b.app, "cmd-let-else")`,
+	} {
+		if !strings.Contains(cmdBody, want) {
+			t.Errorf("CmdBlocks missing %q:\n%s", want, cmdBody)
+		}
+	}
+
+	vetAndBuildWithSetupHints(t, outDir, mainGo)
+}
