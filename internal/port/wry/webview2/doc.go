@@ -27,6 +27,11 @@
 // such as the drop target of a window that WebView2 took out of the container. Rust can
 // run there. Go cannot, and the process crashes without a message.
 //
+// The process needs the priority boost of Windows, which the Go runtime switches off and the
+// event loop of tao switches on again. Without it a popup that the page opens can lose the
+// filters of its custom protocols, and its request goes to the network. wry loses them as
+// often in a process without the boost.
+//
 // # Ownership
 //
 // Line numbers are those of mod.rs. "Pin" is a reference held for one operation.

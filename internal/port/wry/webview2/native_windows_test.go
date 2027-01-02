@@ -201,6 +201,7 @@ var nativeParentProc = &WndProc{Fn: func(sys Sys, hwnd HWND, msg uint32, wparam,
 
 func newNativeScene(t *testing.T) *nativeScene {
 	guitest.Require(t)
+	switchPriorityBoostOn(t)
 	runtime.LockOSThread()    // for good: the thread ends with the test
 	if !nativeApartments[t] { // a test can have several scenes
 		nativeApartments[t] = true
@@ -226,10 +227,25 @@ var (
 	procOleUninitialize    = win32.Ole32DLL.NewProc("OleUninitialize")
 	procCoGetApartmentType = win32.Ole32DLL.NewProc("CoGetApartmentType")
 
+	procGetCurrentProcess       = win32.Kernel32DLL.NewProc("GetCurrentProcess")
+	procSetProcessPriorityBoost = win32.Kernel32DLL.NewProc("SetProcessPriorityBoost")
+
 	procGetClassNameW            = win32.User32DLL.NewProc("GetClassNameW")
 	procGetWindowThreadProcessId = win32.User32DLL.NewProc("GetWindowThreadProcessId")
 	procGetAncestor              = win32.User32DLL.NewProc("GetAncestor")
 )
+
+// switchPriorityBoostOn gives the process the priority boost that it has in an application. The Go
+// runtime switches it off and the event loop of tao, which these tests do not have, switches
+// it on. Without it WebView2 now and then loses the filters of a popup, for wry too, and the
+// request goes to the network.
+func switchPriorityBoostOn(t *testing.T) {
+	t.Helper()
+	process, _, _ := procGetCurrentProcess.Call()
+	if ok, _, err := procSetProcessPriorityBoost.Call(process, 0); ok == 0 {
+		t.Fatalf("SetProcessPriorityBoost: %v", err)
+	}
+}
 
 // closeApartment does what doc.go asks of the owner of a thread that ends.
 func closeApartment(t *testing.T) {
