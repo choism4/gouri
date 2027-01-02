@@ -121,7 +121,7 @@ func TestGenerateTypes(t *testing.T) {
 }
 ```
 
-It types `window.__GOURI__.invoke` strictly (no `cmd: string` fallback) and augments `@tauri-apps/api/core` overloads; because `@tauri-apps/api/core` keeps its own `invoke<T>(cmd: string, ...)` overload, assign `const invoke: GouriInvoke = rawInvoke;` there for strict checking. Plain `Bind` commands emit `args: unknown; result: unknown;`, and `plugin:*` / `__gouri*` commands are excluded.
+It types `window.__GOURI__.invoke` strictly (no `cmd: string` fallback) and augments `@tauri-apps/api/core` overloads; because `@tauri-apps/api/core` keeps its own `invoke<T>(cmd: string, ...)` overload, assign `const invoke: GouriInvoke = rawInvoke;` there for strict checking. With the generated file, a helper of the page that takes the command as a plain `string` must take `keyof GouriCommands` instead (`GouriCommands` is global); without the file nothing changes. Plain `Bind` commands emit `args: unknown; result: unknown;`, and `plugin:*` / `__gouri*` commands are excluded.
 
 Initialize non-optional Go slices as non-nil (`make([]Item, 0)`) so JSON serializes `[]` instead of `null`.
 

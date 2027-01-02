@@ -542,6 +542,12 @@ func TestGenerateRouterDTSMatchesBridgeMembers(t *testing.T) {
 			t.Errorf("bridge.js member window.__GOURI__.%s missing from %s GouriGlobal:\n%s", m, apiPath, apiBlock)
 		}
 	}
+
+	genInvoke := strings.TrimSpace(extractInterfaceBlock(t, dts, "interface GouriInvoke {"))
+	apiInvoke := strings.TrimSpace(extractInterfaceBlock(t, string(apiSrc), "interface GouriInvoke {"))
+	if genInvoke != apiInvoke {
+		t.Fatalf("interface GouriInvoke drifted between GenerateRouterDTS and %s:\n--- generated ---\n%s\n--- %s ---\n%s", apiPath, genInvoke, apiPath, apiInvoke)
+	}
 }
 
 func parseBridgeGlobalMembers(t *testing.T, src string) []string {

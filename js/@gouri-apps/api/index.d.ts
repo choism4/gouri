@@ -58,9 +58,10 @@ declare global {
     signal?: AbortSignal;
   }
 
+  // A written T is taken as the result, as with Tauri's invoke; the command name is still checked.
   interface GouriInvoke {
     <
-      T = unknown,
+      T = [keyof GouriCommands] extends [never] ? unknown : never,
       K extends [keyof GouriCommands] extends [never]
         ? string
         : keyof GouriCommands = [keyof GouriCommands] extends [never]
@@ -83,9 +84,11 @@ declare global {
     ): Promise<
       [keyof GouriCommands] extends [never]
         ? T
-        : K extends keyof GouriCommands
-          ? GouriCommands[K]["result"]
-          : never
+        : [T] extends [never]
+          ? K extends keyof GouriCommands
+            ? GouriCommands[K]["result"]
+            : never
+          : [T][T extends any ? 0 : never]
     >;
   }
 

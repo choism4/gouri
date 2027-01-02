@@ -141,6 +141,10 @@ export async function runStandalone(): Promise<void> {
   const v2: string = await window.__GOURI__.invoke("version", undefined, { headers: { "x-req": "1" } });
   const v3: string = await window.__GOURI__.invoke("version", {}, { headers: { "x-req": "1" } });
   const r: unknown = await window.__GOURI__.invoke("rawCmd", { any: 1 }, { headers: { "x-req": "1" } });
+  const ePing: string = await window.__GOURI__.invoke<string>("ping", { msg: "hi" });
+  const eAny = await window.__GOURI__.invoke<any>("ping", { msg: "hi" });
+  const eRaw: number = await window.__GOURI__.invoke<number>("rawCmd");
+  const eReset: void = await window.__GOURI__.invoke<void>("reset");
   const rsv = await window.__GOURI__.invoke("reserved", { name: "x" });
   const val: number = rsv.val;
   const rsv2 = await window.__GOURI__.invoke("reserved2", { ok: true });
@@ -159,7 +163,7 @@ export async function runStandalone(): Promise<void> {
   const buf2: ArrayBuffer = await window.__GOURI__.invokeBinary("b");
   const ac = new AbortController();
   const s3: string = await window.__GOURI__.invoke("ping", { msg: "hi" }, { signal: ac.signal });
-  void [s, s2, s3, v, v2, v3, r, val, id, rsv3, lbl, buf1, buf2];
+  void [s, s2, s3, v, v2, v3, r, ePing, eAny, eRaw, eReset, val, id, rsv3, lbl, buf1, buf2];
 }
 EOF
 echo "Checking standalone app (no node_modules, no @tauri-apps/api)..."
@@ -185,11 +189,19 @@ export async function runValid(): Promise<void> {
 
   const g: string = await coreInvoke("ping", { msg: "hi" });
   const g2: string = await coreInvoke("ping", { msg: "hi" }, { headers: { "x-req": "1" } });
+  const g3: string = await coreInvoke<string>("ping", { msg: "hi" });
+  const gAny = await coreInvoke<any>("ping", { msg: "hi" });
+  const gRaw: number = await coreInvoke<number>("rawCmd");
+  const gReset: void = await coreInvoke<void>("reset");
   const h: string = await coreInvoke("version");
   const h2: string = await coreInvoke("version", undefined, { headers: { "x-req": "1" } });
 
   const strictInvoke: GouriInvoke = coreInvoke;
   const i: string = await strictInvoke("ping", { msg: "hi" }, { headers: { "x-req": "1" } });
+  const i2: string = await strictInvoke<string>("ping", { msg: "hi" });
+  const iAny = await strictInvoke<any>("ping", { msg: "hi" });
+  const iRaw: number = await strictInvoke<number>("rawCmd");
+  const iReset: void = await strictInvoke<void>("reset");
   const j: string = await strictInvoke("version", {}, { headers: { "x-req": "1" } });
 
   const unlisten = await window.__GOURI__.listen<string>("ev", (ev) => { void ev.payload; });
@@ -200,7 +212,7 @@ export async function runValid(): Promise<void> {
   const buf1: ArrayBuffer = await window.__GOURI__.fetchBinary("a");
   const buf2: ArrayBuffer = await window.__GOURI__.invokeBinary("b", { n: 2 });
 
-  void [a, a2, b, b2, b3, c, d, e, f, g, g2, h, h2, i, j, lbl, buf1, buf2];
+  void [a, a2, b, b2, b3, c, d, e, f, g, g2, g3, gAny, gRaw, gReset, h, h2, i, i2, iAny, iRaw, iReset, j, lbl, buf1, buf2];
 }
 EOF
 echo "Checking generated .d.ts with @tauri-apps/api/core..."
@@ -208,6 +220,9 @@ echo "Checking generated .d.ts with @tauri-apps/api/core..."
 
 printf '%s\n' 'export async function f() { return window.__GOURI__.invoke("wrong"); }' >"$WITH_TAURI/bad_wrong_cmd.ts"
 expect_fail "wrong_cmd" "TS2345" "$DTS" "$WITH_TAURI/bad_wrong_cmd.ts"
+
+printf '%s\n' 'export async function f() { return window.__GOURI__.invoke<string>("wrong"); }' >"$WITH_TAURI/bad_wrong_cmd_typed.ts"
+expect_fail "wrong_cmd_explicit_type" "TS2345" "$DTS" "$WITH_TAURI/bad_wrong_cmd_typed.ts"
 
 printf '%s\n' 'export async function f() { return window.__GOURI__.invoke("ping", { msg: 123 }); }' >"$WITH_TAURI/bad_wrong_arg.ts"
 expect_fail "wrong_arg" "TS2322" "$DTS" "$WITH_TAURI/bad_wrong_arg.ts"
@@ -252,6 +267,10 @@ export async function runCoexist(): Promise<void> {
   const b2: string = await window.__GOURI__.invoke("version", undefined, { headers: { "x-req": "1" } });
   const b3: string = await window.__GOURI__.invoke("version", {}, { headers: { "x-req": "1" } });
   const c: string = await invoke("ping", { msg: "hi" });
+  const c2: string = await invoke<string>("ping", { msg: "hi" });
+  const cAny = await invoke<any>("ping", { msg: "hi" });
+  const cRaw: number = await invoke<number>("rawCmd");
+  const cReset: void = await invoke<void>("reset");
   const d: string = await invoke("version", {}, { headers: { "x-req": "1" } });
   const strictApi: GouriInvoke = invoke;
   const e: string = await strictApi("ping", { msg: "hi" });
@@ -262,7 +281,7 @@ export async function runCoexist(): Promise<void> {
   const lbl: string = window.__GOURI__.currentWindowLabel();
   const buf1: ArrayBuffer = await window.__GOURI__.fetchBinary("a");
   const buf2: ArrayBuffer = await window.__GOURI__.invokeBinary("b");
-  void [a, a2, b, b2, b3, c, d, e, lbl, buf1, buf2];
+  void [a, a2, b, b2, b3, c, c2, cAny, cRaw, cReset, d, e, lbl, buf1, buf2];
 }
 EOF
 echo "Checking coexistence with @gouri-apps/api (order 1: api, generated)..."
@@ -276,10 +295,14 @@ expect_fail "coexist_win_wrong_cmd" "TS2769|TS2345" "$COEXIST/gouri-api.d.ts" "$
 printf '%s\n' 'import { invoke } from "./gouri-api"; export async function f() { return invoke("wrong"); }' >"$COEXIST/bad_api_wrong_cmd.ts"
 expect_fail "coexist_api_wrong_cmd" "TS2769|TS2345" "$COEXIST/gouri-api.d.ts" "$COEXIST/gouri-commands.d.ts" "$COEXIST/bad_api_wrong_cmd.ts"
 
-printf '%s\n' 'import { invoke } from "./gouri-api"; export async function f() { const n: number = await invoke("ping", { msg: "hi" }); return n; }' >"$COEXIST/bad_api_wrong_res.ts"
-expect_fail "coexist_api_wrong_result" "TS2322" "$COEXIST/gouri-api.d.ts" "$COEXIST/gouri-commands.d.ts" "$COEXIST/bad_api_wrong_res.ts"
+printf '%s\n' 'import { invoke } from "./gouri-api"; export async function f() { return invoke<string>("wrong"); }' >"$COEXIST/bad_api_wrong_cmd_typed.ts"
+expect_fail "coexist_api_wrong_cmd_explicit_type" "TS2769|TS2345" "$COEXIST/gouri-api.d.ts" "$COEXIST/gouri-commands.d.ts" "$COEXIST/bad_api_wrong_cmd_typed.ts"
 
-# 4. @gouri-apps/api alone (no generated .d.ts): generic invoke<T> keeps working.
+printf '%s\n' 'import { invoke } from "./gouri-api"; export async function f() { const n: number = await invoke("ping", { msg: "x" }); return n; }' >"$COEXIST/bad_api_wrong_res.ts"
+expect_fail "coexist_api_wrong_result_order1" "TS2322" "$COEXIST/gouri-api.d.ts" "$COEXIST/gouri-commands.d.ts" "$COEXIST/bad_api_wrong_res.ts"
+expect_fail "coexist_api_wrong_result_order2" "TS2322" "$COEXIST/gouri-commands.d.ts" "$COEXIST/gouri-api.d.ts" "$COEXIST/bad_api_wrong_res.ts"
+
+# 4. @gouri-apps/api alone (no generated .d.ts): generic and inferred invoke<T> keep working.
 API_ONLY="$WORK/api-only"
 mkdir -p "$API_ONLY"
 cp "$GOURI_API_DTS" "$API_ONLY/gouri-api.d.ts"
@@ -289,14 +312,44 @@ import { invoke } from "./gouri-api";
 export async function runApiOnly(): Promise<void> {
   const res = await invoke<{ saved: boolean }>("saveNote", { id: "1" });
   const saved: boolean = res.saved;
-  const s: string = await invoke<string>("anyCmd", undefined, { headers: { "x-req": "1" } });
+  const s: string = await invoke("x");
+  const s2: string = await invoke<string>("anyCmd", undefined, { headers: { "x-req": "1" } });
   const n: number = await window.__GOURI__.invoke<number>("count");
   await window.__GOURI__.emitTo("main", "x");
   const lbl: string = window.__GOURI__.currentWindowLabel();
-  void [saved, s, n, lbl];
+  void [saved, s, s2, n, lbl];
 }
 EOF
 echo "Checking @gouri-apps/api alone (no generated .d.ts)..."
 "$TSC" "${TSC_FLAGS[@]}" "$API_ONLY/gouri-api.d.ts" "$API_ONLY/valid_api_only.ts"
+
+# 5. Generated .d.ts with js/@gouri-apps/tauri-compat standing in for @tauri-apps/api.
+WITH_COMPAT="$WORK/with-compat"
+mkdir -p "$WITH_COMPAT/node_modules/@tauri-apps"
+cp "$STANDALONE_DTS" "$WITH_COMPAT/gouri-commands.d.ts"
+ln -s "$ROOT/js/@gouri-apps/tauri-compat" "$WITH_COMPAT/node_modules/@tauri-apps/api"
+cat >"$WITH_COMPAT/valid_compat.ts" <<'EOF'
+import { invoke } from "@tauri-apps/api/core";
+import type { GouriInvoke } from "./gouri-commands";
+
+export async function runCompat(): Promise<void> {
+  const a: string = await invoke("ping", { msg: "hi" });
+  const b: string = await invoke<string>("ping", { msg: "hi" });
+  const c: number = await invoke<number>("rawCmd");
+  const d: void = await invoke<void>("reset");
+  const e = await invoke<any>("ping", { msg: "hi" });
+  const f: string = await invoke("version", undefined, { headers: { "x-req": "1" } });
+  const strictInvoke: GouriInvoke = invoke;
+  const g: string = await strictInvoke("ping", { msg: "hi" });
+  const h: string = await strictInvoke<string>("ping", { msg: "hi" });
+  void [a, b, c, d, e, f, g, h];
+}
+EOF
+echo "Checking generated .d.ts with js/@gouri-apps/tauri-compat..."
+"$TSC" "${TSC_FLAGS[@]}" "$WITH_COMPAT/gouri-commands.d.ts" "$WITH_COMPAT/valid_compat.ts"
+printf '%s\n' 'import { invoke } from "@tauri-apps/api/core"; export async function f() { const n: number = await invoke("ping", { msg: "x" }); return n; }' >"$WITH_COMPAT/bad_compat_res.ts"
+expect_fail "compat_wrong_result" "TS2322" "$WITH_COMPAT/gouri-commands.d.ts" "$WITH_COMPAT/bad_compat_res.ts"
+printf '%s\n' 'import { invoke as raw } from "@tauri-apps/api/core"; import type { GouriInvoke } from "./gouri-commands"; const invoke: GouriInvoke = raw; export async function f() { return invoke<string>("wrong"); }' >"$WITH_COMPAT/bad_compat_cmd.ts"
+expect_fail "compat_strict_wrong_cmd" "TS2345" "$WITH_COMPAT/gouri-commands.d.ts" "$WITH_COMPAT/bad_compat_cmd.ts"
 
 echo "All TypeScript verification checks passed."
