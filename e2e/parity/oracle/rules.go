@@ -68,6 +68,9 @@ const (
 	KindSequences = "sequences"
 	// KindSampled compares how often each exact, ordered stream occurred.
 	KindSampled = "sampled"
+	// KindSampledOptional sends an exact single-event absence/presence diff to
+	// a repetition when all runs disagree, while keeping agreeing runs same.
+	KindSampledOptional = "sampled-optional"
 	// KindSkipped allows the middle one of three events in a row to be missing.
 	// Everything else is compared in its place. See Recorded for how often.
 	KindSkipped = "skipped"
@@ -208,6 +211,24 @@ func (r *Rule) check() error {
 			return fmt.Errorf("cascade needs even number of keys (anchor x, y then pairs)")
 		}
 		return exact()
+	case KindSampledOptional:
+		if len(r.Keys) != 1 || len(r.steps()) != 1 || len(r.At) != 1 || len(r.Sequences) < 2 {
+			return fmt.Errorf("sample one optional event at one exact step with at least two sequences")
+		}
+		hasEmpty := false
+		for _, seq := range r.Sequences {
+			if len(seq) == 0 {
+				hasEmpty = true
+				continue
+			}
+			if len(seq) != 1 {
+				return fmt.Errorf("sampled-optional non-empty sequences must have length 1")
+			}
+		}
+		if !hasEmpty {
+			return fmt.Errorf("sampled-optional must include the empty sequence")
+		}
+		return r.checkSequences()
 	case KindSampled:
 		if len(r.Keys) != 1 || len(r.steps()) != 1 || len(r.At) != 1 || len(r.Sequences) < 2 {
 			return fmt.Errorf("sample one event at one exact step with at least two sequences")
@@ -219,25 +240,7 @@ func (r *Rule) check() error {
 		}
 		fallthrough
 	case KindSequences:
-		if len(r.Sequences) < 2 {
-			return fmt.Errorf("list at least two observed sequences")
-		}
-		stream := ""
-		for i, k := range r.Keys {
-			s, _, _ := strings.Cut(k, ".")
-			if i > 0 && s != stream {
-				return fmt.Errorf("all events must be of one stream")
-			}
-			stream = s
-		}
-		for _, seq := range r.Sequences {
-			for _, e := range seq {
-				if !slices.Contains(r.Keys, stream+"."+e.Name) {
-					return fmt.Errorf("event %q of a sequence is not among the keys", e.Name)
-				}
-			}
-		}
-		return exact()
+		return r.checkSequences()
 	case KindSkipped:
 		if len(r.Keys) != 1 || len(r.Sequences) != len(r.At) || len(r.At) > 2 {
 			return fmt.Errorf("name one key and, for each of at most two steps, one sequence")
@@ -263,6 +266,33 @@ func (r *Rule) check() error {
 		return exact()
 	default:
 		return fmt.Errorf("unknown kind %q", r.Kind)
+	}
+	return nil
+}
+
+func (r *Rule) checkSequences() error {
+	if len(r.Sequences) < 2 {
+		return fmt.Errorf("list at least two observed sequences")
+	}
+	stream := ""
+	for i, k := range r.Keys {
+		s, _, _ := strings.Cut(k, ".")
+		if i > 0 && s != stream {
+			return fmt.Errorf("all events must be of one stream")
+		}
+		stream = s
+	}
+	for _, seq := range r.Sequences {
+		for _, e := range seq {
+			if !slices.Contains(r.Keys, stream+"."+e.Name) {
+				return fmt.Errorf("event %q of a sequence is not among the keys", e.Name)
+			}
+		}
+	}
+	for _, k := range r.Keys {
+		if strings.Contains(k, "*") {
+			return fmt.Errorf("key %q must be exact for kind %s", k, r.Kind)
+		}
 	}
 	return nil
 }
@@ -474,6 +504,48 @@ func (r *Rules) sampledStream(place, stream string, want, got []Event) *Rule {
 		}
 	}
 	return nil
+}
+
+// markSampledOptional marks exact absence/presence diffs of a
+// "sampled-optional" event so a repetition judges its rate instead of failing
+// at once when all three runs disagree. Both sides' occurrences of that event
+// must match sequences listed in the rule.
+func (r *Rules) markSampledOptional(place, stream string, want, got []Event, diffs []Diff) {
+	if len(diffs) == 0 {
+		return
+	}
+	for _, rule := range r.of(KindSampledOptional, place) {
+		ruleStream, evName, _ := strings.Cut(rule.Keys[0], ".")
+		if ruleStream != stream {
+			continue
+		}
+		filter := func(events []Event) []Event {
+			var out []Event
+			for _, e := range events {
+				if e.Name == evName {
+					out = append(out, e)
+				}
+			}
+			return out
+		}
+		matches := func(events []Event) bool {
+			filtered := filter(events)
+			return slices.ContainsFunc(rule.Sequences, func(seq []Event) bool {
+				return len(seq) == len(filtered) && (len(seq) == 0 || reflect.DeepEqual(seq, filtered))
+			})
+		}
+		if !matches(want) || !matches(got) {
+			continue
+		}
+		eventKey := "events." + stream + "." + evName
+		absent := render(Absent)
+		for i := range diffs {
+			if diffs[i].Key == eventKey && (diffs[i].Tauri == absent || diffs[i].Gouri == absent) {
+				diffs[i].sampled = true
+				rule.used = true
+			}
+		}
+	}
 }
 
 // loosen brings both sides of a stream into the form the event rules compare.

@@ -217,6 +217,7 @@ func compareStep(rules *Rules, trace *Trace, ref, sub *Step) []Diff {
 			want, got = rules.loosen(place, stream, want, got)
 			found = compareEvents(rules, place, stream, want, got)
 		}
+		rules.markSampledOptional(place, stream, want, got, found)
 		a.streams[stream], b.streams[stream] = want, got
 		for _, d := range found {
 			d.unit = "events." + stream
