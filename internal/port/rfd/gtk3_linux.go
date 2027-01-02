@@ -8,6 +8,7 @@
 package rfd
 
 import (
+	"context"
 	"os"
 	"strings"
 	"sync"
@@ -223,7 +224,7 @@ func setChildLabelsSelectable(dialog uintptr) {
 }
 
 // showAsync is AsyncMessageDialogImpl::show_async.
-func showAsync(opt AsyncMessageDialog) DialogFutureType[MessageDialogResult] {
+func showAsync(_ context.Context, opt AsyncMessageDialog) DialogFutureType[MessageDialogResult] {
 	return newGtkDialogFuture(opt.blocking, func() gtkMessageDialog { return newGtkMessageDialog(opt) },
 		func(_ gtkMessageDialog, response int32) MessageDialogResult { return gtkResult(response) })
 }
