@@ -390,6 +390,7 @@ event or a value altogether:
 | `values` | both show one of the listed observations, all keys taken together |
 | `sequences` | both show one of the listed event sequences, payloads included |
 | `sampled` | the repetition finds comparable rates for the complete listed event streams |
+| `sampled-optional` | the repetition finds comparable rates for one exact optional event or its absence |
 | `skipped` | one did not send the middle one of three listed events in a row |
 | `reordered` | the same occurrences of an event came in another order |
 | `unordered` | an event came at another place among the others |
@@ -438,6 +439,17 @@ three runs agree. The two apps alternate on one machine.
   [Run 52815903903](https://github.com/choism4/gouri/actions/runs/52815903903)
   showed both intermediate sizes, or just one, followed by the same final
   resize in every return drag. Only exact listed streams qualify.
+* `window-state` on Windows sometimes emits a single `dom:main.resize` while
+  restoring a restarted window (`V21` at `save-and-restart` with
+  `{"h":520,"trusted":true,"w":760}`: 18/256 Tauri and 15/256 Gouri runs; `V22`
+  at `maximize-and-restart` with `{"h":697,"trusted":true,"w":1024}`: 25/256
+  Tauri and 20/256 Gouri runs across 16 repetitions through
+  [#437](https://github.com/choism4/gouri/issues/437), seen in
+  [run 53265579050](https://github.com/choism4/gouri/actions/runs/53265579050)).
+  A `sampled-optional` rule leaves agreeing runs `same` and sends a disagreement
+  to the 16-run repetition (which reports `different` from 9 of 16 Gouri runs on
+  against 1 of 16 in Tauri); any other payload, a second resize, another step,
+  or another event still fails at once.
 
 Each step that is below 1% by that corrected chance is a difference of its own,
 with its direction. If the sum stands out more than either step, it is the only
